@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../../../domain/model/calendar_date.dart';
 import '../../theme/app_colors.dart';
 import 'entry_card.dart';
 import 'entry_section_label.dart';
+import '../../widgets/date_format.dart';
 
 /// §1.2 of docs/entry-form.md. Route is the full stop-by-stop list, never
 /// collapsed to a single "is cross-country" figure — see CLAUDE.md rule 2.
@@ -37,21 +39,6 @@ class DateRouteSection extends StatelessWidget {
   /// this is a supplementary way in for when they don't.
   final ValueChanged<int> onPickLeg;
 
-  static const _months = [
-    'Jan',
-    'Feb',
-    'Mar',
-    'Apr',
-    'May',
-    'Jun',
-    'Jul',
-    'Aug',
-    'Sep',
-    'Oct',
-    'Nov',
-    'Dec',
-  ];
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -66,7 +53,9 @@ class DateRouteSection extends StatelessWidget {
               label: 'Date',
               onTap: onTapDate,
               child: Text(
-                '${date.day} ${_months[date.month - 1]} ${date.year}',
+                context.dateFormat.format(
+                  CalendarDate(date.year, date.month, date.day),
+                ),
                 style: theme.textTheme.titleMedium,
               ),
             ),

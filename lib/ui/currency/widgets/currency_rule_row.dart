@@ -5,7 +5,7 @@ import '../../../domain/currency/rule_result.dart';
 import '../../../domain/model/calendar_date.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_typography.dart';
-import '../../widgets/day_first_date.dart';
+import '../../widgets/date_format.dart';
 import '../currency_status_colors.dart';
 import 'currency_progress_bar.dart';
 
@@ -110,7 +110,7 @@ class CurrencyRuleRow extends StatelessWidget {
                   TextSpan(
                     children: [
                       TextSpan(
-                        text: '${formatDayFirst(expiresOn)} ',
+                        text: '${context.dateFormat.format(expiresOn)} ',
                         style: AppMonoText.value(ink.muted, size: 11.5),
                       ),
                       TextSpan(

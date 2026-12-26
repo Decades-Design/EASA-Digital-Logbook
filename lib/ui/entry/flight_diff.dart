@@ -9,6 +9,8 @@ library;
 import '../../domain/model/countersignature.dart';
 import '../../domain/model/flight.dart';
 import '../../domain/model/flight_times.dart';
+import '../../domain/model/utc_instant.dart';
+import '../widgets/date_format.dart';
 
 class FlightFieldChange {
   const FlightFieldChange(this.label, this.before, this.after);
@@ -17,8 +19,17 @@ class FlightFieldChange {
   final String after;
 }
 
-List<FlightFieldChange> diffFlightsForDisplay(Flight before, Flight after) {
+List<FlightFieldChange> diffFlightsForDisplay(
+  Flight before,
+  Flight after, {
+  AppDateFormat dateFormat = AppDateFormat.dayFirstDashes,
+}) {
   final changes = <FlightFieldChange>[];
+
+  String utc(UtcInstant instant) {
+    final time = instant.toIso8601String().substring(11, 16);
+    return '${dateFormat.formatInstant(instant)} ${time}Z';
+  }
 
   void add(String label, String beforeValue, String afterValue) {
     if (beforeValue != afterValue) {
@@ -27,16 +38,8 @@ List<FlightFieldChange> diffFlightsForDisplay(Flight before, Flight after) {
   }
 
   add('Route', before.route.join(' → '), after.route.join(' → '));
-  add(
-    'Off-blocks',
-    _utc(before.offBlocks.toIso8601String()),
-    _utc(after.offBlocks.toIso8601String()),
-  );
-  add(
-    'On-blocks',
-    _utc(before.onBlocks.toIso8601String()),
-    _utc(after.onBlocks.toIso8601String()),
-  );
+  add('Off-blocks', utc(before.offBlocks), utc(after.offBlocks));
+  add('On-blocks', utc(before.onBlocks), utc(after.onBlocks));
   add(
     'Block time',
     before.blockTime.toHoursMinutes(),
@@ -132,14 +135,6 @@ List<FlightFieldChange> diffFlightsForDisplay(Flight before, Flight after) {
 }
 
 String _yesNo(bool value) => value ? 'Yes' : 'No';
-
-String _utc(String iso) {
-  // "2026-03-01T09:00:00.000Z" -> "2026-03-01 09:00Z" -- readable, not raw.
-  final datePart = iso.substring(0, 10);
-  final timePart = iso.substring(11, 16);
-  return '$datePart $timePart'
-      'Z';
-}
 
 String _countersignature(Countersignature? c) => switch (c?.status) {
   null => '—',

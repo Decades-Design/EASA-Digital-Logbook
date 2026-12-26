@@ -12,6 +12,7 @@ import 'ui/providers/database_provider.dart';
 import 'ui/recovery/database_recovery_screen.dart';
 import 'ui/shell/app_shell.dart';
 import 'ui/theme/app_theme.dart';
+import 'ui/widgets/date_format.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -137,6 +138,9 @@ class MainApp extends ConsumerWidget {
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
       themeMode: ref.watch(themeModeProvider),
+      // Above the navigator, so dialogs and pushed screens get it too.
+      builder: (context, child) =>
+          DateFormatScope(format: ref.watch(dateFormatProvider), child: child!),
       home: const AppShell(),
     );
   }

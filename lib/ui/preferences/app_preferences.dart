@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../widgets/date_format.dart';
+
 /// The app's first real Riverpod state (`ProviderScope` has wrapped
 /// `main.dart` since M0, but nothing used it until Settings). Overridden in
 /// `main()` with the real instance from `SharedPreferences.getInstance()`
@@ -85,6 +87,28 @@ final timeDisplayProvider =
     NotifierProvider<TimeDisplayNotifier, TimeDisplayPreference>(
       TimeDisplayNotifier.new,
     );
+
+const _dateFormatKey = 'settings.date_format';
+
+/// The date format chosen in Settings, stored by enum name. Screens read it
+/// through `context.dateFormat`, not this provider.
+class DateFormatNotifier extends Notifier<AppDateFormat> {
+  @override
+  AppDateFormat build() =>
+      AppDateFormat.values.asNameMap()[ref
+          .watch(sharedPreferencesProvider)
+          .getString(_dateFormatKey)] ??
+      AppDateFormat.dayFirstDashes;
+
+  void set(AppDateFormat format) {
+    state = format;
+    ref.read(sharedPreferencesProvider).setString(_dateFormatKey, format.name);
+  }
+}
+
+final dateFormatProvider = NotifierProvider<DateFormatNotifier, AppDateFormat>(
+  DateFormatNotifier.new,
+);
 
 const _hasEditedCommittedEntryKey = 'entry.has_edited_committed';
 

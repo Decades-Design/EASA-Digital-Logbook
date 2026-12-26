@@ -12,7 +12,7 @@ import '../../io/export_formats.dart';
 import '../providers/foreflight_export_providers.dart';
 import '../providers/repository_providers.dart';
 import '../theme/app_colors.dart';
-import '../widgets/day_first_date.dart';
+import '../widgets/date_format.dart';
 
 /// #70's export screen: a mandatory date range (never inferred — CLAUDE.md's
 /// "Export asks which jurisdiction explicitly" spirit applied to a range
@@ -38,7 +38,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
 
   Future<void> _pickDate({required bool isFrom}) async {
     final initial = (isFrom ? _from : _to) ?? _todayAsCalendarDate();
-    final picked = await showDayFirstDatePicker(
+    final picked = await showAppDatePicker(
       context: context,
       initialDate: DateTime(initial.year, initial.month, initial.day),
       firstDate: DateTime(1900),
@@ -73,6 +73,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
   }
 
   Future<void> _export() async {
+    final dateFormat = context.dateFormat;
     final from = _from;
     final to = _to;
     if (from == null || to == null) return;
@@ -91,7 +92,8 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
 
       if (flights.isEmpty) {
         _showMessage(
-          'No committed flights between ${formatDayFirst(from)} and ${formatDayFirst(to)}.',
+          'No committed flights between ${dateFormat.format(from)} '
+          'and ${dateFormat.format(to)}.',
         );
         return;
       }
@@ -177,7 +179,9 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
                     contentPadding: EdgeInsets.zero,
                     title: const Text('From'),
                     subtitle: Text(
-                      from == null ? 'Not set' : formatDayFirst(from),
+                      from == null
+                          ? 'Not set'
+                          : context.dateFormat.format(from),
                     ),
                     trailing: const Icon(Icons.calendar_today),
                     onTap: () => _pickDate(isFrom: true),
@@ -185,7 +189,9 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
                   ListTile(
                     contentPadding: EdgeInsets.zero,
                     title: const Text('To'),
-                    subtitle: Text(to == null ? 'Not set' : formatDayFirst(to)),
+                    subtitle: Text(
+                      to == null ? 'Not set' : context.dateFormat.format(to),
+                    ),
                     trailing: const Icon(Icons.calendar_today),
                     onTap: () => _pickDate(isFrom: false),
                   ),

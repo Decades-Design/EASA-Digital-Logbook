@@ -23,6 +23,7 @@ import '../providers/pilot_profile_providers.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
 import 'pilot_record_screen.dart';
+import '../widgets/date_format.dart';
 
 /// Settings screen (#62): the pilot's own licences, display preferences and
 /// the way in to every data screen. Preferences are persisted via
@@ -675,26 +676,46 @@ class _TimeDisplayRow extends ConsumerWidget {
   }
 }
 
-/// Not a switchable preference — the app only ever renders one date
-/// convention anywhere (`docs/entry-form.md`'s date field:
-/// `'${date.day} ${month} ${date.year}'`, e.g. "17 Aug 2026"). A picker with
-/// a single non-greyed option would be fabricated UI, not a real
-/// preference, so this is real, current, informational text instead.
-class _DateFormatRow extends StatelessWidget {
+/// A menu rather than a [_PillSwitch]: five options don't fit in a row.
+class _DateFormatRow extends ConsumerWidget {
   const _DateFormatRow();
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    final ink = context.inkTiers;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 11),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Date format', style: theme.textTheme.titleSmall),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text('Date format', style: theme.textTheme.titleSmall),
+              DropdownButton<AppDateFormat>(
+                value: ref.watch(dateFormatProvider),
+                isDense: true,
+                underline: const SizedBox.shrink(),
+                style: AppMonoText.value(theme.colorScheme.onSurface, size: 13),
+                items: [
+                  for (final format in AppDateFormat.values)
+                    DropdownMenuItem(
+                      value: format,
+                      child: Text(format.pattern),
+                    ),
+                ],
+                onChanged: (format) {
+                  if (format == null) return;
+                  ref.read(dateFormatProvider.notifier).set(format);
+                },
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
           Text(
-            'D MMM YYYY',
-            style: AppMonoText.value(theme.colorScheme.onSurface, size: 13),
+            'for typing and reading dates; the printed logbook keeps its own',
+            style: theme.textTheme.labelSmall?.copyWith(color: ink.faint),
           ),
         ],
       ),

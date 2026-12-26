@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../domain/model/calendar_date.dart';
 import '../../domain/model/flight_duration.dart';
 import '../../domain/model/flight_times.dart';
 import '../entry/duplicate_flight_action.dart';
@@ -16,6 +15,7 @@ import 'flight_detail_screen.dart';
 import 'logbook_filter.dart';
 import 'logbook_filters_screen.dart';
 import 'logbook_view_model.dart';
+import '../widgets/date_format.dart';
 
 /// #57: chronological logbook, primary-jurisdiction figures only — per
 /// CLAUDE.md's multi-jurisdiction UX rule, the logbook list is not the
@@ -395,11 +395,14 @@ class _ActiveFiltersRow extends StatelessWidget {
     final chips = <(String, LogbookFilter)>[
       if (filter.from != null)
         (
-          'From ${_formatFilterDate(filter.from!)}',
+          'From ${context.dateFormat.format(filter.from!)}',
           filter.copyWith(clearFrom: true),
         ),
       if (filter.to != null)
-        ('To ${_formatFilterDate(filter.to!)}', filter.copyWith(clearTo: true)),
+        (
+          'To ${context.dateFormat.format(filter.to!)}',
+          filter.copyWith(clearTo: true),
+        ),
       if (filter.aircraftLabel != null)
         (filter.aircraftLabel!, filter.copyWith(clearAircraft: true)),
       if (filter.aerodromeIdentifier != null)
@@ -477,9 +480,6 @@ class _ActiveFiltersRow extends StatelessWidget {
     );
   }
 }
-
-String _formatFilterDate(CalendarDate date) =>
-    '${date.day}/${date.month}/${date.year}';
 
 /// The "N flights need attention" banner — 1b's answer to "not current, no
 /// explanation is a bug": every flight it counts is broken out by reason

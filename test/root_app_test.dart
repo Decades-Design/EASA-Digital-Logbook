@@ -9,6 +9,7 @@ import 'package:easa_digital_log/main.dart';
 import 'package:easa_digital_log/ui/providers/flight_records_providers.dart';
 import 'package:easa_digital_log/ui/settings/pilot_record_screen.dart';
 import 'package:easa_digital_log/ui/shell/app_shell.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -87,5 +88,33 @@ void main() {
   ) async {
     expect(await startApp(tester, seeded: true), isNotEmpty);
     expect(find.byType(AddLicenceButton), findsNothing);
+  });
+
+  testWidgets('a date format chosen in Settings reaches the other screens', (
+    tester,
+  ) async {
+    await startApp(tester, seeded: false);
+    await tester.tap(find.text('Settings').last);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('DD-MM-YYYY'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('DD-MM-YYYY'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('YYYY-MM-DD').last);
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(
+      find.text('Edit profile, licences and medicals'),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Edit profile, licences and medicals'));
+    await tester.pumpAndSettle();
+    final dateOfBirth = find.widgetWithText(TextField, 'Date of birth');
+    expect(
+      tester.widget<TextField>(dateOfBirth).decoration!.hintText,
+      'YYYY-MM-DD',
+    );
+    await tester.enterText(dateOfBirth, '19900203');
+    expect(find.text('1990-02-03'), findsOneWidget);
   });
 }

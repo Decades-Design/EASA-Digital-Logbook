@@ -22,6 +22,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
 import '../widgets/detail_row.dart';
 import 'revision_history_screen.dart';
+import '../widgets/date_format.dart';
 
 /// #57's remaining gap: tapping a Logbook row opens raw facts and every
 /// held jurisdiction's derived figures side by side (CLAUDE.md's
@@ -216,7 +217,7 @@ class _Hero extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            _formatUtcDate(flight.offBlocks),
+            context.dateFormat.formatInstant(flight.offBlocks),
             style: theme.textTheme.titleMedium,
           ),
           const SizedBox(height: 4),
@@ -674,25 +675,6 @@ String _countersignatureLabel(CountersignatureStatus status) =>
       CountersignatureStatus.signed => 'Signed',
       CountersignatureStatus.refused => 'Refused',
     };
-
-String _formatUtcDate(UtcInstant instant) {
-  final d = instant.asUtcDateTime;
-  const months = [
-    'January',
-    'February',
-    'March',
-    'April',
-    'May',
-    'June',
-    'July',
-    'August',
-    'September',
-    'October',
-    'November',
-    'December',
-  ];
-  return '${d.day} ${months[d.month - 1]} ${d.year}';
-}
 
 String _formatUtcDateTime(UtcInstant instant) {
   final d = instant.asUtcDateTime;

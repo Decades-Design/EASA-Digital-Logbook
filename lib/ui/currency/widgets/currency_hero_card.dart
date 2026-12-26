@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../domain/currency/currency_dashboard.dart';
 import '../../../domain/model/calendar_date.dart';
 import '../../theme/app_typography.dart';
-import '../../widgets/day_first_date.dart';
+import '../../widgets/date_format.dart';
 import '../currency_status_colors.dart';
 import 'currency_progress_bar.dart';
 import 'currency_rule_row.dart';
@@ -112,7 +112,7 @@ class CurrencyHeroCard extends StatelessWidget {
                   // and lets the date give way instead.
                   Expanded(
                     child: Text(
-                      'expires ${formatDayFirst(expiresOn)}',
+                      'expires ${context.dateFormat.format(expiresOn)}',
                       overflow: TextOverflow.ellipsis,
                       textAlign: TextAlign.right,
                       style: theme.textTheme.bodySmall?.copyWith(

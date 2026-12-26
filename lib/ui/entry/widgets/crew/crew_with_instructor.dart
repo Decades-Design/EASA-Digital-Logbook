@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../domain/model/calendar_date.dart';
-import '../../../widgets/day_first_date.dart';
+import '../../../widgets/date_format.dart';
 import '../../../widgets/licence_number_field.dart';
 import '../../entry_form_types.dart';
 import '../duration_field.dart';
@@ -68,7 +68,7 @@ class CrewWithInstructor extends StatelessWidget {
                 ),
                 child: Text(
                   data.instructorCertExpiry != null
-                      ? _formatDate(data.instructorCertExpiry!)
+                      ? _formatDate(context, data.instructorCertExpiry!)
                       : '—',
                 ),
               ),
@@ -149,5 +149,5 @@ class CrewWithInstructor extends StatelessWidget {
   }
 }
 
-String _formatDate(DateTime d) =>
-    formatDayFirst(CalendarDate(d.year, d.month, d.day));
+String _formatDate(BuildContext context, DateTime d) =>
+    context.dateFormat.format(CalendarDate(d.year, d.month, d.day));

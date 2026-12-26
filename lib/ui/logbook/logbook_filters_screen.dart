@@ -8,7 +8,7 @@ import '../entry/widgets/entry_card.dart';
 import '../entry/widgets/entry_section_label.dart';
 import '../entry/widgets/entry_top_bar.dart';
 import '../providers/aircraft_providers.dart';
-import '../widgets/day_first_date.dart';
+import '../widgets/date_format.dart';
 import 'logbook_filter.dart';
 
 /// #64: the structured side of Logbook's search/filter — date range,
@@ -39,7 +39,7 @@ class _LogbookFiltersScreenState extends ConsumerState<LogbookFiltersScreen> {
   Future<void> _pickDate({required bool isFrom}) async {
     final now = DateTime.now();
     final current = isFrom ? _filter.from : _filter.to;
-    final picked = await showDayFirstDatePicker(
+    final picked = await showAppDatePicker(
       context: context,
       initialDate: current == null
           ? now
@@ -147,7 +147,7 @@ class _LogbookFiltersScreenState extends ConsumerState<LogbookFiltersScreen> {
                                 label: 'From',
                                 onTap: () => _pickDate(isFrom: true),
                                 child: Text(
-                                  _formatDate(_filter.from),
+                                  _formatDate(context, _filter.from),
                                   style: theme.textTheme.bodyMedium,
                                 ),
                               ),
@@ -156,7 +156,7 @@ class _LogbookFiltersScreenState extends ConsumerState<LogbookFiltersScreen> {
                                 label: 'To',
                                 onTap: () => _pickDate(isFrom: false),
                                 child: Text(
-                                  _formatDate(_filter.to),
+                                  _formatDate(context, _filter.to),
                                   style: theme.textTheme.bodyMedium,
                                 ),
                               ),
@@ -405,22 +405,5 @@ class _TriStateRow extends StatelessWidget {
   }
 }
 
-const _months = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'May',
-  'Jun',
-  'Jul',
-  'Aug',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dec',
-];
-
-String _formatDate(CalendarDate? date) {
-  if (date == null) return 'Any';
-  return '${date.day} ${_months[date.month - 1]} ${date.year}';
-}
+String _formatDate(BuildContext context, CalendarDate? date) =>
+    date == null ? 'Any' : context.dateFormat.format(date);

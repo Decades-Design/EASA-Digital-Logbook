@@ -8,7 +8,7 @@ import '../../domain/pilot_record/pilot_profile.dart';
 import '../jurisdiction_display.dart';
 import '../providers/pilot_profile_providers.dart';
 import '../providers/repository_providers.dart';
-import '../widgets/day_first_date.dart';
+import '../widgets/date_format.dart';
 import '../widgets/licence_number_field.dart';
 
 const _easa = 'eu.easa.part-fcl';
@@ -98,8 +98,8 @@ class PilotRecordScreen extends ConsumerWidget {
                         ' · ${row.record.designator}',
                     subtitle:
                         '${_ratingKindLabels[row.record.kind]} · '
-                        'issued ${formatDayFirst(row.record.issueDate)}'
-                        '${row.record.expiryDate == null ? '' : ' · expires ${formatDayFirst(row.record.expiryDate!)}'}',
+                        'issued ${context.dateFormat.format(row.record.issueDate)}'
+                        '${row.record.expiryDate == null ? '' : ' · expires ${context.dateFormat.format(row.record.expiryDate!)}'}',
                     onRemove: () async {
                       await ref
                           .read(heldRatingRepositoryProvider)
@@ -122,7 +122,8 @@ class PilotRecordScreen extends ConsumerWidget {
                     title:
                         '${jurisdictionLabels[row.record.jurisdictionId] ?? row.record.jurisdictionId}'
                         ' · ${_medicalLabels[row.record.certificateClass]}',
-                    subtitle: 'Issued ${formatDayFirst(row.record.issueDate)}',
+                    subtitle:
+                        'Issued ${context.dateFormat.format(row.record.issueDate)}',
                     onRemove: () async {
                       await ref
                           .read(medicalCertificateRepositoryProvider)
@@ -598,7 +599,7 @@ class _Choice<T> extends StatelessWidget {
   );
 }
 
-/// A calendar date typed as `DD-MM-YYYY` or picked. Typing matters here: a
+/// A calendar date typed in the pilot's date format or picked. Typing matters here: a
 /// date of birth is decades of scrolling away in a picker.
 class _DateField extends StatefulWidget {
   const _DateField({
@@ -618,9 +619,15 @@ class _DateField extends StatefulWidget {
 }
 
 class _DateFieldState extends State<_DateField> {
-  late final _controller = TextEditingController(
-    text: widget.value == null ? null : formatDayFirst(widget.value!),
-  );
+  final _controller = TextEditingController();
+
+  /// Here rather than in `initState`, which cannot read the date format.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final value = widget.value;
+    if (value != null) _controller.text = context.dateFormat.format(value);
+  }
 
   @override
   void dispose() {
@@ -630,7 +637,7 @@ class _DateFieldState extends State<_DateField> {
 
   Future<void> _pick() async {
     final current = widget.value;
-    final picked = await showDayFirstDatePicker(
+    final picked = await showAppDatePicker(
       context: context,
       initialDate: current == null
           ? DateTime.now()
@@ -639,24 +646,26 @@ class _DateFieldState extends State<_DateField> {
       lastDate: DateTime(2100),
     );
     if (picked == null) return;
+    if (!mounted) return;
     final date = CalendarDate(picked.year, picked.month, picked.day);
-    _controller.text = formatDayFirst(date);
+    _controller.text = context.dateFormat.format(date);
     widget.onChanged(date);
   }
 
   @override
   Widget build(BuildContext context) {
+    final format = context.dateFormat;
     final malformed =
         _controller.text.trim().length >= 10 &&
-        parseDayFirst(_controller.text) == null;
+        format.parse(_controller.text) == null;
     return TextField(
       controller: _controller,
       keyboardType: TextInputType.datetime,
-      inputFormatters: const [DayFirstDateFormatter()],
-      onChanged: (text) => widget.onChanged(parseDayFirst(text)),
+      inputFormatters: [DateTextFormatter(format)],
+      onChanged: (text) => widget.onChanged(format.parse(text)),
       decoration: InputDecoration(
         labelText: widget.label,
-        hintText: 'DD-MM-YYYY',
+        hintText: format.pattern,
         errorText: malformed ? 'Not a valid date' : widget.error,
         suffixIcon: IconButton(
           icon: const Icon(Icons.calendar_today, size: 18),

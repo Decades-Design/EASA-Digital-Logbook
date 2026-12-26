@@ -1,5 +1,5 @@
 import 'package:easa_digital_log/domain/model/calendar_date.dart';
-import 'package:easa_digital_log/ui/widgets/day_first_date.dart';
+import 'package:easa_digital_log/ui/widgets/date_format.dart';
 import 'package:easa_digital_log/ui/widgets/licence_number_field.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,8 +10,8 @@ TextEditingValue _value(String text, [int? cursor]) => TextEditingValue(
 );
 
 void main() {
-  group('DayFirstDateFormatter', () {
-    const formatter = DayFirstDateFormatter();
+  group('DateTextFormatter', () {
+    const formatter = DateTextFormatter(AppDateFormat.dayFirstDashes);
 
     /// Types [keys] one at a time at the end, the way a phone keyboard does.
     String type(String keys, {String from = ''}) {
@@ -69,21 +69,53 @@ void main() {
     });
   });
 
-  test('a day-first date survives formatting and parsing', () {
+  group('AppDateFormat', () {
     const date = CalendarDate(2025, 4, 3);
-    expect(formatDayFirst(date), '03-04-2025');
-    expect(parseDayFirst('03-04-2025'), date);
-    expect(parseDayFirst('30-02-2025'), isNull);
-    expect(parseDayFirst('2025-04-03'), isNull);
+    const shown = {
+      AppDateFormat.dayFirstDashes: '03-04-2025',
+      AppDateFormat.dayFirstSlashes: '03/04/2025',
+      AppDateFormat.dayFirstDots: '03.04.2025',
+      AppDateFormat.monthFirst: '04/03/2025',
+      AppDateFormat.yearFirst: '2025-04-03',
+    };
+
+    for (final format in AppDateFormat.values) {
+      test('${format.pattern} is written, read back and typed', () {
+        expect(format.format(date), shown[format]);
+        expect(format.parse(shown[format]!), date);
+
+        final digits = shown[format]!.replaceAll(RegExp(r'\D'), '');
+        expect(format.parse(digits), date);
+        var value = _value('');
+        for (final digit in digits.split('')) {
+          value = DateTextFormatter(
+            format,
+          ).formatEditUpdate(value, _value(value.text + digit));
+        }
+        expect(value.text, shown[format]);
+      });
+    }
+
+    test('rejects a day that does not exist and the wrong order', () {
+      const format = AppDateFormat.dayFirstDashes;
+      expect(format.parse('30-02-2025'), isNull);
+      expect(format.parse('2025-04-03'), isNull);
+      expect(format.parse('20250403'), isNull);
+      expect(AppDateFormat.monthFirst.parse('13/04/2025'), isNull);
+    });
   });
 
-  testWidgets('the date picker reads typed dates day first', (tester) async {
+  testWidgets('the date picker reads typed dates in the chosen format', (
+    tester,
+  ) async {
     DateTime? picked;
     await tester.pumpWidget(
       MaterialApp(
+        builder: (_, child) =>
+            DateFormatScope(format: AppDateFormat.dayFirstDots, child: child!),
         home: Builder(
           builder: (context) => TextButton(
-            onPressed: () async => picked = await showDayFirstDatePicker(
+            onPressed: () async => picked = await showAppDatePicker(
               context: context,
               initialDate: DateTime(2025),
               firstDate: DateTime(1900),
@@ -98,7 +130,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byIcon(Icons.edit_outlined));
     await tester.pumpAndSettle();
-    expect(find.text('01-01-2025'), findsOneWidget);
+    expect(find.text('01.01.2025'), findsOneWidget);
 
     await tester.enterText(find.byType(TextField), '03/04/2025');
     await tester.tap(find.text('OK'));

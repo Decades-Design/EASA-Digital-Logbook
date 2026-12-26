@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../domain/model/calendar_date.dart';
 import '../../domain/model/utc_instant.dart';
 import '../../domain/repository/flight_read_repository.dart';
 import '../../io/duplicate_matcher.dart';
@@ -10,10 +9,7 @@ import '../../io/import_pipeline.dart';
 import '../providers/flight_records_providers.dart';
 import '../providers/repository_providers.dart';
 import '../theme/app_colors.dart';
-import '../widgets/day_first_date.dart';
-
-String _formatUtcDate(UtcInstant instant) =>
-    formatDayFirst(CalendarDate.fromUtcInstant(instant));
+import '../widgets/date_format.dart';
 
 String _formatUtcTime(UtcInstant instant) {
   final d = instant.asUtcDateTime;
@@ -359,7 +355,7 @@ class _PreviewRowTile extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '${_formatUtcDate(flight.offBlocks)} · '
+                    '${context.dateFormat.formatInstant(flight.offBlocks)} · '
                     '${row.row.aircraft.registration} · '
                     '${flight.route.join(" → ")}',
                     style: theme.textTheme.bodyMedium,

@@ -13,7 +13,7 @@ import '../providers/easa_export_providers.dart';
 import '../providers/pilot_profile_providers.dart';
 import '../providers/repository_providers.dart';
 import '../theme/app_colors.dart';
-import '../widgets/day_first_date.dart';
+import '../widgets/date_format.dart';
 import '../widgets/licence_number_field.dart';
 
 const _amc1Fcl050ExportFormatLabel = 'AMC1 FCL.050';
@@ -89,7 +89,7 @@ class _Amc1Fcl050ExportScreenState
 
   Future<void> _pickDate({required bool isFrom}) async {
     final initial = (isFrom ? _from : _to) ?? _todayAsCalendarDate();
-    final picked = await showDayFirstDatePicker(
+    final picked = await showAppDatePicker(
       context: context,
       initialDate: DateTime(initial.year, initial.month, initial.day),
       firstDate: DateTime(1900),
@@ -328,7 +328,9 @@ class _Amc1Fcl050ExportScreenState
                     contentPadding: EdgeInsets.zero,
                     title: const Text('From'),
                     subtitle: Text(
-                      from == null ? 'Not set' : formatDayFirst(from),
+                      from == null
+                          ? 'Not set'
+                          : context.dateFormat.format(from),
                     ),
                     trailing: const Icon(Icons.calendar_today),
                     onTap: () => _pickDate(isFrom: true),
@@ -336,7 +338,9 @@ class _Amc1Fcl050ExportScreenState
                   ListTile(
                     contentPadding: EdgeInsets.zero,
                     title: const Text('To'),
-                    subtitle: Text(to == null ? 'Not set' : formatDayFirst(to)),
+                    subtitle: Text(
+                      to == null ? 'Not set' : context.dateFormat.format(to),
+                    ),
                     trailing: const Icon(Icons.calendar_today),
                     onTap: () => _pickDate(isFrom: false),
                   ),

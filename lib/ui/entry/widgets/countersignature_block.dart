@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../../../domain/model/calendar_date.dart';
 import '../../theme/app_colors.dart';
 import '../entry_form_types.dart';
 import 'entry_segmented_choice.dart';
+import '../../widgets/date_format.dart';
 
 /// Always present when shown, never required to save (docs/entry-form.md
 /// §4B/§4C, §8). Covers both the §4B instructor-received/SPIC case and the
@@ -80,7 +82,7 @@ class CountersignatureBlock extends StatelessWidget {
               Expanded(
                 child: Text(
                   sign == SignChoice.now && signedAt != null
-                      ? _formatSignedAt(signedAt!)
+                      ? _formatSignedAt(context, signedAt!)
                       : 'not signed',
                   textAlign: TextAlign.right,
                   overflow: TextOverflow.ellipsis,
@@ -109,22 +111,9 @@ class CountersignatureBlock extends StatelessWidget {
   }
 }
 
-String _formatSignedAt(DateTime t) {
-  const months = [
-    'Jan',
-    'Feb',
-    'Mar',
-    'Apr',
-    'May',
-    'Jun',
-    'Jul',
-    'Aug',
-    'Sep',
-    'Oct',
-    'Nov',
-    'Dec',
-  ];
+String _formatSignedAt(BuildContext context, DateTime t) {
   final hh = t.hour.toString().padLeft(2, '0');
   final mm = t.minute.toString().padLeft(2, '0');
-  return '${t.day} ${months[t.month - 1]} ${t.year} $hh:${mm}Z';
+  final date = context.dateFormat.format(CalendarDate(t.year, t.month, t.day));
+  return '$date $hh:${mm}Z';
 }
