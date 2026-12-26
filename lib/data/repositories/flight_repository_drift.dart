@@ -3,10 +3,12 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 
 import '../../domain/model/flight.dart';
+import '../../domain/model/incomplete_flight.dart';
 import '../../domain/model/utc_instant.dart';
 import '../../domain/repository/flight_repository.dart';
 import '../database.dart';
 import '../mappers/flight_mapper.dart';
+import '../mappers/incomplete_flight_mapper.dart';
 import '../ulid.dart';
 
 class DriftFlightRepository implements FlightRepository {
@@ -321,6 +323,7 @@ class DriftFlightRepository implements FlightRepository {
   Future<String> applyImportBatch({
     required String sourceLabel,
     required List<ImportBatchFlight> flights,
+    List<IncompleteFlight> incomplete = const [],
   }) {
     final batchId = generateUlid();
     return _db.transaction(() async {
@@ -340,9 +343,48 @@ class DriftFlightRepository implements FlightRepository {
           importBatchId: batchId,
         );
       }
+      for (final flight in incomplete) {
+        await _db
+            .into(_db.incompleteFlightsTable)
+            .insert(
+              IncompleteFlightRow(
+                id: generateUlid(),
+                importBatchId: batchId,
+                entry: encodeIncompleteFlight(flight),
+              ),
+            );
+      }
       return batchId;
     });
   }
+
+  @override
+  Future<String> completeIncomplete(
+    String incompleteId,
+    Flight flight, {
+    required String aircraftId,
+  }) {
+    return _db.transaction(() async {
+      final row = await (_db.select(
+        _db.incompleteFlightsTable,
+      )..where((t) => t.id.equals(incompleteId))).getSingleOrNull();
+      if (row == null) {
+        throw StateError('No incomplete flight with id $incompleteId');
+      }
+      final flightId = await createDraft(
+        flight,
+        aircraftId: aircraftId,
+        importBatchId: row.importBatchId,
+      );
+      await deleteIncomplete(incompleteId);
+      return flightId;
+    });
+  }
+
+  @override
+  Future<void> deleteIncomplete(String incompleteId) => (_db.delete(
+    _db.incompleteFlightsTable,
+  )..where((t) => t.id.equals(incompleteId))).go();
 
   @override
   Future<List<ImportBatchSummary>> listImportBatches() async {
@@ -355,12 +397,15 @@ class DriftFlightRepository implements FlightRepository {
       final flightCount = await (_db.select(
         _db.flightsTable,
       )..where((t) => t.importBatchId.equals(batch.id))).get();
+      final incomplete = await (_db.select(
+        _db.incompleteFlightsTable,
+      )..where((t) => t.importBatchId.equals(batch.id))).get();
       summaries.add(
         ImportBatchSummary(
           id: batch.id,
           sourceLabel: batch.sourceLabel,
           importedAt: _fromEpoch(batch.importedAt),
-          flightCount: flightCount.length,
+          flightCount: flightCount.length + incomplete.length,
           undoneAt: batch.undoneAt == null ? null : _fromEpoch(batch.undoneAt!),
         ),
       );
@@ -385,7 +430,9 @@ class DriftFlightRepository implements FlightRepository {
         _db.flightsTable,
       )..where((t) => t.importBatchId.equals(batchId))).get();
 
-      var deletedDrafts = 0;
+      var deletedDrafts = await (_db.delete(
+        _db.incompleteFlightsTable,
+      )..where((t) => t.importBatchId.equals(batchId))).go();
       var tombstonedCommitted = 0;
       for (final flight in batchFlights) {
         if (flight.committedAt == null) {

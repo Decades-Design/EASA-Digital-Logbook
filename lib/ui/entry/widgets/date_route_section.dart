@@ -22,7 +22,8 @@ class DateRouteSection extends StatelessWidget {
     required this.onPickLeg,
   });
 
-  final DateTime date;
+  /// Null when an imported entry has no date and none has been picked yet.
+  final DateTime? date;
   final VoidCallback onTapDate;
   final List<TextEditingController> legControllers;
 
@@ -43,6 +44,7 @@ class DateRouteSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final ink = context.inkTiers;
+    final date = this.date;
 
     return EntrySection(
       label: 'Date & route',
@@ -53,9 +55,11 @@ class DateRouteSection extends StatelessWidget {
               label: 'Date',
               onTap: onTapDate,
               child: Text(
-                context.dateFormat.format(
-                  CalendarDate(date.year, date.month, date.day),
-                ),
+                date == null
+                    ? 'Not set'
+                    : context.dateFormat.format(
+                        CalendarDate(date.year, date.month, date.day),
+                      ),
                 style: theme.textTheme.titleMedium,
               ),
             ),

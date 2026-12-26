@@ -1,3 +1,4 @@
+import 'package:drift/drift.dart' show DatabaseConnection;
 import 'package:drift/native.dart';
 import 'package:easa_digital_log/data/database.dart';
 import 'package:easa_digital_log/data/repositories/aircraft_repository.dart';
@@ -84,7 +85,12 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    final db = AppDatabase(NativeDatabase.memory());
+    final db = AppDatabase(
+      DatabaseConnection(
+        NativeDatabase.memory(),
+        closeStreamsSynchronously: true,
+      ),
+    );
     addTearDown(db.close);
     await AircraftRepository(db).upsert(_aircraft, id: 'aircraft-1');
 

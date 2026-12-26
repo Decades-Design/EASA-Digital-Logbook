@@ -12,6 +12,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
 import '../widgets/large_title_scaffold.dart';
 import 'flight_detail_screen.dart';
+import 'incomplete_flights.dart';
 import 'logbook_filter.dart';
 import 'logbook_filters_screen.dart';
 import 'logbook_view_model.dart';
@@ -136,10 +137,20 @@ class _LogbookScreenState extends ConsumerState<LogbookScreen> {
     if (drafts.isEmpty && committed.isEmpty && _filter.isEmpty) {
       return const Scaffold(
         body: SafeArea(
-          child: EmptyStateMessage(
-            icon: Icons.menu_book_outlined,
-            headline: 'No flights logged yet',
-            caption: 'Flights you log will appear here, newest first.',
+          child: Column(
+            children: [
+              IncompleteFlightsNotice(
+                consequence: 'Tap to fill in what is missing.',
+                margin: EdgeInsets.fromLTRB(16, 12, 16, 0),
+              ),
+              Expanded(
+                child: EmptyStateMessage(
+                  icon: Icons.menu_book_outlined,
+                  headline: 'No flights logged yet',
+                  caption: 'Flights you log will appear here, newest first.',
+                ),
+              ),
+            ],
           ),
         ),
       );
@@ -188,6 +199,11 @@ class _LogbookScreenState extends ConsumerState<LogbookScreen> {
                 onClearAll: _clearAll,
               ),
             ),
+          const SliverToBoxAdapter(
+            child: IncompleteFlightsNotice(
+              consequence: 'Not counted above. Tap to fill in what is missing.',
+            ),
+          ),
           if (drafts.isNotEmpty || awaitingSignatureCount > 0)
             SliverToBoxAdapter(
               child: _AttentionBanner(
@@ -485,11 +501,8 @@ class _ActiveFiltersRow extends StatelessWidget {
 /// explanation is a bug": every flight it counts is broken out by reason
 /// rather than folded into one number.
 ///
-/// Only drafts and awaiting-signature are real, queryable reasons right now
-/// — the fixture this replaces also counted a "needs information" bucket
-/// (e.g. a draft missing its landings), but that has no real domain concept
-/// backing it yet (no validation surfaces "this flight is incomplete"), so
-/// it's dropped rather than reported as a fabricated zero.
+/// Entries needing information are not here: they are not flights yet, so they
+/// have their own [IncompleteFlightsNotice].
 class _AttentionBanner extends StatelessWidget {
   const _AttentionBanner({
     required this.draftCount,

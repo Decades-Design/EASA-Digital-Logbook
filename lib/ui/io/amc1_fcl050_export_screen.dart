@@ -9,6 +9,7 @@ import '../../domain/pilot_record/pilot_profile.dart';
 import '../../domain/repository/export_record_repository.dart';
 import '../../export/amc1_fcl050_export_plan.dart';
 import '../../export/amc1_fcl050_layout.dart';
+import '../logbook/incomplete_flights.dart';
 import '../providers/easa_export_providers.dart';
 import '../providers/pilot_profile_providers.dart';
 import '../providers/repository_providers.dart';
@@ -305,6 +306,10 @@ class _Amc1Fcl050ExportScreenState
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(20, 0, 20, 96),
                 children: [
+                  const IncompleteFlightsNotice(
+                    consequence: 'Left out of this export until filled in.',
+                    margin: EdgeInsets.only(bottom: 16),
+                  ),
                   TextField(
                     controller: _holderNameController,
                     decoration: const InputDecoration(

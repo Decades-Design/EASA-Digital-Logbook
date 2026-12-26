@@ -1,5 +1,6 @@
 import '../domain/model/aircraft.dart';
 import '../domain/model/flight.dart';
+import '../domain/model/incomplete_flight.dart';
 
 /// One flight parsed out of a vendor import file, mapped onto this app's own
 /// domain model — [Flight] and [Aircraft] *are* the "canonical internal
@@ -47,6 +48,27 @@ class CanonicalImportRow {
   /// pilot commits to importing it. Never used to *block* the import, the
   /// same non-blocking spirit as #105's qualification-gap warning.
   final List<String> reviewNotes;
+}
+
+/// One source row that is a real flight but lacks a fact every [Flight] must
+/// have. Imported as an [IncompleteFlight] for the pilot to finish, rather
+/// than rejected or padded out with a guess.
+class IncompleteImportRow {
+  const IncompleteImportRow({
+    required this.sourceRowNumber,
+    required this.flight,
+    this.aircraft,
+  });
+
+  /// See [CanonicalImportRow.sourceRowNumber].
+  final int sourceRowNumber;
+  final IncompleteFlight flight;
+
+  /// Null when the source does not say enough to describe the aircraft.
+  final Aircraft? aircraft;
+
+  List<RequiredFact> get missing =>
+      flight.missing(aircraftKnown: aircraft != null);
 }
 
 /// Folds [unmappedFields] into [remarks] as human-readable `label: value`

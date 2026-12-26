@@ -73,20 +73,22 @@ OperatingSurface _parseOperatingSurface(String easaClass, String faaClass) {
 bool _bool(Map<String, String> row, String column) =>
     (row[column] ?? '').toLowerCase() == 'true';
 
+/// Whether [typeRow], a row of the aircraft-types export, is an FSTD.
+bool isGarminSimulator(Map<String, String>? typeRow) =>
+    typeRow != null && _bool(typeRow, 'Simulator');
+
 /// Maps one aircraft-type [row] to a real [Aircraft], or returns `null`
 /// when it represents a simulator/FTD device rather than a real aircraft
 /// (`Simulator` == `true`) or is missing the bare minimum (`Name` and
 /// `Manufacturer`) to construct one at all.
 ///
-/// The caller ([GarminAdapter]) is responsible for turning a `null` here
-/// into a per-row [ImportRowError] for whichever flights reference this
-/// type — the gap is real and belongs in front of the pilot, not silently
-/// dropped, the same policy `foreflight_aircraft_mapper.dart` documents for
-/// ForeFlight's equivalent case.
+/// The caller ([GarminAdapter]) is responsible for putting a `null` here in
+/// front of the pilot: an [ImportRowError] for a simulator, otherwise an
+/// incomplete flight whose aircraft is still to be chosen.
 GarminAircraftMapping? mapGarminAircraft(Map<String, String> row) {
   final name = row['Name'] ?? '';
   if (name.isEmpty) return null;
-  if (_bool(row, 'Simulator')) return null;
+  if (isGarminSimulator(row)) return null;
 
   final manufacturer = row['Manufacturer'] ?? '';
   if (manufacturer.isEmpty) return null;

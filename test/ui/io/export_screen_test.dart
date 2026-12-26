@@ -41,6 +41,10 @@ class _FakeFlightReadRepository implements FlightReadRepository {
   Stream<List<FlightRecord>> watchDrafts() => throw UnimplementedError();
 
   @override
+  Stream<List<IncompleteFlightRecord>> watchIncomplete() =>
+      Stream.value(const []);
+
+  @override
   Future<FlightRecord?> findDraft(String flightId) =>
       throw UnimplementedError();
 

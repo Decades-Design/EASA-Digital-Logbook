@@ -707,6 +707,9 @@ void main() {
     expect(flightRows.single.committedAt, 5000);
     expect(flightRows.single.sealedByExportId, isNull);
 
+    // v11's own step runs on the same upgrade.
+    expect(await db.select(db.incompleteFlightsTable).get(), isEmpty);
+
     final pilotProfiles = PilotProfileRepository(db);
     final profile = await pilotProfiles.find();
     expect(profile?.holderName, isNull);

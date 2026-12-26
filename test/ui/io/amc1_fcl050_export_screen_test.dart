@@ -31,6 +31,10 @@ class _FakeFlightReadRepository implements FlightReadRepository {
   Stream<List<FlightRecord>> watchDrafts() => Stream.value(const []);
 
   @override
+  Stream<List<IncompleteFlightRecord>> watchIncomplete() =>
+      Stream.value(const []);
+
+  @override
   Future<ProjectedFlight?> find(
     String flightId, {
     required Projection projection,

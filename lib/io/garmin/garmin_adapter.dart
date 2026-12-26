@@ -14,10 +14,11 @@ import 'garmin_flight_mapper.dart';
 /// quantities rather than this app's raw facts — see
 /// `garmin_flight_mapper.dart` for the reverse-projection judgement calls
 /// and why each one appends a review note. Garmin also allows a flight to
-/// be logged with only a decimal total duration and no block times at
-/// all; per the project owner's own call on #71, such a row is rejected
-/// outright rather than given a fabricated off/on-blocks time that never
-/// happened — see `garmin_flight_mapper.dart`'s `_blockTimes`.
+/// be logged with only take-off and landing times, or only a decimal total
+/// duration. Such a row is imported as incomplete, for the pilot to finish,
+/// rather than given an off/on-blocks time that never happened — see
+/// `garmin_flight_mapper.dart`'s `_times`. A simulator row is still an error:
+/// it is not a flight with something missing.
 class GarminAdapter implements ImportAdapter {
   /// Key for the aircraft-types export in [parse]'s `sources`.
   static const aircraftTypesKey = 'aircraftTypes';
@@ -84,6 +85,7 @@ class GarminAdapter implements ImportAdapter {
 
     final aircraftByRegistration = <String, GarminAircraftMapping>{};
     final rows = <CanonicalImportRow>[];
+    final incomplete = <IncompleteImportRow>[];
     final errors = <ImportRowError>[];
 
     for (var i = 0; i < flightRows.length; i++) {
@@ -93,10 +95,22 @@ class GarminAdapter implements ImportAdapter {
       final registration = row['Aircraft ID'] ?? '';
 
       var aircraftMapping = aircraftByRegistration[registration];
-      if (aircraftMapping == null && registration.isNotEmpty) {
-        final typeRow = typesByName[row['Aircraft Type'] ?? ''];
+      if (aircraftMapping == null) {
+        final type = row['Aircraft Type'] ?? '';
+        final typeRow = typesByName[type];
+        if (isGarminSimulator(typeRow)) {
+          errors.add(
+            ImportRowError(
+              rowNumber: sourceRowNumber,
+              message:
+                  'Aircraft Type "$type" is a simulator/FTD device. FSTD '
+                  'sessions are not supported by this app yet.',
+            ),
+          );
+          continue;
+        }
         final mapped = typeRow == null ? null : mapGarminAircraft(typeRow);
-        if (mapped != null) {
+        if (mapped != null && registration.isNotEmpty) {
           aircraftMapping = GarminAircraftMapping(
             aircraft: mapped.aircraft.copyWith(registration: registration),
             reviewNotes: mapped.reviewNotes,
@@ -110,9 +124,13 @@ class GarminAdapter implements ImportAdapter {
         aircraft: aircraftMapping?.aircraft,
       );
 
-      if (mapped.error != null) {
-        errors.add(
-          ImportRowError(rowNumber: sourceRowNumber, message: mapped.error!),
+      if (mapped.incomplete case final flight?) {
+        incomplete.add(
+          IncompleteImportRow(
+            sourceRowNumber: sourceRowNumber,
+            flight: flight,
+            aircraft: aircraftMapping?.aircraft,
+          ),
         );
         continue;
       }
@@ -130,6 +148,10 @@ class GarminAdapter implements ImportAdapter {
       );
     }
 
-    return ImportParseResult(rows: rows, errors: errors);
+    return ImportParseResult(
+      rows: rows,
+      incomplete: incomplete,
+      errors: errors,
+    );
   }
 }

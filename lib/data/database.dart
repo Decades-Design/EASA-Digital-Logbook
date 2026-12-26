@@ -11,6 +11,7 @@ import 'tables/export_record_table.dart';
 import 'tables/flight_tables.dart';
 import 'tables/held_qualification_tables.dart';
 import 'tables/import_batch_table.dart';
+import 'tables/incomplete_flight_table.dart';
 import 'tables/pilot_record_tables.dart';
 
 part 'database.g.dart';
@@ -30,6 +31,7 @@ part 'database.g.dart';
     HeldAircraftQualificationsTable,
     HeldRatingsTable,
     ImportBatchesTable,
+    IncompleteFlightsTable,
     ExportRecordsTable,
     CsvMappingProfilesTable,
   ],
@@ -38,7 +40,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 
   @override
-  int get schemaVersion => 10;
+  int get schemaVersion => 11;
 
   // SQLite does not enforce foreign keys — including this schema's
   // `onDelete: KeyAction.cascade` on the flight/aircraft child tables —
@@ -149,6 +151,11 @@ class AppDatabase extends _$AppDatabase {
           pilotProfileTable,
           pilotProfileTable.primaryLicenceNumber,
         );
+      }
+      // Adds incomplete_flights: imported entries waiting for a missing fact.
+      // It references import_batches, which exists by v8 on every path here.
+      if (from < 11) {
+        await m.createTable(incompleteFlightsTable);
       }
     },
     beforeOpen: (details) async {

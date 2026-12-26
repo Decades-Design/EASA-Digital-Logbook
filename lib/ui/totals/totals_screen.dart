@@ -11,6 +11,7 @@ import '../../domain/repository/flight_read_repository.dart';
 import '../../domain/totals/totals_summary.dart';
 import '../aerodromes/aerodromes_screen.dart';
 import '../jurisdiction_display.dart';
+import '../logbook/incomplete_flights.dart';
 import '../providers/aerodrome_providers.dart';
 import '../providers/flight_records_providers.dart';
 import '../providers/jurisdiction_projection_providers.dart';
@@ -198,6 +199,10 @@ class _TotalsScreenState extends ConsumerState<TotalsScreen> {
                     controller: _scrollController,
                     padding: EdgeInsets.zero,
                     children: [
+                      const IncompleteFlightsNotice(
+                        consequence: 'Not counted in these totals.',
+                        margin: EdgeInsets.fromLTRB(16, 12, 16, 0),
+                      ),
                       _RecentSection(flights: flights, today: _today),
                       _FunctionSection(
                         flights: flights,

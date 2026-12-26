@@ -1,3 +1,4 @@
+import 'package:drift/drift.dart' show DatabaseConnection;
 import 'package:drift/native.dart';
 import 'package:easa_digital_log/data/database.dart';
 import 'package:easa_digital_log/domain/repository/flight_read_repository.dart';
@@ -16,7 +17,12 @@ const _csv =
 
 void main() {
   Future<void> pumpScreen(WidgetTester tester) async {
-    final db = AppDatabase(NativeDatabase.memory());
+    final db = AppDatabase(
+      DatabaseConnection(
+        NativeDatabase.memory(),
+        closeStreamsSynchronously: true,
+      ),
+    );
     addTearDown(db.close);
 
     await tester.pumpWidget(

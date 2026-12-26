@@ -9,6 +9,7 @@ import '../../domain/model/calendar_date.dart';
 import '../../domain/repository/export_record_repository.dart';
 import '../../domain/repository/flight_read_repository.dart';
 import '../../io/export_formats.dart';
+import '../logbook/incomplete_flights.dart';
 import '../providers/foreflight_export_providers.dart';
 import '../providers/repository_providers.dart';
 import '../theme/app_colors.dart';
@@ -167,6 +168,10 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(20, 0, 20, 96),
                 children: [
+                  const IncompleteFlightsNotice(
+                    consequence: 'Left out of this export until filled in.',
+                    margin: EdgeInsets.only(bottom: 16),
+                  ),
                   Text(
                     'Choose a date range to export. Only committed flights '
                     'are included.',

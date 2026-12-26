@@ -28,9 +28,9 @@ const _aircraft = Aircraft(
 UtcInstant? _instant(EditFormState state, DateTimeComponents? components) {
   if (components == null) return null;
   return UtcInstant.utc(
-    state.date.year,
-    state.date.month,
-    state.date.day,
+    state.date!.year,
+    state.date!.month,
+    state.date!.day,
     components.$1,
     components.$2,
   );
@@ -48,7 +48,7 @@ Flight _rebuild(EditFormState state, Aircraft aircraft) {
       onBlocks: _instant(state, state.onBlocks)!,
       takeoff: _instant(state, state.takeoff),
       landing: _instant(state, state.landing),
-      crew: state.crew,
+      crew: state.crew!,
       isStudent: false,
       soloEndorsementHeld: true,
       endorsingInstructorName: '',

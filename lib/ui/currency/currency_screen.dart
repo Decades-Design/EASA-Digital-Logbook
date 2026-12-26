@@ -11,6 +11,7 @@ import '../../domain/pilot_record/held_qualification_records.dart';
 import '../../domain/pilot_record/medical_certificate_validity.dart';
 import '../../domain/repository/flight_read_repository.dart';
 import '../jurisdiction_display.dart';
+import '../logbook/incomplete_flights.dart';
 import '../providers/currency_providers.dart';
 import '../providers/flight_records_providers.dart';
 import '../providers/pilot_profile_providers.dart';
@@ -188,6 +189,9 @@ class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
           child: Column(
             children: [
               header,
+              const IncompleteFlightsNotice(
+                consequence: 'Not counted towards currency.',
+              ),
               const Expanded(
                 child: EmptyStateMessage(
                   icon: Icons.verified_outlined,
@@ -217,6 +221,9 @@ class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
                 child: Column(
                   children: [
                     header,
+                    const IncompleteFlightsNotice(
+                      consequence: 'Not counted towards currency.',
+                    ),
                     if (heroRows.isNotEmpty) ...[
                       // A fixed-height `SizedBox` here (this row's earlier
                       // approach) clips at any text scale taller than the

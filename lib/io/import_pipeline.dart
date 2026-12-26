@@ -1,4 +1,5 @@
 import '../data/repositories/aircraft_repository.dart';
+import '../domain/model/aircraft.dart';
 import '../domain/repository/flight_read_repository.dart';
 import '../domain/repository/flight_repository.dart';
 import 'canonical_import_row.dart';
@@ -17,15 +18,28 @@ class ImportPreviewRow {
   final DuplicateMatch? duplicate;
 }
 
+/// [ImportPreviewRow]'s counterpart for a row missing a required fact.
+class ImportPreviewIncompleteRow {
+  const ImportPreviewIncompleteRow({required this.row, this.duplicate});
+
+  final IncompleteImportRow row;
+  final DuplicateMatch? duplicate;
+}
+
 /// Everything a preview screen (not yet built — #73 scopes this PR to the
 /// data/orchestration layer) needs to show: every mappable row with its
 /// duplicate verdict, and every row that failed to map at all. Building
 /// this touches no database — [existingFlights] is supplied by the caller,
 /// already fetched.
 class ImportPreview {
-  const ImportPreview({required this.rows, required this.errors});
+  const ImportPreview({
+    required this.rows,
+    required this.errors,
+    this.incomplete = const [],
+  });
 
   final List<ImportPreviewRow> rows;
+  final List<ImportPreviewIncompleteRow> incomplete;
   final List<ImportRowError> errors;
 }
 
@@ -36,6 +50,7 @@ class ImportPreview {
 ImportPreview buildImportPreview({
   required ImportParseResult parseResult,
   required List<FlightRecord> existingFlights,
+  List<IncompleteFlightRecord> existingIncomplete = const [],
 }) {
   final matches = findDuplicates(
     incoming: parseResult.rows,
@@ -46,11 +61,22 @@ ImportPreview buildImportPreview({
       for (var i = 0; i < parseResult.rows.length; i++)
         ImportPreviewRow(row: parseResult.rows[i], duplicate: matches[i]),
     ],
+    incomplete: [
+      for (final row in parseResult.incomplete)
+        ImportPreviewIncompleteRow(
+          row: row,
+          duplicate: findIncompleteDuplicate(
+            candidate: row.flight,
+            existingFlights: existingFlights,
+            existingIncomplete: existingIncomplete,
+          ),
+        ),
+    ],
     errors: parseResult.errors,
   );
 }
 
-/// Commits [rows] as one all-or-nothing import batch (#73).
+/// Commits [rows] and [incomplete] as one all-or-nothing import batch (#73).
 ///
 /// Resolves each row's [CanonicalImportRow.aircraft] to a stored aircraft
 /// id, reusing an existing registration's id
@@ -69,6 +95,7 @@ ImportPreview buildImportPreview({
 /// pure and this function's own transaction keeps atomic.
 Future<String> applyImport({
   required List<CanonicalImportRow> rows,
+  List<IncompleteImportRow> incomplete = const [],
   required String sourceLabel,
   required AircraftRepository aircraftRepository,
   required FlightRepository flightRepository,
@@ -76,20 +103,27 @@ Future<String> applyImport({
   final aircraftIdByRegistration = <String, String>{};
   final batchFlights = <ImportBatchFlight>[];
 
+  Future<String> resolve(Aircraft aircraft) async =>
+      aircraftIdByRegistration[aircraft.registration] ??=
+          await aircraftRepository.findIdByRegistration(
+            aircraft.registration,
+          ) ??
+          await aircraftRepository.upsert(aircraft);
+
   for (final row in rows) {
-    final registration = row.aircraft.registration;
-    var aircraftId = aircraftIdByRegistration[registration];
-    if (aircraftId == null) {
-      aircraftId =
-          await aircraftRepository.findIdByRegistration(registration) ??
-          await aircraftRepository.upsert(row.aircraft);
-      aircraftIdByRegistration[registration] = aircraftId;
-    }
-    batchFlights.add((flight: row.flight, aircraftId: aircraftId));
+    batchFlights.add((
+      flight: row.flight,
+      aircraftId: await resolve(row.aircraft),
+    ));
+  }
+  // Stored now, so the entry form recognises the registration later.
+  for (final row in incomplete) {
+    if (row.aircraft case final aircraft?) await resolve(aircraft);
   }
 
   return flightRepository.applyImportBatch(
     sourceLabel: sourceLabel,
     flights: batchFlights,
+    incomplete: [for (final row in incomplete) row.flight],
   );
 }

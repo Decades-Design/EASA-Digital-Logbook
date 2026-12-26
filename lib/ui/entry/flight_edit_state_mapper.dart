@@ -19,6 +19,7 @@ import '../../domain/model/calendar_date.dart';
 import '../../domain/model/countersignature.dart';
 import '../../domain/model/flight.dart';
 import '../../domain/model/flight_duration.dart';
+import '../../domain/model/incomplete_flight.dart';
 import '../../domain/model/instructor_presence.dart';
 import '../../domain/model/pilot_capacity.dart';
 import '../../domain/model/utc_instant.dart';
@@ -26,16 +27,17 @@ import 'entry_form_types.dart';
 import 'widgets/crew/crew_selection.dart';
 
 /// The wizard's own answers, reconstructed from a stored [Flight] — one
-/// field per piece of state `NewFlightScreen` needs to prefill.
+/// field per piece of state `NewFlightScreen` needs to prefill. The date,
+/// block times and crew are null only for an [IncompleteFlight].
 class EditFormState {
   const EditFormState({
-    required this.date,
+    this.date,
     required this.route,
-    required this.offBlocks,
-    required this.onBlocks,
+    this.offBlocks,
+    this.onBlocks,
     this.takeoff,
     this.landing,
-    required this.crew,
+    this.crew,
     required this.arrangement,
     required this.instructorName,
     required this.instructorLicence,
@@ -69,14 +71,14 @@ class EditFormState {
     required this.remarks,
   });
 
-  final CalendarDate date;
+  final CalendarDate? date;
   final List<String> route;
-  final DateTimeComponents offBlocks;
-  final DateTimeComponents onBlocks;
+  final DateTimeComponents? offBlocks;
+  final DateTimeComponents? onBlocks;
   final DateTimeComponents? takeoff;
   final DateTimeComponents? landing;
 
-  final CrewSelection crew;
+  final CrewSelection? crew;
 
   final InstructorArrangement arrangement;
   final String instructorName;
@@ -198,7 +200,11 @@ EditFormResolution resolveEditFormState(Flight flight, Aircraft aircraft) {
     }
   }
 
-  final resolution = _resolveCrew(flight, capacity);
+  final resolution = _resolveCrew(
+    capacity,
+    otherPilotName: flight.otherPilotName,
+    carryingPassengers: flight.carryingPassengers,
+  );
   if (resolution == null) {
     return EditFormUnsupported(EditUnsupportedReason.unrecognisedCapacityShape);
   }
@@ -270,6 +276,70 @@ EditFormResolution resolveEditFormState(Flight flight, Aircraft aircraft) {
   );
 }
 
+/// [resolveEditFormState] for an entry that is still missing facts: whatever
+/// it has, with the rest left null for the pilot. Always possible, unlike for
+/// a stored flight, because a crew arrangement the wizard has no question for
+/// just leaves [EditFormState.crew] unanswered — `NewFlightScreen` then keeps
+/// the imported capacity unless the pilot answers it.
+EditFormState incompleteFormState(IncompleteFlight flight) {
+  final capacity = flight.capacity;
+  final representable =
+      capacity != null &&
+      !capacity.actingAsInstructor &&
+      !capacity.actingAsExaminer;
+  final crew = representable
+      ? _resolveCrew(
+          capacity,
+          otherPilotName: flight.otherPilotName,
+          carryingPassengers: false,
+        )
+      : null;
+  DateTimeComponents? time(UtcInstant? instant) =>
+      instant == null ? null : _components(instant);
+
+  return EditFormState(
+    date: flight.date,
+    route: flight.route,
+    offBlocks: time(flight.offBlocks),
+    onBlocks: time(flight.onBlocks),
+    takeoff: time(flight.takeoff),
+    landing: time(flight.landing),
+    crew: crew?.$1,
+    arrangement: crew?.$2 ?? InstructorArrangement.receivingInstruction,
+    instructorName: capacity?.instructor?.name ?? '',
+    instructorLicence: capacity?.instructor?.credentialNumber ?? '',
+    instructorCredentialExpiry: capacity?.instructor?.credentialExpiry,
+    command: crew?.$3 ?? CommandChoice.me,
+    flying: crew?.$4 ?? FlyingChoice.me,
+    multiPilotOperation: crew?.$5 ?? false,
+    otherPilotRole: crew?.$6,
+    picusClaimed: crew?.$7 ?? false,
+    picInterventionNotRequired: crew?.$8 ?? false,
+    otherManipulationTime: crew?.$9,
+    otherPilotPassengers: crew?.$10 ?? false,
+    instructorSoleManipulator: crew?.$11 ?? true,
+    instructorManipulationTime: crew?.$12,
+    instructorPassengers: crew?.$13 ?? false,
+    purpose: crew?.$14,
+    otherPilotName: flight.otherPilotName ?? '',
+    otherPilotLicence: '',
+    sign: SignChoice.defer,
+    ifrFlightPlanFiled: false,
+    actualInstrumentTime: flight.actualInstrumentTime,
+    simulatedInstrumentTime: flight.simulatedInstrumentTime,
+    approaches: List.of(flight.approaches),
+    holdingProceduresCount: flight.holdingProceduresCount,
+    trackingPerformed: flight.trackingPerformed,
+    takeoffsDay: flight.takeoffs.dayFullStop + flight.takeoffs.dayTouchAndGo,
+    takeoffsNight:
+        flight.takeoffs.nightFullStop + flight.takeoffs.nightTouchAndGo,
+    landingsDay: flight.landings.dayFullStop + flight.landings.dayTouchAndGo,
+    landingsNight:
+        flight.landings.nightFullStop + flight.landings.nightTouchAndGo,
+    remarks: flight.remarks,
+  );
+}
+
 typedef _CrewResolution = (
   CrewSelection,
   InstructorArrangement,
@@ -292,7 +362,11 @@ typedef _CrewResolution = (
 /// (a passenger-carrying flight and a "with another pilot, no role picked,
 /// not counted as passengers" flight can collapse to near-identical stored
 /// facts) and how it's resolved.
-_CrewResolution? _resolveCrew(Flight flight, PilotCapacity capacity) {
+_CrewResolution? _resolveCrew(
+  PilotCapacity capacity, {
+  required String? otherPilotName,
+  required bool carryingPassengers,
+}) {
   const defaultArrangement = InstructorArrangement.receivingInstruction;
   const defaultCommand = CommandChoice.me;
   const defaultFlying = FlyingChoice.me;
@@ -323,7 +397,7 @@ _CrewResolution? _resolveCrew(Flight flight, PilotCapacity capacity) {
       false,
       receiving ? capacity.soleManipulator : true,
       receiving ? capacity.manipulationTime : null,
-      flight.carryingPassengers,
+      carryingPassengers,
       purpose,
     );
   }
@@ -331,8 +405,8 @@ _CrewResolution? _resolveCrew(Flight flight, PilotCapacity capacity) {
   final looksLikeOtherPilot =
       capacity.otherPilotRole != null ||
       capacity.picusClaimed ||
-      (flight.otherPilotName?.isNotEmpty ?? false) ||
-      (!capacity.soleOccupant && !flight.carryingPassengers);
+      (otherPilotName?.isNotEmpty ?? false) ||
+      (!capacity.soleOccupant && !carryingPassengers);
   if (looksLikeOtherPilot) {
     return (
       CrewSelection.withOtherPilot,
@@ -348,7 +422,7 @@ _CrewResolution? _resolveCrew(Flight flight, PilotCapacity capacity) {
       capacity.picusClaimed,
       capacity.picInterventionNotRequired,
       capacity.manipulationTime,
-      flight.carryingPassengers,
+      carryingPassengers,
       true,
       null,
       false,

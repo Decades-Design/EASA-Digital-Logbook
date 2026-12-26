@@ -91,6 +91,10 @@ Off blocks  [ 09:15 ]      On blocks  [ 10:45 ]        1:30
 
 A flight can always be saved incomplete.
 
+- An **imported** entry can lack facts a stored flight must have (block times, most often). It is
+  kept apart as an `IncompleteFlight`, listed under "Needs information", and becomes a draft once
+  completed. Missing times are never inferred from take-off and landing.
+
 - **Save draft** is a peer of **Save**, not a hidden option.
 - Drafts appear in the flight list with a distinct marker and are excluded from all totals,
   currency evaluation and exports.

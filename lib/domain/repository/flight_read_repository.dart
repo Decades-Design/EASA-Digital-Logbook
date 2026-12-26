@@ -3,6 +3,7 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 import '../model/aircraft.dart';
 import '../model/calendar_date.dart';
 import '../model/flight.dart';
+import '../model/incomplete_flight.dart';
 import '../model/utc_instant.dart';
 import '../projection/projection.dart';
 import '../projection/projection_result.dart';
@@ -20,6 +21,14 @@ abstract class FlightRecord with _$FlightRecord {
     required Flight flight,
     required Aircraft aircraft,
   }) = _FlightRecord;
+}
+
+/// A stored [IncompleteFlight] and its id.
+class IncompleteFlightRecord {
+  const IncompleteFlightRecord({required this.id, required this.flight});
+
+  final String id;
+  final IncompleteFlight flight;
 }
 
 /// A [FlightRecord] plus the derived quantities [Projection.project]
@@ -88,6 +97,10 @@ abstract class FlightReadRepository {
 
   /// Draft flights, raw facts only — no jurisdiction, nothing to project.
   Stream<List<FlightRecord>> watchDrafts();
+
+  /// Imported entries still missing a required fact, in import order. Never
+  /// part of [watchDrafts] or [watchFlights]: they are not flights yet.
+  Stream<List<IncompleteFlightRecord>> watchIncomplete();
 
   /// A single draft by id. Null if [flightId] names a committed flight or
   /// does not exist.

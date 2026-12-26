@@ -21,9 +21,16 @@ class ImportRowError {
 /// half-populated in [rows] (#74: "per-row validation with no silent
 /// coercion").
 class ImportParseResult {
-  const ImportParseResult({required this.rows, required this.errors});
+  const ImportParseResult({
+    required this.rows,
+    required this.errors,
+    this.incomplete = const [],
+  });
 
   final List<CanonicalImportRow> rows;
+
+  /// Rows that can be kept but need more information before they count.
+  final List<IncompleteImportRow> incomplete;
   final List<ImportRowError> errors;
 
   bool get hasErrors => errors.isNotEmpty;

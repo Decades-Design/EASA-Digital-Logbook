@@ -12,6 +12,14 @@ final draftFlightRecordsProvider = StreamProvider<List<FlightRecord>>((ref) {
   return ref.watch(flightReadRepositoryProvider).watchDrafts();
 });
 
+/// Imported entries still missing a required fact. Kept apart from every
+/// provider below, none of which may count them.
+final incompleteFlightsProvider = StreamProvider<List<IncompleteFlightRecord>>((
+  ref,
+) {
+  return ref.watch(flightReadRepositoryProvider).watchIncomplete();
+});
+
 /// Committed (active, non-tombstoned) flights, projected under [key]'s
 /// [JurisdictionProjection] then unwrapped back to plain [FlightRecord]s —
 /// a screen that only needs the raw facts (Logbook's chronological list)

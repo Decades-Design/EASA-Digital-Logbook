@@ -9,6 +9,7 @@ import '../../domain/repository/flight_read_repository.dart';
 import '../database.dart';
 import '../flight_history.dart';
 import '../mappers/flight_mapper.dart';
+import '../mappers/incomplete_flight_mapper.dart';
 import '../tables/flight_tables.dart';
 import 'aircraft_repository.dart';
 
@@ -142,6 +143,21 @@ class DriftFlightReadRepository implements FlightReadRepository {
 
     return statement.watch().asyncMap(
       (rows) async => [for (final row in rows) await _recordFromRow(row)],
+    );
+  }
+
+  @override
+  Stream<List<IncompleteFlightRecord>> watchIncomplete() {
+    final statement = _db.select(_db.incompleteFlightsTable)
+      ..orderBy([(t) => OrderingTerm.asc(t.id)]);
+    return statement.watch().map(
+      (rows) => [
+        for (final row in rows)
+          IncompleteFlightRecord(
+            id: row.id,
+            flight: decodeIncompleteFlight(row.entry),
+          ),
+      ],
     );
   }
 

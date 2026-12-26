@@ -11,6 +11,7 @@ import '../../domain/model/aerodrome_directory.dart';
 import '../../domain/model/aircraft.dart';
 import '../../domain/model/flight.dart';
 import '../../domain/model/flight_duration.dart';
+import '../../domain/model/incomplete_flight.dart';
 import '../../domain/model/pilot_capacity.dart';
 import '../../domain/model/utc_instant.dart';
 import '../../domain/primitives/default_primitives.dart';
@@ -29,6 +30,7 @@ import 'fleet.dart';
 import 'flight_diff.dart';
 import 'flight_draft_mapper.dart';
 import 'flight_edit_state_mapper.dart';
+import 'missing_facts_label.dart';
 import 'widgets/aircraft_section.dart';
 import 'widgets/committed_edit_dialog.dart';
 import 'widgets/conditions_section.dart';
@@ -67,6 +69,7 @@ class NewFlightScreen extends ConsumerStatefulWidget {
   const NewFlightScreen({super.key})
     : editingRecord = null,
       editingIsDraft = false,
+      completing = null,
       duplicatingFrom = null,
       reverseRouteOnDuplicate = false;
 
@@ -76,6 +79,7 @@ class NewFlightScreen extends ConsumerStatefulWidget {
     required bool isDraft,
   }) : editingRecord = record,
        editingIsDraft = isDraft,
+       completing = null,
        duplicatingFrom = null,
        reverseRouteOnDuplicate = false;
 
@@ -90,11 +94,26 @@ class NewFlightScreen extends ConsumerStatefulWidget {
     this.reverseRouteOnDuplicate = false,
   }) : editingRecord = null,
        editingIsDraft = false,
+       completing = null,
        duplicatingFrom = record;
+
+  /// Fills in what an imported entry is missing. Saving turns it into an
+  /// ordinary draft.
+  const NewFlightScreen.complete({
+    super.key,
+    required IncompleteFlightRecord record,
+  }) : editingRecord = null,
+       editingIsDraft = false,
+       completing = record,
+       duplicatingFrom = null,
+       reverseRouteOnDuplicate = false;
 
   /// Null when creating a fresh entry.
   final FlightRecord? editingRecord;
   final bool editingIsDraft;
+
+  /// Null unless opened via [NewFlightScreen.complete].
+  final IncompleteFlightRecord? completing;
 
   /// Null unless opened via [NewFlightScreen.duplicate].
   final FlightRecord? duplicatingFrom;
@@ -113,6 +132,10 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
 
   // ---- §1.2 Date & route.
   DateTime _date = DateTime.now();
+
+  /// False while completing an entry imported without a date, until the pilot
+  /// picks one: [_date]'s "today" must not pass for the date of that flight.
+  bool _dateKnown = true;
   final List<TextEditingController> _legControllers = [
     TextEditingController(),
     TextEditingController(),
@@ -216,6 +239,10 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
   /// none of this to be kept.
   String? _autosaveDraftId;
 
+  /// The crew answers as prefilled, so [_keptImport] can tell whether the
+  /// pilot changed any.
+  late final List<Object?> _initialCrewSnapshot;
+
   @override
   void initState() {
     super.initState();
@@ -261,6 +288,12 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     }
     _prefillForEditing();
     _prefillForDuplicating();
+    final completing = widget.completing;
+    if (completing != null) {
+      _registrationController.text = completing.flight.aircraftRegistration;
+      _applyFormState(incompleteFormState(completing.flight));
+    }
+    _initialCrewSnapshot = _crewSnapshot();
     _loadJurisdictions();
     // Captured last — after prefill, so pre-filled edit/duplicate data is
     // the "starting point" the exit-confirmation diffs against, never
@@ -291,9 +324,14 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
       return;
     }
 
-    final state = resolution.state;
-    _date = DateTime.utc(state.date.year, state.date.month, state.date.day);
     _registrationController.text = record.aircraft.registration;
+    _applyFormState(resolution.state);
+  }
+
+  void _applyFormState(EditFormState state) {
+    final date = state.date;
+    _dateKnown = date != null;
+    if (date != null) _date = DateTime.utc(date.year, date.month, date.day);
 
     for (var i = 0; i < state.route.length; i++) {
       if (i < _legControllers.length) {
@@ -306,8 +344,8 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
 
     _offBlocks = _timeOfDay(state.offBlocks);
     _onBlocks = _timeOfDay(state.onBlocks);
-    _takeoff = state.takeoff == null ? null : _timeOfDay(state.takeoff!);
-    _landing = state.landing == null ? null : _timeOfDay(state.landing!);
+    _takeoff = _timeOfDay(state.takeoff);
+    _landing = _timeOfDay(state.landing);
 
     _crew = state.crew;
     _arrangement = state.arrangement;
@@ -345,9 +383,9 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     _signedAt = state.signedAt == null
         ? null
         : DateTime.utc(
-            state.date.year,
-            state.date.month,
-            state.date.day,
+            _date.year,
+            _date.month,
+            _date.day,
             state.signedAt!.$1,
             state.signedAt!.$2,
           );
@@ -449,8 +487,9 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     _otherPilotPassengers = state.otherPilotPassengers;
   }
 
-  TimeOfDay _timeOfDay(DateTimeComponents components) =>
-      TimeOfDay(hour: components.$1, minute: components.$2);
+  TimeOfDay? _timeOfDay(DateTimeComponents? components) => components == null
+      ? null
+      : TimeOfDay(hour: components.$1, minute: components.$2);
 
   /// Leaves both controllers blank (matching `_durationOf`'s own
   /// `int.tryParse(...) ?? 0` convention for "not entered") when [duration]
@@ -484,6 +523,31 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     _takeoff,
     _landing,
     _blockOverride,
+    ..._crewSnapshot(),
+    _sign,
+    _signedAt,
+    _takeoffsDay,
+    _takeoffsNight,
+    _landingsDay,
+    _landingsNight,
+    _fullStop,
+    _nightHoursController.text,
+    _nightMinutesController.text,
+    _ifrFlightPlanFiled,
+    _actualInstHoursController.text,
+    _actualInstMinutesController.text,
+    _simInstHoursController.text,
+    _simInstMinutesController.text,
+    [for (final a in _approaches) (a.type, a.count)],
+    [for (final c in _approachIcaoControllers) c.text],
+    [for (final c in _approachRunwayControllers) c.text],
+    _holdingProceduresCount,
+    _trackingPerformed,
+    _remarksController.text,
+  ];
+
+  /// The part of [_formSnapshot] that decides the pilot's capacity.
+  List<Object?> _crewSnapshot() => [
     _crew,
     _soloEndorsementHeld,
     _endorsingInstructorController.text,
@@ -507,26 +571,6 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     _picusClaimed,
     _picInterventionNotRequired,
     _otherPilotPassengers,
-    _sign,
-    _signedAt,
-    _takeoffsDay,
-    _takeoffsNight,
-    _landingsDay,
-    _landingsNight,
-    _fullStop,
-    _nightHoursController.text,
-    _nightMinutesController.text,
-    _ifrFlightPlanFiled,
-    _actualInstHoursController.text,
-    _actualInstMinutesController.text,
-    _simInstHoursController.text,
-    _simInstMinutesController.text,
-    [for (final a in _approaches) (a.type, a.count)],
-    [for (final c in _approachIcaoControllers) c.text],
-    [for (final c in _approachRunwayControllers) c.text],
-    _holdingProceduresCount,
-    _trackingPerformed,
-    _remarksController.text,
   ];
 
   /// Structural equality for [_formSnapshot]'s entries — plain `==` alone
@@ -565,6 +609,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
   /// entries are never silently rewritten), so that one case falls through
   /// to the same diff/reason flow the footer's own "Save" already uses.
   Future<void> _saveFromExitConfirmation() {
+    if (widget.completing != null) return _saveCompleted();
     if (widget.editingRecord == null) return _saveNewDraft();
     if (_isEditingCommitted) return _saveEditedCommitted();
     return _saveEditedDraft();
@@ -578,13 +623,18 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
   /// all funnel through the same `Navigator.pop`, which is exactly what
   /// `PopScope` intercepts) — asks rather than silently discarding.
   Future<void> _confirmExit() async {
+    final canSave = widget.completing == null || _stillMissing.isEmpty;
     final action = await showDialog<_ExitAction>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Leave without finishing?'),
-        content: const Text(
-          'You have unsaved changes. You can save what you have as a '
-          'draft, or discard them.',
+        content: Text(
+          canSave
+              ? 'You have unsaved changes. You can save what you have as a '
+                    'draft, or discard them.'
+              : 'Some details are still missing, so this cannot be saved as a '
+                    'flight yet. If you leave now, the entry stays as it was '
+                    'imported.',
         ),
         actions: [
           TextButton(
@@ -597,10 +647,12 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
                 Navigator.of(dialogContext).pop(_ExitAction.discard),
             child: const Text("Don't save"),
           ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(_ExitAction.save),
-            child: Text(_exitConfirmationSaveLabel),
-          ),
+          if (canSave)
+            FilledButton(
+              onPressed: () =>
+                  Navigator.of(dialogContext).pop(_ExitAction.save),
+              child: Text(_exitConfirmationSaveLabel),
+            ),
         ],
       ),
     );
@@ -810,21 +862,53 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     return FlightDuration(h * 60 + m);
   }
 
+  /// The entry being completed, while its imported crew facts still stand: the
+  /// pilot has not touched a crew answer. The form cannot express all of them
+  /// (acting as instructor, for one), so re-deriving them from its answers
+  /// would lose something the pilot never chose to change.
+  IncompleteFlight? get _keptImport {
+    final flight = widget.completing?.flight;
+    if (flight?.capacity == null) return null;
+    return _snapshotValueEquals(_crewSnapshot(), _initialCrewSnapshot)
+        ? flight
+        : null;
+  }
+
+  /// What still has to be filled in before an imported entry can be saved.
+  List<RequiredFact> get _stillMissing => [
+    if (_resolvedAircraft == null) RequiredFact.aircraft,
+    if (!_dateKnown) RequiredFact.date,
+    if (_route.length < 2) RequiredFact.route,
+    if (_offBlocks == null) RequiredFact.offBlocks,
+    if (_onBlocks == null) RequiredFact.onBlocks,
+    if (_crew == null && _keptImport == null) RequiredFact.crew,
+  ];
+
   Flight? get _draftFlight {
+    final kept = _keptImport;
     final off = _utcOf(_offBlocks);
-    final on = _utcOf(_onBlocks);
-    final crew = _crew;
+    var on = _utcOf(_onBlocks);
+    final crew = _crew ?? (kept == null ? null : CrewSelection.justMe);
     if (off == null || on == null || crew == null) {
       return null;
     }
-    return buildDraftFlight(
+    // The form has one date, that of departure. On blocks earlier in the day
+    // than off blocks means the flight ran past midnight Zulu, which is how
+    // [_blockTime] already reads it.
+    final pastMidnight = on < off;
+    UtcInstant? afterOff(UtcInstant? time) =>
+        pastMidnight && time != null && time < off
+        ? time.add(const Duration(days: 1))
+        : time;
+    on = afterOff(on)!;
+    final flight = buildDraftFlight(
       DraftFlightInputs(
         aircraft: _effectiveAircraft,
         route: _route,
         offBlocks: off,
         onBlocks: on,
-        takeoff: _utcOf(_takeoff),
-        landing: _utcOf(_landing),
+        takeoff: afterOff(_utcOf(_takeoff)),
+        landing: afterOff(_utcOf(_landing)),
         crew: crew,
         isStudent: _isStudent,
         soloEndorsementHeld: _soloEndorsementHeld,
@@ -886,6 +970,16 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
         remarks: _remarksController.text,
       ),
     );
+    if (flight == null || kept == null) return flight;
+    final capacity = kept.capacity!;
+    return flight.copyWith(
+      capacity: capacity.copyWith(
+        multiPilotOperation:
+            capacity.multiPilotOperation ||
+            _effectiveAircraft.requiresMultiCrew,
+      ),
+      otherPilotName: kept.otherPilotName,
+    );
   }
 
   ProjectionResult? get _easaResult {
@@ -916,7 +1010,11 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
       firstDate: DateTime(_date.year - 10),
       lastDate: DateTime.now(),
     );
-    if (picked != null) setState(() => _date = picked);
+    if (picked == null) return;
+    setState(() {
+      _date = picked;
+      _dateKnown = true;
+    });
   }
 
   Future<void> _pickTime(
@@ -1058,7 +1156,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
   /// [Flight] to save (the same bar [_saveNewDraft] itself uses) — a form
   /// with only a few characters typed in has nothing worth persisting.
   Future<void> _autosaveIfPossible() async {
-    if (widget.editingRecord != null) return;
+    if (widget.editingRecord != null || widget.completing != null) return;
     final flight = _draftFlight;
     if (flight == null || _resolvedAircraft == null) return;
     await _upsertAutosaveDraft(flight);
@@ -1110,6 +1208,27 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     }
     final flightId = await _upsertAutosaveDraft(flight);
     await ref.read(flightRepositoryProvider).commit(flightId);
+    if (mounted) Navigator.of(context).pop();
+  }
+
+  /// Turns the imported entry into a draft, or says what it still lacks.
+  Future<void> _saveCompleted() async {
+    final record = widget.completing!;
+    final missing = _stillMissing;
+    final flight = _draftFlight;
+    if (missing.isNotEmpty || flight == null) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(missingFactsLabel(missing))));
+      return;
+    }
+    await ref
+        .read(flightRepositoryProvider)
+        .completeIncomplete(
+          record.id,
+          flight,
+          aircraftId: await _resolveAircraftId(_effectiveAircraft),
+        );
     if (mounted) Navigator.of(context).pop();
   }
 
@@ -1234,6 +1353,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
 
     final editingRecord = widget.editingRecord;
     final isEditingCommitted = editingRecord != null && !widget.editingIsDraft;
+    final completing = widget.completing;
 
     return PopScope(
       canPop: _changedFieldCount() < 2,
@@ -1245,14 +1365,20 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
         body: Column(
           children: [
             EntryTopBar(
-              title: editingRecord == null ? 'New flight' : 'Edit flight',
+              title: completing != null
+                  ? 'Complete flight'
+                  : (editingRecord == null ? 'New flight' : 'Edit flight'),
               // A committed edit goes through the footer's diff/reason flow
               // only — no quick shortcut that would skip it. A draft edit
               // gets a single unified "Save", same as the footer's own.
-              onSaveDraft: editingRecord == null
+              onSaveDraft: completing != null
+                  ? _saveCompleted
+                  : editingRecord == null
                   ? _saveNewDraft
                   : (isEditingCommitted ? null : _saveEditedDraft),
-              saveLabel: editingRecord == null ? 'Save draft' : 'Save',
+              saveLabel: editingRecord == null && completing == null
+                  ? 'Save draft'
+                  : 'Save',
             ),
             Expanded(
               // `padding: zero` — a primary vertical `ListView` otherwise
@@ -1264,6 +1390,15 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
               child: ListView(
                 padding: EdgeInsets.zero,
                 children: [
+                  if (completing != null)
+                    _MissingFactsCard(
+                      missing: _stillMissing,
+                      notes: [
+                        ?_importedAirTime(completing.flight),
+                        ...completing.flight.notes,
+                      ],
+                      keepsImportedCrew: _crew == null && _keptImport != null,
+                    ),
                   if (editingRecord == null)
                     AircraftSection(
                       controller: _registrationController,
@@ -1290,7 +1425,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
                     aircraft: _resolvedAircraft ?? editingRecord?.aircraft,
                   ),
                   DateRouteSection(
-                    date: _date,
+                    date: _dateKnown ? _date : null,
                     onTapDate: _pickDate,
                     legControllers: _legControllers,
                     legFocusNodes: _legFocusNodes,
@@ -1412,18 +1547,97 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
               easaResult: _easaResult,
               faaResult: _faaResult,
               hasFaaLicence: _hasFaaLicence,
-              onSaveDraft: editingRecord == null ? _saveNewDraft : null,
-              onSave: editingRecord == null
+              onSaveDraft: editingRecord == null && completing == null
+                  ? _saveNewDraft
+                  : null,
+              onSave: completing != null
+                  ? _saveCompleted
+                  : editingRecord == null
                   ? _saveNewFlight
                   : (isEditingCommitted
                         ? _saveEditedCommitted
                         : _saveEditedDraft),
-              saveLabel: editingRecord == null
+              saveLabel: completing != null
+                  ? 'Save'
+                  : editingRecord == null
                   ? 'Save flight'
                   : (isEditingCommitted ? 'Save changes' : 'Save'),
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// The recorded wheels-off and wheels-on times: the pilot's best clue to the
+/// missing block times, and otherwise folded away under "Air time".
+String? _importedAirTime(IncompleteFlight flight) {
+  String text(UtcInstant? instant) {
+    if (instant == null) return 'not recorded';
+    final time = instant.asUtcDateTime;
+    return '${time.hour.toString().padLeft(2, '0')}:'
+        '${time.minute.toString().padLeft(2, '0')}Z';
+  }
+
+  if (flight.takeoff == null && flight.landing == null) return null;
+  return 'Take-off ${text(flight.takeoff)}, landing ${text(flight.landing)}.';
+}
+
+/// What an imported entry still lacks, and what its source said that may help.
+class _MissingFactsCard extends StatelessWidget {
+  const _MissingFactsCard({
+    required this.missing,
+    required this.notes,
+    required this.keepsImportedCrew,
+  });
+
+  final List<RequiredFact> missing;
+  final List<String> notes;
+
+  /// The imported crew arrangement is one the crew section has no answer for.
+  final bool keepsImportedCrew;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final semantic = context.semanticColors;
+    final small = theme.textTheme.bodySmall?.copyWith(
+      color: semantic.currencyWarning,
+    );
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      padding: const EdgeInsets.all(13),
+      decoration: BoxDecoration(
+        color: semantic.currencyWarningSurface,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            missing.isEmpty
+                ? 'Nothing missing. Check the details, then save.'
+                : missingFactsLabel(missing),
+            style: theme.textTheme.labelLarge?.copyWith(
+              color: semantic.currencyWarning,
+            ),
+          ),
+          if (keepsImportedCrew)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                'Your role is kept as imported, with you as the instructor. '
+                'Answer the crew question only to change it.',
+                style: small,
+              ),
+            ),
+          for (final note in notes)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(note, style: small),
+            ),
+        ],
       ),
     );
   }
