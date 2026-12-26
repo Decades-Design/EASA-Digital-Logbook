@@ -11,12 +11,14 @@ import '../domain/model/incomplete_flight.dart';
 /// sync. This class is the thin envelope an adapter wraps a mapped flight in
 /// — the metadata needed to review and write it, not a reinterpretation of
 /// it.
+///
+/// A vendor column with no home on [Flight] or [Aircraft], such as fuel or
+/// distance, is left out: only the pilot's own remarks come across.
 class CanonicalImportRow {
   const CanonicalImportRow({
     required this.sourceRowNumber,
     required this.flight,
     required this.aircraft,
-    this.unmappedFields = const {},
     this.reviewNotes = const [],
   });
 
@@ -34,13 +36,6 @@ class CanonicalImportRow {
   /// the same way `NewFlightScreen._resolveAircraftId` already does it for
   /// a hand-entered flight.
   final Aircraft aircraft;
-
-  /// Vendor fields with no home on [Flight] or [Aircraft] — preserved
-  /// verbatim as `column label -> raw value`, so [mergeUnmappedFieldsIntoRemarks]
-  /// can fold them into [Flight.remarks] rather than dropping them.
-  /// CLAUDE.md: "Silently dropping a field the user has been maintaining
-  /// for a decade is the worst possible import outcome."
-  final Map<String, String> unmappedFields;
 
   /// Plain-language notes about a row this adapter could not map with full
   /// confidence — a default it had to guess at, an ambiguous type
@@ -69,31 +64,4 @@ class IncompleteImportRow {
 
   List<RequiredFact> get missing =>
       flight.missing(aircraftKnown: aircraft != null);
-}
-
-/// Blank, zero (`0`, `0.00`, `0:00`) or `false`.
-final _saysNothing = RegExp(r'^([0:.,]*|false)$', caseSensitive: false);
-
-/// Folds [unmappedFields] into [remarks] as human-readable `label: value`
-/// lines, preserving whatever the vendor tracked that this app has no raw
-/// fact for. CLAUDE.md is explicit that dropping it silently is the worst
-/// possible import outcome — this is the one place that promise is kept.
-///
-/// A no-op (returns [remarks] unchanged) when there is nothing to fold in,
-/// or when no unmapped value says anything — a vendor's own CSV frequently
-/// carries an empty, `0.00` or `false` column for every row, and repeating
-/// that in every flight's remarks would bury the ones that matter.
-String mergeUnmappedFieldsIntoRemarks(
-  String remarks,
-  Map<String, String> unmappedFields,
-) {
-  final lines = [
-    for (final entry in unmappedFields.entries)
-      if (!_saysNothing.hasMatch(entry.value.trim()))
-        '${entry.key}: ${entry.value.trim()}',
-  ];
-  if (lines.isEmpty) return remarks;
-
-  final appended = lines.join('; ');
-  return remarks.isEmpty ? appended : '$remarks — $appended';
 }

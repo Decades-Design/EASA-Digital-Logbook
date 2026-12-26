@@ -104,7 +104,6 @@ void main() {
 
     expect(row.flight.otherPilotName, 'Alex Rivera');
     expect(row.flight.capacity.otherPilotRole, OtherPilotRole.safetyPilot);
-    expect(row.unmappedFields.containsKey('[Text]Safety pilot'), isFalse);
   });
 
   test('a flight crossing midnight Zulu rolls the on-blocks date forward '
@@ -123,7 +122,6 @@ void main() {
     final row = result.rows.firstWhere((r) => r.sourceRowNumber == 19);
 
     expect(row.flight.remarks, 'Great flight, smooth air throughout');
-    expect(row.unmappedFields, isNot(contains('PilotComments')));
   });
 
   test('an approach cell with no aerodrome is dropped with a review note, '

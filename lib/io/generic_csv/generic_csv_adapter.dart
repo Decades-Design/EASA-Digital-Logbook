@@ -195,7 +195,7 @@ PilotCapacity _classifyCapacity(
   );
 }
 
-/// Either a mapped `(flight, aircraft, unmappedFields, reviewNotes)`
+/// Either a mapped `(flight, aircraft, reviewNotes)`
 /// bundle, or an [error] — the same shape ForeFlight's/Garmin's own row
 /// mappings use, and for the same reason (#69's dartdoc): one bad row
 /// reports its own problem rather than aborting the file.
@@ -203,20 +203,17 @@ class GenericCsvRowMapping {
   const GenericCsvRowMapping.mapped({
     required this.flight,
     required this.aircraft,
-    this.unmappedFields = const {},
     this.reviewNotes = const [],
   }) : error = null;
 
   const GenericCsvRowMapping.error(this.error)
     : flight = null,
       aircraft = null,
-      unmappedFields = const {},
       reviewNotes = const [];
 
   final Flight? flight;
   final Aircraft? aircraft;
   final String? error;
-  final Map<String, String> unmappedFields;
   final List<String> reviewNotes;
 }
 
@@ -324,17 +321,9 @@ GenericCsvRowMapping mapGenericCsvRow(
     remarks: _value(row, mapping, GenericCsvField.remarks),
   );
 
-  final mappedColumns = mapping.columnByField.values.toSet();
-  final unmappedFields = <String, String>{
-    for (final entry in row.entries)
-      if (!mappedColumns.contains(entry.key) && entry.value.isNotEmpty)
-        entry.key: entry.value,
-  };
-
   return GenericCsvRowMapping.mapped(
     flight: flight,
     aircraft: aircraft,
-    unmappedFields: unmappedFields,
     reviewNotes: notes,
   );
 }
@@ -401,7 +390,6 @@ class GenericCsvAdapter implements ImportAdapter {
           sourceRowNumber: sourceRowNumber,
           flight: mapped.flight!,
           aircraft: mapped.aircraft!,
-          unmappedFields: mapped.unmappedFields,
           reviewNotes: mapped.reviewNotes,
         ),
       );

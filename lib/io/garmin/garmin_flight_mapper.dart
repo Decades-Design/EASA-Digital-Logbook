@@ -6,25 +6,21 @@ import '../../domain/model/incomplete_flight.dart';
 import '../../domain/model/instructor_presence.dart';
 import '../../domain/model/pilot_capacity.dart';
 import '../../domain/model/utc_instant.dart';
-import '../canonical_import_row.dart';
 
 /// One mapped row: a complete [flight], or an [incomplete] one when the row
 /// lacks a fact every flight must have.
 class GarminFlightMapping {
   const GarminFlightMapping.mapped({
     required Flight this.flight,
-    this.unmappedFields = const {},
     this.reviewNotes = const [],
   }) : incomplete = null;
 
   const GarminFlightMapping.incomplete(IncompleteFlight this.incomplete)
     : flight = null,
-      unmappedFields = const {},
       reviewNotes = const [];
 
   final Flight? flight;
   final IncompleteFlight? incomplete;
-  final Map<String, String> unmappedFields;
   final List<String> reviewNotes;
 }
 
@@ -187,52 +183,6 @@ final _approachPattern = RegExp(r"'(\w+)'\s*'([\w]+)'\s*'(\w+)'\s*\((\d+)\)");
 
   return (approaches: approaches, unparsed: approaches.isEmpty ? cell : null);
 }
-
-/// Columns folded into [Flight] directly, or intentionally dropped as
-/// redundant with a value reconstructed elsewhere — listed once here so
-/// the "everything else" loop that builds unmappedFields knows what to
-/// skip. `Total Duration`/`Flight Duration` are block time, which this app
-/// computes from offBlocks/onBlocks rather than storing (rule 1); `Legs`
-/// is `route.length - 1`; `Night Duration` is likewise derived, under a
-/// definition Garmin does not name (rule 5); `Departure`/`Destination` duplicate `Route`'s
-/// first and last element.
-const _mappedColumns = {
-  'Date',
-  'Aircraft ID',
-  'Aircraft Type',
-  'Multi-Pilot',
-  'Time Out',
-  'Time Off',
-  'Time On',
-  'Time In',
-  'PIC Duration',
-  'SIC Duration',
-  'Solo Duration',
-  'Dual Received Duration',
-  'Dual Given Duration',
-  'Evaluator Duration',
-  'Cross Country Duration',
-  'Actual Instrument Duration',
-  'Simulated Instrument Duration',
-  'Simulator Duration',
-  'Instructor Name',
-  'PIC Name',
-  'Day Takeoffs',
-  'Night Takeoffs',
-  'Day Landings',
-  'Night Landings',
-  'Approaches',
-  'Holding Patterns',
-  'Track Nav Aid',
-  'Departure',
-  'Destination',
-  'Route',
-  'Legs',
-  'Total Duration',
-  'Flight Duration',
-  'Night Duration',
-  'Remarks',
-};
 
 /// This pilot's [PilotCapacity] reverse-projected from Garmin's own
 /// derived duration columns — the same "inherently lossy" problem
@@ -480,13 +430,6 @@ GarminFlightMapping mapGarminFlight({
   }
 
   final remarks = (row['Remarks'] ?? '').trim();
-  final unmappedFields = <String, String>{};
-  for (final entry in row.entries) {
-    if (_mappedColumns.contains(entry.key)) continue;
-    if (entry.key.isEmpty || entry.value.isEmpty) continue;
-    unmappedFields[entry.key] = entry.value;
-  }
-
   final takeoffs = CircuitCounts(
     dayFullStop: dayTakeoffs,
     nightFullStop: nightTakeoffs,
@@ -531,7 +474,7 @@ GarminFlightMapping mapGarminFlight({
         approaches: approachParse.approaches,
         holdingProceduresCount: holdingProceduresCount,
         trackingPerformed: trackingPerformed,
-        remarks: mergeUnmappedFieldsIntoRemarks(remarks, unmappedFields),
+        remarks: remarks,
         // Kept with the entry, unlike a complete row's: it may be weeks
         // before the pilot fills in the rest, with no file at hand.
         notes: [
@@ -580,9 +523,5 @@ GarminFlightMapping mapGarminFlight({
     remarks: remarks,
   );
 
-  return GarminFlightMapping.mapped(
-    flight: flight,
-    unmappedFields: unmappedFields,
-    reviewNotes: notes,
-  );
+  return GarminFlightMapping.mapped(flight: flight, reviewNotes: notes);
 }

@@ -87,9 +87,6 @@ ImportPreview buildImportPreview({
 /// time gets a new [AircraftRepository.upsert] row. Each distinct
 /// registration among [rows] is resolved once, not once per flight.
 ///
-/// Each flight's [CanonicalImportRow.unmappedFields] go into its remarks
-/// here, once, so no adapter can forget to keep them.
-///
 /// [rows] is exactly what should be imported — a caller has already
 /// dropped whatever the pilot chose to skip (a duplicate, or a row they
 /// didn't want) before calling this. There is no partial-skip concept
@@ -115,12 +112,7 @@ Future<String> applyImport({
 
   for (final row in rows) {
     batchFlights.add((
-      flight: row.flight.copyWith(
-        remarks: mergeUnmappedFieldsIntoRemarks(
-          row.flight.remarks,
-          row.unmappedFields,
-        ),
-      ),
+      flight: row.flight,
       aircraftId: await resolve(row.aircraft),
     ));
   }

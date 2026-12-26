@@ -59,7 +59,6 @@ void main() {
     expect(row.aircraft.registration, 'N100AB');
     expect(row.reviewNotes, isEmpty);
     expect(row.flight.remarks, 'Great VFR day');
-    expect(row.unmappedFields, isEmpty);
   });
 
   test('dual received is mapped with commandAuthority false and a review '

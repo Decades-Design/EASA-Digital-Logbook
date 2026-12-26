@@ -249,25 +249,6 @@ void main() {
       },
     );
 
-    test('columns with no home on a flight are kept in its remarks', () async {
-      await applyImport(
-        rows: [
-          CanonicalImportRow(
-            sourceRowNumber: 2,
-            flight: _flight().copyWith(remarks: 'Local flight'),
-            aircraft: _importedAircraft,
-            unmappedFields: const {'Fuel': '12.0', 'Expenses': '0.00'},
-          ),
-        ],
-        sourceLabel: 'Test importer',
-        aircraftRepository: aircraftRepository,
-        flightRepository: flightRepository,
-      );
-
-      final stored = await db.select(db.flightsTable).get();
-      expect(stored.single.remarks, 'Local flight — Fuel: 12.0');
-    });
-
     for (final (name, parse, expected) in [
       ('Garmin', _parseGarmin, 'Great VFR day'),
       ('ForeFlight', _parseForeFlight, 'Great flight, smooth air throughout'),

@@ -52,78 +52,18 @@ Flight _flight({String remarks = ''}) {
 }
 
 void main() {
-  group('mergeUnmappedFieldsIntoRemarks', () {
-    test('is a no-op with no unmapped fields', () {
-      expect(
-        mergeUnmappedFieldsIntoRemarks('Local flight', {}),
-        'Local flight',
-      );
-    });
-
-    test('is a no-op when every unmapped value is blank', () {
-      expect(
-        mergeUnmappedFieldsIntoRemarks('Local flight', {
-          'Pilot Comments': '',
-          'Instructor Comments': '   ',
-        }),
-        'Local flight',
-      );
-    });
-
-    test('leaves out zero and false values', () {
-      expect(
-        mergeUnmappedFieldsIntoRemarks('Local flight', {
-          'Expenses': '0.00',
-          'NVG': '0:00',
-          'Checkride (FAA)': 'FALSE',
-          'Fuel': '10.0',
-        }),
-        'Local flight — Fuel: 10.0',
-      );
-    });
-
-    test('appends a single field to existing remarks', () {
-      expect(
-        mergeUnmappedFieldsIntoRemarks('Local flight', {
-          'Pilot Comments': 'Great weather',
-        }),
-        'Local flight — Pilot Comments: Great weather',
-      );
-    });
-
-    test('appends without a leading separator when remarks were empty', () {
-      expect(
-        mergeUnmappedFieldsIntoRemarks('', {'Pilot Comments': 'Great weather'}),
-        'Pilot Comments: Great weather',
-      );
-    });
-
-    test('joins several unmapped fields and drops the blank ones', () {
-      expect(
-        mergeUnmappedFieldsIntoRemarks('', {
-          'Pilot Comments': 'Great weather',
-          'Instructor Comments': '',
-          'Route': 'Direct',
-        }),
-        'Pilot Comments: Great weather; Route: Direct',
-      );
-    });
-  });
-
   test('CanonicalImportRow carries a full Flight and Aircraft unmodified', () {
     final flight = _flight(remarks: 'Great weather');
     final row = CanonicalImportRow(
       sourceRowNumber: 3,
       flight: flight,
       aircraft: _aircraft,
-      unmappedFields: const {'Route': 'Direct'},
       reviewNotes: const ['Approach count guessed from a blank column'],
     );
 
     expect(row.sourceRowNumber, 3);
     expect(row.flight, flight);
     expect(row.aircraft, _aircraft);
-    expect(row.unmappedFields, {'Route': 'Direct'});
     expect(row.reviewNotes, ['Approach count guessed from a blank column']);
   });
 }

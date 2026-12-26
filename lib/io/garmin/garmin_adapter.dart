@@ -140,7 +140,6 @@ class GarminAdapter implements ImportAdapter {
           sourceRowNumber: sourceRowNumber,
           flight: mapped.flight!,
           aircraft: aircraftMapping!.aircraft,
-          unmappedFields: mapped.unmappedFields,
           // Aircraft-level review notes apply once per aircraft, not once
           // per flight — see foreflight_adapter.dart's identical note.
           reviewNotes: mapped.reviewNotes,
