@@ -67,7 +67,7 @@ void main() {
     expect(source, contains('AMC1 FCL.050'));
   });
 
-  Amc1Fcl050Row sampleRow() => const Amc1Fcl050Row(
+  Amc1Fcl050Row sampleRow({String remarks = 'Local flight.'}) => Amc1Fcl050Row(
     date: '01/06/26',
     departurePlace: 'EGKA',
     departureTime: '09:00',
@@ -75,20 +75,20 @@ void main() {
     arrivalTime: '10:30',
     aircraftMakeModelVariant: 'Cessna 152',
     aircraftRegistration: 'G-ABCD',
-    singlePilotSingleEngine: FlightDuration(90),
+    singlePilotSingleEngine: const FlightDuration(90),
     singlePilotMultiEngine: FlightDuration.zero,
     multiPilotTime: FlightDuration.zero,
-    totalTimeOfFlight: FlightDuration(90),
+    totalTimeOfFlight: const FlightDuration(90),
     namesPic: 'SELF',
     landingsDay: 1,
     landingsNight: 0,
     operationalNight: FlightDuration.zero,
     operationalIfr: FlightDuration.zero,
-    pilotFunctionPic: FlightDuration(90),
+    pilotFunctionPic: const FlightDuration(90),
     pilotFunctionCoPilot: FlightDuration.zero,
     pilotFunctionDual: FlightDuration.zero,
     pilotFunctionInstructor: FlightDuration.zero,
-    remarks: 'Local flight.',
+    remarks: remarks,
   );
 
   test('page one (groups 1-8) carries date through landings, in order, with '
@@ -199,6 +199,22 @@ void main() {
     );
 
     expect(amc1Fcl050PageTwoCellValues(row).last, 'Countersignature pending');
+  });
+
+  test('remarks beyond Latin-1 print rather than failing the export', () async {
+    // A phone keyboard types curly quotes and dashes by itself, and imported
+    // remarks can hold anything.
+    final document = await buildAmc1Fcl050Logbook(
+      holderName: 'Jane Pilot',
+      holderLicenceNumber: 'UK.FCL.123456',
+      rows: [
+        sampleRow(remarks: 'Didn’t land — “too windy”… ✈'),
+        sampleRow(remarks: 'Łódź, Αθήνα, Москва'),
+        sampleRow(remarks: '–’“”…' * 40),
+      ],
+    );
+
+    expect(await document.save(), isNotEmpty);
   });
 
   test('a document with no flight rows still generates front matter, an '

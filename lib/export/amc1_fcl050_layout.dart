@@ -194,6 +194,9 @@ const _dataCellFontSize = 9.0;
 // A standard typographic approximation for single-spaced text — a line's
 // own height is roughly 1.2x its font size.
 const _textLineHeightFactor = 1.2;
+// Open Sans, the data cells' fallback font, has taller lines than Courier:
+// its ascent plus descent, 1.069 + 0.293.
+const _fallbackLineHeightFactor = 1.362;
 const _totalsFontSize = 10.0;
 // 1.5x a normal entry row's height, per the reference logbook design and
 // the pilot's own print review — enough room to actually sign, not just
@@ -581,7 +584,12 @@ pw.Widget _dataCell(
   child: pw.Text(
     text,
     textAlign: pw.TextAlign.center,
-    style: pw.TextStyle(font: fonts.monospace, fontSize: _dataCellFontSize),
+    style: pw.TextStyle(
+      font: fonts.monospace,
+      // Courier covers Latin-1 only; remarks and names go beyond it.
+      fontFallback: [fonts.openSansRegular],
+      fontSize: _dataCellFontSize,
+    ),
   ),
 );
 
@@ -731,6 +739,10 @@ List<pw.Widget> _pageTwoDataCells(
   ];
 }
 
+/// Whether Courier can draw [rune]. `package:pdf` throws when asked to measure
+/// one it can't, so a single curly apostrophe used to fail the whole export.
+bool _isLatin1(int rune) => rune <= 0xff;
+
 /// The number of wrapped lines [text] takes at [fontSize] within
 /// [availableWidth] under [font] — a greedy, space-separated word-wrap
 /// mirroring how `pw.Text` itself measures and breaks a line (word
@@ -753,12 +765,22 @@ int _wrappedLineCount(
       lineCount += 1;
       continue;
     }
-    final spaceWidth = font.stringMetrics(' ').width * fontSize;
+    final charWidth = font.stringMetrics(' ').width * fontSize;
+    final spaceWidth = charWidth;
     var linesInParagraph = 1;
     var lineWidth = 0.0;
     for (final word in paragraph.split(' ')) {
-      final wordWidth = font.stringMetrics(word).width * fontSize;
-      if (lineWidth == 0) {
+      // Monospaced, so counting characters is exact. One printed in the
+      // fallback font is at most about an em wide: allow it two.
+      final wordWidth = word.runes.fold(
+        0.0,
+        (width, rune) => width + (_isLatin1(rune) ? charWidth : 2 * charWidth),
+      );
+      // `pw.Text` can break a word between fallback characters.
+      if (wordWidth > availableWidth && !word.runes.every(_isLatin1)) {
+        linesInParagraph += (wordWidth / availableWidth).ceil();
+        lineWidth = availableWidth;
+      } else if (lineWidth == 0) {
         lineWidth = wordWidth;
       } else if (lineWidth + spaceWidth + wordWidth <= availableWidth) {
         lineWidth += spaceWidth + wordWidth;
@@ -788,11 +810,16 @@ double _entryRowHeight(
   double remarksColumnWidth,
 ) {
   final availableWidth = remarksColumnWidth - 4; // _dataCell's own padding.
-  final lineHeight = _dataCellFontSize * _textLineHeightFactor;
+  final text = _remarksCellText(row);
+  final lineHeight =
+      _dataCellFontSize *
+      (text.runes.every(_isLatin1)
+          ? _textLineHeightFactor
+          : _fallbackLineHeightFactor);
   final wrapped =
       _wrappedLineCount(
             monospaceFont,
-            _remarksCellText(row),
+            text,
             _dataCellFontSize,
             availableWidth,
           ) *
