@@ -1,0 +1,91 @@
+import 'dart:io';
+
+import 'package:drift/drift.dart' show DatabaseConnection;
+import 'package:drift/native.dart';
+import 'package:easa_digital_log/data/app_database_bootstrap.dart';
+import 'package:easa_digital_log/data/database.dart';
+import 'package:easa_digital_log/domain/repository/flight_read_repository.dart';
+import 'package:easa_digital_log/main.dart';
+import 'package:easa_digital_log/ui/providers/flight_records_providers.dart';
+import 'package:easa_digital_log/ui/settings/pilot_record_screen.dart';
+import 'package:easa_digital_log/ui/shell/app_shell.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'support/seed_sample_data.dart';
+
+/// Starts the app the way `main()` does. Every other widget test builds its
+/// own single `ProviderScope`, so none of them can notice the real one being
+/// wired so that no screen reaches the database.
+void main() {
+  Future<List<FlightRecord>> startApp(
+    WidgetTester tester, {
+    required bool seeded,
+  }) async {
+    SharedPreferences.setMockInitialValues({});
+    // The shell builds every tab, and Settings asks for the app version.
+    PackageInfo.setMockInitialValues(
+      appName: 'DigiLog',
+      packageName: 'test',
+      version: '1.0.0',
+      buildNumber: '1',
+      buildSignature: '',
+    );
+    final prefs = await SharedPreferences.getInstance();
+    final support = Directory.systemTemp.createTempSync('root_app_test');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final db = AppDatabase(
+      DatabaseConnection(
+        NativeDatabase.memory(),
+        closeStreamsSynchronously: true,
+      ),
+    );
+    addTearDown(db.close);
+    if (seeded) {
+      await seedSampleData(db);
+    }
+
+    late List<FlightRecord> records;
+    await tester.runAsync(() async {
+      await tester.pumpWidget(
+        RootApp(
+          prefs: prefs,
+          bootstrap: () async => DatabaseBootstrapReady(
+            db,
+            dbFile: File('${support.path}/unused.sqlite'),
+            appSupportDirectory: support,
+          ),
+        ),
+      );
+      // Bootstrap finishes on the real clock (it writes a snapshot file).
+      for (var i = 0; i < 100 && !tester.any(find.byType(AppShell)); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        await tester.pump();
+      }
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(AppShell)),
+      );
+      records = await container.read(allFlightRecordsProvider.future);
+    });
+    await tester.pump();
+
+    expect(find.text('Logbook could not be loaded'), findsNothing);
+    return records;
+  }
+
+  testWidgets('a fresh install opens on an empty logbook, not an error', (
+    tester,
+  ) async {
+    expect(await startApp(tester, seeded: false), isEmpty);
+    expect(find.byType(AddLicenceButton), findsOneWidget);
+  });
+
+  testWidgets('a database that already holds flights opens on them', (
+    tester,
+  ) async {
+    expect(await startApp(tester, seeded: true), isNotEmpty);
+    expect(find.byType(AddLicenceButton), findsNothing);
+  });
+}
