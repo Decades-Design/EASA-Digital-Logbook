@@ -47,7 +47,7 @@ void main() {
       tester.widget(find.widgetWithText(FilledButton, label));
 
   Future<void> saveProfile(WidgetTester tester) async {
-    await tester.enterText(field('Date of birth'), '1990-02-03');
+    await tester.enterText(field('Date of birth'), '03021990');
     await choose(tester, 'Primary authority', 'EASA Part-FCL');
     await tester.tap(find.text('Save details'));
     await tester.pumpAndSettle();
@@ -74,7 +74,7 @@ void main() {
   testWidgets('rejects a date that does not exist', (tester) async {
     await pumpScreen(tester);
     await choose(tester, 'Primary authority', 'EASA Part-FCL');
-    await tester.enterText(field('Date of birth'), '1990-02-30');
+    await tester.enterText(field('Date of birth'), '30021990');
     await tester.pumpAndSettle();
 
     expect(find.text('Not a valid date'), findsOneWidget);
@@ -91,11 +91,11 @@ void main() {
     await choose(tester, 'Authority', 'EASA Part-FCL');
     await choose(tester, 'Kind', 'Class rating');
     await choose(tester, 'Class', 'SEP(land)');
-    await tester.enterText(field('Issued or last revalidated'), '2025-01-10');
+    await tester.enterText(field('Issued or last revalidated'), '10012025');
     await tester.pumpAndSettle();
     expect(button(tester, 'Add').onPressed, isNull);
 
-    await tester.enterText(field('Expires'), '2027-01-31');
+    await tester.enterText(field('Expires'), '31012027');
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Add'));
     await tester.pumpAndSettle();
@@ -126,7 +126,7 @@ void main() {
     await tester.pumpAndSettle();
     await choose(tester, 'Authority', 'FAA Part 61');
     await choose(tester, 'Class', 'Third class');
-    await tester.enterText(field('Issued'), '2025-05-01');
+    await tester.enterText(field('Issued'), '01052025');
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Add'));
     await tester.pumpAndSettle();

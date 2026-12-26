@@ -12,6 +12,7 @@ import '../../io/export_formats.dart';
 import '../providers/foreflight_export_providers.dart';
 import '../providers/repository_providers.dart';
 import '../theme/app_colors.dart';
+import '../widgets/day_first_date.dart';
 
 /// #70's export screen: a mandatory date range (never inferred — CLAUDE.md's
 /// "Export asks which jurisdiction explicitly" spirit applied to a range
@@ -37,7 +38,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
 
   Future<void> _pickDate({required bool isFrom}) async {
     final initial = (isFrom ? _from : _to) ?? _todayAsCalendarDate();
-    final picked = await showDatePicker(
+    final picked = await showDayFirstDatePicker(
       context: context,
       initialDate: DateTime(initial.year, initial.month, initial.day),
       firstDate: DateTime(1900),
@@ -89,7 +90,9 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
       final flights = [for (final p in projected) p.record];
 
       if (flights.isEmpty) {
-        _showMessage('No committed flights between $from and $to.');
+        _showMessage(
+          'No committed flights between ${formatDayFirst(from)} and ${formatDayFirst(to)}.',
+        );
         return;
       }
 
@@ -173,14 +176,16 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
                   ListTile(
                     contentPadding: EdgeInsets.zero,
                     title: const Text('From'),
-                    subtitle: Text(from?.toString() ?? 'Not set'),
+                    subtitle: Text(
+                      from == null ? 'Not set' : formatDayFirst(from),
+                    ),
                     trailing: const Icon(Icons.calendar_today),
                     onTap: () => _pickDate(isFrom: true),
                   ),
                   ListTile(
                     contentPadding: EdgeInsets.zero,
                     title: const Text('To'),
-                    subtitle: Text(to?.toString() ?? 'Not set'),
+                    subtitle: Text(to == null ? 'Not set' : formatDayFirst(to)),
                     trailing: const Icon(Icons.calendar_today),
                     onTap: () => _pickDate(isFrom: false),
                   ),

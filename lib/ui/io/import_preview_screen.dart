@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../domain/model/calendar_date.dart';
 import '../../domain/model/utc_instant.dart';
 import '../../domain/repository/flight_read_repository.dart';
 import '../../io/duplicate_matcher.dart';
@@ -9,13 +10,10 @@ import '../../io/import_pipeline.dart';
 import '../providers/flight_records_providers.dart';
 import '../providers/repository_providers.dart';
 import '../theme/app_colors.dart';
+import '../widgets/day_first_date.dart';
 
-String _formatUtcDate(UtcInstant instant) {
-  final d = instant.asUtcDateTime;
-  return '${d.year.toString().padLeft(4, '0')}-'
-      '${d.month.toString().padLeft(2, '0')}-'
-      '${d.day.toString().padLeft(2, '0')}';
-}
+String _formatUtcDate(UtcInstant instant) =>
+    formatDayFirst(CalendarDate.fromUtcInstant(instant));
 
 String _formatUtcTime(UtcInstant instant) {
   final d = instant.asUtcDateTime;

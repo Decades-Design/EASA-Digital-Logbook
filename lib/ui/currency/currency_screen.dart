@@ -17,6 +17,7 @@ import '../providers/pilot_profile_providers.dart';
 import '../settings/pilot_record_screen.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
+import '../widgets/day_first_date.dart';
 import '../widgets/jurisdiction_dropdown.dart';
 import '../widgets/large_title_scaffold.dart';
 import 'widgets/currency_hero_card.dart';
@@ -601,9 +602,9 @@ class _ContributingFlightsSheet extends StatelessWidget {
                 child: Row(
                   children: [
                     Text(
-                      CalendarDate.fromUtcInstant(
-                        record.flight.offBlocks,
-                      ).toString(),
+                      formatDayFirst(
+                        CalendarDate.fromUtcInstant(record.flight.offBlocks),
+                      ),
                       style: AppMonoText.value(ink.medium),
                     ),
                     const SizedBox(width: 12),

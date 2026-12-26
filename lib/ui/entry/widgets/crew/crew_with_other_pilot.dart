@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../domain/model/pilot_capacity.dart';
 import '../../../theme/app_colors.dart';
+import '../../../widgets/licence_number_field.dart';
 import '../../entry_form_types.dart';
 import '../duration_field.dart';
 import '../entry_segmented_choice.dart';
@@ -94,11 +95,9 @@ class CrewWithOtherPilot extends StatelessWidget {
             decoration: const InputDecoration(labelText: 'Other pilot name'),
           ),
           const SizedBox(height: 12),
-          TextField(
+          LicenceNumberField(
             controller: data.otherPilotLicenceController,
-            decoration: const InputDecoration(
-              labelText: 'Other pilot licence number',
-            ),
+            label: 'Other pilot licence number',
           ),
           EntryToggleRow(
             label: 'Multi-pilot operation',

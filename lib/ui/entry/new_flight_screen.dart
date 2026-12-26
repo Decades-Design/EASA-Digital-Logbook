@@ -23,6 +23,7 @@ import '../preferences/app_preferences.dart';
 import '../providers/aircraft_providers.dart';
 import '../providers/repository_providers.dart';
 import '../theme/app_colors.dart';
+import '../widgets/day_first_date.dart';
 import 'entry_form_types.dart';
 import 'fleet.dart';
 import 'flight_diff.dart';
@@ -909,7 +910,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
   // ---- Callbacks.
 
   Future<void> _pickDate() async {
-    final picked = await showDatePicker(
+    final picked = await showDayFirstDatePicker(
       context: context,
       initialDate: _date,
       firstDate: DateTime(_date.year - 10),
@@ -940,7 +941,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
   }
 
   Future<void> _pickInstructorCertExpiry() async {
-    final picked = await showDatePicker(
+    final picked = await showDayFirstDatePicker(
       context: context,
       initialDate: _instructorCertExpiry ?? DateTime.now(),
       firstDate: DateTime.now(),

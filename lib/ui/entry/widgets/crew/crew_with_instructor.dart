@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../../../domain/model/calendar_date.dart';
+import '../../../widgets/day_first_date.dart';
+import '../../../widgets/licence_number_field.dart';
 import '../../entry_form_types.dart';
 import '../duration_field.dart';
 import '../entry_segmented_choice.dart';
@@ -51,11 +54,9 @@ class CrewWithInstructor extends StatelessWidget {
             decoration: const InputDecoration(labelText: 'Instructor name'),
           ),
           const SizedBox(height: 12),
-          TextField(
+          LicenceNumberField(
             controller: data.instructorLicenceController,
-            decoration: const InputDecoration(
-              labelText: 'Instructor licence / certificate number',
-            ),
+            label: 'Instructor licence / certificate number',
           ),
           if (data.hasFaaLicence) ...[
             const SizedBox(height: 12),
@@ -98,12 +99,10 @@ class CrewWithInstructor extends StatelessWidget {
           ],
           if (purposeHasExaminer(data.purpose)) ...[
             const SizedBox(height: 12),
-            TextField(
+            LicenceNumberField(
               controller: data.examinerNoController,
-              decoration: const InputDecoration(
-                labelText: 'Examiner no.',
-                hintText: 'e.g. UK.FE.1284',
-              ),
+              label: 'Examiner no.',
+              hint: 'e.g. UK.FE.1284',
             ),
             const SizedBox(height: 12),
             Text('Result', style: theme.textTheme.bodyMedium),
@@ -151,4 +150,4 @@ class CrewWithInstructor extends StatelessWidget {
 }
 
 String _formatDate(DateTime d) =>
-    '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+    formatDayFirst(CalendarDate(d.year, d.month, d.day));

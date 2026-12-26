@@ -13,6 +13,8 @@ import '../providers/easa_export_providers.dart';
 import '../providers/pilot_profile_providers.dart';
 import '../providers/repository_providers.dart';
 import '../theme/app_colors.dart';
+import '../widgets/day_first_date.dart';
+import '../widgets/licence_number_field.dart';
 
 const _amc1Fcl050ExportFormatLabel = 'AMC1 FCL.050';
 
@@ -87,7 +89,7 @@ class _Amc1Fcl050ExportScreenState
 
   Future<void> _pickDate({required bool isFrom}) async {
     final initial = (isFrom ? _from : _to) ?? _todayAsCalendarDate();
-    final picked = await showDatePicker(
+    final picked = await showDayFirstDatePicker(
       context: context,
       initialDate: DateTime(initial.year, initial.month, initial.day),
       firstDate: DateTime(1900),
@@ -310,11 +312,9 @@ class _Amc1Fcl050ExportScreenState
                     ),
                   ),
                   const SizedBox(height: 12),
-                  TextField(
+                  LicenceNumberField(
                     controller: _licenceNumberController,
-                    decoration: const InputDecoration(
-                      labelText: "Holder's licence number",
-                    ),
+                    label: "Holder's licence number",
                   ),
                   const SizedBox(height: 16),
                   Text(
@@ -327,14 +327,16 @@ class _Amc1Fcl050ExportScreenState
                   ListTile(
                     contentPadding: EdgeInsets.zero,
                     title: const Text('From'),
-                    subtitle: Text(from?.toString() ?? 'Not set'),
+                    subtitle: Text(
+                      from == null ? 'Not set' : formatDayFirst(from),
+                    ),
                     trailing: const Icon(Icons.calendar_today),
                     onTap: () => _pickDate(isFrom: true),
                   ),
                   ListTile(
                     contentPadding: EdgeInsets.zero,
                     title: const Text('To'),
-                    subtitle: Text(to?.toString() ?? 'Not set'),
+                    subtitle: Text(to == null ? 'Not set' : formatDayFirst(to)),
                     trailing: const Icon(Icons.calendar_today),
                     onTap: () => _pickDate(isFrom: false),
                   ),

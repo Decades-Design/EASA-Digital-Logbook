@@ -8,6 +8,8 @@ import '../../domain/pilot_record/pilot_profile.dart';
 import '../jurisdiction_display.dart';
 import '../providers/pilot_profile_providers.dart';
 import '../providers/repository_providers.dart';
+import '../widgets/day_first_date.dart';
+import '../widgets/licence_number_field.dart';
 
 const _easa = 'eu.easa.part-fcl';
 const _faa = 'us.faa.part61';
@@ -96,8 +98,8 @@ class PilotRecordScreen extends ConsumerWidget {
                         ' · ${row.record.designator}',
                     subtitle:
                         '${_ratingKindLabels[row.record.kind]} · '
-                        'issued ${row.record.issueDate}'
-                        '${row.record.expiryDate == null ? '' : ' · expires ${row.record.expiryDate}'}',
+                        'issued ${formatDayFirst(row.record.issueDate)}'
+                        '${row.record.expiryDate == null ? '' : ' · expires ${formatDayFirst(row.record.expiryDate!)}'}',
                     onRemove: () async {
                       await ref
                           .read(heldRatingRepositoryProvider)
@@ -120,7 +122,7 @@ class PilotRecordScreen extends ConsumerWidget {
                     title:
                         '${jurisdictionLabels[row.record.jurisdictionId] ?? row.record.jurisdictionId}'
                         ' · ${_medicalLabels[row.record.certificateClass]}',
-                    subtitle: 'Issued ${row.record.issueDate}',
+                    subtitle: 'Issued ${formatDayFirst(row.record.issueDate)}',
                     onRemove: () async {
                       await ref
                           .read(medicalCertificateRepositoryProvider)
@@ -266,11 +268,9 @@ class _ProfileFormState extends ConsumerState<_ProfileForm> {
           onChanged: (id) => setState(() => _primary = id),
         ),
         const SizedBox(height: 12),
-        TextField(
+        LicenceNumberField(
           controller: _licenceNumber,
-          decoration: const InputDecoration(
-            labelText: 'Primary licence number (optional)',
-          ),
+          label: 'Primary licence number (optional)',
         ),
         const SizedBox(height: 12),
         TextField(
@@ -598,7 +598,7 @@ class _Choice<T> extends StatelessWidget {
   );
 }
 
-/// A calendar date typed as `YYYY-MM-DD` or picked. Typing matters here: a
+/// A calendar date typed as `DD-MM-YYYY` or picked. Typing matters here: a
 /// date of birth is decades of scrolling away in a picker.
 class _DateField extends StatefulWidget {
   const _DateField({
@@ -619,7 +619,7 @@ class _DateField extends StatefulWidget {
 
 class _DateFieldState extends State<_DateField> {
   late final _controller = TextEditingController(
-    text: widget.value?.toString(),
+    text: widget.value == null ? null : formatDayFirst(widget.value!),
   );
 
   @override
@@ -628,22 +628,9 @@ class _DateFieldState extends State<_DateField> {
     super.dispose();
   }
 
-  /// Null for anything that is not a real day, including `2025-02-30`, which
-  /// `CalendarDate.parse` alone would accept or throw on differently.
-  static CalendarDate? _parse(String text) {
-    final match = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$').firstMatch(text.trim());
-    if (match == null) return null;
-    final [year, month, day] = [
-      for (var i = 1; i <= 3; i++) int.parse(match.group(i)!),
-    ];
-    final date = DateTime.utc(year, month, day);
-    if (year < 1900 || date.month != month || date.day != day) return null;
-    return CalendarDate(year, month, day);
-  }
-
   Future<void> _pick() async {
     final current = widget.value;
-    final picked = await showDatePicker(
+    final picked = await showDayFirstDatePicker(
       context: context,
       initialDate: current == null
           ? DateTime.now()
@@ -653,7 +640,7 @@ class _DateFieldState extends State<_DateField> {
     );
     if (picked == null) return;
     final date = CalendarDate(picked.year, picked.month, picked.day);
-    _controller.text = date.toString();
+    _controller.text = formatDayFirst(date);
     widget.onChanged(date);
   }
 
@@ -661,14 +648,15 @@ class _DateFieldState extends State<_DateField> {
   Widget build(BuildContext context) {
     final malformed =
         _controller.text.trim().length >= 10 &&
-        _parse(_controller.text) == null;
+        parseDayFirst(_controller.text) == null;
     return TextField(
       controller: _controller,
       keyboardType: TextInputType.datetime,
-      onChanged: (text) => widget.onChanged(_parse(text)),
+      inputFormatters: const [DayFirstDateFormatter()],
+      onChanged: (text) => widget.onChanged(parseDayFirst(text)),
       decoration: InputDecoration(
         labelText: widget.label,
-        hintText: 'YYYY-MM-DD',
+        hintText: 'DD-MM-YYYY',
         errorText: malformed ? 'Not a valid date' : widget.error,
         suffixIcon: IconButton(
           icon: const Icon(Icons.calendar_today, size: 18),

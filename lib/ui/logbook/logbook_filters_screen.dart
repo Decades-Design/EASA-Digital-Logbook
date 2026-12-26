@@ -8,6 +8,7 @@ import '../entry/widgets/entry_card.dart';
 import '../entry/widgets/entry_section_label.dart';
 import '../entry/widgets/entry_top_bar.dart';
 import '../providers/aircraft_providers.dart';
+import '../widgets/day_first_date.dart';
 import 'logbook_filter.dart';
 
 /// #64: the structured side of Logbook's search/filter — date range,
@@ -38,7 +39,7 @@ class _LogbookFiltersScreenState extends ConsumerState<LogbookFiltersScreen> {
   Future<void> _pickDate({required bool isFrom}) async {
     final now = DateTime.now();
     final current = isFrom ? _filter.from : _filter.to;
-    final picked = await showDatePicker(
+    final picked = await showDayFirstDatePicker(
       context: context,
       initialDate: current == null
           ? now
