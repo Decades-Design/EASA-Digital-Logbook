@@ -167,7 +167,8 @@ DuplicateMatch? findDuplicate({
 
 /// [findDuplicate] for an entry with facts missing, so importing the same file
 /// again does not pile up a second copy. An identical waiting entry is
-/// [DuplicateConfidence.exact]. A flight already in the logbook is only ever
+/// [DuplicateConfidence.exact], or [DuplicateConfidence.likely] when only its
+/// remarks or notes differ: those follow what the importer chose to keep. A flight already in the logbook is only ever
 /// [DuplicateConfidence.likely]: same aircraft, date, departure and
 /// destination, and not contradicted by any time the entry does have.
 DuplicateMatch? findIncompleteDuplicate({
@@ -181,6 +182,20 @@ DuplicateMatch? findIncompleteDuplicate({
         confidence: DuplicateConfidence.exact,
         existingFlightId: existing.id,
         reason: 'Already imported and waiting for more information.',
+      );
+    }
+  }
+
+  IncompleteFlight withoutText(IncompleteFlight flight) =>
+      flight.copyWith(remarks: '', notes: const []);
+  for (final existing in existingIncomplete) {
+    if (withoutText(existing.flight) == withoutText(candidate)) {
+      return DuplicateMatch(
+        confidence: DuplicateConfidence.likely,
+        existingFlightId: existing.id,
+        reason:
+            'Already imported and waiting for more information, with '
+            'different remarks. Compare before deciding.',
       );
     }
   }

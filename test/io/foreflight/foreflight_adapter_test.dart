@@ -122,10 +122,8 @@ void main() {
     final result = parse(csv);
     final row = result.rows.firstWhere((r) => r.sourceRowNumber == 19);
 
-    expect(
-      row.unmappedFields['PilotComments'],
-      'Great flight, smooth air throughout',
-    );
+    expect(row.flight.remarks, 'Great flight, smooth air throughout');
+    expect(row.unmappedFields, isNot(contains('PilotComments')));
   });
 
   test('an approach cell with no aerodrome is dropped with a review note, '

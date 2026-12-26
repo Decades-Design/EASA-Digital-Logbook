@@ -6,6 +6,7 @@ import '../../domain/model/incomplete_flight.dart';
 import '../../domain/model/instructor_presence.dart';
 import '../../domain/model/pilot_capacity.dart';
 import '../../domain/model/utc_instant.dart';
+import '../canonical_import_row.dart';
 
 /// One mapped row: a complete [flight], or an [incomplete] one when the row
 /// lacks a fact every flight must have.
@@ -192,7 +193,8 @@ final _approachPattern = RegExp(r"'(\w+)'\s*'([\w]+)'\s*'(\w+)'\s*\((\d+)\)");
 /// the "everything else" loop that builds unmappedFields knows what to
 /// skip. `Total Duration`/`Flight Duration` are block time, which this app
 /// computes from offBlocks/onBlocks rather than storing (rule 1); `Legs`
-/// is `route.length - 1`; `Departure`/`Destination` duplicate `Route`'s
+/// is `route.length - 1`; `Night Duration` is likewise derived, under a
+/// definition Garmin does not name (rule 5); `Departure`/`Destination` duplicate `Route`'s
 /// first and last element.
 const _mappedColumns = {
   'Date',
@@ -228,6 +230,8 @@ const _mappedColumns = {
   'Legs',
   'Total Duration',
   'Flight Duration',
+  'Night Duration',
+  'Remarks',
 };
 
 /// This pilot's [PilotCapacity] reverse-projected from Garmin's own
@@ -475,6 +479,7 @@ GarminFlightMapping mapGarminFlight({
     );
   }
 
+  final remarks = (row['Remarks'] ?? '').trim();
   final unmappedFields = <String, String>{};
   for (final entry in row.entries) {
     if (_mappedColumns.contains(entry.key)) continue;
@@ -507,6 +512,7 @@ GarminFlightMapping mapGarminFlight({
       onBlocks == null) {
     final type = row['Aircraft Type'] ?? '';
     final totalDuration = row['Total Duration'] ?? '';
+    final nightDuration = _duration(row, 'Night Duration');
     return GarminFlightMapping.incomplete(
       IncompleteFlight(
         aircraftRegistration: registration,
@@ -525,19 +531,19 @@ GarminFlightMapping mapGarminFlight({
         approaches: approachParse.approaches,
         holdingProceduresCount: holdingProceduresCount,
         trackingPerformed: trackingPerformed,
-        remarks: unmappedFields.remove('Remarks') ?? '',
+        remarks: mergeUnmappedFieldsIntoRemarks(remarks, unmappedFields),
         // Kept with the entry, unlike a complete row's: it may be weeks
         // before the pilot fills in the rest, with no file at hand.
         notes: [
           if (totalDuration.isNotEmpty)
             'Total duration in Garmin: $totalDuration h.',
+          if (nightDuration.inMinutes > 0)
+            'Night duration in Garmin: ${row['Night Duration']} h.',
           if (aircraft == null && type.isNotEmpty)
             'Aircraft type in Garmin: $type.',
           if (date == null && (row['Date'] ?? '').isNotEmpty)
             'Date in Garmin: ${row['Date']}.',
           ...times.notes,
-          for (final field in unmappedFields.entries)
-            '${field.key} in Garmin: ${field.value}.',
           ...notes,
         ],
       ),
@@ -571,7 +577,7 @@ GarminFlightMapping mapGarminFlight({
     approaches: approachParse.approaches,
     holdingProceduresCount: holdingProceduresCount,
     trackingPerformed: trackingPerformed,
-    remarks: '',
+    remarks: remarks,
   );
 
   return GarminFlightMapping.mapped(

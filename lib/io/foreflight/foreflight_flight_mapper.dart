@@ -209,6 +209,7 @@ const _mappedColumns = {
   'Takeoff Day', 'Takeoff Day Towered',
   'Landing Full-Stop Day', 'Landing Full-Stop Day Towered',
   'OnDuty', 'OffDuty', 'Night',
+  'PilotComments',
   ..._approachColumns,
 };
 
@@ -493,7 +494,7 @@ ForeFlightFlightMapping mapForeFlightFlight({
     approaches: approaches,
     holdingProceduresCount: _count(row, 'Holds'),
     trackingPerformed: false,
-    remarks: '',
+    remarks: (row['PilotComments'] ?? '').trim(),
   );
 
   return ForeFlightFlightMapping.mapped(

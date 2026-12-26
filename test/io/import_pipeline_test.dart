@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:drift/native.dart';
 import 'package:easa_digital_log/data/database.dart';
 import 'package:easa_digital_log/data/repositories/aircraft_repository.dart';
@@ -10,6 +12,8 @@ import 'package:easa_digital_log/domain/model/utc_instant.dart';
 import 'package:easa_digital_log/domain/repository/flight_read_repository.dart';
 import 'package:easa_digital_log/io/canonical_import_row.dart';
 import 'package:easa_digital_log/io/duplicate_matcher.dart';
+import 'package:easa_digital_log/io/foreflight/foreflight_adapter.dart';
+import 'package:easa_digital_log/io/garmin/garmin_adapter.dart';
 import 'package:easa_digital_log/io/import_adapter.dart';
 import 'package:easa_digital_log/io/import_pipeline.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -55,6 +59,21 @@ const _importedAircraft = Aircraft(
   operatingSurface: OperatingSurface.land,
   requiresMultiCrew: false,
 );
+
+ImportParseResult _parseGarmin() => GarminAdapter().parse({
+  GarminAdapter.aircraftTypesKey: File(
+    'test/io/garmin/fixtures/aircraft_types_sample.csv',
+  ).readAsStringSync(),
+  GarminAdapter.logEntriesKey: File(
+    'test/io/garmin/fixtures/logbook_entries_sample.csv',
+  ).readAsStringSync(),
+});
+
+ImportParseResult _parseForeFlight() => ForeFlightAdapter().parse({
+  ForeFlightAdapter.logbookKey: File(
+    'test/io/foreflight/fixtures/logbook_template_sample.csv',
+  ).readAsStringSync(),
+});
 
 void main() {
   group('buildImportPreview', () {
@@ -229,5 +248,41 @@ void main() {
         expect(batches.single.flightCount, 2);
       },
     );
+
+    test('columns with no home on a flight are kept in its remarks', () async {
+      await applyImport(
+        rows: [
+          CanonicalImportRow(
+            sourceRowNumber: 2,
+            flight: _flight().copyWith(remarks: 'Local flight'),
+            aircraft: _importedAircraft,
+            unmappedFields: const {'Fuel': '12.0', 'Expenses': '0.00'},
+          ),
+        ],
+        sourceLabel: 'Test importer',
+        aircraftRepository: aircraftRepository,
+        flightRepository: flightRepository,
+      );
+
+      final stored = await db.select(db.flightsTable).get();
+      expect(stored.single.remarks, 'Local flight — Fuel: 12.0');
+    });
+
+    for (final (name, parse, expected) in [
+      ('Garmin', _parseGarmin, 'Great VFR day'),
+      ('ForeFlight', _parseForeFlight, 'Great flight, smooth air throughout'),
+    ]) {
+      test('remarks in a $name file are stored with the flight', () async {
+        await applyImport(
+          rows: parse().rows,
+          sourceLabel: name,
+          aircraftRepository: aircraftRepository,
+          flightRepository: flightRepository,
+        );
+
+        final stored = await db.select(db.flightsTable).get();
+        expect(stored.map((f) => f.remarks), contains(expected));
+      });
+    }
   });
 }

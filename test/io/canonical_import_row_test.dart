@@ -70,6 +70,18 @@ void main() {
       );
     });
 
+    test('leaves out zero and false values', () {
+      expect(
+        mergeUnmappedFieldsIntoRemarks('Local flight', {
+          'Expenses': '0.00',
+          'NVG': '0:00',
+          'Checkride (FAA)': 'FALSE',
+          'Fuel': '10.0',
+        }),
+        'Local flight — Fuel: 10.0',
+      );
+    });
+
     test('appends a single field to existing remarks', () {
       expect(
         mergeUnmappedFieldsIntoRemarks('Local flight', {

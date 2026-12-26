@@ -71,22 +71,26 @@ class IncompleteImportRow {
       flight.missing(aircraftKnown: aircraft != null);
 }
 
+/// Blank, zero (`0`, `0.00`, `0:00`) or `false`.
+final _saysNothing = RegExp(r'^([0:.,]*|false)$', caseSensitive: false);
+
 /// Folds [unmappedFields] into [remarks] as human-readable `label: value`
 /// lines, preserving whatever the vendor tracked that this app has no raw
 /// fact for. CLAUDE.md is explicit that dropping it silently is the worst
 /// possible import outcome — this is the one place that promise is kept.
 ///
 /// A no-op (returns [remarks] unchanged) when there is nothing to fold in,
-/// or when every unmapped value is blank — a vendor's own CSV frequently
-/// carries an empty column for every row, and an empty column contributes
-/// nothing worth preserving.
+/// or when no unmapped value says anything — a vendor's own CSV frequently
+/// carries an empty, `0.00` or `false` column for every row, and repeating
+/// that in every flight's remarks would bury the ones that matter.
 String mergeUnmappedFieldsIntoRemarks(
   String remarks,
   Map<String, String> unmappedFields,
 ) {
   final lines = [
     for (final entry in unmappedFields.entries)
-      if (entry.value.trim().isNotEmpty) '${entry.key}: ${entry.value.trim()}',
+      if (!_saysNothing.hasMatch(entry.value.trim()))
+        '${entry.key}: ${entry.value.trim()}',
   ];
   if (lines.isEmpty) return remarks;
 
