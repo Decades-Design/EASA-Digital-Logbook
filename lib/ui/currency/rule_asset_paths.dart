@@ -1,9 +1,6 @@
-/// Every rule file the app loads at start-up — see `assets/rules/README.md`.
-/// Shared by the Currency and Settings screens: Currency loads the full set
-/// rather than only the ids `sampleCurrencyLicences` happens to reference
-/// (keeps this list from needing to track the sample fixture's own
-/// choices); Settings' "Rule set in use" figure needs the same complete set
-/// to summarize.
+/// Every shipped rule file, listed because Flutter has no way to enumerate
+/// an asset directory at runtime. Which of them concern a given pilot is each
+/// rule's own `applies_to`.
 const ruleAssetPaths = [
   'assets/rules/easa/fcl060_b1_passenger_recency.yaml',
   'assets/rules/easa/fcl060_b3_night_passenger_recency.yaml',

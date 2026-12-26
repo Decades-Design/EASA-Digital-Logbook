@@ -61,11 +61,15 @@ class EmptyStateMessage extends StatelessWidget {
     required this.icon,
     required this.headline,
     required this.caption,
+    this.action,
   });
 
   final IconData icon;
   final String headline;
   final String caption;
+
+  /// What the pilot can do about it, if anything.
+  final Widget? action;
 
   @override
   Widget build(BuildContext context) {
@@ -88,6 +92,10 @@ class EmptyStateMessage extends StatelessWidget {
             textAlign: TextAlign.center,
             style: theme.textTheme.bodyMedium?.copyWith(color: ink.muted),
           ),
+          if (action case final action?) ...[
+            const SizedBox(height: 16),
+            action,
+          ],
         ],
       ),
     );

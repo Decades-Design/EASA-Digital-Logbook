@@ -1,42 +1,42 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show rootBundle;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../domain/currency/applicable_rules.dart';
 import '../../domain/currency/currency_dashboard.dart';
-import '../../domain/currency/currency_rule_loader.dart';
+import '../../domain/currency/evaluation_subject.dart';
+import '../../domain/model/aircraft.dart';
 import '../../domain/model/calendar_date.dart';
 import '../../domain/model/utc_instant.dart';
+import '../../domain/pilot_record/held_qualification_records.dart';
+import '../../domain/pilot_record/medical_certificate_validity.dart';
 import '../../domain/repository/flight_read_repository.dart';
 import '../jurisdiction_display.dart';
+import '../providers/currency_providers.dart';
+import '../providers/flight_records_providers.dart';
+import '../providers/pilot_profile_providers.dart';
+import '../settings/pilot_record_screen.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
 import '../widgets/jurisdiction_dropdown.dart';
 import '../widgets/large_title_scaffold.dart';
-import 'rule_asset_paths.dart';
-import 'sample_currency_data.dart';
 import 'widgets/currency_hero_card.dart';
 import 'widgets/currency_rule_row.dart';
 
 /// #62: the currency dashboard — every held licence, grouped, with a reason
-/// for each pill. Runs the real `CurrencyRuleEvaluator`/`CurrencyRuleLoader`
-/// engine against `sample_currency_data.dart`'s fixture — unlike Logbook/
-/// Totals, this isn't just pending #56's repository wiring (that part's
-/// done elsewhere now): `sample_currency_data.dart`'s own dartdoc is
-/// explicit that *which currency rules apply to a held licence* has no
-/// resolver at all yet ("a pilot without a tailwheel endorsement should
-/// never see tailwheel currency" — Settings-phase work), so `ruleIds` stays
-/// hand-picked regardless of #56. Real flights/held-ratings/medical data
-/// could be wired in without that resolver, but would leave the dashboard
-/// evaluating against the *wrong* rule set for whatever a real pilot holds
-/// — worse than an honestly-labelled fixture.
-class CurrencyScreen extends StatefulWidget {
+/// for each pill. Evaluates the pilot's own flights, ratings and medicals;
+/// which rules appear is each rule's own `applies_to` (`applicable_rules.dart`).
+///
+/// Recency is asked about one aircraft at a time ("am I current to carry
+/// passengers in *this*?"), so the header names it: the one flown most
+/// recently, until the pilot picks another.
+class CurrencyScreen extends ConsumerStatefulWidget {
   const CurrencyScreen({super.key});
 
   @override
-  State<CurrencyScreen> createState() => _CurrencyScreenState();
+  ConsumerState<CurrencyScreen> createState() => _CurrencyScreenState();
 }
 
-class _CurrencyScreenState extends State<CurrencyScreen> {
-  CurrencyDashboard? _dashboard;
+class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
   List<FlightRecord> _flights = const [];
   late final CalendarDate _today;
 
@@ -44,36 +44,15 @@ class _CurrencyScreenState extends State<CurrencyScreen> {
   /// licences grouped by default."
   String? _selectedJurisdictionId;
 
+  /// `null` until the pilot picks one — the most recently flown is used.
+  String? _selectedRegistration;
+
   @override
   void initState() {
     super.initState();
     _today = CalendarDate.fromUtcInstant(
       UtcInstant.fromDateTime(DateTime.now().toUtc()),
     );
-    _load();
-  }
-
-  Future<void> _load() async {
-    // `cache: false` — see `NewFlightScreen._loadJurisdictions`'s own note:
-    // `rootBundle`'s process-wide cache otherwise returns a permanently-
-    // pending `Future` to a later widget-test run that reopens this screen.
-    final yamlContents = await Future.wait([
-      for (final path in ruleAssetPaths)
-        rootBundle.loadString(path, cache: false),
-    ]);
-    final loader = CurrencyRuleLoader.fromYaml(yamlContents);
-    final flights = sampleCurrencyFlights(_today);
-    final dashboard = buildCurrencyDashboard(
-      licences: sampleCurrencyLicences,
-      loader: loader,
-      subject: sampleEvaluationSubject(_today),
-      asOf: _today,
-    );
-    if (!mounted) return;
-    setState(() {
-      _flights = flights;
-      _dashboard = dashboard;
-    });
   }
 
   void _showContributingFlights(CurrencyDashboardRow row) {
@@ -93,10 +72,99 @@ class _CurrencyScreenState extends State<CurrencyScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final dashboard = _dashboard;
-    if (dashboard == null) {
+    final loaderAsync = ref.watch(currencyRuleLoaderProvider);
+    final flightsAsync = ref.watch(allFlightRecordsProvider);
+    final ratingsAsync = ref.watch(heldRatingsProvider);
+    final medicalsAsync = ref.watch(medicalCertificatesProvider);
+    final profileAsync = ref.watch(pilotProfileProvider);
+    final all = [
+      loaderAsync,
+      flightsAsync,
+      ratingsAsync,
+      medicalsAsync,
+      profileAsync,
+    ];
+    if (all.any((value) => value.hasError)) {
+      return const Scaffold(
+        body: SafeArea(
+          child: EmptyStateMessage(
+            icon: Icons.error_outline,
+            headline: 'Currency could not be loaded',
+            caption: 'Something went wrong reading the logbook.',
+          ),
+        ),
+      );
+    }
+    if (all.any((value) => !value.hasValue)) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
+
+    final ratings = ratingsAsync.requireValue;
+    final medicals = medicalsAsync.requireValue;
+    final profile = profileAsync.requireValue;
+    if (ratings.isEmpty && medicals.isEmpty) {
+      return const Scaffold(
+        body: SafeArea(
+          child: EmptyStateMessage(
+            icon: Icons.verified_outlined,
+            headline: 'No licence on file yet',
+            caption:
+                'Add the ratings and medicals you hold to see which '
+                'currency rules apply to you.',
+            action: AddLicenceButton(),
+          ),
+        ),
+      );
+    }
+
+    _flights = [...flightsAsync.requireValue]
+      ..sort((a, b) => b.flight.offBlocks.compareTo(a.flight.offBlocks));
+    // Reversed, so where records of one aircraft differ the newest wins.
+    final aircraftFlown = {
+      for (final record in _flights.reversed)
+        record.aircraft.registration: record.aircraft,
+    };
+    final referenceAircraft =
+        aircraftFlown[_selectedRegistration] ?? _flights.firstOrNull?.aircraft;
+    final loader = loaderAsync.requireValue;
+    final heldRecords = [
+      for (final rating in ratings) heldRatingHeldRecord(rating),
+      if (profile != null)
+        for (final medical in medicals)
+          medicalCertificateHeldRecord(medical, profile.dateOfBirth),
+    ];
+    final dashboard = buildCurrencyDashboard(
+      licences: currencyLicences(
+        ratings: ratings,
+        medicals: medicals,
+        rules: applicableRules(
+          loader: loader,
+          heldRecords: heldRecords,
+          referenceAircraft: referenceAircraft,
+          asOf: _today,
+        ),
+        primaryJurisdictionId: profile?.primaryJurisdictionId,
+        labels: jurisdictionLabels,
+      ),
+      loader: loader,
+      subject: EvaluationSubject(
+        flights: _flights,
+        referenceAircraft: referenceAircraft,
+        heldRecords: heldRecords,
+      ),
+      asOf: _today,
+    );
+    final header = _Header(
+      asOf: _today,
+      groups: dashboard.groups,
+      selectedJurisdictionId: _selectedJurisdictionId,
+      onJurisdictionChanged: (id) =>
+          setState(() => _selectedJurisdictionId = id),
+      referenceAircraft: referenceAircraft,
+      registrations: aircraftFlown.keys.toList()..sort(),
+      onRegistrationChanged: (registration) =>
+          setState(() => _selectedRegistration = registration),
+    );
 
     final theme = Theme.of(context);
     final selected = _selectedJurisdictionId;
@@ -118,13 +186,7 @@ class _CurrencyScreenState extends State<CurrencyScreen> {
           bottom: false,
           child: Column(
             children: [
-              _Header(
-                asOf: _today,
-                groups: dashboard.groups,
-                selectedJurisdictionId: selected,
-                onJurisdictionChanged: (id) =>
-                    setState(() => _selectedJurisdictionId = id),
-              ),
+              header,
               const Expanded(
                 child: EmptyStateMessage(
                   icon: Icons.verified_outlined,
@@ -153,13 +215,7 @@ class _CurrencyScreenState extends State<CurrencyScreen> {
                 color: theme.colorScheme.surfaceContainerLowest,
                 child: Column(
                   children: [
-                    _Header(
-                      asOf: _today,
-                      groups: dashboard.groups,
-                      selectedJurisdictionId: selected,
-                      onJurisdictionChanged: (id) =>
-                          setState(() => _selectedJurisdictionId = id),
-                    ),
+                    header,
                     if (heroRows.isNotEmpty) ...[
                       // A fixed-height `SizedBox` here (this row's earlier
                       // approach) clips at any text scale taller than the
@@ -273,7 +329,16 @@ class _Header extends StatelessWidget {
     required this.groups,
     required this.selectedJurisdictionId,
     required this.onJurisdictionChanged,
+    required this.referenceAircraft,
+    required this.registrations,
+    required this.onRegistrationChanged,
   });
+
+  final Aircraft? referenceAircraft;
+
+  /// Every aircraft flown, offered as "current in which one?".
+  final List<String> registrations;
+  final ValueChanged<String> onRegistrationChanged;
 
   final CalendarDate asOf;
   final List<CurrencyLicenceGroup> groups;
@@ -281,6 +346,13 @@ class _Header extends StatelessWidget {
   /// `null` means "Both".
   final String? selectedJurisdictionId;
   final ValueChanged<String?> onJurisdictionChanged;
+
+  /// §61.57(a)(2) is stricter for a tailwheel aeroplane, and a missing key
+  /// means "never set up", not "nothing required" (see
+  /// `Aircraft.requiredQualifications`) — so the assumption is stated.
+  bool _tailwheelUnknown(Aircraft aircraft) =>
+      groups.any((g) => g.jurisdictionId == 'us.faa.part61') &&
+      !aircraft.requiredQualifications.containsKey('us.faa.part61');
 
   @override
   Widget build(BuildContext context) {
@@ -334,21 +406,44 @@ class _Header extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 10),
-          JurisdictionDropdown<String?>(
-            value: selectedJurisdictionId,
-            label: selectedJurisdictionId == null
-                ? 'Both'
-                : (jurisdictionLabels[selectedJurisdictionId] ??
-                      selectedJurisdictionId!),
-            options: {
-              null: 'Both',
-              for (final group in groups)
-                group.jurisdictionId:
-                    jurisdictionLabels[group.jurisdictionId] ??
-                    group.jurisdictionId,
-            },
-            onChanged: onJurisdictionChanged,
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              JurisdictionDropdown<String?>(
+                value: selectedJurisdictionId,
+                label: selectedJurisdictionId == null
+                    ? 'Both'
+                    : (jurisdictionLabels[selectedJurisdictionId] ??
+                          selectedJurisdictionId!),
+                options: {
+                  null: 'Both',
+                  for (final group in groups)
+                    group.jurisdictionId:
+                        jurisdictionLabels[group.jurisdictionId] ??
+                        group.jurisdictionId,
+                },
+                onChanged: onJurisdictionChanged,
+              ),
+              if (referenceAircraft case final aircraft?)
+                JurisdictionDropdown<String>(
+                  value: aircraft.registration,
+                  label: 'Passengers in ${aircraft.registration}',
+                  options: {for (final r in registrations) r: r},
+                  onChanged: onRegistrationChanged,
+                ),
+            ],
           ),
+          if (referenceAircraft case final aircraft?
+              when _tailwheelUnknown(aircraft)) ...[
+            const SizedBox(height: 8),
+            Text(
+              'No FAA requirements are recorded for ${aircraft.registration}, '
+              'so it is treated as not being a tailwheel aircraft. If it is '
+              'one, set that under Settings, Aircraft.',
+              style: theme.textTheme.bodySmall?.copyWith(color: ink.muted),
+            ),
+          ],
         ],
       ),
     );
@@ -391,44 +486,46 @@ class _LicenceGroupSection extends StatelessWidget {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                children: [
-                  Text(
-                    group.label.toUpperCase(),
-                    style: AppMonoText.tag(
-                      ink.muted,
-                    ).copyWith(letterSpacing: 1.1),
-                  ),
-                  const SizedBox(width: 8),
-                  if (group.isPrimary)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: scheme.primary.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      child: Text(
-                        'PRIMARY',
-                        style: AppMonoText.tag(
-                          context.semanticColors.overriddenText,
-                        ).copyWith(letterSpacing: 0.7),
-                      ),
-                    )
-                  else
+              Expanded(
+                child: Wrap(
+                  spacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
                     Text(
-                      group.privilegeSummary,
-                      style: AppMonoText.value(ink.faint, size: 10.5),
+                      group.label.toUpperCase(),
+                      style: AppMonoText.tag(
+                        ink.muted,
+                      ).copyWith(letterSpacing: 1.1),
                     ),
-                ],
+                    if (group.isPrimary)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: scheme.primary.withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: Text(
+                          'PRIMARY',
+                          style: AppMonoText.tag(
+                            context.semanticColors.overriddenText,
+                          ).copyWith(letterSpacing: 0.7),
+                        ),
+                      )
+                    else
+                      Text(
+                        group.privilegeSummary,
+                        style: AppMonoText.value(ink.faint, size: 10.5),
+                      ),
+                  ],
+                ),
               ),
-              // "Edit" has nowhere to go yet — a licence editor is
-              // Settings-phase work — so this is a harmless no-op,
-              // matching LogbookScreen's own not-yet-built taps.
               InkWell(
-                onTap: () {},
+                onTap: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(builder: (_) => const PilotRecordScreen()),
+                ),
                 child: Text(
                   'Edit',
                   style: theme.textTheme.labelMedium?.copyWith(

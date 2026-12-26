@@ -1,51 +1,125 @@
+import 'package:drift/drift.dart' show DatabaseConnection;
+import 'package:drift/native.dart';
+import 'package:easa_digital_log/data/database.dart';
+import 'package:easa_digital_log/data/repositories/aircraft_repository.dart';
+import 'package:easa_digital_log/data/repositories/flight_repository_drift.dart';
+import 'package:easa_digital_log/data/repositories/held_rating_repository.dart';
+import 'package:easa_digital_log/data/repositories/medical_certificate_repository.dart';
+import 'package:easa_digital_log/data/repositories/pilot_profile_repository.dart';
+import 'package:easa_digital_log/domain/model/calendar_date.dart';
+import 'package:easa_digital_log/domain/model/utc_instant.dart';
 import 'package:easa_digital_log/ui/currency/currency_screen.dart';
+import 'package:easa_digital_log/ui/providers/currency_providers.dart';
+import 'package:easa_digital_log/ui/providers/database_provider.dart';
+import 'package:easa_digital_log/ui/providers/flight_records_providers.dart';
 import 'package:easa_digital_log/ui/theme/app_theme.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// Regression coverage for the hero-card row overflowing at larger system
-/// text sizes (found on-device: a fixed-height `SizedBox` around the
-/// horizontal hero list clipped its content once "Due soon"/"Expired"
-/// cards grew past the pixel height the box was tuned for at default
-/// text scale).
+import '../../support/sample_currency_data.dart';
+
 void main() {
-  Future<void> pumpScreen(WidgetTester tester, {double textScale = 1.0}) async {
+  Future<void> seedPilot(AppDatabase db) async {
+    final today = CalendarDate.fromUtcInstant(
+      UtcInstant.fromDateTime(DateTime.now().toUtc()),
+    );
+    await PilotProfileRepository(db).save(samplePilotProfile);
+    for (final rating in sampleHeldRatings(today)) {
+      await HeldRatingRepository(db).upsert(rating);
+    }
+    for (final medical in sampleMedicalCertificates(today)) {
+      await MedicalCertificateRepository(db).upsert(medical);
+    }
+    final aircraftId = await AircraftRepository(db).upsert(sampleAircraft);
+    // Left as drafts, exactly as an import leaves them.
+    for (final record in sampleCurrencyFlights(today)) {
+      await DriftFlightRepository(
+        db,
+      ).createDraft(record.flight, aircraftId: aircraftId);
+    }
+  }
+
+  Future<void> pumpScreen(
+    WidgetTester tester, {
+    double textScale = 1.0,
+    Future<void> Function(AppDatabase db)? seed,
+  }) async {
     tester.view.physicalSize = const Size(390, 3000);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
+    // See aircraft_list_screen_test.dart's own note on this flag.
+    final db = AppDatabase(
+      DatabaseConnection(
+        NativeDatabase.memory(),
+        closeStreamsSynchronously: true,
+      ),
+    );
+    addTearDown(db.close);
+    if (seed != null) await seed(db);
+    final container = ProviderContainer(
+      overrides: [databaseProvider.overrideWithValue(db)],
+    );
+    addTearDown(container.dispose);
+    await tester.runAsync(() async {
+      // Listened to rather than only read, since Riverpod pauses a stream
+      // nobody listens to; and inside `runAsync`, so the streams start on
+      // the real clock.
+      container.listen(allFlightRecordsProvider, (_, _) {});
+      await container.read(allFlightRecordsProvider.future);
+      await container.read(currencyRuleLoaderProvider.future);
+    });
+
     await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.light(),
-        builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(
-            context,
-          ).copyWith(textScaler: TextScaler.linear(textScale)),
-          child: child!,
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: TextScaler.linear(textScale)),
+            child: child!,
+          ),
+          home: const CurrencyScreen(),
         ),
-        home: const CurrencyScreen(),
       ),
     );
     await tester.pumpAndSettle();
   }
 
-  testWidgets(
-    'renders the dashboard without overflowing at default text scale',
-    (tester) async {
-      await pumpScreen(tester);
+  testWidgets('a fresh install shows no currency at all, only the way to add '
+      'a licence', (tester) async {
+    await pumpScreen(tester);
 
-      expect(find.text('Currency'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    },
-  );
+    expect(find.text('No licence on file yet'), findsOneWidget);
+    expect(find.text('Add your licence'), findsOneWidget);
+    expect(find.text('Passenger recency'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets("evaluates the pilot's own draft flights, and only the rules "
+      'for what they hold', (tester) async {
+    await pumpScreen(tester, seed: seedPilot);
+
+    expect(find.text('Passengers in G-ABCD'), findsOneWidget);
+    expect(find.text('Passenger recency'), findsWidgets);
+    expect(find.text('12 / 3'), findsWidgets);
+    expect(find.text('Class 2 medical'), findsWidgets);
+    // No FAA rating is held in this fixture, only an FAA medical.
+    expect(find.text('Third-class medical'), findsWidgets);
+    expect(find.text('Flight review'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets(
     'the hero card row holds at a large but common text scale (regression: '
     'a fixed-height SizedBox around it used to clip at anything above '
     'default)',
     (tester) async {
-      await pumpScreen(tester, textScale: 1.6);
+      await pumpScreen(tester, textScale: 1.6, seed: seedPilot);
 
       expect(find.text('Currency'), findsOneWidget);
       expect(tester.takeException(), isNull);

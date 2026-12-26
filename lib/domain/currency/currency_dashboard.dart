@@ -9,13 +9,8 @@ import 'rule_result.dart';
 /// screen's per-licence grouping (CLAUDE.md: "show all held licences
 /// grouped, always").
 ///
-/// [privilegeSummary] and [ruleIds] are supplied by the caller rather than
-/// derived from held ratings: rolling ratings/medicals up into "one row per
-/// issuing authority with a privileges summary", and resolving which
-/// currency rules actually apply to what a pilot holds, are both real
-/// features with no domain representation yet (flagged for the Settings
-/// phase of this redesign) — a real caller hand-picks both today the same
-/// way `sample_currency_data.dart` does.
+/// Built from what the pilot actually holds by `currencyLicences`
+/// (`applicable_rules.dart`).
 class CurrencyLicenceSpec {
   const CurrencyLicenceSpec({
     required this.jurisdictionId,
@@ -132,7 +127,18 @@ CurrencyDashboardRow _evaluateRow(
   int heroLeadDays,
 ) {
   final rule = loader.resolve(ruleId, asOf);
-  final evaluation = evaluator.evaluateRule(rule, subject, asOf);
+  final referenceClass = rule.appliesTo?.referenceClass;
+  final evaluation = evaluator.evaluateRule(
+    rule,
+    referenceClass == null
+        ? subject
+        : EvaluationSubject(
+            flights: subject.flights,
+            referenceAircraft: referenceClass,
+            heldRecords: subject.heldRecords,
+          ),
+    asOf,
+  );
   final expiresOn = evaluation.result.expiresOn;
   final isAtRisk =
       !evaluation.result.satisfied ||

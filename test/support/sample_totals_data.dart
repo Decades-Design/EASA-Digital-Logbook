@@ -1,14 +1,14 @@
-import '../../domain/model/aircraft.dart';
-import '../../domain/model/calendar_date.dart';
-import '../../domain/model/countersignature.dart';
-import '../../domain/model/flight.dart';
-import '../../domain/model/flight_duration.dart';
-import '../../domain/model/instructor_presence.dart';
-import '../../domain/model/pilot_capacity.dart';
-import '../../domain/model/utc_instant.dart';
-import '../../domain/repository/flight_read_repository.dart';
+import 'package:easa_digital_log/domain/model/aircraft.dart';
+import 'package:easa_digital_log/domain/model/calendar_date.dart';
+import 'package:easa_digital_log/domain/model/countersignature.dart';
+import 'package:easa_digital_log/domain/model/flight.dart';
+import 'package:easa_digital_log/domain/model/flight_duration.dart';
+import 'package:easa_digital_log/domain/model/instructor_presence.dart';
+import 'package:easa_digital_log/domain/model/pilot_capacity.dart';
+import 'package:easa_digital_log/domain/model/utc_instant.dart';
+import 'package:easa_digital_log/domain/repository/flight_read_repository.dart';
 
-export '../currency/sample_currency_data.dart' show samplePilotProfile;
+export 'sample_currency_data.dart' show samplePilotProfile;
 
 /// Sample data for the Totals screen — the same "real engine over a
 /// documented fixture, pending #56" convention as

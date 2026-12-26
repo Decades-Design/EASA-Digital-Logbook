@@ -10,6 +10,9 @@ jurisdiction: us.faa.part61
 citation: "§61.23(d)"
 title: "First-class medical"
 effective_from: 1997-08-04
+applies_to:
+  any_held_record:
+    - medical_certificate.faaFirstClass
 requirement:
   kind: held_record_currently_valid
   held_record_kind: medical_certificate.faaFirstClass

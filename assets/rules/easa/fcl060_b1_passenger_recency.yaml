@@ -19,6 +19,10 @@ jurisdiction: eu.easa.part-fcl
 citation: "FCL.060(b)(1)"
 title: "Passenger recency"
 effective_from: 2011-11-08
+applies_to:
+  any_held_record:
+    - rating.eu.easa.part-fcl.classRating
+    - rating.eu.easa.part-fcl.typeRating
 requirement:
   kind: flight_event_count
   event: landings

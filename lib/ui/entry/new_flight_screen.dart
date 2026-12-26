@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../data/repositories/aircraft_repository.dart';
 import '../../domain/jurisdiction/jurisdiction_profile.dart';
 import '../../domain/jurisdiction/jurisdiction_registry.dart';
 import '../../domain/model/aerodrome_directory.dart';
@@ -17,14 +18,16 @@ import '../../domain/projection/jurisdiction_projection.dart';
 import '../../domain/projection/projection_result.dart';
 import '../../domain/repository/flight_read_repository.dart';
 import '../aerodromes/aerodrome_picker_screen.dart';
+import '../aircraft/aircraft_edit_screen.dart';
 import '../preferences/app_preferences.dart';
+import '../providers/aircraft_providers.dart';
 import '../providers/repository_providers.dart';
 import '../theme/app_colors.dart';
 import 'entry_form_types.dart';
+import 'fleet.dart';
 import 'flight_diff.dart';
 import 'flight_draft_mapper.dart';
 import 'flight_edit_state_mapper.dart';
-import 'sample_fleet_data.dart';
 import 'widgets/aircraft_section.dart';
 import 'widgets/committed_edit_dialog.dart';
 import 'widgets/conditions_section.dart';
@@ -715,8 +718,20 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
 
   // ---- Derived helpers.
 
-  SampleFleetAircraft? get _resolvedAircraft =>
-      findFleetAircraft(_registrationController.text);
+  /// The pilot's stored aircraft. Read, not watched: this is also called
+  /// from callbacks. [build] does the watching.
+  List<AircraftRecord> get _storedAircraft =>
+      ref.read(aircraftRecordsProvider).value ?? const [];
+
+  /// Archived aircraft still resolve when typed or duplicated from an old
+  /// flight; they are only left out of the list the picker offers.
+  Aircraft? get _resolvedAircraft =>
+      findFleetAircraft(_storedAircraft, _registrationController.text);
+
+  List<Aircraft> get _pickableFleet => [
+    for (final record in _storedAircraft)
+      if (!record.aircraft.archived) record.aircraft,
+  ]..sort((a, b) => a.registration.compareTo(b.registration));
 
   /// Used for the derivation strip when no registration has resolved yet.
   /// A generic single-pilot, non-multi-crew aeroplane — the common case,
@@ -741,15 +756,11 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
   /// Editing always keeps the flight's existing aircraft — see
   /// `flight_repository_drift.dart`'s `updateDraft`/`updateCommitted`,
   /// which reuse the row's current `aircraftId` and have no parameter to
-  /// change it. Repicking a different one correctly needs a real,
-  /// repository-backed aircraft picker (#61), not this screen's
-  /// sample-fleet stand-in — so the aircraft field is locked while editing
-  /// rather than letting a picked-but-unpersisted change silently fail to
+  /// change it, so the aircraft field is locked while editing rather than
+  /// letting a picked-but-unpersisted change silently fail to
   /// take effect.
   Aircraft get _effectiveAircraft =>
-      widget.editingRecord?.aircraft ??
-      _resolvedAircraft?.aircraft ??
-      _fallbackAircraft;
+      widget.editingRecord?.aircraft ?? _resolvedAircraft ?? _fallbackAircraft;
 
   Duration? get _blockTime {
     final off = _offBlocks;
@@ -768,13 +779,13 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     return '${block.inHours}:${block.inMinutes.remainder(60).abs().toString().padLeft(2, '0')}';
   }
 
-  String get _startLabel => switch (_resolvedAircraft?.aircraft.category) {
+  String get _startLabel => switch (_resolvedAircraft?.category) {
     AircraftCategory.helicopter => 'Rotors start',
     AircraftCategory.airship => 'Released from mast',
     _ => 'Off blocks',
   };
 
-  String get _endLabel => switch (_resolvedAircraft?.aircraft.category) {
+  String get _endLabel => switch (_resolvedAircraft?.category) {
     AircraftCategory.helicopter => 'Rotors stop',
     AircraftCategory.airship => 'Secured on mast',
     _ => 'On blocks',
@@ -970,14 +981,14 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     }
   }
 
-  void _pickAircraft(SampleFleetAircraft entry) {
+  void _pickAircraft(Aircraft entry) {
     setState(() {
       _registrationController.text = entry.registration;
       _fleetOpen = false;
       _fleetSearchController.clear();
       // The multi-pilot toggle pre-fills from the aircraft record and stays
       // independently overridable — docs/entry-form.md §4C.
-      _multiPilotOperation = entry.aircraft.requiresMultiCrew;
+      _multiPilotOperation = entry.requiresMultiCrew;
     });
   }
 
@@ -1005,12 +1016,8 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     });
   }
 
-  /// Resolves the picked [SampleFleetAircraft] to a real, persisted
-  /// `aircraftId` — reusing the existing row via `registration` (unique)
-  /// when one's already stored, rather than minting a duplicate every time
-  /// the same tail number is picked for a new flight. The sample fleet list
-  /// itself is still a stand-in for a real search/browse picker (#61); this
-  /// only makes *saving* the picked aircraft correct.
+  /// The stored id of the picked aircraft. A flight being duplicated can name
+  /// an aircraft deleted since, so this falls back to storing it again.
   Future<String> _resolveAircraftId(Aircraft aircraft) async {
     final repository = ref.read(aircraftRepositoryProvider);
     final existingId = await repository.findIdByRegistration(
@@ -1152,6 +1159,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(aircraftRecordsProvider);
     final crewData = CrewFormData(
       crew: _crew,
       onSelectCrew: (v) => setState(() => _crew = v),
@@ -1254,7 +1262,13 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
                   if (editingRecord == null)
                     AircraftSection(
                       controller: _registrationController,
+                      fleet: _pickableFleet,
                       resolved: _resolvedAircraft,
+                      onAddAircraft: () => Navigator.of(context).push<void>(
+                        MaterialPageRoute(
+                          builder: (_) => const AircraftEditScreen(),
+                        ),
+                      ),
                       fleetOpen: _fleetOpen,
                       onToggleFleet: () => setState(() {
                         _fleetOpen = !_fleetOpen;
@@ -1268,8 +1282,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
                   else
                     _LockedAircraftSection(aircraft: editingRecord.aircraft),
                   QualificationGapBanner(
-                    aircraft:
-                        _resolvedAircraft?.aircraft ?? editingRecord?.aircraft,
+                    aircraft: _resolvedAircraft ?? editingRecord?.aircraft,
                   ),
                   DateRouteSection(
                     date: _date,
@@ -1411,8 +1424,8 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
   }
 }
 
-/// The aircraft field while editing — read-only, since changing it needs a
-/// real, repository-backed picker (#61) this screen doesn't have; see
+/// The aircraft field while editing — read-only, since saving an edit has no
+/// way to change it; see
 /// `_effectiveAircraft`'s own dartdoc for why silently allowing a pick here
 /// would look like it worked and then not persist.
 class _LockedAircraftSection extends StatelessWidget {

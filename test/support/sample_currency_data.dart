@@ -1,33 +1,17 @@
-import '../../domain/currency/currency_dashboard.dart';
-import '../../domain/currency/evaluation_subject.dart';
-import '../../domain/currency/held_record.dart';
-import '../../domain/model/aircraft.dart';
-import '../../domain/model/calendar_date.dart';
-import '../../domain/model/flight.dart';
-import '../../domain/model/flight_duration.dart';
-import '../../domain/model/pilot_capacity.dart';
-import '../../domain/model/utc_instant.dart';
-import '../../domain/pilot_record/held_qualification_records.dart';
-import '../../domain/pilot_record/held_rating.dart';
-import '../../domain/pilot_record/medical_certificate.dart';
-import '../../domain/pilot_record/medical_certificate_validity.dart';
-import '../../domain/pilot_record/pilot_profile.dart';
-import '../../domain/repository/flight_read_repository.dart';
+import 'package:easa_digital_log/domain/model/aircraft.dart';
+import 'package:easa_digital_log/domain/model/calendar_date.dart';
+import 'package:easa_digital_log/domain/model/flight.dart';
+import 'package:easa_digital_log/domain/model/flight_duration.dart';
+import 'package:easa_digital_log/domain/model/pilot_capacity.dart';
+import 'package:easa_digital_log/domain/model/utc_instant.dart';
+import 'package:easa_digital_log/domain/pilot_record/held_rating.dart';
+import 'package:easa_digital_log/domain/pilot_record/medical_certificate.dart';
+import 'package:easa_digital_log/domain/pilot_record/pilot_profile.dart';
+import 'package:easa_digital_log/domain/repository/flight_read_repository.dart';
 
-/// Sample data for the Currency screen, standing in for real repository
-/// wiring — the same convention `sample_logbook_data.dart` and
-/// `sample_fleet_data.dart` already established, pending #56's live data
-/// wiring. Every date below is computed relative to [CalendarDate today]
-/// rather than hard-coded, so the deliberately-crafted spread of currency
-/// states (satisfied, due soon, expired, in grace) stays correct no matter
-/// when the app happens to run.
-///
-/// **Which rules apply to which licence is fixture-picked, not resolved
-/// from held ratings.** No domain concept of "which currency rules apply to
-/// what a pilot holds" exists yet (a pilot without a tailwheel endorsement,
-/// for instance, should never see tailwheel currency at all) — this hand
-/// picks a subset consistent with the sample pilot's own held ratings,
-/// standing in for a real resolver that's Settings-phase work.
+/// A pilot whose records give a deliberate spread of currency states
+/// (satisfied, due soon, expired, in grace). Every date is relative to `today`
+/// so the spread holds whenever the tests run.
 const samplePilotProfile = PilotProfile(
   dateOfBirth: CalendarDate(1985, 6, 15),
   primaryJurisdictionId: 'eu.easa.part-fcl',
@@ -57,36 +41,6 @@ const _picCapacity = PilotCapacity(
   picusClaimed: false,
   picInterventionNotRequired: false,
 );
-
-/// EASA and FAA licence descriptors — see this file's own dartdoc for why
-/// [CurrencyLicenceSpec.privilegeSummary] and `ruleIds` are hand-written
-/// rather than derived.
-const sampleCurrencyLicences = [
-  CurrencyLicenceSpec(
-    jurisdictionId: 'eu.easa.part-fcl',
-    label: 'EASA',
-    isPrimary: true,
-    privilegeSummary: 'PPL(A) · SEP (land)',
-    ruleIds: [
-      'easa.fcl060.b1_passenger_recency',
-      'eu.easa.fcl740a.sep_land_revalidation',
-      'eu.easa.med_a045.class2_validity',
-    ],
-  ),
-  CurrencyLicenceSpec(
-    jurisdictionId: 'us.faa.part61',
-    label: 'FAA',
-    isPrimary: false,
-    privilegeSummary: 'PPL ASEL',
-    ruleIds: [
-      'us.faa.61_57_a.takeoff_landing_currency',
-      'us.faa.61_57_c.instrument_currency',
-      'us.faa.61_57_c.instrument_currency_grace_period',
-      'us.faa.61_56.flight_review',
-      'us.faa.61_23.third_class_medical_validity',
-    ],
-  ),
-];
 
 Flight _sampleFlight({
   required CalendarDate date,
@@ -225,22 +179,3 @@ List<MedicalCertificate> sampleMedicalCertificates(CalendarDate today) => [
     issueDate: today.addDays(-200),
   ),
 ];
-
-/// One [EvaluationSubject], shared by both licences: a flight's raw facts
-/// don't change depending on which jurisdiction is asking about them, and
-/// [sampleAircraft] is the one aircraft both licences' rules reference —
-/// see `currency_dashboard.dart`'s own note on why a dashboard-wide view
-/// evaluates against a single representative aircraft rather than one per
-/// rule.
-EvaluationSubject sampleEvaluationSubject(CalendarDate today) {
-  final heldRecords = <HeldRecord>[
-    for (final rating in sampleHeldRatings(today)) heldRatingHeldRecord(rating),
-    for (final certificate in sampleMedicalCertificates(today))
-      medicalCertificateHeldRecord(certificate, samplePilotProfile.dateOfBirth),
-  ];
-  return EvaluationSubject(
-    flights: sampleCurrencyFlights(today),
-    referenceAircraft: sampleAircraft,
-    heldRecords: heldRecords,
-  );
-}

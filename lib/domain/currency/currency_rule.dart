@@ -1,5 +1,6 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
 
+import '../model/aircraft.dart';
 import '../model/calendar_date.dart';
 import '../model/flight_duration.dart';
 import 'flight_condition.dart';
@@ -45,7 +46,36 @@ abstract class CurrencyRule with _$CurrencyRule {
     CalendarDate? expiresOn,
 
     required Requirement requirement,
+
+    /// Which pilots and aircraft this rule concerns. Null means the rule is
+    /// only ever evaluated by a caller naming its [id] — see
+    /// `applicable_rules.dart`.
+    RuleApplicability? appliesTo,
   }) = _CurrencyRule;
+}
+
+/// Whether a rule concerns a pilot at all, as opposed to whether they meet
+/// it — a pilot with no FAA certificate should never see §61.57.
+@freezed
+abstract class RuleApplicability with _$RuleApplicability {
+  const factory RuleApplicability({
+    /// `HeldRecord.kind` values, or dotted prefixes of them. Holding any one
+    /// is enough.
+    required List<String> anyHeldRecord,
+
+    /// Only for an aircraft requiring this qualification under the rule's
+    /// own jurisdiction (§61.57(a)(2)'s tailwheel variant).
+    AircraftQualification? aircraftRequires,
+
+    /// The complement of [aircraftRequires].
+    AircraftQualification? aircraftDoesNotRequire,
+
+    /// Stands in for the pilot's chosen aircraft when evaluating
+    /// `aircraftMatch` conditions. For a rule about a class rather than an
+    /// aircraft: SEP revalidation counts SEP hours even if the last flight
+    /// was in a twin.
+    Aircraft? referenceClass,
+  }) = _RuleApplicability;
 }
 
 /// What #40 calls "must express": a count or hours total of qualifying

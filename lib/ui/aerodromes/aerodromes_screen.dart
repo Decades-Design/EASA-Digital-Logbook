@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show rootBundle;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/aerodromes/aerodrome_summary.dart';
 import '../../domain/model/aerodrome_directory.dart';
@@ -7,9 +7,12 @@ import '../../domain/model/calendar_date.dart';
 import '../../domain/model/utc_instant.dart';
 import '../../domain/repository/flight_read_repository.dart';
 import '../../domain/totals/totals_summary.dart';
+import '../providers/aerodrome_providers.dart';
+import '../providers/flight_records_providers.dart';
+import '../providers/pilot_profile_providers.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
-import '../totals/sample_totals_data.dart';
+import '../widgets/large_title_scaffold.dart';
 
 enum _AeroTab { map, list }
 
@@ -30,53 +33,35 @@ const _collapsedRowCount = 7;
 /// which leg of a multi-stop route it happened on, so there is no raw fact
 /// attributing a landing to one aerodrome over another on a route with more
 /// than two stops. See `aerodrome_summary.dart`.
-///
-/// Runs against `sample_totals_data.dart`'s fixture, the same convention
-/// every other screen in this redesign uses pending #56's live repository
-/// wiring.
-class AerodromesScreen extends StatefulWidget {
+class AerodromesScreen extends ConsumerStatefulWidget {
   const AerodromesScreen({super.key});
 
   @override
-  State<AerodromesScreen> createState() => _AerodromesScreenState();
+  ConsumerState<AerodromesScreen> createState() => _AerodromesScreenState();
 }
 
-class _AerodromesScreenState extends State<AerodromesScreen> {
+class _AerodromesScreenState extends ConsumerState<AerodromesScreen> {
   _AeroTab _tab = _AeroTab.map;
   bool _showAllAerodromes = false;
 
-  List<FlightRecord>? _flights;
-  AerodromeDirectory? _aerodromes;
-  late final CalendarDate _today;
-
-  @override
-  void initState() {
-    super.initState();
-    _today = CalendarDate.fromUtcInstant(
-      UtcInstant.fromDateTime(DateTime.now().toUtc()),
-    );
-    _load();
-  }
-
-  Future<void> _load() async {
-    // `cache: false` -- see `NewFlightScreen._loadJurisdictions`'s own note.
-    final csv = await rootBundle.loadString(
-      'assets/aerodromes/airports.csv',
-      cache: false,
-    );
-    final aerodromes = AerodromeDirectory.fromOurAirportsCsv(csv);
-    final flights = sampleTotalsFlights(_today);
-    if (!mounted) return;
-    setState(() {
-      _flights = flights;
-      _aerodromes = aerodromes;
-    });
-  }
-
   @override
   Widget build(BuildContext context) {
-    final flights = _flights;
-    final aerodromes = _aerodromes;
+    final flightsAsync = ref.watch(allFlightRecordsProvider);
+    final aerodromesAsync = ref.watch(aerodromeDirectoryProvider);
+    if (flightsAsync.hasError || aerodromesAsync.hasError) {
+      return const Scaffold(
+        body: SafeArea(
+          child: EmptyStateMessage(
+            icon: Icons.error_outline,
+            headline: 'Aerodromes could not be loaded',
+            caption: 'Something went wrong reading the logbook.',
+          ),
+        ),
+      );
+    }
+    final flights = flightsAsync.value;
+    final aerodromes = aerodromesAsync.value;
+    final homeBaseIcao = ref.watch(pilotProfileProvider).value?.homeBaseIcao;
     if (flights == null || aerodromes == null) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
@@ -92,12 +77,12 @@ class _AerodromesScreenState extends State<AerodromesScreen> {
                   ? _MapTab(
                       flights: flights,
                       aerodromes: aerodromes,
-                      homeBaseIcao: samplePilotProfile.homeBaseIcao,
+                      homeBaseIcao: homeBaseIcao,
                     )
                   : _ListTab(
                       flights: flights,
                       aerodromes: aerodromes,
-                      homeBaseIcao: samplePilotProfile.homeBaseIcao,
+                      homeBaseIcao: homeBaseIcao,
                       showAll: _showAllAerodromes,
                       onShowAll: () =>
                           setState(() => _showAllAerodromes = true),

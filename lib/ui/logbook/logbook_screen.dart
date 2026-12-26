@@ -8,6 +8,7 @@ import '../entry/duplicate_flight_action.dart';
 import '../providers/flight_records_providers.dart';
 import '../providers/jurisdiction_projection_providers.dart';
 import '../providers/jurisdiction_providers.dart';
+import '../settings/pilot_record_screen.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
 import '../widgets/large_title_scaffold.dart';
@@ -95,7 +96,8 @@ class _LogbookScreenState extends ConsumerState<LogbookScreen> {
           child: EmptyStateMessage(
             icon: Icons.menu_book_outlined,
             headline: 'No licence on file yet',
-            caption: 'The logbook opens once at least one licence is held.',
+            caption: 'The logbook opens once you add a rating you hold.',
+            action: AddLicenceButton(),
           ),
         ),
       );

@@ -31,6 +31,14 @@ class HeldRatingRepository {
     return [for (final row in rows) heldRatingFromRow(row)];
   }
 
+  /// [findAll] with each row's id, for a screen that edits or removes one.
+  Future<List<({String id, domain.HeldRating record})>> findAllWithIds() async {
+    final rows = await _db.select(_db.heldRatingsTable).get();
+    return [
+      for (final row in rows) (id: row.id, record: heldRatingFromRow(row)),
+    ];
+  }
+
   Future<void> delete(String id) =>
       (_db.delete(_db.heldRatingsTable)..where((t) => t.id.equals(id))).go();
 }

@@ -6,7 +6,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'data/app_database_bootstrap.dart';
 import 'data/crash_recovery_snapshot.dart';
-import 'data/seed_sample_data.dart';
 import 'ui/preferences/app_preferences.dart';
 import 'ui/providers/database_provider.dart';
 import 'ui/recovery/database_recovery_screen.dart';
@@ -49,8 +48,6 @@ class _RootAppState extends State<RootApp> {
   Future<void> _bootstrap() async {
     final result = await bootstrapRealAppDatabase();
     if (result is DatabaseBootstrapReady) {
-      // First-run only — see seed_sample_data.dart's own dartdoc for why.
-      await seedSampleDataIfEmpty(result.db);
       await takeCrashRecoverySnapshot(result.db, result.appSupportDirectory);
     }
     if (mounted) {

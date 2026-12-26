@@ -3,45 +3,31 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
-import '../../domain/currency/currency_dashboard.dart';
+import '../../domain/currency/applicable_rules.dart';
 import '../../domain/currency/currency_rule_loader.dart';
 import '../../domain/currency/rule_set_summary.dart';
 import '../../domain/model/calendar_date.dart';
 import '../../domain/model/utc_instant.dart';
-import '../../domain/totals/totals_summary.dart';
 import '../aircraft/aircraft_list_screen.dart';
 import '../currency/rule_asset_paths.dart';
-import '../currency/sample_currency_data.dart';
 import '../io/amc1_fcl050_export_screen.dart';
 import '../io/export_screen.dart';
 import '../io/import_screen.dart';
 import '../../io/export_formats.dart';
 import '../../io/supported_import_formats.dart';
+import '../jurisdiction_display.dart';
 import '../preferences/app_preferences.dart';
 import '../providers/aircraft_providers.dart';
+import '../providers/flight_records_providers.dart';
+import '../providers/pilot_profile_providers.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
-import '../totals/sample_totals_data.dart';
+import 'pilot_record_screen.dart';
 
-const _jurisdictionLabels = {
-  'eu.easa.part-fcl': 'EASA Part-FCL',
-  'us.faa.part61': 'FAA Part 61',
-};
-
-/// A plain UI-only sample string — `PilotProfile` has no name field, and
-/// adding one wasn't part of this phase's approved scope (see the redesign
-/// plan). Purely decorative header text, not backed by any persisted or
-/// domain-derived value.
-const _pilotDisplayName = 'A. Whitmore';
-
-/// Settings screen (#62/Phase 4 of the redesign) — replaces the M0
-/// placeholder. The one screen in this redesign that touches real app-wide
-/// state: Theme and Time-display are genuinely persisted via
-/// `shared_preferences` (see `app_preferences.dart`) rather than sample data,
-/// since a preference is itself the thing being modelled, not a stand-in for
-/// a future repository. Licences, aircraft/aerodrome counts and the rule-set
-/// summary still run against the shared sample fixtures every other screen
-/// in this redesign uses, pending #56.
+/// Settings screen (#62): the pilot's own licences, display preferences and
+/// the way in to every data screen. Preferences are persisted via
+/// `shared_preferences` (see `app_preferences.dart`); everything else reads
+/// the on-device database.
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
 
@@ -52,8 +38,6 @@ class SettingsScreen extends ConsumerStatefulWidget {
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   RuleSetSummary? _ruleSetSummary;
   PackageInfo? _packageInfo;
-  int? _aircraftCount;
-  int? _aerodromeCount;
   late final CalendarDate _today;
 
   @override
@@ -74,20 +58,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final loader = CurrencyRuleLoader.fromYaml(results);
     final ruleSetSummary = summarizeRuleSet(loader.allInForce(_today));
     final packageInfo = await PackageInfo.fromPlatform();
-    final flights = sampleTotalsFlights(_today);
-    final aircraftCount = distinctAircraftFlown(flights);
-    // A bare unique-ICAO count, not `totals_summary.aerodromesVisited` --
-    // that also resolves country via the full ~85,000-row OurAirports CSV,
-    // which this row's plain count doesn't need to load just for a number.
-    final aerodromeCount = <String>{
-      for (final record in flights) ...record.flight.route,
-    }.length;
     if (!mounted) return;
     setState(() {
       _ruleSetSummary = ruleSetSummary;
       _packageInfo = packageInfo;
-      _aircraftCount = aircraftCount;
-      _aerodromeCount = aerodromeCount;
     });
   }
 
@@ -95,32 +69,40 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Widget build(BuildContext context) {
     final ruleSetSummary = _ruleSetSummary;
     final packageInfo = _packageInfo;
-    final aircraftCount = _aircraftCount;
-    final aerodromeCount = _aerodromeCount;
-    if (ruleSetSummary == null ||
-        packageInfo == null ||
-        aircraftCount == null ||
-        aerodromeCount == null) {
+    final profile = ref.watch(pilotProfileProvider).value;
+    final ratings = ref.watch(heldRatingsProvider).value ?? const [];
+    final jurisdictionIds = {for (final r in ratings) r.jurisdictionId};
+    final flights = ref.watch(allFlightRecordsProvider).value;
+    final aerodromesLabel = flights == null
+        ? 'Loading…'
+        : '${{for (final f in flights) ...f.flight.route}.length} visited';
+    if (ruleSetSummary == null || packageInfo == null) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
     return Scaffold(
       body: CustomScrollView(
         slivers: [
-          const SliverSafeArea(
+          SliverSafeArea(
             bottom: false,
-            sliver: SliverToBoxAdapter(child: _Header()),
+            sliver: SliverToBoxAdapter(
+              child: _Header(holderName: profile?.holderName),
+            ),
           ),
           SliverToBoxAdapter(
             child: Column(
               children: [
                 const _SectionHeader('LICENCES & AUTHORITIES'),
-                for (final licence in sampleCurrencyLicences) ...[
+                for (final id in jurisdictionIds) ...[
                   const _Divider(),
-                  _LicenceRow(licence: licence),
+                  _LicenceRow(
+                    jurisdictionId: id,
+                    summary: ratingSummary(ratings, id),
+                    isPrimary: id == profile?.primaryJurisdictionId,
+                  ),
                 ],
                 const _Divider(),
-                const _AddLicenceRow(),
+                const _PilotRecordRow(),
                 const _SectionHeader('DISPLAY'),
                 const _Divider(),
                 const _ThemeRow(),
@@ -134,9 +116,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 const _Divider(),
                 _InertRow(
                   title: 'Aerodromes',
-                  subtitle:
-                      '$aerodromeCount visited · no management screen '
-                      'yet (#63)',
+                  subtitle: '$aerodromesLabel · no management screen yet (#63)',
                 ),
                 const _Divider(),
                 const _ImportRow(),
@@ -147,15 +127,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 const _Divider(),
                 // `exportDatabaseBackup`/`isBackupOverdue`
                 // (lib/data/database_backup.dart) are real and tested, but
-                // no screen has ever opened a live `AppDatabase` (#56) --
-                // every screen in the app, this one included, runs on
-                // sample data. Wiring "Back up now" today would either back
-                // up an empty database or require building the app's first
-                // live DB connection as a side effect of a Settings screen;
-                // both are out of scope here.
+                // nothing calls them from the UI yet.
                 const _InertRow(
                   title: 'Backup & encryption',
-                  subtitle: 'Available once live data exists (#56)',
+                  subtitle: 'Not available in the app yet',
                 ),
                 const _Divider(),
                 // #60: the viewer itself is real now, but it's reached per
@@ -194,7 +169,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 }
 
 class _Header extends StatelessWidget {
-  const _Header();
+  const _Header({required this.holderName});
+
+  final String? holderName;
 
   @override
   Widget build(BuildContext context) {
@@ -209,11 +186,13 @@ class _Header extends StatelessWidget {
             'Settings',
             style: theme.textTheme.displaySmall?.copyWith(fontSize: 27),
           ),
-          const SizedBox(height: 4),
-          Text(
-            _pilotDisplayName,
-            style: theme.textTheme.bodySmall?.copyWith(color: ink.muted),
-          ),
+          if (holderName case final name?) ...[
+            const SizedBox(height: 4),
+            Text(
+              name,
+              style: theme.textTheme.bodySmall?.copyWith(color: ink.muted),
+            ),
+          ],
         ],
       ),
     );
@@ -287,9 +266,6 @@ class _InertRow extends StatelessWidget {
   }
 }
 
-/// #61: the one row in "DATA" backed by a real, live repository rather
-/// than the sample fixtures the rest of this screen still runs on —
-/// `aircraftRecordsProvider` reads the actual on-device database.
 class _ImportRow extends StatelessWidget {
   const _ImportRow();
 
@@ -439,17 +415,22 @@ class _AircraftRow extends ConsumerWidget {
 }
 
 class _LicenceRow extends StatelessWidget {
-  const _LicenceRow({required this.licence});
+  const _LicenceRow({
+    required this.jurisdictionId,
+    required this.summary,
+    required this.isPrimary,
+  });
 
-  final CurrencyLicenceSpec licence;
+  final String jurisdictionId;
+  final String summary;
+  final bool isPrimary;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final ink = context.inkTiers;
     final scheme = theme.colorScheme;
-    final label =
-        _jurisdictionLabels[licence.jurisdictionId] ?? licence.jurisdictionId;
+    final label = jurisdictionLabels[jurisdictionId] ?? jurisdictionId;
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 11),
@@ -463,13 +444,13 @@ class _LicenceRow extends StatelessWidget {
                 Text(label, style: theme.textTheme.titleSmall),
                 const SizedBox(height: 2),
                 Text(
-                  licence.privilegeSummary,
+                  summary,
                   style: theme.textTheme.labelSmall?.copyWith(color: ink.muted),
                 ),
               ],
             ),
           ),
-          if (licence.isPrimary)
+          if (isPrimary)
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
               decoration: BoxDecoration(
@@ -489,27 +470,26 @@ class _LicenceRow extends StatelessWidget {
   }
 }
 
-/// A real multi-licence model (issuing authority, primary flag, an add-flow)
-/// is a separate, larger feature than this screen — deferred rather than
-/// shoehorned in. Same no-op convention as Currency's "Edit" pending a
-/// licence editor.
-class _AddLicenceRow extends StatelessWidget {
-  const _AddLicenceRow();
+/// Opens the pilot's own details, ratings and medicals.
+class _PilotRecordRow extends StatelessWidget {
+  const _PilotRecordRow();
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     return InkWell(
-      onTap: () {},
+      onTap: () => Navigator.of(context).push<void>(
+        MaterialPageRoute(builder: (_) => const PilotRecordScreen()),
+      ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 11),
         child: Row(
           children: [
-            Icon(Icons.add, size: 18, color: scheme.primary),
+            Icon(Icons.edit_outlined, size: 18, color: scheme.primary),
             const SizedBox(width: 8),
             Text(
-              'Add a licence',
+              'Edit profile, licences and medicals',
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: scheme.primary,
                 fontWeight: FontWeight.w500,

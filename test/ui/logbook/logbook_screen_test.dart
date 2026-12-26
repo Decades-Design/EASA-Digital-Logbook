@@ -1,7 +1,7 @@
 import 'package:drift/drift.dart' hide isNull;
 import 'package:drift/native.dart';
 import 'package:easa_digital_log/data/database.dart';
-import 'package:easa_digital_log/data/seed_sample_data.dart';
+import '../../support/seed_sample_data.dart';
 import 'package:easa_digital_log/ui/logbook/logbook_screen.dart';
 import 'package:easa_digital_log/ui/providers/database_provider.dart';
 import 'package:easa_digital_log/ui/providers/jurisdiction_projection_providers.dart';
@@ -78,7 +78,7 @@ void main() {
     'renders a chronological list of real, repository-backed flights once '
     'seeded',
     (tester) async {
-      await pumpScreen(tester, seed: seedSampleDataIfEmpty);
+      await pumpScreen(tester, seed: seedSampleData);
 
       expect(find.text('No licence on file yet'), findsNothing);
       expect(find.text('No flights logged yet'), findsNothing);

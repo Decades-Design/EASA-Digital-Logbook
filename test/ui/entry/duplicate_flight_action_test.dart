@@ -1,3 +1,4 @@
+import 'package:drift/drift.dart' show DatabaseConnection;
 import 'package:drift/native.dart';
 import 'package:easa_digital_log/data/database.dart';
 import 'package:easa_digital_log/domain/model/aircraft.dart';
@@ -76,7 +77,12 @@ void main() {
     // this pushes) reads real repository providers, which need a working
     // `databaseProvider` override — same fix as new_flight_screen_test
     // .dart's own pumpScreen.
-    final db = AppDatabase(NativeDatabase.memory());
+    final db = AppDatabase(
+      DatabaseConnection(
+        NativeDatabase.memory(),
+        closeStreamsSynchronously: true,
+      ),
+    );
     addTearDown(db.close);
 
     await tester.pumpWidget(

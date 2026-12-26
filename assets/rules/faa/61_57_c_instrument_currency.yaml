@@ -32,6 +32,9 @@ jurisdiction: us.faa.part61
 citation: "§61.57(c)"
 title: "Instrument currency"
 effective_from: 1997-08-04
+applies_to:
+  any_held_record:
+    - rating.us.faa.part61.instrumentRating
 requirement:
   kind: any_of
   of:

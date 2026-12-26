@@ -22,6 +22,10 @@ jurisdiction: us.faa.part61
 citation: "§61.57(b)"
 title: "Night take-off & landing currency"
 effective_from: 1997-08-04
+applies_to:
+  any_held_record:
+    - rating.us.faa.part61.classRating
+    - rating.us.faa.part61.typeRating
 requirement:
   kind: all_of
   of:

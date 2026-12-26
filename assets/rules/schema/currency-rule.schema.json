@@ -35,9 +35,37 @@
       "$ref": "#/$defs/date",
       "description": "The date this version was superseded. Omit while still current -- never delete a superseded version, add expires_on to it instead."
     },
+    "applies_to": { "$ref": "#/$defs/appliesTo" },
     "requirement": { "$ref": "#/$defs/requirement" }
   },
   "$defs": {
+    "appliesTo": {
+      "type": "object",
+      "required": ["any_held_record"],
+      "additionalProperties": false,
+      "description": "Which pilots (and which aircraft) the Currency screen shows this rule for. A rule without it is never selected automatically.",
+      "properties": {
+        "any_held_record": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 },
+          "description": "HeldRecord kinds, or dotted prefixes of them. The rule applies when the pilot holds at least one, valid or lapsed."
+        },
+        "aircraft_requires": { "type": "string", "minLength": 1 },
+        "aircraft_does_not_require": { "type": "string", "minLength": 1 },
+        "reference_class": {
+          "type": "object",
+          "required": ["category", "engine_type", "engine_count", "operating_surface"],
+          "additionalProperties": false,
+          "properties": {
+            "category": { "type": "string" },
+            "engine_type": { "type": "string" },
+            "engine_count": { "type": "integer", "minimum": 0 },
+            "operating_surface": { "type": "string" }
+          }
+        }
+      }
+    },
     "date": {
       "type": "string",
       "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"

@@ -8,9 +8,7 @@ import '../theme/app_typography.dart';
 import 'aircraft_edit_screen.dart';
 
 /// #61: add, edit and archive the aircraft the pilot flies. Reached from
-/// Settings — the entry form's own aircraft picker is still the sample
-/// fleet stand-in (#58's own dartdoc), a separate piece of work from
-/// managing the underlying records this screen writes.
+/// Settings; the entry form's picker offers the active ones.
 class AircraftListScreen extends ConsumerWidget {
   const AircraftListScreen({super.key});
 

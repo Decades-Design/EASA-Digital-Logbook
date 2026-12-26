@@ -11,6 +11,9 @@ jurisdiction: eu.easa.part-fcl
 citation: "MED.A.045"
 title: "Class 1 medical"
 effective_from: 2011-11-08
+applies_to:
+  any_held_record:
+    - medical_certificate.easaClass1
 requirement:
   kind: held_record_currently_valid
   held_record_kind: medical_certificate.easaClass1

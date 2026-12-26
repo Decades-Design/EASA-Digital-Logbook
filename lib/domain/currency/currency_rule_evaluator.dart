@@ -491,7 +491,10 @@ bool _aircraftMatches(Aircraft flown, Aircraft reference, AircraftMatch level) {
   final referenceType =
       reference.typeRatingDesignator ?? reference.icaoTypeDesignator;
   final sameType = flownType != null && flownType == referenceType;
+  // Category first: a single-engine piston helicopter shares every other
+  // attribute here with an SEP (land) aeroplane and is not in its class.
   final sameClass =
+      flown.category == reference.category &&
       flown.engineType == reference.engineType &&
       flown.engineCount == reference.engineCount &&
       flown.operatingSurface == reference.operatingSurface;

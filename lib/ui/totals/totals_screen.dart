@@ -15,6 +15,7 @@ import '../providers/aerodrome_providers.dart';
 import '../providers/flight_records_providers.dart';
 import '../providers/jurisdiction_projection_providers.dart';
 import '../providers/jurisdiction_providers.dart';
+import '../settings/pilot_record_screen.dart';
 import '../widgets/detail_row.dart';
 import '../widgets/large_title_scaffold.dart';
 import 'widgets/totals_hero.dart';
@@ -35,8 +36,7 @@ import 'widgets/totals_metric_tile.dart';
 /// switching jurisdictions is a lookup, not a reload.
 ///
 /// #56: reads real repository-backed data via
-/// `jurisdictionProjectionsProvider`/`committedFlightRecordsProvider`
-/// rather than `sample_totals_data.dart`'s fixture — held jurisdictions
+/// `jurisdictionProjectionsProvider`/`allFlightRecordsProvider` — held jurisdictions
 /// come from whatever `HeldRating` rows exist (see
 /// `pilot_profile_providers.dart`), so an empty database genuinely shows
 /// zero, not stale sample numbers.
@@ -133,7 +133,8 @@ class _TotalsScreenState extends ConsumerState<TotalsScreen> {
           child: EmptyStateMessage(
             icon: Icons.query_stats_outlined,
             headline: 'No licence on file yet',
-            caption: 'Totals appear once at least one jurisdiction is held.',
+            caption: 'Totals appear once you add a rating you hold.',
+            action: AddLicenceButton(),
           ),
         ),
       );
@@ -146,9 +147,7 @@ class _TotalsScreenState extends ConsumerState<TotalsScreen> {
         projections.keys.first;
     final projection = projections[selectedId]!;
 
-    final flightsAsync = ref.watch(
-      committedFlightRecordsProvider((projection, const FlightQuery())),
-    );
+    final flightsAsync = ref.watch(allFlightRecordsProvider);
     return flightsAsync.when(
       loading: () =>
           const Scaffold(body: Center(child: CircularProgressIndicator())),

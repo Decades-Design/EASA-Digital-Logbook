@@ -1,8 +1,9 @@
 import 'package:drift/drift.dart' hide isNull;
 import 'package:drift/native.dart';
 import 'package:easa_digital_log/data/database.dart';
-import 'package:easa_digital_log/data/seed_sample_data.dart';
+import '../../support/seed_sample_data.dart';
 import 'package:easa_digital_log/ui/providers/database_provider.dart';
+import 'package:easa_digital_log/ui/providers/flight_records_providers.dart';
 import 'package:easa_digital_log/ui/providers/jurisdiction_projection_providers.dart';
 import 'package:easa_digital_log/ui/providers/jurisdiction_providers.dart';
 import 'package:easa_digital_log/ui/theme/app_theme.dart';
@@ -38,13 +39,13 @@ void main() {
       overrides: [databaseProvider.overrideWithValue(db)],
     );
     addTearDown(container.dispose);
-    // See logbook_screen_test.dart's own note: `jurisdictionProjectionsProvider`
-    // reads the ~13MB bundled OurAirports CSV via real file I/O that a
-    // widget test's fake clock can't drive forward on its own —
-    // `primaryJurisdictionIdProvider` is a separate provider needing the
-    // same real-time treatment.
     await tester.runAsync(() async {
+      // Listened to rather than only read, since Riverpod pauses a stream
+      // nobody listens to; and inside `runAsync`, so the streams start on
+      // the real clock.
+      container.listen(allFlightRecordsProvider, (_, _) {});
       await container.read(jurisdictionProjectionsProvider.future);
+      await container.read(allFlightRecordsProvider.future);
       await container.read(primaryJurisdictionIdProvider.future);
     });
 
@@ -71,7 +72,7 @@ void main() {
   testWidgets('renders real, repository-backed totals once seeded', (
     tester,
   ) async {
-    await pumpScreen(tester, seed: seedSampleDataIfEmpty);
+    await pumpScreen(tester, seed: seedSampleData);
 
     expect(find.text('No licence on file yet'), findsNothing);
     expect(tester.takeException(), isNull);

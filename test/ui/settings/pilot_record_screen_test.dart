@@ -1,0 +1,143 @@
+import 'package:drift/native.dart';
+import 'package:easa_digital_log/data/database.dart';
+import 'package:easa_digital_log/data/repositories/held_rating_repository.dart';
+import 'package:easa_digital_log/data/repositories/medical_certificate_repository.dart';
+import 'package:easa_digital_log/data/repositories/pilot_profile_repository.dart';
+import 'package:easa_digital_log/domain/model/calendar_date.dart';
+import 'package:easa_digital_log/domain/pilot_record/held_rating.dart';
+import 'package:easa_digital_log/domain/pilot_record/medical_certificate.dart';
+import 'package:easa_digital_log/domain/pilot_record/pilot_profile.dart';
+import 'package:easa_digital_log/ui/providers/database_provider.dart';
+import 'package:easa_digital_log/ui/settings/pilot_record_screen.dart';
+import 'package:easa_digital_log/ui/theme/app_theme.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  Future<AppDatabase> pumpScreen(WidgetTester tester) async {
+    tester.view.physicalSize = const Size(390, 1600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [databaseProvider.overrideWithValue(db)],
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          home: const PilotRecordScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    return db;
+  }
+
+  Finder field(String label) => find.widgetWithText(TextField, label);
+
+  Future<void> choose(WidgetTester tester, String label, String option) async {
+    await tester.tap(find.text(label).last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(option).last);
+    await tester.pumpAndSettle();
+  }
+
+  FilledButton button(WidgetTester tester, String label) =>
+      tester.widget(find.widgetWithText(FilledButton, label));
+
+  Future<void> saveProfile(WidgetTester tester) async {
+    await tester.enterText(field('Date of birth'), '1990-02-03');
+    await choose(tester, 'Primary authority', 'EASA Part-FCL');
+    await tester.tap(find.text('Save details'));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('saves a profile, leaving what was not entered unset', (
+    tester,
+  ) async {
+    final db = await pumpScreen(tester);
+    expect(button(tester, 'Save details').onPressed, isNull);
+
+    await saveProfile(tester);
+
+    expect(
+      await PilotProfileRepository(db).find(),
+      const PilotProfile(
+        dateOfBirth: CalendarDate(1990, 2, 3),
+        primaryJurisdictionId: 'eu.easa.part-fcl',
+      ),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('rejects a date that does not exist', (tester) async {
+    await pumpScreen(tester);
+    await choose(tester, 'Primary authority', 'EASA Part-FCL');
+    await tester.enterText(field('Date of birth'), '1990-02-30');
+    await tester.pumpAndSettle();
+
+    expect(find.text('Not a valid date'), findsOneWidget);
+    expect(button(tester, 'Save details').onPressed, isNull);
+  });
+
+  testWidgets('an EASA rating cannot be added without its expiry; removing it '
+      'asks first', (tester) async {
+    final db = await pumpScreen(tester);
+    await saveProfile(tester);
+
+    await tester.tap(find.text('Add a rating'));
+    await tester.pumpAndSettle();
+    await choose(tester, 'Authority', 'EASA Part-FCL');
+    await choose(tester, 'Kind', 'Class rating');
+    await choose(tester, 'Class', 'SEP(land)');
+    await tester.enterText(field('Issued or last revalidated'), '2025-01-10');
+    await tester.pumpAndSettle();
+    expect(button(tester, 'Add').onPressed, isNull);
+
+    await tester.enterText(field('Expires'), '2027-01-31');
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+    await tester.pumpAndSettle();
+
+    expect(await HeldRatingRepository(db).findAll(), const [
+      HeldRating(
+        kind: HeldRatingKind.classRating,
+        designator: 'SEP(land)',
+        jurisdictionId: 'eu.easa.part-fcl',
+        issueDate: CalendarDate(2025, 1, 10),
+        expiryDate: CalendarDate(2027, 1, 31),
+      ),
+    ]);
+
+    await tester.tap(find.byIcon(Icons.delete_outline));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Remove'));
+    await tester.pumpAndSettle();
+    expect(await HeldRatingRepository(db).findAll(), isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('adds an FAA medical', (tester) async {
+    final db = await pumpScreen(tester);
+    await saveProfile(tester);
+
+    await tester.tap(find.text('Add a medical'));
+    await tester.pumpAndSettle();
+    await choose(tester, 'Authority', 'FAA Part 61');
+    await choose(tester, 'Class', 'Third class');
+    await tester.enterText(field('Issued'), '2025-05-01');
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+    await tester.pumpAndSettle();
+
+    expect(await MedicalCertificateRepository(db).findAll(), const [
+      MedicalCertificate(
+        certificateClass: MedicalCertificateClass.faaThirdClass,
+        jurisdictionId: 'us.faa.part61',
+        issueDate: CalendarDate(2025, 5, 1),
+      ),
+    ]);
+    expect(tester.takeException(), isNull);
+  });
+}

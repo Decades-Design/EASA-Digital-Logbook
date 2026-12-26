@@ -1,5 +1,6 @@
 import 'package:yaml/yaml.dart';
 
+import '../model/aircraft.dart';
 import '../model/calendar_date.dart';
 import '../model/flight_duration.dart';
 import 'currency_rule.dart';
@@ -43,6 +44,78 @@ CurrencyRule parseCurrencyRuleYaml(String yamlContent) {
     effectiveFrom: effectiveFrom,
     expiresOn: expiresOn,
     requirement: requirement,
+    appliesTo: _parseAppliesTo(yaml, id),
+  );
+}
+
+RuleApplicability? _parseAppliesTo(YamlMap yaml, String ruleId) {
+  if (!yaml.containsKey('applies_to')) return null;
+  final map = _requiredMap(yaml, 'applies_to', ruleId);
+
+  final held = map['any_held_record'];
+  if (held is! YamlList ||
+      held.isEmpty ||
+      held.any((e) => e is! String || e.isEmpty)) {
+    throw FormatException(
+      'Currency rule "$ruleId": applies_to "any_held_record" must be a '
+      'non-empty list of strings',
+    );
+  }
+
+  Aircraft? referenceClass;
+  if (map.containsKey('reference_class')) {
+    final ref = _requiredMap(map, 'reference_class', ruleId);
+    referenceClass = Aircraft(
+      registration: '',
+      manufacturer: '',
+      model: '',
+      category: _enumValue(AircraftCategory.values, ref, 'category', ruleId)!,
+      engineType: _enumValue(EngineType.values, ref, 'engine_type', ruleId)!,
+      engineCount: _requiredInt(ref, 'engine_count', ruleId),
+      operatingSurface: _enumValue(
+        OperatingSurface.values,
+        ref,
+        'operating_surface',
+        ruleId,
+      )!,
+      requiresMultiCrew: false,
+    );
+  }
+
+  return RuleApplicability(
+    anyHeldRecord: held.cast<String>().toList(),
+    aircraftRequires: _enumValue(
+      AircraftQualification.values,
+      map,
+      'aircraft_requires',
+      ruleId,
+      optional: true,
+    ),
+    aircraftDoesNotRequire: _enumValue(
+      AircraftQualification.values,
+      map,
+      'aircraft_does_not_require',
+      ruleId,
+      optional: true,
+    ),
+    referenceClass: referenceClass,
+  );
+}
+
+T? _enumValue<T extends Enum>(
+  List<T> values,
+  YamlMap yaml,
+  String key,
+  String ruleId, {
+  bool optional = false,
+}) {
+  if (optional && !yaml.containsKey(key)) return null;
+  for (final value in values) {
+    if (value.name == yaml[key]) return value;
+  }
+  throw FormatException(
+    'Currency rule "$ruleId": applies_to "$key" must be one of '
+    '${values.map((v) => v.name).join(', ')}, got "${yaml[key]}"',
   );
 }
 

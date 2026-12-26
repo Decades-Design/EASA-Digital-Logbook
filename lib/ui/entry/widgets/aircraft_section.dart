@@ -1,28 +1,27 @@
 import 'package:flutter/material.dart';
 
+import '../../../domain/model/aircraft.dart';
 import '../../theme/app_colors.dart';
-import '../sample_fleet_data.dart';
+import '../fleet.dart';
 import 'entry_card.dart';
 import 'entry_section_label.dart';
 
-/// §1 of docs/entry-form.md: aircraft first, registration only — it
-/// determines the shape of everything below. Entering a registration that
-/// matches [sampleFleet] resolves type, chips and the pushback note; one
-/// that doesn't match resolves nothing, rather than guessing (CLAUDE.md:
-/// "never guess a missing discriminator"). Real resolution against
-/// `AircraftRepository` lands with #56/#61 — [sampleFleet] is the same kind
-/// of stand-in `lib/ui/logbook/sample_logbook_data.dart` already uses.
-/// Fleet list rows shown before a search narrows them down, and the most a
-/// search can ever bring back — a defensive cap for when a real fleet
-/// (post-#56/#61) is far larger than this screen's five-entry sample data,
-/// so the picker never tries to render an unbounded list.
+/// The most fleet rows the picker ever renders at once, so a career's worth
+/// of registrations never becomes an unbounded list. Search narrows it.
 const int _maxFleetResults = 20;
 
+/// §1 of docs/entry-form.md: aircraft first, registration only — it
+/// determines the shape of everything below. A registration matching one of
+/// the pilot's own aircraft resolves type, chips and the pushback note; one
+/// that doesn't match resolves nothing, rather than guessing (CLAUDE.md:
+/// "never guess a missing discriminator").
 class AircraftSection extends StatelessWidget {
   const AircraftSection({
     super.key,
     required this.controller,
+    required this.fleet,
     required this.resolved,
+    required this.onAddAircraft,
     required this.fleetOpen,
     required this.onToggleFleet,
     required this.onFocusRegistration,
@@ -32,13 +31,19 @@ class AircraftSection extends StatelessWidget {
 
   final TextEditingController controller;
 
+  /// The pilot's own active aircraft, in the order they should be offered.
+  final List<Aircraft> fleet;
+
+  /// Opens the add-aircraft screen, for a registration not stored yet.
+  final VoidCallback onAddAircraft;
+
   /// Null until the typed registration matches a fleet entry.
-  final SampleFleetAircraft? resolved;
+  final Aircraft? resolved;
 
   final bool fleetOpen;
   final VoidCallback onToggleFleet;
   final VoidCallback onFocusRegistration;
-  final ValueChanged<SampleFleetAircraft> onPickAircraft;
+  final ValueChanged<Aircraft> onPickAircraft;
 
   /// Filters the fleet list by registration or type — docs/entry-form.md
   /// §10: recent/matching aircraft should be quick to find, not a long
@@ -47,14 +52,14 @@ class AircraftSection extends StatelessWidget {
   /// re-filters as the pilot types.
   final TextEditingController searchController;
 
-  List<SampleFleetAircraft> get _fleetMatches {
+  List<Aircraft> get _fleetMatches {
     final query = searchController.text.trim().toLowerCase();
     final matches = query.isEmpty
-        ? sampleFleet
-        : sampleFleet.where(
+        ? fleet
+        : fleet.where(
             (entry) =>
                 entry.registration.toLowerCase().contains(query) ||
-                entry.typeLabel.toLowerCase().contains(query),
+                aircraftTypeLabel(entry).toLowerCase().contains(query),
           );
     return matches.take(_maxFleetResults).toList();
   }
@@ -104,8 +109,8 @@ class AircraftSection extends StatelessWidget {
             if (resolved != null) ...[
               const SizedBox(height: 4),
               Text(
-                '${resolved!.typeLabel} · '
-                '${resolved!.aircraft.category.name == 'helicopter' ? 'helicopter' : 'aeroplane'}',
+                '${aircraftTypeLabel(resolved!)} · '
+                '${resolved!.category.name == 'helicopter' ? 'helicopter' : 'aeroplane'}',
                 style: theme.textTheme.bodyMedium?.copyWith(color: ink.muted),
               ),
               const SizedBox(height: 9),
@@ -113,7 +118,8 @@ class AircraftSection extends StatelessWidget {
                 spacing: 5,
                 runSpacing: 5,
                 children: [
-                  for (final chip in resolved!.displayChips) _Chip(label: chip),
+                  for (final chip in aircraftChips(resolved!))
+                    _Chip(label: chip),
                 ],
               ),
             ],
@@ -135,7 +141,10 @@ class AircraftSection extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 14),
                   child: Text(
-                    'No aircraft match "${searchController.text.trim()}"',
+                    fleet.isEmpty
+                        ? 'No aircraft saved yet. Import a logbook, or add '
+                              'one here.'
+                        : 'No aircraft match "${searchController.text.trim()}"',
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: ink.muted,
                     ),
@@ -165,7 +174,13 @@ class AircraftSection extends StatelessWidget {
                   ),
                 ),
             ],
-            if (resolved != null && resolved!.pushbackOperations) ...[
+            if (fleetOpen)
+              TextButton.icon(
+                onPressed: onAddAircraft,
+                icon: const Icon(Icons.add, size: 18),
+                label: const Text('Add an aircraft'),
+              ),
+            if (resolved != null && usesPushback(resolved!)) ...[
               const SizedBox(height: 11),
               Container(
                 padding: const EdgeInsets.symmetric(
@@ -229,7 +244,7 @@ class _FleetRow extends StatelessWidget {
     required this.onTap,
   });
 
-  final SampleFleetAircraft entry;
+  final Aircraft entry;
   final bool selected;
   final VoidCallback onTap;
 
@@ -263,7 +278,7 @@ class _FleetRow extends StatelessWidget {
             const SizedBox(width: 10),
             Expanded(
               child: Text(
-                entry.typeLabel,
+                aircraftTypeLabel(entry),
                 textAlign: TextAlign.right,
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.bodySmall?.copyWith(color: ink.muted),

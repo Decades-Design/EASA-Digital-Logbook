@@ -1,3 +1,4 @@
+import 'package:drift/drift.dart' show DatabaseConnection;
 import 'package:drift/native.dart';
 import 'package:easa_digital_log/data/database.dart';
 import 'package:easa_digital_log/data/repositories/flight_read_repository_drift.dart';
@@ -21,6 +22,8 @@ import 'package:easa_digital_log/ui/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../../support/sample_fleet.dart';
 
 const _picCapacity = PilotCapacity(
   commandAuthority: true,
@@ -99,8 +102,15 @@ void main() {
     // that doesn't pass its own qualification-related [overrides]: no held
     // ratings means the banner has nothing to compare against and stays
     // hidden, exactly like before this provider existed.
-    final db = AppDatabase(NativeDatabase.memory());
+    // `closeStreamsSynchronously`: see aircraft_list_screen_test.dart.
+    final db = AppDatabase(
+      DatabaseConnection(
+        NativeDatabase.memory(),
+        closeStreamsSynchronously: true,
+      ),
+    );
     addTearDown(db.close);
+    await seedSampleFleet(db);
     if (seed != null) await seed(db);
 
     // `_pickTime` (new_flight_screen.dart) already forces 24-hour entry on
@@ -154,7 +164,7 @@ void main() {
   });
 
   group('#58/#105 qualification-gap warning', () {
-    // N456BD (sample_fleet_data.dart) is the one sample aircraft with a
+    // N456BD (sample_fleet.dart) is the one stored aircraft with a
     // `requiredQualifications` entry: FAA high-performance, under
     // 'us.faa.part61'.
     Future<void> seedFaaClassRating(AppDatabase db) =>
@@ -816,7 +826,12 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
-      final db = AppDatabase(NativeDatabase.memory());
+      final db = AppDatabase(
+        DatabaseConnection(
+          NativeDatabase.memory(),
+          closeStreamsSynchronously: true,
+        ),
+      );
       addTearDown(db.close);
 
       await tester.pumpWidget(
@@ -886,7 +901,12 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
-      final db = AppDatabase(NativeDatabase.memory());
+      final db = AppDatabase(
+        DatabaseConnection(
+          NativeDatabase.memory(),
+          closeStreamsSynchronously: true,
+        ),
+      );
       addTearDown(db.close);
 
       await tester.pumpWidget(

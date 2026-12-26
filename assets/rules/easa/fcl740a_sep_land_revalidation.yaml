@@ -28,6 +28,16 @@ jurisdiction: eu.easa.part-fcl
 citation: "FCL.740.A(b)(1)"
 title: "SEP (land) revalidation"
 effective_from: 2011-11-08
+applies_to:
+  any_held_record:
+    - rating.eu.easa.part-fcl.classRating.SEP(land)
+  # The hours and landings are counted in the class, whichever aircraft the
+  # pilot flew last -- so this rule names its own reference aircraft.
+  reference_class:
+    category: aeroplane
+    engine_type: piston
+    engine_count: 1
+    operating_surface: land
 requirement:
   kind: any_of
   of:

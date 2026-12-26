@@ -28,7 +28,30 @@ citation so a directory listing is itself useful.
 | `citation` | yes | The regulation this rule implements, e.g. `"FCL.740.A(b)(1)"`, `"§61.57(c)"`. Shown to the pilot alongside the result — see CLAUDE.md's citation convention. |
 | `effective_from` | yes | `YYYY-MM-DD`. The date this *version* of the rule took effect. See "When a regulation changes" below. |
 | `expires_on` | no | `YYYY-MM-DD`. The date this version was superseded. Omit while a version is still current. |
+| `applies_to` | no | Which pilots and aircraft the Currency screen shows this rule for — see below. A rule without it is never selected automatically, so every shipped rule should have one. |
 | `requirement` | yes | The rule's logic tree — see below. |
+
+## `applies_to`
+
+"Does this rule concern this pilot at all?" — separate from whether it is satisfied.
+
+```yaml
+applies_to:
+  any_held_record:                       # required; at least one must be held
+    - rating.us.faa.part61.classRating   # a HeldRecord kind, or a dotted prefix of one
+  aircraft_requires: faaTailwheel        # optional; or aircraft_does_not_require
+  reference_class:                       # optional
+    category: aeroplane
+    engine_type: piston
+    engine_count: 1
+    operating_surface: land
+```
+
+A lapsed record still counts as held: a pilot whose medical expired needs to see that, not have
+the row disappear. `aircraft_requires` and `aircraft_does_not_require` name an
+`AircraftQualification` and are checked against the aircraft the pilot is asking about.
+`reference_class` replaces that aircraft for `aircraft_match` conditions, for a rule about a
+class rather than about a particular aeroplane (a class-rating revalidation).
 
 ## The requirement tree
 
