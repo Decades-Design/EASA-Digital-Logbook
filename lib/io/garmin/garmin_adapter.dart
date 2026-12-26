@@ -25,6 +25,41 @@ class GarminAdapter implements ImportAdapter {
   /// Key for the flight-log export in [parse]'s `sources`.
   static const logEntriesKey = 'logEntries';
 
+  /// How many aircraft types [csv] lists. Throws [FormatException] if it is
+  /// not an aircraft-types export or lists none, so a wrong file is caught
+  /// when it is picked rather than after both are.
+  static int countAircraftTypes(String csv) =>
+      _requireRows(_aircraftTypeRows(csv), 'aircraft types');
+
+  /// How many entries [csv] holds — [countAircraftTypes]'s counterpart for
+  /// the flight log.
+  static int countLogEntries(String csv) =>
+      _requireRows(_logEntryRows(csv), 'flights');
+
+  static int _requireRows(List<Map<String, String>> rows, String noun) {
+    if (rows.isEmpty) throw FormatException('This file has no $noun in it.');
+    return rows.length;
+  }
+
+  static List<Map<String, String>> _aircraftTypeRows(String csv) =>
+      parseGarminCsvTable(
+        csv,
+        requiredColumns: const ['Name', 'Simulator'],
+        formatDescription: 'a Garmin Pilot aircraft-types export',
+      );
+
+  static List<Map<String, String>> _logEntryRows(String csv) =>
+      parseGarminCsvTable(
+        csv,
+        requiredColumns: const [
+          'Aircraft ID',
+          'Aircraft Type',
+          'Time Out',
+          'Time In',
+        ],
+        formatDescription: 'a Garmin Pilot logbook export',
+      );
+
   @override
   String get displayName => 'Garmin Pilot (aircraft types + logbook CSV)';
 
@@ -39,26 +74,13 @@ class GarminAdapter implements ImportAdapter {
       );
     }
 
-    final typeRows = parseGarminCsvTable(
-      aircraftTypesCsv,
-      requiredColumns: const ['Name', 'Simulator'],
-      formatDescription: 'a Garmin Pilot aircraft-types export',
-    );
+    final typeRows = _aircraftTypeRows(aircraftTypesCsv);
     final typesByName = <String, Map<String, String>>{
       for (final row in typeRows)
         if ((row['Name'] ?? '').isNotEmpty) row['Name']!: row,
     };
 
-    final flightRows = parseGarminCsvTable(
-      logEntriesCsv,
-      requiredColumns: const [
-        'Aircraft ID',
-        'Aircraft Type',
-        'Time Out',
-        'Time In',
-      ],
-      formatDescription: 'a Garmin Pilot logbook export',
-    );
+    final flightRows = _logEntryRows(logEntriesCsv);
 
     final aircraftByRegistration = <String, GarminAircraftMapping>{};
     final rows = <CanonicalImportRow>[];

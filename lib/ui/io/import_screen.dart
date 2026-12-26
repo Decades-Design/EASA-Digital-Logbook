@@ -1,18 +1,17 @@
-import 'dart:io';
-
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../../io/import_adapter.dart';
 import '../../io/import_formats.dart';
 import '../theme/app_colors.dart';
+import 'csv_file_picker.dart';
 import 'generic_csv_mapping_screen.dart';
 import 'import_preview_screen.dart';
+import 'two_file_import_screen.dart';
 
 /// Entry point for #73's transactional import flow, reached from Settings.
-/// Picks a format, reads whichever file(s) that format's [ImportAdapter]
-/// needs from disk, and hands the resulting [ImportParseResult] to
-/// [ImportPreviewScreen] — nothing here writes to the database; parsing a
+/// Picks a format, reads the file that format's [ImportAdapter] needs from
+/// disk (or opens [TwoFileImportScreen] when it needs two), and hands the
+/// resulting [ImportParseResult] to [ImportPreviewScreen] — nothing here writes to the database; parsing a
 /// file is pure (`ImportAdapter.parse`'s own contract).
 class ImportScreen extends StatefulWidget {
   const ImportScreen({super.key});
@@ -23,17 +22,6 @@ class ImportScreen extends StatefulWidget {
 
 class _ImportScreenState extends State<ImportScreen> {
   bool _busy = false;
-
-  Future<String?> _pickCsv({required String dialogTitle}) async {
-    final picked = await FilePicker.pickFile(
-      dialogTitle: dialogTitle,
-      type: FileType.custom,
-      allowedExtensions: ['csv'],
-    );
-    final path = picked?.path;
-    if (path == null) return null;
-    return File(path).readAsString();
-  }
 
   Future<void> _run(
     String sourceLabel,
@@ -68,30 +56,29 @@ class _ImportScreenState extends State<ImportScreen> {
 
   Future<void> _importSingleFile(SingleFileImportFormat format) =>
       _run(format.label, () async {
-        final source = await _pickCsv(dialogTitle: format.dialogTitle);
-        if (source == null) return null;
-        return format.parse(source);
+        final csv = await pickCsvFile(dialogTitle: format.dialogTitle);
+        if (csv == null) return null;
+        return format.parse(csv.content);
       });
 
   Future<void> _importTwoFiles(TwoFileImportFormat format) =>
-      _run(format.label, () async {
-        final first = await _pickCsv(dialogTitle: format.firstDialogTitle);
-        if (first == null) return null;
-        if (!mounted) return null;
-        final second = await _pickCsv(dialogTitle: format.secondDialogTitle);
-        if (second == null) return null;
-        return format.parse(first, second);
-      });
+      Navigator.of(context).push<void>(
+        MaterialPageRoute(builder: (_) => TwoFileImportScreen(format: format)),
+      );
 
   Future<void> _startGenericCsv() async {
     setState(() => _busy = true);
     try {
-      final csv = await _pickCsv(dialogTitle: 'Select a CSV logbook export');
+      final csv = await pickCsvFile(dialogTitle: 'Select a CSV logbook export');
       if (csv == null) return;
       if (!mounted) return;
       await Navigator.of(context).push<void>(
-        MaterialPageRoute(builder: (_) => GenericCsvMappingScreen(csv: csv)),
+        MaterialPageRoute(
+          builder: (_) => GenericCsvMappingScreen(csv: csv.content),
+        ),
       );
+    } on FormatException catch (error) {
+      _showError(error.message);
     } finally {
       if (mounted) setState(() => _busy = false);
     }

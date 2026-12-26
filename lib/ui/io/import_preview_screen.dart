@@ -82,7 +82,8 @@ class _ImportPreviewScreenState extends ConsumerState<ImportPreviewScreen> {
       // own follow-up report, both need to post after this screen is gone.
       final messenger = ScaffoldMessenger.of(context);
       final flightRepository = ref.read(flightRepositoryProvider);
-      Navigator.of(context).pop();
+      // `true` tells the screen below that the import went through.
+      Navigator.of(context).pop(true);
       messenger.showSnackBar(
         SnackBar(
           content: Text('${selected.length} flight(s) imported as drafts.'),
