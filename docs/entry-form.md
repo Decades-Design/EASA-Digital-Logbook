@@ -321,6 +321,9 @@ concern and belongs in §6, gated accordingly.
 - With an FAA licence and night take-offs or full stops, the form asks how many were between 1 hour
   after sunset and 1 hour before sunrise: All, None or Some with counts. That window is narrower
   than night time, so it cannot be read from the night count (§61.57(b)(1)).
+- With an EASA licence and a multi-engine or type-rated aeroplane, the form asks whether the cruise
+  was 15 minutes or longer, or on how many legs. Those are the route sectors that revalidate the
+  rating (FCL.740.A(a)(2)). Nothing else recorded can answer it. Any other aircraft is not asked.
 - When the pilot edits a pre-filled value, store both the inferred and the entered value. The
   divergence is diagnostic information, not an error.
 

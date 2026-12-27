@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:math' show min;
+import 'dart:math' show max, min;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
@@ -16,6 +16,7 @@ import '../../domain/model/flight_duration.dart';
 import '../../domain/model/incomplete_flight.dart';
 import '../../domain/model/pilot_capacity.dart';
 import '../../domain/model/utc_instant.dart';
+import '../../domain/primitives/easa_aircraft_class.dart';
 import '../../domain/primitives/default_primitives.dart';
 import '../../domain/projection/jurisdiction_projection.dart';
 import '../../domain/projection/projection_result.dart';
@@ -255,6 +256,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
   bool _landingTypesConfirmed = true;
   bool _asksLandingTypes = false;
   NightWindowAnswer? _nightWindow;
+  int? _routeSectors;
   int _windowTakeoffs = 0;
   int _windowLandings = 0;
   AirworthinessBasis? _airworthinessBasis;
@@ -518,6 +520,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     _touchAndGoNight = state.touchAndGoNight;
     _applyLandingTypes(state);
     _applyNightWindow(state);
+    _routeSectors = state.routeSectors;
     _airworthinessBasis = state.airworthinessBasis;
 
     _remarksController.text = state.remarks;
@@ -641,6 +644,19 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     };
   }
 
+  /// How many route sectors the entry could hold, or null when they do not
+  /// matter: [held] has no EASA licence, or the aircraft's rating is not
+  /// revalidated by them.
+  int? _maxRouteSectors(List<String> held) {
+    final aircraft = _resolvedAircraft;
+    if (!held.contains('eu.easa.part-fcl') ||
+        aircraft == null ||
+        !easaCountsRouteSectors(aircraft)) {
+      return null;
+    }
+    return max(max(1, _route.length - 1), _routeSectors ?? 0);
+  }
+
   /// [_ownPower] as an instant, or null when it is blank or cannot be right.
   UtcInstant? _ownPowerWithin(UtcInstant off, UtcInstant on) {
     var own = _utcOf(_ownPower);
@@ -721,6 +737,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     _nightWindow,
     _windowTakeoffs,
     _windowLandings,
+    _routeSectors,
     _airworthinessBasis,
     _prePlannedAnswer,
     _nightHoursController.text,
@@ -1221,6 +1238,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
         landingTypesRecorded: _landingTypesConfirmed,
         nightCurrencyTakeoffs: _nightCurrencyCounts?.$1,
         nightCurrencyLandings: _nightCurrencyCounts?.$2,
+        routeSectors: _routeSectors,
         ownPowerMovement: _ownPowerWithin(off, on),
         overflownPoints: [
           for (final point in _overflownController.text.split(
@@ -1883,6 +1901,10 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
                         setState(() => _windowTakeoffs = v),
                     onChangeWindowLandings: (v) =>
                         setState(() => _windowLandings = v),
+                    maxRouteSectors: _maxRouteSectors(held),
+                    routeSectors: _routeSectors,
+                    onRouteSectorsChanged: (v) =>
+                        setState(() => _routeSectors = v),
                     holdingProceduresCount: _holdingProceduresCount,
                     onChangeHoldingProcedures: (v) =>
                         setState(() => _holdingProceduresCount = v),

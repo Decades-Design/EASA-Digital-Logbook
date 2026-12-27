@@ -1,5 +1,12 @@
 import '../model/aircraft.dart';
 
+/// Whether the rating for [aircraft] is revalidated under `FCL.740.A(a)`,
+/// which counts route sectors: a multi-engine class or a type rating.
+bool easaCountsRouteSectors(Aircraft aircraft) =>
+    aircraft.category == AircraftCategory.aeroplane &&
+    (aircraft.typeRatingDesignator != null ||
+        easaClassRatings(aircraft).any((name) => name.startsWith('MEP')));
+
 /// The Part-FCL class ratings that cover [aircraft], as the designators used
 /// on a licence (`SEP(land)`, `MEP(sea)`, `TMG`). Empty for an aircraft flown
 /// on a type rating instead, and for one these attributes cannot place.

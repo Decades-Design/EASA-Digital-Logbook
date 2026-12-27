@@ -160,6 +160,15 @@ abstract class Flight with _$Flight {
     /// currency window of `§61.57(b)(1)` is a different one, above.
     FlightDuration? recordedNight,
 
+    /// How many route sectors this entry holds. `FCL.010`: "a flight
+    /// comprising take-off, departure, cruise of not less than 15 minutes,
+    /// arrival, approach and landing phases". `FCL.740.A(a)(2)` counts them
+    /// to revalidate a multi-engine or type rating.
+    ///
+    /// Null when nobody said. How long the cruise lasted is recorded nowhere
+    /// else, so it cannot be worked out from the times and route.
+    int? routeSectors,
+
     // ---- IFR / instrument facts.
     /// Whether an IFR flight plan was filed. Independent of the actual
     /// meteorological conditions, of [actualInstrumentTime], and of how much

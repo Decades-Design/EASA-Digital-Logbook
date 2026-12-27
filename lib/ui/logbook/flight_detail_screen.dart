@@ -718,6 +718,8 @@ class _CircuitsSection extends StatelessWidget {
             flight.nightCurrencyTakeoffs ?? 0,
             flight.nightCurrencyLandings ?? 0,
           ),
+        if (flight.routeSectors case final sectors?)
+          DetailRow(label: 'Route sectors', value: '$sectors'),
       ],
     );
   }

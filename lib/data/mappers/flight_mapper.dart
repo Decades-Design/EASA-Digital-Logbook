@@ -52,6 +52,7 @@ FlightRow flightToRow(
     overflownPoints: jsonEncode(flight.overflownPoints),
     ifrFlightPlanFiled: flight.ifrFlightPlanFiled,
     recordedNightMinutes: flight.recordedNight?.inMinutes,
+    routeSectors: flight.routeSectors,
     ifrTimeMinutes: flight.ifrTime?.inMinutes,
     actualInstrumentMinutes: flight.actualInstrumentTime.inMinutes,
     simulatedInstrumentMinutes: flight.simulatedInstrumentTime.inMinutes,
@@ -245,6 +246,7 @@ domain.Flight flightFromRow(
     recordedNight: row.recordedNightMinutes == null
         ? null
         : FlightDuration(row.recordedNightMinutes!),
+    routeSectors: row.routeSectors,
     ifrTime: row.ifrTimeMinutes == null
         ? null
         : FlightDuration(row.ifrTimeMinutes!),

@@ -742,6 +742,9 @@ void main() {
       await current.customStatement(
         'ALTER TABLE flights DROP COLUMN recorded_night_minutes',
       );
+      await current.customStatement(
+        'ALTER TABLE flights DROP COLUMN route_sectors',
+      );
       for (final sql in inserts) {
         await current.customStatement(sql);
       }
@@ -830,6 +833,9 @@ void main() {
     await current.customStatement(
       'ALTER TABLE flights DROP COLUMN recorded_night_minutes',
     );
+    await current.customStatement(
+      'ALTER TABLE flights DROP COLUMN route_sectors',
+    );
     await current.customStatement('PRAGMA user_version = 16');
     await current.close();
 
@@ -906,6 +912,9 @@ void main() {
 
     // And v17's: the form used to discard a typed night time.
     expect(flightRows.single.recordedNightMinutes, isNull);
+
+    // And v19's: nobody said how long the cruise was.
+    expect(flightRows.single.routeSectors, isNull);
 
     final pilotProfiles = PilotProfileRepository(db);
     final profile = await pilotProfiles.find();
