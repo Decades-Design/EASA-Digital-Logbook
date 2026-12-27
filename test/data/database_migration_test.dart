@@ -820,7 +820,8 @@ void main() {
     );
   });
 
-  test('v16 to v18 adds the type of licence, left unanswered', () async {
+  test('v16 to v18 adds the type of licence, left unanswered, and the night '
+      'time column of v17', () async {
     final current = AppDatabase(NativeDatabase(dbFile));
     await LicenceRepository(current).save(
       const Licence(jurisdictionId: 'eu.easa.part-fcl', number: 'IT.FCL.1'),
@@ -843,6 +844,8 @@ void main() {
       number: 'IT.FCL.1',
     );
     expect(await LicenceRepository(db).findAll(), const [migrated]);
+    // Throws if the v17 step was skipped.
+    await db.customSelect('SELECT recorded_night_minutes FROM flights').get();
 
     final answered = migrated.copyWith(level: LicenceLevel.ppl);
     await LicenceRepository(db).save(answered);
