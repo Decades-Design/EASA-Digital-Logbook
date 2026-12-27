@@ -45,8 +45,15 @@ bool _applies(
   final also = appliesTo.alsoHeldRecord;
   if (also != null && !holds(also)) return false;
 
-  for (final licence in licences) {
-    if (licence.jurisdictionId != rule.jurisdictionId) continue;
+  final own = licences.where((l) => l.jurisdictionId == rule.jurisdictionId);
+  final basis = appliesTo.licenceBasis;
+  if (basis == RuleApplicability.standaloneLicence) {
+    if (own.any((l) => l.basedOnJurisdictionId != null)) return false;
+  } else if (basis != null &&
+      !own.any((l) => l.basedOnJurisdictionId == basis)) {
+    return false;
+  }
+  for (final licence in own) {
     final needed = appliesTo.basisMustHold[licence.basedOnJurisdictionId];
     if (needed != null && !holds(needed)) return false;
   }

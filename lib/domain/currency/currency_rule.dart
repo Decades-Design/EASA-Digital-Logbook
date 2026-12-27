@@ -63,6 +63,11 @@ abstract class RuleApplicability with _$RuleApplicability {
     /// is enough.
     required List<String> anyHeldRecord,
 
+    /// Which licence under the rule's own jurisdiction this is for: one based
+    /// on the licence of this authority, by jurisdiction id, or
+    /// [standaloneLicence]. Null when the rule is the same for both.
+    String? licenceBasis,
+
     /// Must be held as well as one of [anyHeldRecord], in the same form.
     String? alsoHeldRecord,
 
@@ -84,6 +89,9 @@ abstract class RuleApplicability with _$RuleApplicability {
     /// was in a twin.
     Aircraft? referenceClass,
   }) = _RuleApplicability;
+
+  /// The [licenceBasis] of a licence issued on its own merits.
+  static const standaloneLicence = 'none';
 }
 
 /// What #40 calls "must express": a count or hours total of qualifying
@@ -121,7 +129,8 @@ abstract class Requirement with _$Requirement {
     // last held this one still does.
     int? months,
 
-    // ---- heldRecordsAllValid: kinds, or dotted prefixes of them.
+    // ---- heldRecordsAllValid / heldRecordsAnyValid: kinds, or
+    // dotted prefixes of them.
     @Default(<String>[]) List<String> heldRecordKinds,
 
     // ---- allOf / anyOf.
@@ -183,6 +192,11 @@ abstract class Requirement with _$Requirement {
     heldRecordKinds: kinds,
   );
 
+  factory Requirement.heldRecordsAnyValid(List<String> kinds) => Requirement(
+    kind: RequirementKind.heldRecordsAnyValid,
+    heldRecordKinds: kinds,
+  );
+
   factory Requirement.allOf(List<Requirement> of) =>
       Requirement(kind: RequirementKind.allOf, of: of);
 
@@ -201,6 +215,9 @@ enum RequirementKind {
 
   /// Every document of the given kinds that the pilot holds is valid.
   heldRecordsAllValid,
+
+  /// At least one document of the given kinds is valid.
+  heldRecordsAnyValid,
   allOf,
   anyOf,
 }

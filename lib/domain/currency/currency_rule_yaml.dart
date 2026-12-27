@@ -103,6 +103,9 @@ RuleApplicability? _parseAppliesTo(YamlMap yaml, String ruleId) {
 
   return RuleApplicability(
     anyHeldRecord: held.cast<String>().toList(),
+    licenceBasis: map.containsKey('licence_basis')
+        ? _requiredString(map, 'licence_basis', ruleId, context: 'applies_to')
+        : null,
     alsoHeldRecord: map.containsKey('also_held_record')
         ? _requiredString(
             map,
@@ -155,6 +158,7 @@ const Map<String, RequirementKind> _requirementKinds = {
   'aircraft_rating_currently_valid':
       RequirementKind.aircraftRatingCurrentlyValid,
   'held_records_all_valid': RequirementKind.heldRecordsAllValid,
+  'held_records_any_valid': RequirementKind.heldRecordsAnyValid,
   'all_of': RequirementKind.allOf,
   'any_of': RequirementKind.anyOf,
 };
@@ -214,6 +218,10 @@ Requirement _parseRequirement(YamlMap yaml, String ruleId) {
       );
     case RequirementKind.heldRecordsAllValid:
       return Requirement.heldRecordsAllValid(
+        _requiredStrings(yaml, 'held_record_kinds', ruleId),
+      );
+    case RequirementKind.heldRecordsAnyValid:
+      return Requirement.heldRecordsAnyValid(
         _requiredStrings(yaml, 'held_record_kinds', ruleId),
       );
     case RequirementKind.allOf:

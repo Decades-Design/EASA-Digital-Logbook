@@ -45,11 +45,10 @@ RuleSetSummary summarizeRuleSet(List<CurrencyRule> rules) {
 }
 
 /// Walks a [Requirement] tree (through `allOf`/`anyOf`'s [Requirement.of])
-/// looking for a `held_record_currently_valid` leaf naming a
+/// looking for a held-record leaf naming a
 /// `medical_certificate.*` kind.
 bool _isMedical(Requirement requirement) {
-  if (requirement.heldRecordKind?.startsWith('medical_certificate.') ?? false) {
-    return true;
-  }
+  final kinds = [?requirement.heldRecordKind, ...requirement.heldRecordKinds];
+  if (kinds.any((kind) => kind.startsWith('medical_certificate.'))) return true;
   return requirement.of.any(_isMedical);
 }

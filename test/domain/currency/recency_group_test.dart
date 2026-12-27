@@ -168,6 +168,7 @@ void main() {
       'us.faa.61_57_a.takeoff_landing_currency',
       'us.faa.61_57_a2.tailwheel_takeoff_landing_currency',
       'us.faa.61_57_b.night_takeoff_landing_currency',
+      'us.faa.61_75.easa_rating',
     });
   });
 }
