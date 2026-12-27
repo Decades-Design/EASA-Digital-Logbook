@@ -49,6 +49,15 @@ final appSupportDirectoryProvider = Provider<Directory>((ref) {
 typedef RestoreLogbook =
     Future<void> Function(File staged, {required String message});
 
+/// Erases the logbook, every copy of it on this device and the settings, then
+/// restarts the app empty.
+typedef EraseEverything = Future<void> Function();
+
+/// See [restoreLogbookProvider].
+final eraseEverythingProvider = Provider<EraseEverything>((ref) {
+  throw UnimplementedError('main() must override eraseEverythingProvider');
+});
+
 /// `RootApp`'s, because the database can only be swapped by what opened it.
 final restoreLogbookProvider = Provider<RestoreLogbook>((ref) {
   throw UnimplementedError('main() must override restoreLogbookProvider');

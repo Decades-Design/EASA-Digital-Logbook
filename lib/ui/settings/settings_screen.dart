@@ -29,6 +29,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
 import 'backup_screen.dart';
 import 'pilot_record_screen.dart';
+import 'privacy_screen.dart';
 import 'starting_totals_screen.dart';
 import '../widgets/date_format.dart';
 import '../widgets/duration_text.dart';
@@ -215,6 +216,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ref.watch(backupTimesProvider).saved,
                     ),
                     onTap: () => open(const BackupScreen()),
+                  ),
+                  _Row(
+                    title: 'Privacy and your data',
+                    subtitle: 'What is stored, export it all, erase it all',
+                    onTap: () => open(const PrivacyScreen()),
                   ),
                   // #60: history is reached per flight, from a committed
                   // flight's detail screen. There is no "every flight's

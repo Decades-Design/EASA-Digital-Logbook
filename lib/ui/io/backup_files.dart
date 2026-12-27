@@ -26,3 +26,17 @@ Future<bool> saveBackupFile(String fileName, Uint8List bytes) async =>
       dialogTitle: 'Save logbook backup',
     ) !=
     null;
+
+/// Asks where to save the data export. False means the pilot cancelled.
+Future<bool> saveDataExportFile(String fileName, Uint8List bytes) async =>
+    await FilePicker.saveFile(
+      fileName: fileName,
+      bytes: bytes,
+      mimeType: 'application/json',
+      dialogTitle: 'Save all your data',
+    ) !=
+    null;
+
+/// Deletes the copies the file dialog leaves in the app's cache of every
+/// backup and logbook the pilot chose.
+Future<void> clearChosenFiles() => FilePicker.clearTemporaryFiles();

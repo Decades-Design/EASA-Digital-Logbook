@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -9,6 +10,7 @@ import 'package:easa_digital_log/data/database_backup.dart';
 import 'package:easa_digital_log/main.dart';
 import 'package:easa_digital_log/ui/logbook/logbook_screen.dart';
 import 'package:easa_digital_log/ui/settings/backup_screen.dart';
+import 'package:easa_digital_log/ui/settings/privacy_screen.dart';
 import 'package:easa_digital_log/ui/shell/app_shell.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -219,5 +221,106 @@ void main() {
     await tester.pump();
     expect(reminder, findsNothing);
     expect(prefs.getInt('backup.reminder_dismissed'), isNotNull);
+  });
+
+  Future<void> openPrivacy(
+    WidgetTester tester, {
+    Future<bool> Function(String, Uint8List)? save,
+  }) async {
+    tester
+        .state<NavigatorState>(find.byType(Navigator).first)
+        .push(
+          MaterialPageRoute<void>(
+            builder: (_) => PrivacyScreen(
+              saveFile: save ?? (_, _) async => false,
+              clearFiles: () async {},
+            ),
+          ),
+        );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+  }
+
+  testWidgets('saves every record as JSON', (tester) async {
+    await startApp(tester, seeded: true);
+    String? name;
+    late Uint8List saved;
+    await openPrivacy(
+      tester,
+      save: (fileName, bytes) async {
+        name = fileName;
+        saved = bytes;
+        return true;
+      },
+    );
+    await tester.tap(find.text('Save all my data'));
+    await waitFor(
+      tester,
+      () => tester.any(find.textContaining('Your data was saved')),
+    );
+    expect(name, matches(r'^digilog-data-\d{4}-\d\d-\d\d\.json$'));
+    final json = jsonDecode(utf8.decode(saved)) as Map<String, dynamic>;
+    final flights = (json['tables'] as Map<String, dynamic>)['flights'] as List;
+    expect(
+      flights,
+      hasLength((await tester.runAsync(() => flightCount(liveFile)))!),
+    );
+  });
+
+  testWidgets('erasing needs the word typed, and then leaves no trace of the '
+      'logbook in any file or setting', (tester) async {
+    await startApp(tester, seeded: true);
+    await prefs.setString('settings.theme_mode', 'dark');
+    // Every kind of copy the app can leave behind.
+    for (final copy in [
+      replacedLogbookFile(directory).path,
+      '${directory.path}/before_restore.incoming.sqlite',
+      '${directory.path}/restore_candidate.sqlite',
+      '${directory.path}/backup_to_save.sqlite',
+      '${liveFile.path}.backup',
+      '${liveFile.path}.incoming',
+    ]) {
+      File(copy).writeAsStringSync('G-ARRW');
+    }
+    List<String> filesNaming(String text) => [
+      for (final file in directory.listSync().whereType<File>())
+        if (latin1.decode(file.readAsBytesSync()).contains(text)) file.path,
+    ];
+    expect(filesNaming('G-ARRW').length, greaterThanOrEqualTo(8));
+
+    await openPrivacy(tester);
+    await tester.ensureVisible(find.text('Erase everything…'));
+    await tester.tap(find.text('Erase everything…'));
+    await waitFor(tester, () => tester.any(find.text('Erase everything?')));
+    final confirm = find.widgetWithText(TextButton, 'Erase everything');
+    expect(tester.widget<TextButton>(confirm).onPressed, isNull);
+    await tester.enterText(find.byType(TextField).last, 'eras');
+    await tester.pump();
+    expect(tester.widget<TextButton>(confirm).onPressed, isNull);
+    await tester.enterText(find.byType(TextField).last, eraseWord);
+    await tester.pump();
+    await tester.tap(confirm);
+    await waitFor(
+      tester,
+      () => tester.any(find.text('Everything was erased.')),
+    );
+
+    expect(find.byType(AppShell), findsOneWidget);
+    expect(filesNaming('G-ARRW'), isEmpty);
+    expect(prefs.getKeys(), isEmpty);
+    expect(await tester.runAsync(() => flightCount(liveFile)), 0);
+  });
+
+  testWidgets('cancelling the erase dialog erases nothing', (tester) async {
+    await startApp(tester, seeded: true);
+    final before = await tester.runAsync(() => flightCount(liveFile));
+    await openPrivacy(tester);
+    await tester.ensureVisible(find.text('Erase everything…'));
+    await tester.tap(find.text('Erase everything…'));
+    await waitFor(tester, () => tester.any(find.text('Erase everything?')));
+    await tester.tap(find.text('Cancel'));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(PrivacyScreen), findsOneWidget);
+    expect(await tester.runAsync(() => flightCount(liveFile)), before);
   });
 }

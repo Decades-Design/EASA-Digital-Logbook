@@ -81,18 +81,50 @@ class _RootAppState extends State<RootApp> {
     final ready = _result as DatabaseBootstrapReady;
     await keepReplacedLogbook(ready.db, ready.appSupportDirectory);
 
+    await _swapDatabase(
+      ready,
+      () async {
+        await restoreDatabaseBackup(staged, ready.dbFile);
+        await staged.delete();
+      },
+      done: message,
+      failed: 'The backup could not be restored. Nothing was changed.',
+    );
+  }
+
+  /// See [EraseEverything].
+  Future<void> _erase() async {
+    final ready = _result as DatabaseBootstrapReady;
+    await _swapDatabase(
+      ready,
+      () async {
+        await eraseLogbookFiles(ready.dbFile, ready.appSupportDirectory);
+        await widget.prefs.clear();
+      },
+      done: 'Everything was erased.',
+      failed: 'Not everything could be erased. Please try again.',
+    );
+  }
+
+  /// Closes the database, runs [change] on its file, and starts the app again
+  /// on what is there then.
+  Future<void> _swapDatabase(
+    DatabaseBootstrapReady ready,
+    Future<void> Function() change, {
+    required String done,
+    required String failed,
+  }) async {
     // Takes down every screen and provider, so that nothing still reads the
     // database when it closes.
     setState(() => _result = null);
     await WidgetsBinding.instance.endOfFrame;
-    var outcome = message;
+    var outcome = done;
     try {
       await ready.db.close();
-      await restoreDatabaseBackup(staged, ready.dbFile);
-      await staged.delete();
+      await change();
     } catch (error) {
-      debugPrint('restore failed: $error');
-      outcome = 'The backup could not be restored. Nothing was changed.';
+      debugPrint('$failed $error');
+      outcome = failed;
     }
     await _bootstrap();
     await WidgetsBinding.instance.endOfFrame;
@@ -136,6 +168,7 @@ class _RootAppState extends State<RootApp> {
           result.appSupportDirectory,
         ),
         restoreLogbookProvider.overrideWithValue(_restore),
+        eraseEverythingProvider.overrideWithValue(_erase),
       ],
       child: MainApp(messengerKey: _messenger),
     );
