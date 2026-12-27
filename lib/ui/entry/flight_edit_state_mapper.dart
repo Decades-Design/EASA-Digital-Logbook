@@ -15,6 +15,8 @@ library;
 
 import 'dart:math' show min;
 
+import 'package:flutter/foundation.dart' show setEquals;
+
 import '../../domain/model/aircraft.dart';
 import '../../domain/model/calendar_date.dart';
 import '../../domain/model/countersignature.dart';
@@ -212,9 +214,10 @@ Flight preserveWizardBlindSpots(Flight mapped, Flight original) {
   // does who was aboard while the purpose is the one that was shown: an
   // imported entry can have an examiner aboard and no test recorded.
   final shown = original.capacity.instructor == null
-      ? null
-      : flightPurposes[purposeOfEvents(original.alternativeComplianceEvents)];
-  final chosen = mapped.alternativeComplianceEvents.firstOrNull;
+      ? const <AlternativeComplianceEvent>{}
+      : flightPurposes[purposeOfEvents(original.alternativeComplianceEvents)] ??
+            const <AlternativeComplianceEvent>{};
+  final chosen = mapped.alternativeComplianceEvents;
   final instructor = mapped.capacity.instructor;
   final originalInstructor = original.capacity.instructor;
 
@@ -224,11 +227,13 @@ Flight preserveWizardBlindSpots(Flight mapped, Flight original) {
     alternativeComplianceEvents: {
       ...mapped.alternativeComplianceEvents,
       for (final event in original.alternativeComplianceEvents)
-        if (event != shown) event,
+        if (!shown.contains(event)) event,
     },
     capacity: mapped.capacity.copyWith(
       instructor:
-          instructor != null && originalInstructor != null && chosen == shown
+          instructor != null &&
+              originalInstructor != null &&
+              setEquals(chosen, shown)
           ? instructor.copyWith(
               capacity: originalInstructor.capacity,
               influencedFlight:

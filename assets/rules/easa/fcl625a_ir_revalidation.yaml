@@ -1,0 +1,34 @@
+# FCL.625(b)(1) and FCL.625.A: an instrument rating on aeroplanes is valid for
+# 1 year and is revalidated only by a proficiency check, passed in the last 3
+# months. Instrument flying does not count towards it, unlike the FAA's
+# §61.57(c).
+#
+# The check can be flown together with a class or type rating check. The entry
+# form records that as both.
+#
+# FCL.625.A(a)(1) also wants the class or type rating held. "Ratings valid"
+# says whether it is.
+id: eu.easa.fcl625a.ir_revalidation
+jurisdiction: eu.easa.part-fcl
+citation: "FCL.625(b)(1), FCL.625.A"
+title: "Instrument rating revalidation"
+effective_from: 2021-01-12
+applies_to:
+  any_held_record:
+    - rating.eu.easa.part-fcl.instrumentRating.IR
+requirement:
+  kind: all_of
+  of:
+    - kind: held_record_currently_valid
+      held_record_kind: rating.eu.easa.part-fcl.instrumentRating.IR
+    - kind: flight_event_count
+      event: easa_instrument_proficiency_check
+      count: 1
+      window:
+        kind: calendar_months
+        months: 3
+        anchor: held_record_expiry
+        anchor_held_record_kind: rating.eu.easa.part-fcl.instrumentRating.IR
+      conditions:
+        - { kind: aircraft_category, values: [aeroplane] }
+        - { kind: assessment_passed }

@@ -185,6 +185,10 @@ class CurrencyRuleCard extends StatelessWidget {
             'between 1 hour after sunset and 1 hour before sunrise',
       UnconfirmedFact.approachConditions =>
         'the logbook does not say which approaches were flown on instruments',
+      UnconfirmedFact.routeSectors =>
+        'the logbook does not say whether the cruise was 15 minutes or longer',
+      UnconfirmedFact.ifrTime =>
+        'the logbook does not say how much of an IFR flight was under IFR',
     };
     return '$flights not counted: $missing. Tap to confirm.';
   }

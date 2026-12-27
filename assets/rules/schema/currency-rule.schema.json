@@ -41,7 +41,10 @@
   "$defs": {
     "appliesTo": {
       "type": "object",
-      "required": ["any_held_record"],
+      "oneOf": [
+        { "required": ["any_held_record"] },
+        { "required": ["for_each_held_record"] }
+      ],
       "additionalProperties": false,
       "description": "Which pilots (and which aircraft) the Currency screen shows this rule for. A rule without it is never selected automatically.",
       "properties": {
@@ -50,6 +53,12 @@
           "minItems": 1,
           "items": { "type": "string", "minLength": 1 },
           "description": "HeldRecord kinds, or dotted prefixes of them. The rule applies when the pilot holds at least one, valid or lapsed."
+        },
+        "for_each_held_record": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 },
+          "description": "Instead of any_held_record: every document of these kinds, or dotted prefixes of them, gets its own copy of the rule, with {held_record} and {name} filled in."
         },
         "licence_basis": {
           "type": "string",
@@ -94,11 +103,14 @@
         "holding_procedures",
         "tracking_performed",
         "flights",
+        "route_sectors",
+        "ifr_time",
         "faa_flight_review",
         "faa_instrument_proficiency_check",
         "faa_practical_test_passed",
         "faa_proficiency_program_phase",
         "easa_class_rating_proficiency_check",
+        "easa_instrument_proficiency_check",
         "easa_skill_test",
         "easa_assessment_of_competence"
       ]
@@ -182,8 +194,30 @@
         },
         {
           "properties": {
-            "kind": { "enum": ["signed_instruction", "assessment_passed"] }
+            "kind": {
+              "enum": [
+                "signed_instruction",
+                "assessment_passed",
+                "instrument_flight"
+              ]
+            }
           },
+          "additionalProperties": false
+        },
+        {
+          "properties": {
+            "kind": { "const": "aircraft_rating" },
+            "value": { "type": "string", "minLength": 1 }
+          },
+          "required": ["value"],
+          "additionalProperties": false
+        },
+        {
+          "properties": {
+            "kind": { "const": "minimum_length" },
+            "minutes": { "type": "integer", "exclusiveMinimum": 0 }
+          },
+          "required": ["minutes"],
           "additionalProperties": false
         }
       ]

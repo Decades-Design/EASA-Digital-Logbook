@@ -365,7 +365,7 @@ void main() {
     await tester.tap(find.text('+ Add a rating'));
     await tester.pumpAndSettle();
     await choose(tester, 'Kind', 'Instrument rating');
-    await choose(tester, 'Instrument rating', 'Basic instrument rating (BIR)');
+    await choose(tester, 'Instrument rating', 'Basic, single-engine (BIR)');
     await tester.enterText(field('Issued or last revalidated'), '10012025');
     await tester.enterText(field('Expires'), '31012026');
     await tester.pumpAndSettle();

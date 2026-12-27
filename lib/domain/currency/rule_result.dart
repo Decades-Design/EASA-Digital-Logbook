@@ -67,6 +67,13 @@ enum UnconfirmedFact {
 
   /// Whether approaches were flown on instruments. `§61.57(c)(1)`.
   approachConditions,
+
+  /// Whether the cruise lasted 15 minutes, so as to make a route sector.
+  /// `FCL.010`.
+  routeSectors,
+
+  /// How much of a flight with an IFR plan was flown under IFR. `FCL.010`.
+  ifrTime,
 }
 
 /// The count/hours/validity numbers a leaf [RuleResult] was decided from —

@@ -28,6 +28,7 @@ import '../widgets/large_title_scaffold.dart';
 import '../widgets/neu.dart';
 import '../widgets/neu_dropdown.dart';
 import '../widgets/paged_tabs.dart';
+import 'not_covered.dart';
 import 'widgets/currency_hero_card.dart';
 import 'widgets/currency_rule_card.dart';
 
@@ -219,7 +220,6 @@ class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
       );
     }
 
-    final loader = loaderAsync.requireValue;
     final heldRecords = [
       for (final rating in ratings) heldRatingHeldRecord(rating),
       if (profile != null) ...[
@@ -230,6 +230,7 @@ class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
         for (final licence in licences) ?licenceHeldRecord(licence),
       ],
     ];
+    final loader = loaderAsync.requireValue.forHeldRecords(heldRecords);
     final rulesInForce = loader.allInForce(_today);
     final recency = {
       for (final licence in licences)
@@ -341,6 +342,10 @@ class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
                               ?.copyWith(color: context.inkTiers.muted),
                         ),
                       ),
+                    NotCoveredButton(
+                      jurisdictionId: group.jurisdictionId,
+                      label: group.label,
+                    ),
                   ],
               ],
             ),

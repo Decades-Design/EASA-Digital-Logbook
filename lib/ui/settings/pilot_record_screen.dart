@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../entry/widgets/entry_section_label.dart';
 import '../../domain/model/calendar_date.dart';
 import '../../domain/pilot_record/held_rating.dart';
 import '../../domain/pilot_record/holder_address.dart';
@@ -39,7 +40,8 @@ const _classRatings = {
 
 const _easaInstrumentRatings = {
   'IR': 'Instrument rating (IR)',
-  'BIR': 'Basic instrument rating (BIR)',
+  'BIR': 'Basic, single-engine (BIR)',
+  'BIR ME': 'Basic, multi-engine (BIR)',
 };
 
 const _levelLabels = {
@@ -885,6 +887,11 @@ class _RatingDialogState extends State<_RatingDialog> {
             label: 'Type, e.g. A320',
             controller: _type,
             textCapitalization: TextCapitalization.characters,
+          ),
+        if (_kind == HeldRatingKind.typeRating && _authority == _easa)
+          const EntryHint(
+            'Aeroplanes only for now: the revalidation rules for helicopter '
+            'types are not in the app.',
           ),
         if (_kind == HeldRatingKind.languageProficiency) ...[
           NeuTextField(

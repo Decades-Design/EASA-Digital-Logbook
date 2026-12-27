@@ -27,6 +27,8 @@ abstract class FlightCondition with _$FlightCondition {
     AircraftQualification? aircraftQualification,
     @Default(<String>{}) Set<String> aircraftClasses,
     @Default(<AircraftCategory>{}) Set<AircraftCategory> aircraftCategories,
+    String? ratingKind,
+    int? minimumMinutes,
   }) = _FlightCondition;
 
   factory FlightCondition.dayNight(DayNight value) =>
@@ -86,6 +88,21 @@ abstract class FlightCondition with _$FlightCondition {
         aircraftCategories: values,
       );
 
+  /// The aircraft is flown on this rating, by its full `HeldRecord.kind`.
+  factory FlightCondition.aircraftRating(String kind) =>
+      FlightCondition(kind: ConditionKind.aircraftRating, ratingKind: kind);
+
+  /// Under IFR or by reference to instruments for any part of it.
+  factory FlightCondition.instrumentFlight() =>
+      const FlightCondition(kind: ConditionKind.instrumentFlight);
+
+  /// One flight at least this long, where `FCL.835(g)(2)(ii)` asks for "a
+  /// training flight of at least 1 hour" and two short ones will not do.
+  factory FlightCondition.minimumLength(int minutes) => FlightCondition(
+    kind: ConditionKind.minimumLength,
+    minimumMinutes: minutes,
+  );
+
   /// Instruction from a flight or class rating instructor, signed for.
   /// Narrower than [FlightCondition.instructorAboard]: an instructor riding
   /// along gives no training.
@@ -109,6 +126,9 @@ enum ConditionKind {
   instrumentConditions,
   aircraftClass,
   aircraftCategory,
+  aircraftRating,
+  instrumentFlight,
+  minimumLength,
   signedInstruction,
   assessmentPassed,
 }

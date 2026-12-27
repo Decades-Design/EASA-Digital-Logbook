@@ -176,7 +176,7 @@ Flight? buildDraftFlight(DraftFlightInputs input) {
   final purpose = input.crew == CrewSelection.withInstructor
       ? input.purpose
       : null;
-  final event = flightPurposes[purpose];
+  final events = flightPurposes[purpose] ?? const {};
   final assessed = purposeHasExaminer(purpose);
 
   return Flight(
@@ -225,7 +225,7 @@ Flight? buildDraftFlight(DraftFlightInputs input) {
     approaches: input.approaches,
     holdingProceduresCount: input.holdingProceduresCount,
     trackingPerformed: input.trackingPerformed,
-    alternativeComplianceEvents: {?event},
+    alternativeComplianceEvents: events,
     assessmentResult: assessed ? input.assessmentResult : null,
     assessedRating: assessed ? _orNull(input.assessedRating.trim()) : null,
     remarks: input.remarks,

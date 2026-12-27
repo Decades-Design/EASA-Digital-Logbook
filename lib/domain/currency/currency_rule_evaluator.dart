@@ -152,6 +152,8 @@ class CurrencyRuleEvaluator {
     final range = window.rangeEndingAt(asOf, heldRecords: subject.heldRecords);
 
     final occurrences = <_Occurrence<FlightDuration>>[];
+    final unconfirmedIds = <String>[];
+    UnconfirmedFact? unconfirmedFact;
     for (final record in subject.flights) {
       if (!_passesFlightLevelConditions(
         record,
@@ -164,6 +166,15 @@ class CurrencyRuleEvaluator {
       if (date < range.start || date > range.end) {
         continue;
       }
+      final unconfirmed = _unconfirmedFact(
+        record.flight,
+        requirement.event!,
+        requirement.conditions,
+      );
+      if (unconfirmed != null) {
+        unconfirmedIds.add(record.id);
+        unconfirmedFact = unconfirmed;
+      }
       final qualifies =
           _eventCount(
             record.flight,
@@ -174,11 +185,12 @@ class CurrencyRuleEvaluator {
       if (!qualifies) {
         continue;
       }
-      final blockTime = record.flight.onBlocks.difference(
-        record.flight.offBlocks,
-      );
       occurrences.add(
-        _Occurrence(record.id, date, FlightDuration(blockTime.inMinutes)),
+        _Occurrence(
+          record.id,
+          date,
+          _eventHours(record.flight, requirement.event!),
+        ),
       );
     }
     occurrences.sort((a, b) => b.date.compareTo(a.date));
@@ -196,10 +208,11 @@ class CurrencyRuleEvaluator {
     }
 
     final satisfied = cumulative >= requirement.hours!;
-    final label = requirement.event == CountableFlightEvent.flights
-        ? 'flying'
-        : '${_describeEvent(requirement.event!, requirement.conditions)} '
-              'flights';
+    final label = switch (requirement.event!) {
+      CountableFlightEvent.flights => 'flying',
+      CountableFlightEvent.ifrTime => 'under IFR',
+      final event => '${_describeEvent(event, requirement.conditions)} flights',
+    };
     return RuleResult(
       satisfied: satisfied,
       explanation: satisfied
@@ -211,6 +224,8 @@ class CurrencyRuleEvaluator {
                 'needs ${(requirement.hours! - cumulative).toDecimalHours()} more',
       expiresOn: satisfied ? _windowExpiry(window, range, anchorDate!) : null,
       contributingFlightIds: contributingIds,
+      unconfirmedFlightIds: satisfied ? const [] : unconfirmedIds,
+      unconfirmedFact: satisfied ? null : unconfirmedFact,
       progress: RuleProgress.hours(
         current: cumulative,
         required: requirement.hours!,
@@ -293,9 +308,6 @@ class CurrencyRuleEvaluator {
   }
 
   /// The rating the reference aircraft itself needs, by class or by type.
-  ///
-  /// An aircraft with no class falls back from its type-rating designator to
-  /// its ICAO one, the same way `AircraftMatch.sameType` does.
   RuleResult _evaluateAircraftRating(
     Requirement requirement,
     EvaluationSubject subject,
@@ -311,10 +323,7 @@ class CurrencyRuleEvaluator {
     final prefix = requirement.heldRecordKind!;
     final classes = easaClassRatings(aircraft);
     final type = aircraft.typeRatingDesignator ?? aircraft.icaoTypeDesignator;
-    final kinds = {
-      for (final value in classes) '$prefix.classRating.$value',
-      if (classes.isEmpty && type != null) '$prefix.typeRating.$type',
-    };
+    final kinds = {for (final name in _ratingNames(aircraft)) '$prefix.$name'};
     final name = classes.isNotEmpty ? classes.join(' or ') : type;
     final held = subject.heldRecords.where((r) => kinds.contains(r.kind));
     final covering = _longestCovering(held, asOf);
@@ -646,6 +655,10 @@ int _eventCount(
           : 0;
     case CountableFlightEvent.flights:
       return 1;
+    case CountableFlightEvent.routeSectors:
+      return flight.routeSectors ?? 0;
+    case CountableFlightEvent.ifrTime:
+      return _eventHours(flight, event) > FlightDuration.zero ? 1 : 0;
     case CountableFlightEvent.faaFlightReview:
       return flight.alternativeComplianceEvents.contains(
             AlternativeComplianceEvent.faaFlightReview,
@@ -674,6 +687,12 @@ int _eventCount(
     case CountableFlightEvent.easaClassRatingProficiencyCheck:
       return flight.alternativeComplianceEvents.contains(
             AlternativeComplianceEvent.easaClassRatingProficiencyCheck,
+          )
+          ? 1
+          : 0;
+    case CountableFlightEvent.easaInstrumentProficiencyCheck:
+      return flight.alternativeComplianceEvents.contains(
+            AlternativeComplianceEvent.easaInstrumentProficiencyCheck,
           )
           ? 1
           : 0;
@@ -747,6 +766,14 @@ UnconfirmedFact? _unconfirmedFact(
           _passesInstrumentConditions(flight, conditions) &&
           flight.approaches.any((a) => a.flownOnInstruments == null);
       return inDoubt ? UnconfirmedFact.approachConditions : null;
+    case CountableFlightEvent.routeSectors:
+      // A flight of 15 minutes cannot have had 15 minutes in the cruise.
+      final inDoubt =
+          flight.routeSectors == null && _blockTime(flight).inMinutes > 15;
+      return inDoubt ? UnconfirmedFact.routeSectors : null;
+    case CountableFlightEvent.ifrTime:
+      final inDoubt = flight.ifrTime == null && flight.ifrFlightPlanFiled;
+      return inDoubt ? UnconfirmedFact.ifrTime : null;
     case CountableFlightEvent.holdingProcedures:
     case CountableFlightEvent.trackingPerformed:
     case CountableFlightEvent.flights:
@@ -757,6 +784,7 @@ UnconfirmedFact? _unconfirmedFact(
     case CountableFlightEvent.faaPracticalTestPassed:
     case CountableFlightEvent.faaProficiencyProgramPhase:
     case CountableFlightEvent.easaClassRatingProficiencyCheck:
+    case CountableFlightEvent.easaInstrumentProficiencyCheck:
       return null;
   }
 }
@@ -791,6 +819,9 @@ int _circuitCount(
       case ConditionKind.instrumentConditions:
       case ConditionKind.aircraftClass:
       case ConditionKind.aircraftCategory:
+      case ConditionKind.aircraftRating:
+      case ConditionKind.instrumentFlight:
+      case ConditionKind.minimumLength:
       case ConditionKind.signedInstruction:
       case ConditionKind.assessmentPassed:
         break; // Applied at the flight-level gate, not here.
@@ -876,6 +907,19 @@ bool _passesFlightLevelConditions(
         if (!condition.aircraftCategories.contains(record.aircraft.category)) {
           return false;
         }
+      case ConditionKind.aircraftRating:
+        // The kind names the authority too, which an aircraft does not.
+        if (!_ratingNames(
+          record.aircraft,
+        ).any((name) => condition.ratingKind!.endsWith('.$name'))) {
+          return false;
+        }
+      case ConditionKind.instrumentFlight:
+        if (!_hasInstrumentFlying(record.flight)) return false;
+      case ConditionKind.minimumLength:
+        if (_blockTime(record.flight).inMinutes < condition.minimumMinutes!) {
+          return false;
+        }
       case ConditionKind.signedInstruction:
         if (!_isSignedInstruction(record.flight.capacity)) {
           return false;
@@ -892,6 +936,39 @@ bool _passesFlightLevelConditions(
     }
   }
   return true;
+}
+
+bool _hasInstrumentFlying(Flight flight) =>
+    flight.ifrFlightPlanFiled ||
+    (flight.ifrTime ?? FlightDuration.zero) > FlightDuration.zero ||
+    flight.actualInstrumentTime > FlightDuration.zero ||
+    flight.simulatedInstrumentTime > FlightDuration.zero;
+
+FlightDuration _blockTime(Flight flight) =>
+    FlightDuration(flight.onBlocks.difference(flight.offBlocks).inMinutes);
+
+/// What one flight adds to an hours total: its length, or for
+/// [CountableFlightEvent.ifrTime] the part under IFR. An IFR time longer than
+/// the flight is a mistake and adds nothing, as in `easaInstrumentTime`.
+FlightDuration _eventHours(Flight flight, CountableFlightEvent event) {
+  final block = _blockTime(flight);
+  if (event != CountableFlightEvent.ifrTime) return block;
+  final ifr = flight.ifrTime ?? FlightDuration.zero;
+  return ifr > block ? FlightDuration.zero : ifr;
+}
+
+/// The Part-FCL ratings [aircraft] can be flown on, as they end a
+/// [HeldRecord.kind]: `classRating.SEP(land)` or `typeRating.A320`.
+///
+/// An aircraft with no class falls back from its type-rating designator to
+/// its ICAO one, the same way [AircraftMatch.sameType] does.
+Set<String> _ratingNames(Aircraft aircraft) {
+  final classes = easaClassRatings(aircraft);
+  final type = aircraft.typeRatingDesignator ?? aircraft.icaoTypeDesignator;
+  return {
+    for (final value in classes) 'classRating.$value',
+    if (classes.isEmpty && type != null) 'typeRating.$type',
+  };
 }
 
 /// `FCL.740.A(b)(1)(ii)(C)` wants training "with and to the satisfaction of"
@@ -945,6 +1022,8 @@ String _eventLabel(CountableFlightEvent event) => switch (event) {
   CountableFlightEvent.holdingProcedures => 'holding procedures',
   CountableFlightEvent.trackingPerformed => 'tracking tasks performed',
   CountableFlightEvent.flights => 'flights',
+  CountableFlightEvent.routeSectors => 'route sectors',
+  CountableFlightEvent.ifrTime => 'IFR flights',
   CountableFlightEvent.faaFlightReview => 'flight reviews',
   CountableFlightEvent.faaInstrumentProficiencyCheck =>
     'instrument proficiency checks',
@@ -952,7 +1031,9 @@ String _eventLabel(CountableFlightEvent event) => switch (event) {
   CountableFlightEvent.faaProficiencyProgramPhase =>
     'proficiency programme phases',
   CountableFlightEvent.easaClassRatingProficiencyCheck =>
-    'class rating proficiency checks',
+    'class or type rating proficiency checks',
+  CountableFlightEvent.easaInstrumentProficiencyCheck =>
+    'instrument rating proficiency checks',
   CountableFlightEvent.easaSkillTest => 'skill tests',
   CountableFlightEvent.easaAssessmentOfCompetence =>
     'assessments of competence',
@@ -985,6 +1066,9 @@ String _describeEvent(
       case ConditionKind.instrumentConditions:
       case ConditionKind.aircraftClass:
       case ConditionKind.aircraftCategory:
+      case ConditionKind.aircraftRating:
+      case ConditionKind.instrumentFlight:
+      case ConditionKind.minimumLength:
       case ConditionKind.signedInstruction:
       case ConditionKind.assessmentPassed:
         break;

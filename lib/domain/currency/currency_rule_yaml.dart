@@ -52,15 +52,18 @@ RuleApplicability? _parseAppliesTo(YamlMap yaml, String ruleId) {
   if (!yaml.containsKey('applies_to')) return null;
   final map = _requiredMap(yaml, 'applies_to', ruleId);
 
-  final held = map['any_held_record'];
-  if (held is! YamlList ||
-      held.isEmpty ||
-      held.any((e) => e is! String || e.isEmpty)) {
+  final forEach = map.containsKey('for_each_held_record')
+      ? _requiredStrings(map, 'for_each_held_record', ruleId)
+      : const <String>[];
+  if (forEach.isNotEmpty && map.containsKey('any_held_record')) {
     throw FormatException(
-      'Currency rule "$ruleId": applies_to "any_held_record" must be a '
-      'non-empty list of strings',
+      'Currency rule "$ruleId": applies_to takes "any_held_record" or '
+      '"for_each_held_record", not both',
     );
   }
+  final held = forEach.isEmpty
+      ? _requiredStrings(map, 'any_held_record', ruleId)
+      : const <String>[];
 
   final basisMustHold = <String, String>{};
   if (map.containsKey('basis_must_hold')) {
@@ -102,7 +105,8 @@ RuleApplicability? _parseAppliesTo(YamlMap yaml, String ruleId) {
   }
 
   return RuleApplicability(
-    anyHeldRecord: held.cast<String>().toList(),
+    anyHeldRecord: held,
+    forEachHeldRecord: forEach,
     licenceBasis: map.containsKey('licence_basis')
         ? _requiredString(map, 'licence_basis', ruleId, context: 'applies_to')
         : null,
@@ -256,6 +260,8 @@ const Map<String, CountableFlightEvent> _events = {
   'holding_procedures': CountableFlightEvent.holdingProcedures,
   'tracking_performed': CountableFlightEvent.trackingPerformed,
   'flights': CountableFlightEvent.flights,
+  'route_sectors': CountableFlightEvent.routeSectors,
+  'ifr_time': CountableFlightEvent.ifrTime,
   'faa_flight_review': CountableFlightEvent.faaFlightReview,
   'faa_instrument_proficiency_check':
       CountableFlightEvent.faaInstrumentProficiencyCheck,
@@ -264,6 +270,8 @@ const Map<String, CountableFlightEvent> _events = {
       CountableFlightEvent.faaProficiencyProgramPhase,
   'easa_class_rating_proficiency_check':
       CountableFlightEvent.easaClassRatingProficiencyCheck,
+  'easa_instrument_proficiency_check':
+      CountableFlightEvent.easaInstrumentProficiencyCheck,
   'easa_skill_test': CountableFlightEvent.easaSkillTest,
   'easa_assessment_of_competence':
       CountableFlightEvent.easaAssessmentOfCompetence,
@@ -461,6 +469,16 @@ FlightCondition _parseCondition(Object? entry, String ruleId) {
                 'aircraft category "$value"',
               )),
       });
+    case 'aircraft_rating':
+      return FlightCondition.aircraftRating(
+        _requiredString(entry, 'value', ruleId, context: 'condition'),
+      );
+    case 'instrument_flight':
+      return FlightCondition.instrumentFlight();
+    case 'minimum_length':
+      return FlightCondition.minimumLength(
+        _requiredInt(entry, 'minutes', ruleId, context: 'condition'),
+      );
     case 'signed_instruction':
       return FlightCondition.signedInstruction();
     case 'assessment_passed':
@@ -471,7 +489,8 @@ FlightCondition _parseCondition(Object? entry, String ruleId) {
         '"landing_type", "aircraft_match", "capacity", "instructor_aboard", '
         '"examiner_aboard", "aircraft_qualification", '
         '"faa_night_currency_window", "instrument_conditions", '
-        '"aircraft_class", "aircraft_category", "signed_instruction" or '
+        '"aircraft_class", "aircraft_category", "aircraft_rating", '
+        '"instrument_flight", "minimum_length", "signed_instruction" or '
         '"assessment_passed", got "$kindText"',
       );
   }

@@ -1,0 +1,94 @@
+# FCL.835(g): a basic instrument rating is valid for 1 year. One of these
+# revalidates it:
+#
+# 1. (g)(2)(i) a proficiency check passed in the last 3 months.
+# 2. (g)(2)(ii) during the period of validity, 6 hours as PIC under IFR with 3
+#    instrument approaches, and a training flight of at least 1 hour with an
+#    instructor. (g)(3) allows this only every other time, so the rating must
+#    last have been issued or revalidated by a test or check in an aeroplane.
+#    That is looked for in the 15 months before the expiry: the 12 of the
+#    validity, and the 3 before it in which a check can be taken.
+#
+# The app does not know which instructors may teach for the BIR, so any signed
+# instruction with instrument flying counts. A skill test does not say which
+# rating it was for, so one with instrument flying is taken as the BIR's.
+#
+# This file is for the single-engine rating. The multi-engine one is in
+# fcl835_g_bir_me_revalidation.yaml.
+id: eu.easa.fcl835g.bir_revalidation
+jurisdiction: eu.easa.part-fcl
+citation: "FCL.835(g)"
+title: "Basic instrument rating revalidation"
+effective_from: 2024-08-14
+applies_to:
+  any_held_record:
+    - rating.eu.easa.part-fcl.instrumentRating.BIR
+requirement:
+  kind: all_of
+  of:
+    - kind: held_record_currently_valid
+      held_record_kind: rating.eu.easa.part-fcl.instrumentRating.BIR
+    - kind: any_of
+      of:
+        - kind: flight_event_count
+          event: easa_instrument_proficiency_check
+          count: 1
+          window:
+            kind: calendar_months
+            months: 3
+            anchor: held_record_expiry
+            anchor_held_record_kind: rating.eu.easa.part-fcl.instrumentRating.BIR
+          conditions:
+            - &check_aeroplane { kind: aircraft_category, values: [aeroplane] }
+            - &passed { kind: assessment_passed }
+        - kind: all_of
+          of:
+            - kind: flight_event_hours
+              event: ifr_time
+              hours: 6
+              window: &period_of_validity
+                kind: calendar_months
+                months: 12
+                anchor: held_record_expiry
+                anchor_held_record_kind: rating.eu.easa.part-fcl.instrumentRating.BIR
+              conditions:
+                - &aeroplane { kind: aircraft_category, values: [aeroplane] }
+                - &as_pic { kind: capacity, value: command_authority }
+            - kind: flight_event_count
+              event: approaches
+              count: 3
+              window: *period_of_validity
+              conditions:
+                - *aeroplane
+                - *as_pic
+                - &instrument_flight { kind: instrument_flight }
+            - kind: flight_event_count
+              event: flights
+              count: 1
+              window: *period_of_validity
+              conditions:
+                - *check_aeroplane
+                - *instrument_flight
+                - { kind: signed_instruction }
+                - { kind: minimum_length, minutes: 60 }
+            - kind: any_of
+              of:
+                - kind: flight_event_count
+                  event: easa_instrument_proficiency_check
+                  count: 1
+                  window: &since_last_revalidation
+                    kind: calendar_months
+                    months: 15
+                    anchor: held_record_expiry
+                    anchor_held_record_kind: rating.eu.easa.part-fcl.instrumentRating.BIR
+                  conditions:
+                    - *aeroplane
+                    - *passed
+                - kind: flight_event_count
+                  event: easa_skill_test
+                  count: 1
+                  window: *since_last_revalidation
+                  conditions:
+                    - *aeroplane
+                    - *instrument_flight
+                    - *passed
