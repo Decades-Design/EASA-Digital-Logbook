@@ -14,6 +14,7 @@ import 'tables/import_batch_table.dart';
 import 'tables/incomplete_flight_table.dart';
 import 'tables/pilot_record_tables.dart';
 import 'tables/starting_totals_tables.dart';
+import 'unexported_flights.dart';
 
 part 'database.g.dart';
 
@@ -269,6 +270,7 @@ class AppDatabase extends _$AppDatabase {
       // past version left behind.
       await customStatement('PRAGMA journal_mode = WAL');
       await customStatement('PRAGMA synchronous = FULL');
+      await reopenUnexportedFlights(this);
     },
   );
 }

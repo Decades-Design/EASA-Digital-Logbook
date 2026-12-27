@@ -12,6 +12,8 @@ import 'package:easa_digital_log/domain/model/pilot_capacity.dart';
 import 'package:easa_digital_log/domain/model/utc_instant.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../support/export_flight.dart';
+
 const _capacity = PilotCapacity(
   commandAuthority: true,
   soleManipulator: true,
@@ -243,7 +245,8 @@ void main() {
   );
 
   test('restore clears tombstonedAt and writes a restore revision', () async {
-    final id = await committedFlight();
+    final id = await flights.createDraft(_draft(), aircraftId: aircraftId);
+    await exportFlight(db, id);
     await flights.tombstone(id);
 
     await flights.restore(id, reason: 'reinstated');
@@ -257,6 +260,18 @@ void main() {
       db.flightRevisionsTable,
     )..where((t) => t.flightId.equals(id))).get();
     expect(revisions.last.kind, 'restore');
+  });
+
+  test('restoring a flight that was never exported leaves it uncommitted, so '
+      'it can be deleted for good', () async {
+    final id = await committedFlight();
+    await flights.tombstone(id);
+
+    await flights.restore(id);
+
+    await flights.deleteDraft(id);
+    expect(await db.select(db.flightsTable).get(), isEmpty);
+    expect(await db.select(db.flightRevisionsTable).get(), isEmpty);
   });
 
   test('restore throws if not tombstoned', () async {

@@ -12,6 +12,8 @@ import 'package:easa_digital_log/domain/model/utc_instant.dart';
 import 'package:easa_digital_log/domain/repository/flight_read_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../support/export_flight.dart';
+
 const _capacity = PilotCapacity(
   commandAuthority: true,
   soleManipulator: true,
@@ -218,7 +220,7 @@ void main() {
 
   test('restoring a tombstoned flight clears isTombstoned', () async {
     final id = await writes.createDraft(_flight(), aircraftId: aircraftId);
-    await writes.commit(id);
+    await exportFlight(db, id);
     await writes.tombstone(id);
     await writes.restore(id);
 
