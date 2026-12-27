@@ -14,6 +14,7 @@ import 'package:easa_digital_log/domain/model/instructor_presence.dart';
 import 'package:easa_digital_log/domain/model/flight.dart';
 import 'package:easa_digital_log/domain/model/flight_duration.dart';
 import 'package:easa_digital_log/domain/model/pilot_capacity.dart';
+import 'package:easa_digital_log/domain/model/special_operations.dart';
 import 'package:easa_digital_log/domain/model/utc_instant.dart';
 import 'package:easa_digital_log/domain/pilot_record/held_aircraft_qualification.dart';
 import 'package:easa_digital_log/domain/pilot_record/held_rating.dart';
@@ -98,6 +99,7 @@ void main() {
   Future<AppDatabase> pumpScreen(
     WidgetTester tester, {
     Future<void> Function(AppDatabase db)? seed,
+    Widget screen = const NewFlightScreen(),
   }) async {
     // The default 800x600 test surface only builds the `ListView` children
     // inside its viewport (Sliver lazy-list semantics) — a tall surface
@@ -139,10 +141,7 @@ void main() {
           databaseProvider.overrideWithValue(db),
           await preferencesOverride(),
         ],
-        child: MaterialApp(
-          theme: AppTheme.light(),
-          home: const NewFlightScreen(),
-        ),
+        child: MaterialApp(theme: AppTheme.light(), home: screen),
       ),
     );
     // Lets the async assets/jurisdictions/*.yaml load (see
@@ -520,6 +519,153 @@ void main() {
       final flight = (await currentDrafts(tester, db)).single.flight;
       expect(flight.routeSectors, 1);
       expect(tester.takeException(), isNull);
+    });
+
+    group('tows, mountain landings and water landings', () {
+      const easa = 'eu.easa.part-fcl';
+      const faa = 'us.faa.part61';
+
+      Future<void> Function(AppDatabase) holding(
+        List<(HeldRatingKind, String, String)> ratings,
+      ) => (db) async {
+        for (final authority in [easa, faa]) {
+          await LicenceRepository(db).save(Licence(jurisdictionId: authority));
+        }
+        for (final (kind, designator, authority) in ratings) {
+          await HeldRatingRepository(db).upsert(
+            HeldRating(
+              kind: kind,
+              designator: designator,
+              jurisdictionId: authority,
+              issueDate: const CalendarDate(2024, 1, 1),
+            ),
+          );
+        }
+        await AircraftRepository(db).upsert(
+          sampleAircraft.copyWith(
+            registration: 'G-BOTH',
+            operatingSurface: OperatingSurface.amphibian,
+          ),
+        );
+      };
+
+      Future<Flight> saved(WidgetTester tester, AppDatabase db) async {
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        return (await currentDrafts(tester, db)).single.flight;
+      }
+
+      Future<void> press(WidgetTester tester, String tooltip) async {
+        await tester.tap(find.byTooltip(tooltip));
+        await tester.pumpAndSettle();
+      }
+
+      testWidgets('are not asked of a pilot with class ratings in a landplane, '
+          'and nothing is saved for them', (tester) async {
+        final db = await pumpScreen(
+          tester,
+          seed: holding([
+            (HeldRatingKind.classRating, 'SEP(land)', easa),
+            (HeldRatingKind.classRating, 'ASEL', faa),
+          ]),
+        );
+        await fillEnoughToBuildAFlight(tester);
+        for (final text in [
+          'Glider tows',
+          'Simulated tows',
+          'Banner tows',
+          'Mountain landings',
+          'Where did you take off and land?',
+          'How was the glider launched?',
+        ]) {
+          expect(find.text(text), findsNothing, reason: text);
+        }
+        expect((await saved(tester, db)).special, const SpecialOperations());
+      });
+
+      testWidgets('an EASA towing and a mountain rating each add their own '
+          'counter', (tester) async {
+        final db = await pumpScreen(
+          tester,
+          seed: holding([
+            (HeldRatingKind.towingRating, 'Sailplane', easa),
+            (HeldRatingKind.mountainRating, 'Skis', easa),
+          ]),
+        );
+        await fillEnoughToBuildAFlight(tester);
+        expect(find.text('Banner tows'), findsNothing);
+        expect(find.text('Simulated tows'), findsNothing);
+        await press(tester, 'Increase glider tows');
+        await press(tester, 'Increase glider tows');
+        expect(find.textContaining('qualified tow pilot'), findsNothing);
+        // One of the landings, so there has to be one first.
+        await press(tester, 'Increase mountain landings');
+        await press(tester, 'Increase day landings');
+        await press(tester, 'Increase mountain landings');
+        expect(
+          (await saved(tester, db)).special,
+          const SpecialOperations(sailplaneTows: 2, mountainLandings: 1),
+        );
+      });
+
+      testWidgets('an FAA towing endorsement asks who was aboard once there '
+          'are tows', (tester) async {
+        final db = await pumpScreen(
+          tester,
+          seed: holding([(HeldRatingKind.towingRating, 'Glider', faa)]),
+        );
+        await fillEnoughToBuildAFlight(tester);
+        const question = 'Was a qualified tow pilot aboard with you?';
+        expect(find.text(question), findsNothing);
+        await press(tester, 'Increase simulated tows');
+        expect(find.text(question), findsOneWidget);
+        expect(
+          (await saved(tester, db)).special,
+          const SpecialOperations(simulatedTows: 1),
+        );
+      });
+
+      for (final (answer, landings) in [(null, null), ('Water', 1)]) {
+        testWidgets('an amphibian asks which surface, and saves '
+            '${answer ?? 'nothing when unanswered'}', (tester) async {
+          final db = await pumpScreen(tester, seed: holding(const []));
+          await fillEnoughToBuildAFlight(tester);
+          await tester.enterText(find.byType(TextField).first, 'G-BOTH');
+          await press(tester, 'Increase day take-offs');
+          await press(tester, 'Increase day landings');
+          expect(find.text('Where did you take off and land?'), findsOneWidget);
+          if (answer != null) {
+            await tester.tap(find.text(answer));
+            await tester.pumpAndSettle();
+          }
+          final special = (await saved(tester, db)).special;
+          expect(special.waterTakeoffs, landings);
+          expect(special.waterLandings, landings);
+        });
+      }
+
+      testWidgets('an entry that has tows keeps and shows them once the rating '
+          'is gone', (tester) async {
+        final source = _duplicateSourceRecord();
+        await pumpScreen(
+          tester,
+          screen: NewFlightScreen.edit(
+            isDraft: true,
+            record: FlightRecord(
+              id: source.id,
+              aircraft: source.aircraft,
+              flight: source.flight.copyWith(
+                special: const SpecialOperations(sailplaneTows: 3),
+              ),
+            ),
+          ),
+        );
+        expect(find.text('Glider tows'), findsOneWidget);
+        expect(find.byTooltip('Decrease glider tows'), findsOneWidget);
+        expect(find.text('Mountain landings'), findsNothing);
+        expect(tester.takeException(), isNull);
+      });
     });
 
     testWidgets('an examiner in the cabin is saved as one, with the candidate '

@@ -51,6 +51,8 @@ const Map<AlternativeComplianceEvent, String> _assessmentLabels = {
       'Proficiency check',
   AlternativeComplianceEvent.easaInstrumentProficiencyCheck:
       'Instrument rating proficiency check',
+  AlternativeComplianceEvent.easaMountainRatingProficiencyCheck:
+      'Mountain rating proficiency check',
   AlternativeComplianceEvent.easaAssessmentOfCompetence:
       'Assessment of competence',
   AlternativeComplianceEvent.easaRefresherTraining:

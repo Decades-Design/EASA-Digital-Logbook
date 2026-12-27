@@ -25,6 +25,7 @@ import '../../domain/model/flight_duration.dart';
 import '../../domain/model/incomplete_flight.dart';
 import '../../domain/model/instructor_presence.dart';
 import '../../domain/model/pilot_capacity.dart';
+import '../../domain/model/special_operations.dart';
 import '../../domain/model/utc_instant.dart';
 import 'entry_form_types.dart';
 import 'widgets/crew/crew_selection.dart';
@@ -85,6 +86,7 @@ class EditFormState {
     this.nightCurrencyTakeoffs,
     this.nightCurrencyLandings,
     this.routeSectors,
+    this.special = const SpecialOperations(),
     this.ownPowerMovement,
     this.overflownPoints = const [],
     this.givenByFaaExaminer = false,
@@ -157,6 +159,7 @@ class EditFormState {
   final int? nightCurrencyTakeoffs;
   final int? nightCurrencyLandings;
   final int? routeSectors;
+  final SpecialOperations special;
   final DateTimeComponents? ownPowerMovement;
   final List<String> overflownPoints;
   final bool givenByFaaExaminer;
@@ -397,6 +400,7 @@ EditFormResolution resolveEditFormState(Flight flight, Aircraft aircraft) {
       nightCurrencyTakeoffs: flight.nightCurrencyTakeoffs,
       nightCurrencyLandings: flight.nightCurrencyLandings,
       routeSectors: flight.routeSectors,
+      special: flight.special,
       ownPowerMovement: flight.ownPowerMovement == null
           ? null
           : _components(flight.ownPowerMovement!),

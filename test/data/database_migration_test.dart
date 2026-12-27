@@ -657,6 +657,26 @@ void _seedV9Database(String path) {
   }
 }
 
+/// Undoes v23, for a test that makes an older database from today's schema.
+Future<void> _dropV23(AppDatabase db, {bool licences = true}) async {
+  for (final column in [
+    'sailplane_tows',
+    'banner_tows',
+    'simulated_tows',
+    'qualified_tow_pilot_aboard',
+    'launch_method',
+    'mountain_landings',
+    'water_takeoffs',
+    'water_landings',
+  ]) {
+    await db.customStatement('ALTER TABLE flights DROP COLUMN $column');
+  }
+  if (!licences) return;
+  for (final column in ['issue_date', 'held_higher_licence']) {
+    await db.customStatement('ALTER TABLE licences DROP COLUMN $column');
+  }
+}
+
 void main() {
   late Directory tempDir;
   late File dbFile;
@@ -778,6 +798,7 @@ void main() {
     /// v13 is today's schema without the tables and columns added since.
     Future<AppDatabase> migrate(List<String> inserts) async {
       final current = AppDatabase(NativeDatabase(dbFile));
+      await _dropV23(current, licences: false);
       await current.customStatement('DROP TABLE licences');
       await current.customStatement('DROP TABLE holder_addresses');
       await current.customStatement('DROP TABLE starting_total_figures');
@@ -886,6 +907,7 @@ void main() {
     await LicenceRepository(current).save(
       const Licence(jurisdictionId: 'eu.easa.part-fcl', number: 'IT.FCL.1'),
     );
+    await _dropV23(current);
     await current.customStatement('ALTER TABLE licences DROP COLUMN level');
     await current.customStatement(
       'ALTER TABLE flights DROP COLUMN recorded_night_minutes',
@@ -939,6 +961,7 @@ void main() {
       );
       final older = await before.create(plainSession);
       await before.create(fullSession);
+      await _dropV23(current);
       await current.customStatement('DROP TABLE simulators');
       await current.customStatement('PRAGMA user_version = 21');
       await current.close();
@@ -951,6 +974,30 @@ void main() {
       expect((await sessions.find(older))!.session, plainSession);
     },
   );
+
+  test('v22 to v23 keeps the licences, and can then save a LAPL', () async {
+    final current = AppDatabase(NativeDatabase(dbFile));
+    const ppl = Licence(
+      jurisdictionId: 'eu.easa.part-fcl',
+      number: 'IT.FCL.1',
+      level: LicenceLevel.ppl,
+    );
+    await LicenceRepository(current).save(ppl);
+    await _dropV23(current);
+    await current.customStatement('PRAGMA user_version = 22');
+    await current.close();
+
+    final db = AppDatabase(NativeDatabase(dbFile));
+    addTearDown(db.close);
+    expect(await LicenceRepository(db).findAll(), const [ppl]);
+    final lapl = ppl.copyWith(
+      level: LicenceLevel.lapl,
+      issueDate: const CalendarDate(2026, 1, 2),
+      heldHigherLicence: false,
+    );
+    await LicenceRepository(db).save(lapl);
+    expect(await LicenceRepository(db).findAll(), [lapl]);
+  });
 
   test('#61: migrating a real v6 database to v7 preserves an existing aircraft '
       'and backfills archived to false', () async {
@@ -1008,6 +1055,11 @@ void main() {
 
     // And v17's: the form used to discard a typed night time.
     expect(flightRows.single.recordedNightMinutes, isNull);
+
+    // And v23's: nobody was asked about water, tows or mountain landings.
+    expect(flightRows.single.waterLandings, isNull);
+    expect(flightRows.single.sailplaneTows, isNull);
+    expect(flightRows.single.mountainLandings, isNull);
 
     // And v19's: nobody said how long the cruise was.
     expect(flightRows.single.routeSectors, isNull);

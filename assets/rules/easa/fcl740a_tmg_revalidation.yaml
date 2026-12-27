@@ -1,0 +1,147 @@
+# FCL.740.A(b)(1): revalidating a TMG class rating, the same way as SEP(land).
+# See fcl740a_sep_land_revalidation.yaml for how each part is read.
+#
+# (b)(2): a pilot who also holds SEP(land) can count both classes together, for
+# the check as well as for the hours. (b)(4)'s combination is not open to a TMG.
+id: eu.easa.fcl740a.tmg_revalidation
+jurisdiction: eu.easa.part-fcl
+citation: "FCL.740.A(b)"
+title: "TMG revalidation"
+effective_from: 2024-08-14
+applies_to:
+  any_held_record:
+    - rating.eu.easa.part-fcl.classRating.TMG
+  # A LAPL's class privileges do not expire, FCL.700(a)(1).
+  unless_held_records: [licence.eu.easa.part-fcl.lapl]
+requirement:
+  kind: all_of
+  of:
+    - kind: held_record_currently_valid
+      held_record_kind: rating.eu.easa.part-fcl.classRating.TMG
+    - kind: any_of
+      of:
+        - kind: flight_event_count
+          event: easa_class_rating_proficiency_check
+          count: 1
+          window: &last_3_months
+            kind: calendar_months
+            months: 3
+            anchor: held_record_expiry
+            anchor_held_record_kind: rating.eu.easa.part-fcl.classRating.TMG
+          conditions:
+            - &own { kind: aircraft_class, values: ["TMG"] }
+            - &passed { kind: assessment_passed }
+        - kind: all_of
+          of:
+            - kind: flight_event_hours
+              event: flights
+              hours: 12
+              window: &last_12_months
+                kind: calendar_months
+                months: 12
+                anchor: held_record_expiry
+                anchor_held_record_kind: rating.eu.easa.part-fcl.classRating.TMG
+              conditions:
+                - *own
+            - kind: flight_event_hours
+              event: flights
+              hours: 6
+              window: *last_12_months
+              conditions:
+                - *own
+                - &as_pic { kind: capacity, value: command_authority }
+            - kind: flight_event_count
+              event: takeoffs
+              count: 12
+              window: *last_12_months
+              conditions:
+                - *own
+            - kind: flight_event_count
+              event: landings
+              count: 12
+              window: *last_12_months
+              conditions:
+                - *own
+            - kind: any_of
+              of:
+                - kind: flight_event_hours
+                  event: flights
+                  hours: 1
+                  window: *last_12_months
+                  conditions:
+                    - *own
+                    - { kind: signed_instruction }
+                - &replaces_refresher
+                  kind: any_of
+                  of:
+                    - kind: flight_event_count
+                      event: easa_class_rating_proficiency_check
+                      count: 1
+                      window: *last_12_months
+                      conditions:
+                        - &any_aeroplane { kind: aircraft_category, values: [aeroplane, touringMotorGlider] }
+                        - *passed
+                    - kind: flight_event_count
+                      event: easa_skill_test
+                      count: 1
+                      window: *last_12_months
+                      conditions:
+                        - *any_aeroplane
+                        - *passed
+                    - kind: flight_event_count
+                      event: easa_assessment_of_competence
+                      count: 1
+                      window: *last_12_months
+                      conditions:
+                        - *any_aeroplane
+                        - *passed
+        - kind: all_of
+          of:
+            - kind: held_record_currently_valid
+              held_record_kind: rating.eu.easa.part-fcl.classRating.SEP(land)
+            - kind: any_of
+              of:
+                - kind: flight_event_count
+                  event: easa_class_rating_proficiency_check
+                  count: 1
+                  window: *last_3_months
+                  conditions:
+                    - &either { kind: aircraft_class, values: ["SEP(land)", TMG] }
+                    - *passed
+                - kind: all_of
+                  of:
+                    - kind: flight_event_hours
+                      event: flights
+                      hours: 12
+                      window: *last_12_months
+                      conditions:
+                        - *either
+                    - kind: flight_event_hours
+                      event: flights
+                      hours: 6
+                      window: *last_12_months
+                      conditions:
+                        - *either
+                        - *as_pic
+                    - kind: flight_event_count
+                      event: takeoffs
+                      count: 12
+                      window: *last_12_months
+                      conditions:
+                        - *either
+                    - kind: flight_event_count
+                      event: landings
+                      count: 12
+                      window: *last_12_months
+                      conditions:
+                        - *either
+                    - kind: any_of
+                      of:
+                        - kind: flight_event_hours
+                          event: flights
+                          hours: 1
+                          window: *last_12_months
+                          conditions:
+                            - *either
+                            - { kind: signed_instruction }
+                        - *replaces_refresher

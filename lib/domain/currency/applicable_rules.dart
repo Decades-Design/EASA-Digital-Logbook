@@ -14,8 +14,8 @@ import 'rule_window.dart';
 /// A lapsed record still selects its rules: the pilot needs to see "medical
 /// expired", not have the row vanish.
 ///
-/// A rule whose window is anchored to a rating's expiry is left out when no
-/// such expiry is on record, because the engine has no window to evaluate
+/// A rule whose window is anchored to a document's expiry or issue is left out
+/// when no such date is on record, because the engine has no window to evaluate
 /// and refuses rather than guessing one.
 List<CurrencyRule> applicableRules({
   required CurrencyRuleLoader loader,
@@ -42,8 +42,9 @@ bool _applies(
   bool holds(String kind) =>
       held.any((r) => r.kind == kind || r.kind.startsWith('$kind.'));
   if (!appliesTo.anyHeldRecord.any(holds)) return false;
-  final also = appliesTo.alsoHeldRecord;
-  if (also != null && !holds(also)) return false;
+  if (!appliesTo.alsoHeldRecords.every(holds)) return false;
+  final unless = appliesTo.unlessHeldRecords;
+  if (unless.isNotEmpty && unless.every(holds)) return false;
 
   final own = licences.where((l) => l.jurisdictionId == rule.jurisdictionId);
   final basis = appliesTo.licenceBasis;
@@ -77,6 +78,9 @@ bool _anchorsResolve(Requirement requirement, List<HeldRecord> held) {
     final kind = window.anchorHeldRecordKind;
     if (!held.any((r) => r.kind == kind && r.validUntil != null)) return false;
   }
+  if (window != null && window.anchor == WindowAnchor.heldRecordIssue) {
+    if (!held.any((r) => r.kind == window.anchorHeldRecordKind)) return false;
+  }
   return requirement.of.every((r) => _anchorsResolve(r, held));
 }
 
@@ -105,5 +109,11 @@ List<CurrencyLicenceSpec> currencyLicences({
 /// The designators held under [jurisdictionId], e.g. `SEP(land) · IR`.
 String ratingSummary(List<HeldRating> ratings, String jurisdictionId) => {
   for (final rating in ratings)
-    if (rating.jurisdictionId == jurisdictionId) rating.designator,
+    if (rating.jurisdictionId == jurisdictionId)
+      switch (rating.kind) {
+        HeldRatingKind.towingRating => '${rating.designator} towing',
+        HeldRatingKind.aerobaticRating => 'Aerobatic',
+        HeldRatingKind.mountainRating => 'Mountain',
+        _ => rating.designator,
+      },
 }.join(' · ');

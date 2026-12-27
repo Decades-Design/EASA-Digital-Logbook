@@ -193,8 +193,56 @@ void main() {
         const {
           'medical_certificate.easaClass1': CalendarDate(2025, 1, 15),
           'medical_certificate.easaClass2': CalendarDate(2029, 1, 15),
+          'medical_privilege.easaLapl': CalendarDate(2029, 1, 15),
         },
       );
+    });
+  });
+
+  group('EASA LAPL medical (MED.A.045(a)(4))', () {
+    CalendarDate? lapl(
+      MedicalCertificateClass held, {
+      required CalendarDate born,
+    }) => medicalCertificateHeldRecords(
+      MedicalCertificate(
+        certificateClass: held,
+        jurisdictionId: 'eu.easa.part-fcl',
+        issueDate: const CalendarDate(2024, 1, 15),
+      ),
+      born,
+    ).singleWhere((r) => r.kind == 'medical_privilege.easaLapl').validUntil;
+
+    test('lasts 60 months under 40, not past the 42nd birthday, then 24 with '
+        'no shorter band from 50', () {
+      const held = MedicalCertificateClass.easaLapl;
+      expect(
+        lapl(held, born: const CalendarDate(1990, 1, 1)),
+        const CalendarDate(2029, 1, 15),
+      );
+      expect(
+        lapl(held, born: const CalendarDate(1985, 3, 10)),
+        const CalendarDate(2027, 3, 10),
+      );
+      expect(
+        lapl(held, born: const CalendarDate(1984, 1, 15)),
+        const CalendarDate(2026, 1, 15),
+      );
+      expect(
+        lapl(held, born: const CalendarDate(1950, 1, 1)),
+        const CalendarDate(2026, 1, 15),
+      );
+    });
+
+    test('is included in a Class 1 or 2, and outlasts a Class 2 from 50', () {
+      for (final held in [
+        MedicalCertificateClass.easaClass1,
+        MedicalCertificateClass.easaClass2,
+      ]) {
+        expect(
+          lapl(held, born: const CalendarDate(1960, 1, 1)),
+          const CalendarDate(2026, 1, 15),
+        );
+      }
     });
   });
 
@@ -338,10 +386,10 @@ void main() {
       );
     });
 
-    test('an EASA certificate gives its one record unchanged', () {
+    test('an EASA Class 2 gives itself and the LAPL medical it includes', () {
       expect(
         expiries(MedicalCertificateClass.easaClass2, dateOfBirth: age40).keys,
-        ['easaClass2'],
+        ['easaClass2', 'medical_privilege.easaLapl'],
       );
     });
   });

@@ -74,6 +74,20 @@ enum NightWindowAnswer {
   };
 }
 
+/// Where an amphibian took off and landed. Three buttons, because it is nearly
+/// always all of one.
+enum SurfaceAnswer {
+  land,
+  water,
+  both;
+
+  String get label => switch (this) {
+    SurfaceAnswer.land => 'Land',
+    SurfaceAnswer.water => 'Water',
+    SurfaceAnswer.both => 'Both',
+  };
+}
+
 /// `§61.51(j)`'s four qualifying kinds of aircraft, and "none of these". Asked
 /// on the aircraft page.
 const airworthinessLabels = {
@@ -89,6 +103,7 @@ const _skillTest = 'Skill test';
 const _ratingCheck = 'Class or type rating proficiency check';
 const _instrumentCheck = 'Instrument rating proficiency check';
 const _combinedCheck = 'Rating and instrument check together';
+const _mountainCheck = 'Mountain rating proficiency check';
 const _competence = 'Assessment of competence';
 const _refresher = 'SEP/TMG revalidation refresher';
 const _faaPracticalTest = 'FAA practical test or proficiency check (§61.56(d))';
@@ -109,6 +124,9 @@ const Map<String, Set<AlternativeComplianceEvent>> flightPurposes = {
     AlternativeComplianceEvent.easaClassRatingProficiencyCheck,
     AlternativeComplianceEvent.easaInstrumentProficiencyCheck,
   },
+  _mountainCheck: {
+    AlternativeComplianceEvent.easaMountainRatingProficiencyCheck,
+  },
   _competence: {AlternativeComplianceEvent.easaAssessmentOfCompetence},
   _refresher: {AlternativeComplianceEvent.easaRefresherTraining},
   'FAA flight review (§61.56)': {AlternativeComplianceEvent.faaFlightReview},
@@ -122,6 +140,24 @@ const Map<String, Set<AlternativeComplianceEvent>> flightPurposes = {
     AlternativeComplianceEvent.faaProficiencyProgramPhase,
   },
   _instrumentTraining: {},
+};
+
+/// The purposes to offer a pilot, with the name to show for each. [current] is
+/// always among them, so that an entry keeps what it says.
+Map<String, String> purposeChoices({
+  required bool holdsLapl,
+  required bool holdsMountainRating,
+  String? current,
+}) => {
+  for (final purpose in flightPurposes.keys)
+    if (purpose != _mountainCheck || holdsMountainRating || purpose == current)
+      purpose: purpose == _ratingCheck && holdsLapl
+          // `FCL.140.A(a)(2)`'s, recorded as the same event: the licence has no
+          // class rating for it to be mistaken for.
+          ? 'LAPL proficiency check'
+          : purpose == _refresher && holdsLapl
+          ? 'LAPL refresher training'
+          : purpose,
 };
 
 /// The purpose [events] stand for, or null when they stand for none. The form
@@ -158,11 +194,12 @@ const _testNote =
 const Map<String, String> flightPurposeNotes = {
   _refresher:
       'The instructor has to be named and sign (AMC1 FCL.050). This flight '
-      'counts toward your SEP revalidation once signed.',
+      'counts toward your SEP or TMG revalidation once signed.',
   _skillTest: _testNote,
   _ratingCheck: _testNote,
   _instrumentCheck: '$_testNote Use this for a basic instrument rating too.',
   _combinedCheck: _testNote,
+  _mountainCheck: _testNote,
   _competence: _testNote,
   _faaPracticalTest:
       'Name the examiner and give the result and rating. A pass counts as '
@@ -181,6 +218,7 @@ bool purposeHasExaminer(String? purpose) => const {
   _ratingCheck,
   _instrumentCheck,
   _combinedCheck,
+  _mountainCheck,
   _competence,
   _faaPracticalTest,
   _faaPicCheck,

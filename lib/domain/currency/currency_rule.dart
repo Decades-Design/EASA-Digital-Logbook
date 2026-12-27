@@ -95,8 +95,13 @@ abstract class RuleApplicability with _$RuleApplicability {
     /// [standaloneLicence]. Null when the rule is the same for both.
     String? licenceBasis,
 
-    /// Must be held as well as one of [anyHeldRecord], in the same form.
-    String? alsoHeldRecord,
+    /// Must all be held as well as one of [anyHeldRecord], in the same form.
+    @Default(<String>[]) List<String> alsoHeldRecords,
+
+    /// Holding every one of these, in the same form, means the rule does not
+    /// concern the pilot: another one takes its place, or they are exempt.
+    /// Empty when nothing does.
+    @Default(<String>[]) List<String> unlessHeldRecords,
 
     /// For a licence based on another authority's: by that authority's
     /// jurisdiction id, what the licence it is based on must have. A basis
@@ -285,6 +290,10 @@ enum RequirementKind {
 /// [Flight.trackingPerformed] as a presence fact (0 or 1, not a count);
 /// `flights` counts the flight itself, so hours can be totalled without
 /// asking for a landing on each one;
+/// `sailplaneTows`, `bannerTows` and `mountainLandings` read
+/// [Flight.special]; `faaGliderTows` counts real and simulated tows made with
+/// a qualified tow pilot aboard, and `aerotowLaunches` how many times a glider
+/// was launched by aerotow (`§61.69(a)(6)`);
 /// `routeSectors` reads [Flight.routeSectors], and `ifrTime` totals
 /// [Flight.ifrTime] rather than the length of the flight;
 /// the alt-compliance values (#121) read
@@ -301,6 +310,11 @@ enum CountableFlightEvent {
   flights,
   routeSectors,
   ifrTime,
+  sailplaneTows,
+  bannerTows,
+  mountainLandings,
+  faaGliderTows,
+  aerotowLaunches,
   faaFlightReview,
   faaInstrumentProficiencyCheck,
   faaPracticalTestPassed,
@@ -311,6 +325,7 @@ enum CountableFlightEvent {
   faaSecondInCommandTraining,
   easaClassRatingProficiencyCheck,
   easaInstrumentProficiencyCheck,
+  easaMountainRatingProficiencyCheck,
   easaSkillTest,
   easaAssessmentOfCompetence,
 }

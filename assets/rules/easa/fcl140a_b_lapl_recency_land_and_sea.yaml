@@ -1,0 +1,101 @@
+# FCL.140.A(b): a LAPL holder with both SEP(land) and SEP(sea) can meet (a)(1) in
+# either or both, which then counts for both, but with at least 1 hour, 6
+# take-offs and 6 landings in each class.
+#
+# Everything else is as in fcl140a_a_lapl_recency.yaml. The total is read as in
+# (a), so TMG hours count towards the 12 but not towards either class.
+#
+# An amphibian counts by where it took off and landed.
+id: eu.easa.fcl140a.lapl_recency_land_and_sea
+jurisdiction: eu.easa.part-fcl
+citation: "FCL.140.A"
+title: "Recent experience (LAPL)"
+effective_from: 2024-08-14
+applies_to:
+  any_held_record:
+    - licence.eu.easa.part-fcl.lapl
+  also_held_records:
+    - rating.eu.easa.part-fcl.classRating.SEP(land)
+    - rating.eu.easa.part-fcl.classRating.SEP(sea)
+requirement:
+  kind: any_of
+  of:
+    - kind: all_of
+      of:
+        - kind: flight_event_hours
+          event: flights
+          hours: 12
+          window: &last_2_years { kind: rolling_months, months: 24 }
+          conditions:
+            - &any_aeroplane { kind: aircraft_category, values: [aeroplane, touringMotorGlider] }
+            - &flown_as { kind: capacity, value: pic_or_under_instruction }
+        - kind: flight_event_count
+          event: takeoffs
+          count: 12
+          window: *last_2_years
+          conditions:
+            - *any_aeroplane
+            - *flown_as
+        - kind: flight_event_count
+          event: landings
+          count: 12
+          window: *last_2_years
+          conditions:
+            - *any_aeroplane
+            - *flown_as
+        - kind: flight_event_hours
+          event: flights
+          hours: 1
+          window: *last_2_years
+          conditions:
+            - *any_aeroplane
+            - { kind: signed_instruction }
+        - kind: flight_event_hours
+          event: flights
+          hours: 1
+          window: *last_2_years
+          conditions:
+            - &land { kind: aircraft_class, values: ["SEP(land)"] }
+            - *flown_as
+        - kind: flight_event_count
+          event: takeoffs
+          count: 6
+          window: *last_2_years
+          conditions:
+            - *land
+            - *flown_as
+        - kind: flight_event_count
+          event: landings
+          count: 6
+          window: *last_2_years
+          conditions:
+            - *land
+            - *flown_as
+        - kind: flight_event_hours
+          event: flights
+          hours: 1
+          window: *last_2_years
+          conditions:
+            - &sea { kind: aircraft_class, values: ["SEP(sea)"] }
+            - *flown_as
+        - kind: flight_event_count
+          event: takeoffs
+          count: 6
+          window: *last_2_years
+          conditions:
+            - *sea
+            - *flown_as
+        - kind: flight_event_count
+          event: landings
+          count: 6
+          window: *last_2_years
+          conditions:
+            - *sea
+            - *flown_as
+    - kind: flight_event_count
+      event: easa_class_rating_proficiency_check
+      count: 1
+      window: *last_2_years
+      conditions:
+        - *any_aeroplane
+        - { kind: assessment_passed }

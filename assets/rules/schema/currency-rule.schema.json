@@ -65,10 +65,17 @@
           "minLength": 1,
           "description": "The authority, by jurisdiction id, whose licence this one must be based on, or \"none\" for a licence that stands on its own."
         },
-        "also_held_record": {
-          "type": "string",
-          "minLength": 1,
-          "description": "A HeldRecord kind, or dotted prefix, that must be held as well as one of any_held_record."
+        "also_held_records": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 },
+          "description": "HeldRecord kinds, or dotted prefixes, that must all be held as well as one of any_held_record."
+        },
+        "unless_held_records": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 },
+          "description": "HeldRecord kinds, or dotted prefixes. A pilot who holds every one of them does not see the rule."
         },
         "basis_must_hold": {
           "type": "object",
@@ -106,6 +113,11 @@
         "flights",
         "route_sectors",
         "ifr_time",
+        "sailplane_tows",
+        "banner_tows",
+        "mountain_landings",
+        "faa_glider_tows",
+        "aerotow_launches",
         "faa_flight_review",
         "faa_instrument_proficiency_check",
         "faa_practical_test_passed",
@@ -114,6 +126,7 @@
         "faa_second_in_command_training",
         "easa_class_rating_proficiency_check",
         "easa_instrument_proficiency_check",
+        "easa_mountain_rating_proficiency_check",
         "easa_skill_test",
         "easa_assessment_of_competence"
       ]
@@ -166,7 +179,7 @@
         {
           "properties": {
             "kind": { "const": "capacity" },
-            "value": { "enum": ["command_authority"] }
+            "value": { "enum": ["command_authority", "pic_or_under_instruction"] }
           },
           "required": ["value"],
           "additionalProperties": false
@@ -272,6 +285,22 @@
             "anchor_held_record_kind": { "type": "string", "minLength": 1 }
           },
           "required": ["months"],
+          "additionalProperties": false
+        },
+        {
+          "properties": {
+            "kind": { "const": "rolling_months" },
+            "months": { "type": "integer", "exclusiveMinimum": 0 }
+          },
+          "required": ["months"],
+          "additionalProperties": false
+        },
+        {
+          "properties": {
+            "kind": { "const": "since_held_record" },
+            "held_record_kind": { "type": "string", "minLength": 1 }
+          },
+          "required": ["held_record_kind"],
           "additionalProperties": false
         }
       ]

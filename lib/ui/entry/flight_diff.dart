@@ -9,10 +9,12 @@ library;
 import '../../domain/model/countersignature.dart';
 import '../../domain/model/flight.dart';
 import '../../domain/model/flight_times.dart';
+import '../../domain/model/special_operations.dart';
 import '../../domain/model/utc_instant.dart';
 import '../widgets/date_format.dart';
 import '../widgets/duration_text.dart';
 import 'entry_form_types.dart';
+import 'widgets/special_operations_fields.dart';
 
 class FlightFieldChange {
   const FlightFieldChange(this.label, this.before, this.after);
@@ -179,6 +181,26 @@ List<FlightFieldChange> diffFlightsForDisplay(
     '${before.routeSectors ?? '—'}',
     '${after.routeSectors ?? '—'}',
   );
+  final (was, now) = (before.special, after.special);
+  add('Glider tows', _count(was.sailplaneTows), _count(now.sailplaneTows));
+  add('Simulated tows', _count(was.simulatedTows), _count(now.simulatedTows));
+  add(
+    'Qualified tow pilot aboard',
+    _yesNoUnknown(was.qualifiedTowPilotAboard),
+    _yesNoUnknown(now.qualifiedTowPilotAboard),
+  );
+  add('Banner tows', _count(was.bannerTows), _count(now.bannerTows));
+  add('Launched by', _launch(was.launchMethod), _launch(now.launchMethod));
+  add(
+    'Mountain landings',
+    _count(was.mountainLandings),
+    _count(now.mountainLandings),
+  );
+  add(
+    'On water (take-offs/landings)',
+    '${_count(was.waterTakeoffs)}/${_count(was.waterLandings)}',
+    '${_count(now.waterTakeoffs)}/${_count(now.waterLandings)}',
+  );
   add(
     'Night time recorded',
     before.recordedNight?.toHoursMinutes() ?? '—',
@@ -227,6 +249,11 @@ List<FlightFieldChange> diffFlightsForDisplay(
 String _yesNo(bool value) => value ? 'Yes' : 'No';
 
 String _yesNoUnknown(bool? value) => value == null ? '—' : _yesNo(value);
+
+String _count(int? value) => value == null ? '—' : '$value';
+
+String _launch(LaunchMethod? method) =>
+    method == null ? '—' : launchMethodLabel(method);
 
 String _list(List<String> values) => values.isEmpty ? '—' : values.join(', ');
 

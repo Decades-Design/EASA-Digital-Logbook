@@ -326,6 +326,9 @@ concern and belongs in §6, gated accordingly.
   rating (FCL.740.A(a)(2)). Nothing else recorded can answer it. Any other aircraft is not asked.
 - When the pilot edits a pre-filled value, store both the inferred and the entered value. The
   divergence is diagnostic information, not an error.
+- Tows, mountain landings and a glider's launch are asked only of a pilot who holds the towing or
+  mountain rating, or for an entry that already has them. Land or water is asked only for an
+  amphibian without a type rating, since a landplane or a seaplane answers it.
 
 ---
 

@@ -44,6 +44,10 @@ class LicencesTable extends Table {
   TextColumn get basedOnJurisdictionId => text().nullable()();
   TextColumn get level => text().nullable()();
 
+  /// Both asked only for a LAPL -- see `Licence.issueDate`.
+  TextColumn get issueDate => text().nullable()();
+  BoolColumn get heldHigherLicence => boolean().nullable()();
+
   /// Counted from 0. The licence at 0 is the primary one.
   IntColumn get position => integer()();
 

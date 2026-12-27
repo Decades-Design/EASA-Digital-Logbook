@@ -17,6 +17,7 @@ import '../../domain/model/flight.dart';
 import '../../domain/model/flight_duration.dart';
 import '../../domain/model/instructor_presence.dart';
 import '../../domain/model/pilot_capacity.dart';
+import '../../domain/model/special_operations.dart';
 import '../../domain/model/utc_instant.dart';
 import 'entry_form_types.dart';
 import 'widgets/crew/crew_selection.dart' show CrewSelection;
@@ -77,6 +78,7 @@ class DraftFlightInputs {
     this.nightCurrencyTakeoffs,
     this.nightCurrencyLandings,
     this.routeSectors,
+    this.special = const SpecialOperations(),
     this.ownPowerMovement,
     this.overflownPoints = const [],
     this.givenByFaaExaminer = false,
@@ -150,6 +152,7 @@ class DraftFlightInputs {
   final int? nightCurrencyTakeoffs;
   final int? nightCurrencyLandings;
   final int? routeSectors;
+  final SpecialOperations special;
   final UtcInstant? ownPowerMovement;
   final List<String> overflownPoints;
   final bool givenByFaaExaminer;
@@ -214,6 +217,7 @@ Flight? buildDraftFlight(DraftFlightInputs input) {
     nightCurrencyTakeoffs: input.nightCurrencyTakeoffs,
     nightCurrencyLandings: input.nightCurrencyLandings,
     routeSectors: input.routeSectors,
+    special: input.special,
     ownPowerMovement: input.ownPowerMovement,
     overflownPoints: input.overflownPoints,
     airworthinessBasis: input.airworthinessBasis,

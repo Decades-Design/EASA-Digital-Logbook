@@ -44,6 +44,7 @@ class CountersSection extends StatelessWidget {
     required this.onRouteSectorsChanged,
     required this.holdingProceduresCount,
     required this.onChangeHoldingProcedures,
+    this.special = const SizedBox.shrink(),
   });
 
   final int takeoffsDay;
@@ -96,6 +97,9 @@ class CountersSection extends StatelessWidget {
 
   final int holdingProceduresCount;
   final ValueChanged<int> onChangeHoldingProcedures;
+
+  /// What only some pilots and aircraft are asked, last.
+  final Widget special;
 
   @override
   Widget build(BuildContext context) => EntrySection(
@@ -227,6 +231,7 @@ class CountersSection extends StatelessWidget {
             'multi-engine or type rating.',
           ),
         ],
+        special,
       ],
     ),
   );

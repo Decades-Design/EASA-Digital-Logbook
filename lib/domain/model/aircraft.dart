@@ -164,7 +164,8 @@ enum AircraftQualification {
   /// `§61.31(i)` — tailwheel-equipped aeroplanes.
   faaTailwheel,
 
-  /// `§61.69` — glider or banner towing.
+  /// `§61.69` — towing a glider or unpowered ultralight. Not banners, which it
+  /// does not mention.
   faaTowing,
 
   // ---- EASA / UK differences training within a class. `GM1 FCL.700`, and the

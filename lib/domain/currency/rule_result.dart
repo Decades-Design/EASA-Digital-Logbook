@@ -75,6 +75,14 @@ enum UnconfirmedFact {
   /// How much of a flight with an IFR plan was flown under IFR. `FCL.010`.
   ifrTime,
 
+  /// Whether an amphibian used land or water, which are separate classes.
+  waterLandings,
+
+  /// Whether a qualified tow pilot was aboard for the tows, or how a glider
+  /// was launched. `§61.69(a)(6)`.
+  towPilotAboard,
+  launchMethod,
+
   /// How a simulator is qualified or approved, or how the session was flown,
   /// where the rule depends on it. `§61.57(a)(3)`, `(b)(2)`, `(c)(2)`.
   simulatorDetails,

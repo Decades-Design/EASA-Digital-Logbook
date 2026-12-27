@@ -17,6 +17,8 @@ applies_to:
     - rating.eu.easa.part-fcl.typeRating
     - rating.eu.easa.part-fcl.instrumentRating
     - rating.eu.easa.part-fcl.instructorCertificate
+  # A LAPL's class privileges do not expire, FCL.700(a)(1).
+  unless_held_records: [licence.eu.easa.part-fcl.lapl]
 requirement:
   kind: held_records_all_valid
   held_record_kinds: *ratings

@@ -245,7 +245,7 @@ class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
           ...medicalCertificateHeldRecords(medical, profile.dateOfBirth),
         // Only with a date of birth: these ask for a medical, and without one
         // a medical on file would be reported as missing.
-        for (final licence in licences) ?licenceHeldRecord(licence),
+        for (final licence in licences) ...licenceHeldRecords(licence),
       ],
     ];
     final loader = loaderAsync.requireValue.forHeldRecords(heldRecords);

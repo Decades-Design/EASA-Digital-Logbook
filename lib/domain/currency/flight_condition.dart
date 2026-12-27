@@ -148,10 +148,16 @@ enum ConditionKind {
 }
 
 /// A raw fact on `PilotCapacity` a [FlightCondition.capacity] condition can
-/// gate a flight on. Only [commandAuthority] exists so far — the one
-/// FCL.740.A needs ("6 hours as PIC") — grown when another rule needs
-/// another one.
-enum CapacityRequirement { commandAuthority }
+/// gate a flight on, grown when a rule needs another one.
+enum CapacityRequirement {
+  /// `FCL.740.A`'s "6 hours as PIC".
+  commandAuthority,
+
+  /// `FCL.140.A(a)(1)`'s "as PIC or flying dual or solo under the supervision
+  /// of an instructor". A supervised solo is flown in command, so this is
+  /// [commandAuthority] or receiving instruction.
+  picOrUnderInstruction,
+}
 
 /// A kind of aircraft a rule is about that is not a class, type or category.
 enum AircraftTrait {

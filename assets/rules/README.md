@@ -39,7 +39,10 @@ citation so a directory listing is itself useful.
 applies_to:
   any_held_record:                       # required; at least one must be held
     - rating.us.faa.part61.classRating   # a HeldRecord kind, or a dotted prefix of one
-  also_held_record: rating.eu.easa.part-fcl.nightRating   # optional; must be held too
+  also_held_records:                     # optional; all must be held too
+    - rating.eu.easa.part-fcl.nightRating
+  unless_held_records:                   # optional; hidden when all of these are held
+    - licence.eu.easa.part-fcl.lapl
   basis_must_hold:                       # optional; for a licence based on another one
     eu.easa.part-fcl: rating.eu.easa.part-fcl.nightRating
   licence_basis: eu.easa.part-fcl        # optional; or none, for a licence that stands alone
@@ -55,11 +58,12 @@ applies_to:
 ```
 
 A lapsed record still counts as held: a pilot whose medical expired needs to see that, not have
-the row disappear. `also_held_record` hides a rule about a privilege the pilot does not have.
+the row disappear. `also_held_records` hides a rule about a privilege the pilot does not have, and
+`unless_held_records` one that another rule replaces.
 `for_each_held_record` makes the file a template, filled in once per matching record, for a rule
 that asks the same of each type rating. `{held_record}` stands for the record's full kind, in the
 `requirement`, and `{name}` for the rating's own name, in `title`.
-`basis_must_hold` does the same as `also_held_record` where a licence was issued on the basis of another authority's and
+`basis_must_hold` does the same as `also_held_records` where a licence was issued on the basis of another authority's and
 takes on its limitations (§61.75(e)(3)); it asks nothing of a licence that stands on its own.
 `licence_basis` picks a rule for one of the two cases: `none` hides it from every based licence, so
 a new authority that certificates can be based on needs its own versions of the FAA's
@@ -102,13 +106,20 @@ not something a rule author invents inline:
 `faa_flight_review`, `faa_instrument_proficiency_check`, `faa_practical_test_passed`,
 `faa_proficiency_program_phase`, `faa_pic_proficiency_check_passed`,
 `faa_second_in_command_training`, `easa_class_rating_proficiency_check`, `easa_skill_test`,
-`easa_assessment_of_competence`, `easa_instrument_proficiency_check`, `route_sectors`, `ifr_time`
-(`flight_event_hours` only).
+`easa_assessment_of_competence`, `easa_instrument_proficiency_check`,
+`easa_mountain_rating_proficiency_check`, `route_sectors`, `sailplane_tows`, `banner_tows`,
+`mountain_landings`, `faa_glider_tows`, `aerotow_launches`, `ifr_time` (`flight_event_hours` only).
 
 `flights` counts every flight, or its hours, with or without a landing by this pilot.
 
 `route_sectors` is the pilot's own answer about the cruise (`FCL.010`), and `ifr_time` the part of a
 flight under IFR. A flight that does not say is listed as unconfirmed and not counted.
+
+`faa_glider_tows` are actual and simulated tows made with a qualified tow pilot aboard, and
+`aerotow_launches` the launches of a glider by an aircraft (`§61.69(a)(6)`).
+
+A flight in an amphibian counts, for a rule about a land or a sea class, only by what it did on
+that surface. One that does not say is unconfirmed.
 
 The `faa_` and `easa_` ones are "alternative means of compliance" — a flight tagged as *being* a flight
 review, an IPC, a check, a test or an assessment (`Flight.alternativeComplianceEvents`),
@@ -210,7 +221,7 @@ CLAUDE.md's "not current, with no explanation, is a bug."
 
 ## Windows
 
-Two kinds, because "3 in the preceding 90 days" and "24 calendar months" are genuinely
+Four kinds. The first two exist because "3 in the preceding 90 days" and "24 calendar months" are genuinely
 different shapes, not the same thing spelled two ways:
 
 ```yaml
@@ -229,6 +240,15 @@ window:
 anchor fell on — 24 calendar months, not 730 days. Use it for anything the regulation states in
 months (flight reviews, medical validity, rating revalidation); use `rolling_days` for anything
 the regulation states as a day count (the 90-day passenger-carrying rules).
+
+```yaml
+window: { kind: rolling_months, months: 24 }
+window: { kind: since_held_record, held_record_kind: licence.eu.easa.part-fcl.lapl }
+```
+
+`rolling_months` runs from date to date, for EASA's "in the last 24 months" and "in the last 2
+years". `since_held_record` starts when the document was issued and never ends, so what meets it
+once meets it for good (`FCL.105.A(b)(1)`).
 
 `anchor: held_record_expiry` is for a window that runs against a *document's* expiry rather
 than against today — FCL.740.A(b)(1)'s "within the 12 months preceding the rating's expiry" is
@@ -249,7 +269,7 @@ entirely for "every flight of the right event type, unnarrowed."
 | `aircraft_match` | `level` | `same_type`, `same_class`, `same_type_or_class`, `same_category`, `class_or_type_if_required` | Gates the flight against the aircraft the recency question is being asked about. `class_or_type_if_required` is `§61.57(a)`'s own wording — same class ordinarily, same *type* when the reference aircraft is itself type-rated. |
 | `day_night` | `value` | `day`, `night` | Narrows a landings/takeoffs count to one half of `CircuitCounts`. |
 | `landing_type` | `value` | `full_stop`, `touch_and_go` | As above, the other axis of `CircuitCounts`. |
-| `capacity` | `value` | `command_authority` | Gates on a fact from `PilotCapacity` — currently only whether the pilot held command authority. |
+| `capacity` | `value` | `command_authority`, `pic_or_under_instruction` | Gates on whether the pilot held command authority, or either that or was given instruction (`FCL.140.A(a)(1)`). |
 | `instructor_aboard` | — | — | Gates on `PilotCapacity.instructor` being present, in any capacity. No value field: it is a pure presence check. |
 | `examiner_aboard` | — | — | As `instructor_aboard`, but only an examiner. `§61.56(d)(1)`. |
 | `aircraft_qualification` | `value` | An `AircraftQualification` name, e.g. `faaTailwheel` | Gates on the *flown* aircraft requiring it. `§61.57(a)(1)(ii)`. |

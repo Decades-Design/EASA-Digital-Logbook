@@ -1,0 +1,65 @@
+# FCL.140.A(a): a LAPL has no ratings to revalidate. Instead its holder needs, in
+# the last 2 years and in any aeroplane or TMG, either 12 hours as PIC or under
+# an instructor, with 12 take-offs, 12 landings and an hour of refresher
+# training, or a passed proficiency check.
+#
+# "In the last 2 years" runs from date to date, not in whole months.
+#
+# The refresher needs an instructor who gave instruction and signed for it,
+# FCL.140.A(d). A skill test does not stand in for the check, which the
+# regulation names alone.
+#
+# A pilot holding both SEP(land) and SEP(sea) has the stricter version in
+# fcl140a_b_lapl_recency_land_and_sea.yaml. FCL.140.A(c), about variants with a
+# different kind of engine, is checked with the aircraft (qualification_gap.dart).
+id: eu.easa.fcl140a.lapl_recency
+jurisdiction: eu.easa.part-fcl
+citation: "FCL.140.A"
+title: "Recent experience (LAPL)"
+effective_from: 2024-08-14
+applies_to:
+  any_held_record:
+    - licence.eu.easa.part-fcl.lapl
+  unless_held_records:
+    - rating.eu.easa.part-fcl.classRating.SEP(land)
+    - rating.eu.easa.part-fcl.classRating.SEP(sea)
+requirement:
+  kind: any_of
+  of:
+    - kind: all_of
+      of:
+        - kind: flight_event_hours
+          event: flights
+          hours: 12
+          window: &last_2_years { kind: rolling_months, months: 24 }
+          conditions:
+            - &any_aeroplane { kind: aircraft_category, values: [aeroplane, touringMotorGlider] }
+            - &flown_as { kind: capacity, value: pic_or_under_instruction }
+        - kind: flight_event_count
+          event: takeoffs
+          count: 12
+          window: *last_2_years
+          conditions:
+            - *any_aeroplane
+            - *flown_as
+        - kind: flight_event_count
+          event: landings
+          count: 12
+          window: *last_2_years
+          conditions:
+            - *any_aeroplane
+            - *flown_as
+        - kind: flight_event_hours
+          event: flights
+          hours: 1
+          window: *last_2_years
+          conditions:
+            - *any_aeroplane
+            - { kind: signed_instruction }
+    - kind: flight_event_count
+      event: easa_class_rating_proficiency_check
+      count: 1
+      window: *last_2_years
+      conditions:
+        - *any_aeroplane
+        - { kind: assessment_passed }

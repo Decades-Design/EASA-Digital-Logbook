@@ -98,7 +98,7 @@ attributes.
 | **Pressurized / high altitude** | Service ceiling or maximum operating altitude, whichever is lower, above 25,000 ft MSL | §61.31(g) |
 | **Tailwheel** | Tailwheel-equipped aeroplane | §61.31(i) |
 | **Night vision goggles** | NVG operations | §61.31(k) |
-| **Towing (glider or banner)** | Towing operations | §61.69 |
+| **Towing (gliders)** | Towing a glider or unpowered ultralight. Banner towing is not in part 61 | §61.69 |
 
 Three points that catch people out:
 
@@ -174,7 +174,7 @@ the entry — the pilot is the authority.
 | **Restricted instrument** | BIR (FCL.835) — replaced the EIR, which was removed by Reg. (EU) 2020/359 | **IR(R)** — UK-only, formerly the IMC rating. Valid in UK airspace only, all classes except A/B/C. Cannot be added to a LAPL | None |
 | **Night** | Night rating, FCL.810 | Night rating | **No such rating** — night privileges are inherent in the certificate |
 | **Aerobatic** | Aerobatic rating, FCL.800 | Aerobatic rating — endorsed on NPPL, Part-FCL and ANO licences | No rating required |
-| **Sailplane / banner towing** | Towing rating, FCL.805 | Banner Towing / Sailplane Towing rating | Logbook endorsement, §61.69 |
+| **Sailplane / banner towing** | Towing rating, FCL.805 | Banner Towing / Sailplane Towing rating | Logbook endorsement for gliders, §61.69 |
 | **Mountain** | Mountain rating, FCL.815 | Mountain rating | No equivalent |
 | **Flight test** | Flight test rating, FCL.820 | Flight Test rating (categories 1–4) | No equivalent; separate FAA mechanisms |
 
@@ -221,7 +221,8 @@ carries both a `Complex` and an `SP HPA / MP` column for this reason.
 | BIR | 1 year (FCL.835(g)(1)) | n/a |
 | IR(R) | n/a | n/a — 25 months, UK only ⚠️ verify |
 | Night rating | Does not expire | n/a |
-| Aerobatic / towing / flight test | Does not expire (CAA) | n/a |
+| Aerobatic / flight test | Does not expire (CAA) | n/a |
+| Towing | Does not expire, but using it needs 5 tows in the last 24 months (FCL.805(e)) | 3 tows with a qualified tow pilot aboard, or 3 flights towed, in 24 calendar months (§61.69(a)(6)) |
 | Mountain rating | Does not expire, but using it needs 6 landings on such surfaces, or a passed check, in the last 2 years (FCL.815(d)) | n/a |
 | Variant within a class or type rating | Lapses after 2 years without flying it (FCL.710(d)). SEP variants with the same type of engine, and TMG variants, are exempt (da) | n/a |
 | Medical certificate | Depends on class and age (MED.A.045). Runs from the examination, or from the previous expiry when revalidated in its last 45 days | See 14 CFR §61.23 |

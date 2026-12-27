@@ -20,15 +20,27 @@ HeldRecord heldAircraftQualificationHeldRecord(HeldAircraftQualification held) {
 }
 
 /// [licence] as `licence.<jurisdiction>.<level>`, for rules about what that
-/// level needs. Null when the level was never entered. A licence itself does
-/// not expire, and its issue date is not asked for, so it covers any date.
-HeldRecord? licenceHeldRecord(Licence licence) {
+/// level needs. Empty when the level was never entered. A licence itself does
+/// not expire, and its issue date is asked only where a rule needs it, so
+/// without one it covers any date.
+///
+/// `previous_licence.<jurisdiction>` is added for a pilot who held a higher
+/// licence before, see [Licence.heldHigherLicence].
+List<HeldRecord> licenceHeldRecords(Licence licence) {
+  const always = CalendarDate(1900, 1, 1);
   final level = licence.level;
-  if (level == null) return null;
-  return HeldRecord(
-    kind: 'licence.${licence.jurisdictionId}.${level.name}',
-    validFrom: const CalendarDate(1900, 1, 1),
-  );
+  return [
+    if (level != null)
+      HeldRecord(
+        kind: 'licence.${licence.jurisdictionId}.${level.name}',
+        validFrom: licence.issueDate ?? always,
+      ),
+    if (licence.heldHigherLicence ?? false)
+      HeldRecord(
+        kind: 'previous_licence.${licence.jurisdictionId}',
+        validFrom: always,
+      ),
+  ];
 }
 
 /// FCL.055's fixed per-level validity: Level 6 never expires, Level 5 is

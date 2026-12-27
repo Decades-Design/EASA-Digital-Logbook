@@ -1,9 +1,12 @@
+import 'dart:math';
+
 import '../model/aircraft.dart';
 import '../model/calendar_date.dart';
 import '../model/flight.dart';
 import '../model/flight_duration.dart';
 import '../model/countersignature.dart';
 import '../model/instructor_presence.dart';
+import '../model/special_operations.dart';
 import '../primitives/easa_aircraft_class.dart';
 import '../primitives/faa_aircraft_class.dart';
 import 'counted_entry.dart';
@@ -86,16 +89,24 @@ class CurrencyRuleEvaluator {
       if (simulator != null)
         for (final session in subject.sessions) CountedEntry.session(session),
     ];
-    for (final entry in entries) {
-      if (!_passesFlightLevelConditions(
-        entry,
+    for (final candidate in entries) {
+      final qualifying = _qualifying(
+        candidate,
         requirement.conditions,
         subject.referenceAircraft,
-      )) {
-        continue;
-      }
+      );
+      if (qualifying == null) continue;
+      final (:entry, :surfaceKnown) = qualifying;
       final date = entry.date;
       if (date < range.start || date > range.end) {
+        continue;
+      }
+      if (!surfaceKnown) {
+        if (_eventCount(entry, requirement.event!, requirement.conditions) >
+            0) {
+          unconfirmedIds.add(entry.id);
+          unconfirmedFact = UnconfirmedFact.waterLandings;
+        }
         continue;
       }
       final session = entry.session;
@@ -161,27 +172,26 @@ class CurrencyRuleEvaluator {
     final occurrences = <_Occurrence<FlightDuration>>[];
     final unconfirmedIds = <String>[];
     UnconfirmedFact? unconfirmedFact;
-    for (final entry in subject.flights.map(CountedEntry.flight)) {
-      if (!_passesFlightLevelConditions(
-        entry,
+    for (final record in subject.flights) {
+      final qualifying = _qualifying(
+        CountedEntry.flight(record),
         requirement.conditions,
         subject.referenceAircraft,
-      )) {
-        continue;
-      }
+      );
+      if (qualifying == null) continue;
+      final (:entry, :surfaceKnown) = qualifying;
       final date = entry.date;
       if (date < range.start || date > range.end) {
         continue;
       }
-      final unconfirmed = _unconfirmedFact(
-        entry,
-        requirement.event!,
-        requirement.conditions,
-      );
+      final unconfirmed = surfaceKnown
+          ? _unconfirmedFact(entry, requirement.event!, requirement.conditions)
+          : UnconfirmedFact.waterLandings;
       if (unconfirmed != null) {
         unconfirmedIds.add(entry.id);
         unconfirmedFact = unconfirmed;
       }
+      if (!surfaceKnown) continue;
       final qualifies =
           _eventCount(entry, requirement.event!, requirement.conditions) > 0;
       if (!qualifies) {
@@ -459,7 +469,7 @@ class CurrencyRuleEvaluator {
   /// When a met count or hours total stops holding. A window fixed to a
   /// document's expiry does not slide, so what was flown in it counts right
   /// up to that expiry.
-  CalendarDate _windowExpiry(
+  CalendarDate? _windowExpiry(
     RuleWindow window,
     DateRange range,
     CalendarDate oldestCounted,
@@ -657,6 +667,28 @@ int _eventCount(
       return entry.routeSectors ?? 0;
     case CountableFlightEvent.ifrTime:
       return _eventHours(entry, event) > FlightDuration.zero ? 1 : 0;
+    case CountableFlightEvent.sailplaneTows:
+      return entry.special.sailplaneTows ?? 0;
+    case CountableFlightEvent.bannerTows:
+      return entry.special.bannerTows ?? 0;
+    case CountableFlightEvent.mountainLandings:
+      return entry.special.mountainLandings ?? 0;
+    case CountableFlightEvent.faaGliderTows:
+      return entry.special.qualifiedTowPilotAboard ?? false
+          ? _gliderTows(entry)
+          : 0;
+    case CountableFlightEvent.aerotowLaunches:
+      // An entry can hold several launches, each a flight of its own. One is
+      // certain even where the pilot did not make the take-off.
+      return entry.special.launchMethod == LaunchMethod.aerotow
+          ? max(1, _circuitCount(entry, const [], isLanding: false))
+          : 0;
+    case CountableFlightEvent.easaMountainRatingProficiencyCheck:
+      return entry.alternativeComplianceEvents.contains(
+            AlternativeComplianceEvent.easaMountainRatingProficiencyCheck,
+          )
+          ? 1
+          : 0;
     case CountableFlightEvent.faaFlightReview:
       return entry.alternativeComplianceEvents.contains(
             AlternativeComplianceEvent.faaFlightReview,
@@ -721,6 +753,9 @@ int _eventCount(
           : 0;
   }
 }
+
+int _gliderTows(CountedEntry entry) =>
+    (entry.special.sailplaneTows ?? 0) + (entry.special.simulatedTows ?? 0);
 
 bool _has(List<FlightCondition> conditions, ConditionKind kind) =>
     conditions.any((condition) => condition.kind == kind);
@@ -787,6 +822,18 @@ UnconfirmedFact? _unconfirmedFact(
     case CountableFlightEvent.ifrTime:
       final inDoubt = entry.ifrTime == null && entry.ifrFlightPlanFiled;
       return inDoubt ? UnconfirmedFact.ifrTime : null;
+    case CountableFlightEvent.faaGliderTows:
+      final inDoubt =
+          _gliderTows(entry) > 0 &&
+          entry.special.qualifiedTowPilotAboard == null;
+      return inDoubt ? UnconfirmedFact.towPilotAboard : null;
+    case CountableFlightEvent.aerotowLaunches:
+      // A motor glider launches itself, so only a glider leaves it open.
+      final inDoubt =
+          entry.session == null &&
+          entry.special.launchMethod == null &&
+          entry.aircraft.category == AircraftCategory.glider;
+      return inDoubt ? UnconfirmedFact.launchMethod : null;
     case CountableFlightEvent.holdingProcedures:
     case CountableFlightEvent.trackingPerformed:
       final performed = event == CountableFlightEvent.trackingPerformed
@@ -798,6 +845,10 @@ UnconfirmedFact? _unconfirmedFact(
           !_passesInstrumentConditions(entry, conditions);
       return inDoubt ? UnconfirmedFact.simulatorDetails : null;
     case CountableFlightEvent.flights:
+    case CountableFlightEvent.sailplaneTows:
+    case CountableFlightEvent.bannerTows:
+    case CountableFlightEvent.mountainLandings:
+    case CountableFlightEvent.easaMountainRatingProficiencyCheck:
     case CountableFlightEvent.easaSkillTest:
     case CountableFlightEvent.easaAssessmentOfCompetence:
     case CountableFlightEvent.faaFlightReview:
@@ -818,11 +869,14 @@ int _circuitCount(
   required bool isLanding,
   bool assumeTypesRecorded = false,
 }) {
+  final elsewhere = isLanding
+      ? entry.landingsElsewhere
+      : entry.takeoffsElsewhere;
   if (_has(conditions, ConditionKind.faaNightCurrencyWindow)) {
-    return (isLanding
-            ? entry.nightCurrencyLandings
-            : entry.nightCurrencyTakeoffs) ??
-        0;
+    final recorded = isLanding
+        ? entry.nightCurrencyLandings
+        : entry.nightCurrencyTakeoffs;
+    return max(0, (recorded ?? 0) - elsewhere);
   }
 
   final counts = isLanding ? entry.landings : entry.takeoffs;
@@ -872,7 +926,34 @@ int _circuitCount(
   if (includeDay && includeTouchAndGo) total += counts.dayTouchAndGo;
   if (includeNight && includeFullStop) total += counts.nightFullStop;
   if (includeNight && includeTouchAndGo) total += counts.nightTouchAndGo;
-  return total;
+  return max(0, total - elsewhere);
+}
+
+/// [entry] if it passes [conditions], and null if not.
+///
+/// An amphibian is flown in two classes, so where [conditions] want only one of
+/// them the flight is narrowed to what it did on that surface. When nobody
+/// recorded the surface, `surfaceKnown` is false and it must not be counted.
+({CountedEntry entry, bool surfaceKnown})? _qualifying(
+  CountedEntry entry,
+  List<FlightCondition> conditions,
+  Aircraft? referenceAircraft,
+) {
+  bool passes(CountedEntry candidate) =>
+      _passesFlightLevelConditions(candidate, conditions, referenceAircraft);
+  if (!passes(entry)) return null;
+  if (!entry.isAmphibianFlight) return (entry: entry, surfaceKnown: true);
+
+  final wanted = [
+    for (final surface in [OperatingSurface.land, OperatingSurface.sea])
+      if (passes(entry.onSurface(surface))) surface,
+  ];
+  if (wanted.length != 1) return (entry: entry, surfaceKnown: true);
+  return switch (entry.usedSurface(wanted.single)) {
+    true => (entry: entry.onSurface(wanted.single), surfaceKnown: true),
+    false => null,
+    null => (entry: entry, surfaceKnown: false),
+  };
 }
 
 /// Whether [entry] passes every flight-level gate condition in
@@ -1011,6 +1092,8 @@ bool _isSignedInstruction(CountedEntry entry) =>
 bool _passesCapacity(CountedEntry entry, CapacityRequirement requirement) {
   return switch (requirement) {
     CapacityRequirement.commandAuthority => entry.commandAuthority,
+    CapacityRequirement.picOrUnderInstruction =>
+      entry.commandAuthority || entry.instructionGiven,
   };
 }
 
@@ -1036,7 +1119,7 @@ bool _aircraftMatches(Aircraft flown, Aircraft reference, AircraftMatch level) {
     // specifically about type-rating currency.
     AircraftMatch.classOrTypeIfRequired =>
       reference.typeRatingDesignator == null
-          ? faaClass(flown) == faaClass(reference)
+          ? faaClasses(flown).intersection(faaClasses(reference)).isNotEmpty
           : flown.typeRatingDesignator == reference.typeRatingDesignator,
   };
 }
@@ -1050,6 +1133,14 @@ String _eventLabel(CountableFlightEvent event) => switch (event) {
   CountableFlightEvent.flights => 'flights',
   CountableFlightEvent.routeSectors => 'route sectors',
   CountableFlightEvent.ifrTime => 'IFR flights',
+  CountableFlightEvent.sailplaneTows => 'sailplane tows',
+  CountableFlightEvent.bannerTows => 'banner tows',
+  CountableFlightEvent.mountainLandings => 'mountain landings',
+  CountableFlightEvent.faaGliderTows =>
+    'glider tows with a qualified tow pilot aboard',
+  CountableFlightEvent.aerotowLaunches => 'aerotow launches',
+  CountableFlightEvent.easaMountainRatingProficiencyCheck =>
+    'mountain rating proficiency checks',
   CountableFlightEvent.faaFlightReview => 'flight reviews',
   CountableFlightEvent.faaInstrumentProficiencyCheck =>
     'instrument proficiency checks',

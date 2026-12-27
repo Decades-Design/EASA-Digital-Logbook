@@ -69,6 +69,17 @@ enum HeldRatingKind {
   /// EASA's (`FCL.810`). The FAA has no such rating: its certificates include
   /// night flying unless they carry a limitation.
   nightRating,
+
+  /// `FCL.805`'s sailplane and banner towing ratings, or the FAA's endorsement
+  /// for towing gliders (`§61.69(a)`). Not one kind of aircraft's requirement:
+  /// the pilot needs it only on flights that tow.
+  towingRating,
+
+  /// `FCL.800`. No recency or expiry.
+  aerobaticRating,
+
+  /// `FCL.815`, for wheels or skis.
+  mountainRating,
   instructorCertificate,
   languageProficiency,
 }

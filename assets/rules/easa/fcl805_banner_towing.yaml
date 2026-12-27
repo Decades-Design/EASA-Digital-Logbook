@@ -1,0 +1,16 @@
+# FCL.805(e): 5 tows in the last 24 months to use a banner towing rating. Read as
+# in fcl805_sailplane_towing.yaml. (d) also limits it to the towing method it was
+# trained in, which is not checked.
+id: eu.easa.fcl805.banner_towing
+jurisdiction: eu.easa.part-fcl
+citation: "FCL.805(e)"
+title: "Banner towing"
+effective_from: 2020-04-08
+applies_to:
+  any_held_record:
+    - rating.eu.easa.part-fcl.towingRating.Banner
+requirement:
+  kind: flight_event_count
+  event: banner_tows
+  count: 5
+  window: { kind: rolling_months, months: 24 }

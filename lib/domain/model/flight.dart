@@ -2,6 +2,7 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 
 import 'flight_duration.dart';
 import 'pilot_capacity.dart';
+import 'special_operations.dart';
 import 'utc_instant.dart';
 
 part 'flight.freezed.dart';
@@ -168,6 +169,9 @@ abstract class Flight with _$Flight {
     /// Null when nobody said. How long the cruise lasted is recorded nowhere
     /// else, so it cannot be worked out from the times and route.
     int? routeSectors,
+
+    /// Towing, launches, mountain landings and water landings, where recorded.
+    @Default(SpecialOperations()) SpecialOperations special,
 
     // ---- IFR / instrument facts.
     /// Whether an IFR flight plan was filed. Independent of the actual
@@ -438,6 +442,10 @@ enum AlternativeComplianceEvent {
   /// `FCL.740.A`: a class or type rating proficiency check. The alternative
   /// to the hours route for SEP and TMG, and the only route for the rest.
   easaClassRatingProficiencyCheck,
+
+  /// `FCL.815(d)(2)`: a mountain rating proficiency check, the alternative to
+  /// six landings in two years.
+  easaMountainRatingProficiencyCheck,
 
   /// `FCL.625.A`: an instrument rating proficiency check. Kept apart from
   /// [easaClassRatingProficiencyCheck] because it revalidates no class rating.

@@ -15,7 +15,10 @@ import '../../domain/model/flight.dart';
 import '../../domain/model/flight_duration.dart';
 import '../../domain/model/incomplete_flight.dart';
 import '../../domain/model/pilot_capacity.dart';
+import '../../domain/model/special_operations.dart';
 import '../../domain/model/utc_instant.dart';
+import '../../domain/pilot_record/held_rating.dart';
+import '../../domain/pilot_record/licence.dart';
 import '../../domain/primitives/easa_aircraft_class.dart';
 import '../../domain/primitives/default_primitives.dart';
 import '../../domain/projection/jurisdiction_projection.dart';
@@ -27,6 +30,7 @@ import '../preferences/app_preferences.dart';
 import '../providers/aircraft_providers.dart';
 import '../providers/flight_records_providers.dart';
 import '../providers/jurisdiction_projection_providers.dart';
+import '../providers/pilot_profile_providers.dart';
 import '../providers/repository_providers.dart';
 import '../simulator/simulator_session_screen.dart';
 import '../theme/app_colors.dart';
@@ -58,6 +62,7 @@ import 'widgets/entry_toggle_row.dart';
 import 'widgets/entry_top_bar.dart';
 import 'widgets/qualification_gap_banner.dart';
 import 'widgets/remarks_section.dart';
+import 'widgets/special_operations_fields.dart';
 import 'widgets/times_section.dart';
 
 /// The exit-confirmation dialog's three choices — see
@@ -261,6 +266,14 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
   bool _asksLandingTypes = false;
   NightWindowAnswer? _nightWindow;
   int? _routeSectors;
+
+  /// Water take-offs and landings are only read from here for
+  /// [SurfaceAnswer.both]; otherwise they follow the counts above.
+  SpecialOperations _special = const SpecialOperations();
+  SurfaceAnswer? _surface;
+
+  /// What the entry had when it was opened, see [SpecialOperationsQuestions].
+  SpecialOperations _recordedSpecial = const SpecialOperations();
   int _windowTakeoffs = 0;
   int _windowLandings = 0;
 
@@ -536,6 +549,8 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     _applyLandingTypes(state);
     _applyNightWindow(state);
     _routeSectors = state.routeSectors;
+    _special = _recordedSpecial = state.special;
+    _surface = _surfaceOf(state.special);
     _airworthinessBasis = state.airworthinessBasis;
 
     _remarksController.text = state.remarks;
@@ -621,6 +636,14 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     // Copied counts nobody confirmed stay that way. The night window is asked
     // again, because the repeat is flown at another time.
     _applyLandingTypes(state);
+    // As the counts they are part of. Tows and mountain landings are not
+    // copied: those would be claimed for a flight not yet made.
+    _special = SpecialOperations(
+      launchMethod: state.special.launchMethod,
+      waterTakeoffs: state.special.waterTakeoffs,
+      waterLandings: state.special.waterLandings,
+    );
+    _surface = _surfaceOf(_special);
     _overflownController.text = state.overflownPoints.join(' ');
     _ratedForAircraft = state.ratedForAircraft;
     _copyAirworthiness(record);
@@ -657,6 +680,61 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
         min(_windowLandings, fullStops),
       ),
     };
+  }
+
+  int get _takeoffs => _takeoffsDay + _takeoffsNight;
+  int get _landings => _landingsDay + _landingsNight;
+
+  SurfaceAnswer? _surfaceOf(SpecialOperations special) {
+    final (takeoffs, landings) = (special.waterTakeoffs, special.waterLandings);
+    if (takeoffs == null || landings == null) return null;
+    if (takeoffs + landings == 0) return SurfaceAnswer.land;
+    return takeoffs == _takeoffs && landings == _landings
+        ? SurfaceAnswer.water
+        : SurfaceAnswer.both;
+  }
+
+  SpecialOperationsQuestions get _specialQuestions =>
+      SpecialOperationsQuestions(
+        aircraft: widget.editingRecord?.aircraft ?? _resolvedAircraft,
+        ratings: ref.read(heldRatingsProvider).value ?? const [],
+        recorded: _recordedSpecial,
+      );
+
+  /// [_special] as it is saved: without what the chosen aircraft rules out,
+  /// and with counts no higher than the ones they are part of.
+  SpecialOperations get _savedSpecial {
+    final asks = _specialQuestions;
+    final surface = _takeoffs + _landings > 0 ? _surface : null;
+    int? onWater(int? recorded, int? counted, int total) => !asks.water
+        ? recorded
+        : switch (surface) {
+            null => null,
+            SurfaceAnswer.land => 0,
+            SurfaceAnswer.water => total,
+            SurfaceAnswer.both => min(counted ?? 0, total),
+          };
+    final mountain = asks.mountainLandings ? _special.mountainLandings : null;
+    return SpecialOperations(
+      sailplaneTows: asks.sailplaneTows ? _special.sailplaneTows : null,
+      bannerTows: asks.bannerTows ? _special.bannerTows : null,
+      simulatedTows: asks.faaTows ? _special.simulatedTows : null,
+      qualifiedTowPilotAboard: asks.faaTows
+          ? _special.qualifiedTowPilotAboard
+          : null,
+      launchMethod: asks.launchMethod ? _special.launchMethod : null,
+      mountainLandings: mountain == null ? null : min(mountain, _landings),
+      waterTakeoffs: onWater(
+        _recordedSpecial.waterTakeoffs,
+        _special.waterTakeoffs,
+        _takeoffs,
+      ),
+      waterLandings: onWater(
+        _recordedSpecial.waterLandings,
+        _special.waterLandings,
+        _landings,
+      ),
+    );
   }
 
   /// How many route sectors the entry could hold, or null when they do not
@@ -753,6 +831,8 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     _windowTakeoffs,
     _windowLandings,
     _routeSectors,
+    _special,
+    _surface,
     _prePlannedAnswer,
     _nightHoursController.text,
     _nightMinutesController.text,
@@ -889,7 +969,9 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
       _windowTakeoffs,
       _windowLandings,
       _routeSectors,
+      _surface,
     ],
+    'tows and mountain landings': [_special],
   };
 
   /// A simulator cannot fly, so choosing one turns the entry into a session.
@@ -1408,6 +1490,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
         nightCurrencyTakeoffs: _nightCurrencyCounts?.$1,
         nightCurrencyLandings: _nightCurrencyCounts?.$2,
         routeSectors: _routeSectors,
+        special: _savedSpecial,
         ownPowerMovement: _ownPowerWithin(off, on),
         overflownPoints: [
           for (final point in _overflownController.text.split(
@@ -1720,6 +1803,8 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
   @override
   Widget build(BuildContext context) {
     ref.watch(aircraftRecordsProvider);
+    final ratings = ref.watch(heldRatingsProvider).value ?? const [];
+    final licences = ref.watch(licencesProvider).value ?? const [];
     final crewData = CrewFormData(
       crew: _crew,
       onSelectCrew: _selectCrew,
@@ -1734,6 +1819,13 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
       instructorNameController: _instructorNameController,
       instructorLicenceController: _instructorLicenceController,
       hasFaaLicence: _hasFaaLicence,
+      purposes: purposeChoices(
+        holdsLapl: licences.any((l) => l.level == LicenceLevel.lapl),
+        holdsMountainRating: ratings.any(
+          (r) => r.kind == HeldRatingKind.mountainRating,
+        ),
+        current: _purpose,
+      ),
       instructorCertExpiry: _instructorCertExpiry,
       onInstructorCertExpiryChanged: (date) =>
           setState(() => _instructorCertExpiry = date),
@@ -2070,6 +2162,28 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
                     holdingProceduresCount: _holdingProceduresCount,
                     onChangeHoldingProcedures: (v) =>
                         setState(() => _holdingProceduresCount = v),
+                    special: SpecialOperationsFields(
+                      questions: _specialQuestions,
+                      // A total can have come down since these were counted.
+                      value: _special.copyWith(
+                        mountainLandings: _special.mountainLandings == null
+                            ? null
+                            : min(_special.mountainLandings!, _landings),
+                        waterTakeoffs: min(
+                          _special.waterTakeoffs ?? 0,
+                          _takeoffs,
+                        ),
+                        waterLandings: min(
+                          _special.waterLandings ?? 0,
+                          _landings,
+                        ),
+                      ),
+                      onChanged: (v) => setState(() => _special = v),
+                      takeoffs: _takeoffs,
+                      landings: _landings,
+                      surface: _surface,
+                      onSurfaceChanged: (v) => setState(() => _surface = v),
+                    ),
                   ),
                   ConditionsSection(
                     blockTime: _blockTime,
