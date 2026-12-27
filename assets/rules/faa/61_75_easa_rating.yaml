@@ -1,0 +1,30 @@
+# Sec.61.75: a private pilot certificate issued on the basis of an EASA licence.
+# It may be used only while that licence is effective (Sec.61.19(c)(2)) and is
+# subject to its limitations (Sec.61.75(e)(3)).
+#
+# A Part-FCL licence has no expiry date of its own. What lapses is the rating
+# in it, and with it the privilege to fly that class or type (FCL.040), so this
+# asks for the EASA rating matching the chosen aircraft. A lapsed SEP does not
+# stop a pilot flying a twin on a valid MEP.
+#
+# FCL.040 also needs a medical. That is not repeated here because Sec.61.75(b)(4)
+# accepts a US one in its place: see 61_3_c_medical_foreign_based.yaml.
+#
+# Not covered: a licence suspended or revoked, which the app does not record.
+#
+# Checked against eCFR as of 22 December 2026. effective_from is when this
+# part 61 took effect, not the date of the current wording: older wordings have
+# not been transcribed.
+id: us.faa.61_75.easa_rating
+jurisdiction: us.faa.part61
+citation: "§61.75(e)(3), §61.19(c)(2)"
+title: "EASA rating it is based on"
+effective_from: 1997-08-04
+applies_to:
+  any_held_record:
+    - rating.us.faa.part61.classRating
+    - rating.us.faa.part61.typeRating
+  licence_basis: eu.easa.part-fcl
+requirement:
+  kind: aircraft_rating_currently_valid
+  held_record_prefix: rating.eu.easa.part-fcl

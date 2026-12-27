@@ -12,6 +12,9 @@ citation: "§61.23(d)(2)(ii)-(iii)"
 title: "Second-class medical (private)"
 effective_from: 1997-08-04
 applies_to:
+  # A certificate based on an EASA licence is private only and may use an EASA
+  # medical: 61_3_c_medical_foreign_based.yaml covers it.
+  licence_basis: none
   any_held_record:
     - medical_certificate.faaSecondClass
 requirement:

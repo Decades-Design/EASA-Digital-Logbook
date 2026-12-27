@@ -64,4 +64,18 @@ class IncompleteImportRow {
 
   List<RequiredFact> get missing =>
       flight.missing(aircraftKnown: aircraft != null);
+
+  /// This row as a complete one, or null while something is [missing].
+  CanonicalImportRow? get completed {
+    final flight = this.flight.toFlight();
+    final aircraft = this.aircraft;
+    return flight == null || aircraft == null
+        ? null
+        : CanonicalImportRow(
+            sourceRowNumber: sourceRowNumber,
+            flight: flight,
+            aircraft: aircraft,
+            reviewNotes: this.flight.notes,
+          );
+  }
 }

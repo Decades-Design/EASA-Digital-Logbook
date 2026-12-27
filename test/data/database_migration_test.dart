@@ -732,13 +732,16 @@ void main() {
   });
 
   group('v13 to v14 turns what was entered into licences', () {
-    /// v13 is today's schema without the tables added since.
+    /// v13 is today's schema without the tables and columns added since.
     Future<AppDatabase> migrate(List<String> inserts) async {
       final current = AppDatabase(NativeDatabase(dbFile));
       await current.customStatement('DROP TABLE licences');
       await current.customStatement('DROP TABLE holder_addresses');
       await current.customStatement('DROP TABLE starting_total_figures');
       await current.customStatement('DROP TABLE starting_totals');
+      await current.customStatement(
+        'ALTER TABLE flights DROP COLUMN recorded_night_minutes',
+      );
       for (final sql in inserts) {
         await current.customStatement(sql);
       }
@@ -817,6 +820,38 @@ void main() {
     );
   });
 
+  test('v16 to v18 adds the type of licence, left unanswered, and the night '
+      'time column of v17', () async {
+    final current = AppDatabase(NativeDatabase(dbFile));
+    await LicenceRepository(current).save(
+      const Licence(jurisdictionId: 'eu.easa.part-fcl', number: 'IT.FCL.1'),
+    );
+    await current.customStatement('ALTER TABLE licences DROP COLUMN level');
+    await current.customStatement(
+      'ALTER TABLE flights DROP COLUMN recorded_night_minutes',
+    );
+    await current.customStatement('PRAGMA user_version = 16');
+    await current.close();
+
+    final db = await openWithBackup(dbFile, () async {
+      final database = AppDatabase(NativeDatabase(dbFile));
+      await database.customStatement('SELECT 1');
+      return database;
+    });
+    addTearDown(db.close);
+    const migrated = Licence(
+      jurisdictionId: 'eu.easa.part-fcl',
+      number: 'IT.FCL.1',
+    );
+    expect(await LicenceRepository(db).findAll(), const [migrated]);
+    // Throws if the v17 step was skipped.
+    await db.customSelect('SELECT recorded_night_minutes FROM flights').get();
+
+    final answered = migrated.copyWith(level: LicenceLevel.ppl);
+    await LicenceRepository(db).save(answered);
+    expect(await LicenceRepository(db).findAll(), [answered]);
+  });
+
   test('#61: migrating a real v6 database to v7 preserves an existing aircraft '
       'and backfills archived to false', () async {
     _seedV6Database(dbFile.path);
@@ -868,6 +903,9 @@ void main() {
     expect(flightRows.single.ownPowerMovement, isNull);
     expect(flightRows.single.overflownPoints, '[]');
     expect(flightRows.single.capacityRatedForAircraft, isNull);
+
+    // And v17's: the form used to discard a typed night time.
+    expect(flightRows.single.recordedNightMinutes, isNull);
 
     final pilotProfiles = PilotProfileRepository(db);
     final profile = await pilotProfiles.find();

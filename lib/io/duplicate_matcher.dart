@@ -186,8 +186,12 @@ DuplicateMatch? findIncompleteDuplicate({
     }
   }
 
+  // An entry may have had its wheel times switched to block times since.
   IncompleteFlight withoutText(IncompleteFlight flight) =>
-      flight.copyWith(remarks: '', notes: const []);
+      (flight.wheelTimesAsBlockTimes ?? flight).copyWith(
+        remarks: '',
+        notes: const [],
+      );
   for (final existing in existingIncomplete) {
     if (withoutText(existing.flight) == withoutText(candidate)) {
       return DuplicateMatch(
@@ -195,7 +199,7 @@ DuplicateMatch? findIncompleteDuplicate({
         existingFlightId: existing.id,
         reason:
             'Already imported and waiting for more information, with '
-            'different remarks. Compare before deciding.',
+            'different times or remarks. Compare before deciding.',
       );
     }
   }

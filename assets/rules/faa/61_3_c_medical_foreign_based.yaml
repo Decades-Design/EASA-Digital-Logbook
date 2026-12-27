@@ -1,0 +1,29 @@
+# Sec.61.3(c)(2)(xi) and Sec.61.75(b)(4): with a certificate issued on the basis of
+# an EASA licence, a medical from the country that issued that licence serves
+# as well as a US one, so either being valid is enough.
+#
+# The certificate is a private one (Sec.61.75(a)), so a US medical counts for
+# as long as it covers private flying. easaClass2 covers a Class 1 too, which
+# carries a Class 2 (AMC1 MED.A.030(a)).
+#
+# Not covered: BasicMed (Sec.61.113(i)), and which country issued an EASA
+# medical, which the app does not record.
+#
+# Checked against eCFR as of 22 December 2026. effective_from is when this
+# part 61 took effect, not the date of the current wording: older wordings have
+# not been transcribed.
+id: us.faa.61_3_c.medical_foreign_based
+jurisdiction: us.faa.part61
+citation: "§61.3(c)(2)(xi), §61.75(b)(4)"
+title: "Medical (EASA or FAA)"
+effective_from: 1997-08-04
+applies_to:
+  any_held_record: &medicals
+    - medical_certificate.easaClass2
+    - medical_certificate.faaFirstClass
+    - medical_certificate.faaSecondClass
+    - medical_certificate.faaThirdClass
+  licence_basis: eu.easa.part-fcl
+requirement:
+  kind: held_records_any_valid
+  held_record_kinds: *medicals

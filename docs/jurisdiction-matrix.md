@@ -181,6 +181,13 @@ different `picTime` under each profile.
 - The refresher training flight cannot be conducted in a microlight of any configuration, per
   CAA guidance, despite microlight hours counting toward the 12.
 
+### An FAA certificate based on an EASA licence
+
+It is a private certificate (§61.75(a)) that may be used only while the EASA licence is effective
+(§61.19(c)(2)), within that licence's limitations as well (§61.75(e)(3)). A Part-FCL licence has no
+expiry of its own, so the app checks the EASA rating for the class being flown (FCL.040). Either
+authority's medical will do (§61.75(b)(4), §61.3(c)(2)(xi)).
+
 ### Currency arithmetic traps
 
 - FAA windows are frequently **calendar months** (flight review, instrument), not rolling days.
@@ -251,6 +258,7 @@ any of these makes a jurisdiction's numbers unrecoverable for historical flights
 | Full route with waypoints | Cross-country, all profiles | Distance thresholds differ |
 | Take-offs and landings, split full-stop / touch-and-go **and** day / night | FAA night currency, EASA column 8 | Four counts, not one |
 | Timestamps precise enough to resolve civil twilight and sunset±1h | Both night definitions | Two windows |
+| Night time as the pilot recorded it | Both | Null means worked out. Needed where an aerodrome's position is unknown |
 | IFR flight plan filed (bool) | Distinct from the time under IFR | Filing a plan does not say how much of the flight was flown under IFR |
 | Time operated under IFR | EASA column 9 | FCL.010 counts only the part flown under IFR. Unknown until the pilot enters it |
 | Navigated a pre-planned route (bool) | EASA cross-country | FCL.010 needs it, and a landing elsewhere does not prove it |

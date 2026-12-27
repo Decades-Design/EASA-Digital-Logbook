@@ -341,6 +341,35 @@ void main() {
       ))!;
     }
 
+    testWidgets('saves a typed night time and warns when it is longer than '
+        'the flight', (tester) async {
+      final db = await pumpScreen(tester);
+      await fillEnoughToBuildAFlight(tester);
+
+      Finder night(int box) => find
+          .descendant(
+            of: find.widgetWithText(DurationField, 'Night time'),
+            matching: find.byType(TextField),
+          )
+          .at(box);
+      const warning = 'Night time is longer than the flight';
+
+      await tester.enterText(night(0), '20');
+      await tester.pumpAndSettle();
+      expect(find.textContaining(warning), findsOneWidget);
+
+      await tester.enterText(night(0), '0');
+      await tester.enterText(night(1), '25');
+      await tester.pumpAndSettle();
+      expect(find.textContaining(warning), findsNothing);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pumpAndSettle();
+
+      final flight = (await currentDrafts(tester, db)).single.flight;
+      expect(flight.recordedNight, const FlightDuration(25));
+    });
+
     testWidgets('saves the purpose, result, rating, touch-and-goes, IFR time '
         'and planned route of a skill test', (tester) async {
       final db = await pumpScreen(tester);
@@ -460,6 +489,7 @@ void main() {
       expect(flight.capacity.commandAuthority, isFalse);
       expect(flight.capacity.soleManipulator, isFalse);
       expect(flight.ifrTime, isNull);
+      expect(flight.recordedNight, isNull);
       expect(tester.takeException(), isNull);
     });
 

@@ -46,9 +46,9 @@ class CurrencyHeroCard extends StatelessWidget {
     final result = row.evaluation.result;
     final progress = result.progress;
     final days = currencyLapseDate(row)?.differenceInDays(asOf);
-    final gradient = result.satisfied ? _dueSoon : _lapsed;
+    final gradient = row.isNotCurrent ? _lapsed : _dueSoon;
     // "Expired" needs a date it expired on. A recency never met has none.
-    final kind = result.satisfied
+    final kind = !row.isNotCurrent
         ? 'DUE SOON'
         : days != null && days < 0
         ? 'EXPIRED'
@@ -158,7 +158,7 @@ class CurrencyHeroCard extends StatelessWidget {
                   const SizedBox(height: 3),
                 ],
                 Text(
-                  result.explanation,
+                  currencyExplanation(row),
                   maxLines: 3,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.bodyMedium?.copyWith(

@@ -92,6 +92,22 @@ void main() {
     );
 
     group('language proficiency (FCL.055), duration computed from level', () {
+      test('the date printed on the licence comes before the period', () {
+        final held = HeldRating(
+          kind: HeldRatingKind.languageProficiency,
+          designator: 'English',
+          jurisdictionId: 'eu.easa.part-fcl',
+          issueDate: CalendarDate(2024, 1, 15),
+          expiryDate: CalendarDate(2028, 1, 31),
+          languageProficiencyLevel: 4,
+        );
+
+        expect(
+          heldRatingHeldRecord(held).validUntil,
+          CalendarDate(2028, 1, 31),
+        );
+      });
+
       test('level 6 never expires, even if a stray expiryDate was stored', () {
         final held = HeldRating(
           kind: HeldRatingKind.languageProficiency,

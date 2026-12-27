@@ -42,6 +42,20 @@ const _easaInstrumentRatings = {
   'BIR': 'Basic instrument rating (BIR)',
 };
 
+const _levelLabels = {
+  LicenceLevel.ppl: 'Private (PPL)',
+  LicenceLevel.cpl: 'Commercial (CPL)',
+  LicenceLevel.mpl: 'Multi-crew (MPL)',
+  LicenceLevel.atpl: 'Airline transport (ATPL)',
+};
+
+/// `FCL.055(a)`: level 4 is the lowest one accepted.
+const _languageLevels = {
+  4: 'Level 4, operational',
+  5: 'Level 5, extended',
+  6: 'Level 6, expert',
+};
+
 const _medicalClasses = {
   _easa: [
     MedicalCertificateClass.easaClass1,
@@ -79,6 +93,7 @@ const _addableKinds = {
     HeldRatingKind.typeRating,
     HeldRatingKind.instrumentRating,
     HeldRatingKind.nightRating,
+    HeldRatingKind.languageProficiency,
   ],
   _faa: [
     HeldRatingKind.classRating,
@@ -258,6 +273,7 @@ class _LicenceCard extends ConsumerWidget {
           NeuRowContent(
             title: label,
             subtitle: [
+              ?_levelLabels[licence.level],
               licence.number ?? 'No number entered',
               if (isPrimary && licences.length > 1) 'primary',
             ].join(' · '),
@@ -298,7 +314,8 @@ class _LicenceCard extends ConsumerWidget {
             _RecordTile(
               title: row.record.designator,
               subtitle:
-                  '${_ratingKindLabels[row.record.kind]} · '
+                  '${_ratingKindLabels[row.record.kind]}'
+                  '${row.record.languageProficiencyLevel == null ? '' : ' level ${row.record.languageProficiencyLevel}'} · '
                   'issued ${context.dateFormat.format(row.record.issueDate)}'
                   '${row.record.expiryDate == null ? '' : ' · expires ${context.dateFormat.format(row.record.expiryDate!)}'}',
               onEdit: _addableKinds[id]!.contains(row.record.kind)
@@ -665,6 +682,7 @@ class _LicenceDialogState extends State<_LicenceDialog> {
   late final _number = TextEditingController(text: widget.current?.number);
   late String? _authority = widget.current?.jurisdictionId;
   late String? _basedOn = widget.current?.basedOnJurisdictionId;
+  late LicenceLevel? _level = widget.current?.level;
 
   @override
   void dispose() {
@@ -697,6 +715,7 @@ class _LicenceDialogState extends State<_LicenceDialog> {
               jurisdictionId: authority,
               number: number.isEmpty ? null : number,
               basedOnJurisdictionId: _basedOn,
+              level: authority == _easa ? _level : null,
             ),
       children: [
         // Fixed once added: ratings and medicals hang off the authority.
@@ -709,6 +728,13 @@ class _LicenceDialogState extends State<_LicenceDialog> {
                 if (!held.contains(key)) key: value,
             },
             onChanged: (id) => setState(() => _authority = id),
+          ),
+        if (authority == _easa)
+          _Choice<LicenceLevel>(
+            label: 'Type of licence',
+            value: _level,
+            options: _levelLabels,
+            onChanged: (level) => setState(() => _level = level),
           ),
         LicenceNumberField(
           controller: _number,
@@ -751,6 +777,10 @@ class _RatingDialogState extends State<_RatingDialog> {
   late final _type = TextEditingController(
     text: _currentIf(HeldRatingKind.typeRating),
   );
+  late final _language = TextEditingController(
+    text: _currentIf(HeldRatingKind.languageProficiency),
+  );
+  late int? _languageLevel = widget.current?.languageProficiencyLevel;
   late CalendarDate? _issued = widget.current?.issueDate;
   late CalendarDate? _expires = widget.current?.expiryDate;
 
@@ -761,11 +791,13 @@ class _RatingDialogState extends State<_RatingDialog> {
   void initState() {
     super.initState();
     _type.addListener(() => setState(() {}));
+    _language.addListener(() => setState(() {}));
   }
 
   @override
   void dispose() {
     _type.dispose();
+    _language.dispose();
     super.dispose();
   }
 
@@ -779,13 +811,20 @@ class _RatingDialogState extends State<_RatingDialog> {
     HeldRatingKind.instrumentRating =>
       _authority == _easa ? _instrumentRating : 'IR',
     HeldRatingKind.nightRating => 'Night',
+    HeldRatingKind.languageProficiency =>
+      _language.text.trim().isEmpty || _languageLevel == null
+          ? null
+          : _language.text.trim(),
     _ => null,
   };
 
-  /// EASA ratings expire, except the night rating, and FAA ones never do
+  /// EASA ratings expire, except the night rating and level 6 in a language
+  /// (`FCL.055(c)`), and FAA ones never do
   /// (`docs/ratings-and-endorsements.md` §1, §6).
   bool get _needsExpiry =>
-      _authority == _easa && _kind != HeldRatingKind.nightRating;
+      _authority == _easa &&
+      _kind != HeldRatingKind.nightRating &&
+      !(_kind == HeldRatingKind.languageProficiency && _languageLevel == 6);
 
   HeldRating? get _result {
     final kind = _kind;
@@ -801,6 +840,9 @@ class _RatingDialogState extends State<_RatingDialog> {
       jurisdictionId: _authority,
       issueDate: issued,
       expiryDate: _needsExpiry ? expires : null,
+      languageProficiencyLevel: kind == HeldRatingKind.languageProficiency
+          ? _languageLevel
+          : null,
     );
   }
 
@@ -844,6 +886,19 @@ class _RatingDialogState extends State<_RatingDialog> {
             controller: _type,
             textCapitalization: TextCapitalization.characters,
           ),
+        if (_kind == HeldRatingKind.languageProficiency) ...[
+          NeuTextField(
+            label: 'Language, e.g. English',
+            controller: _language,
+            textCapitalization: TextCapitalization.words,
+          ),
+          _Choice<int>(
+            label: 'Level',
+            value: _languageLevel,
+            options: _languageLevels,
+            onChanged: (level) => setState(() => _languageLevel = level),
+          ),
+        ],
         DateField(
           label: _kind == HeldRatingKind.nightRating
               ? 'Issued'

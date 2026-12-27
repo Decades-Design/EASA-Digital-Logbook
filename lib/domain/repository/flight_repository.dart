@@ -48,6 +48,23 @@ class ImportUndoResult {
   final int tombstonedCommittedCount;
 }
 
+/// A new version of the waiting entry [id]. [aircraftId] is null when its
+/// registration names no stored aircraft, which keeps it waiting.
+typedef IncompleteUpdate = ({
+  String id,
+  IncompleteFlight flight,
+  String? aircraftId,
+});
+
+/// One update that was made, and the entry as it was [before]. [draftId] is
+/// null when it is still waiting.
+typedef AppliedIncompleteUpdate = ({
+  IncompleteUpdate update,
+  IncompleteFlight before,
+  String? importBatchId,
+  String? draftId,
+});
+
 /// Write access to flights, enforcing the draft/committed/tombstoned state
 /// machine (ADR-0003, CLAUDE.md rule 4). The only interface allowed to
 /// write the `flights` table — see the "Repository" section of
@@ -108,6 +125,18 @@ abstract class FlightRepository {
     required List<ImportBatchFlight> flights,
     List<IncompleteFlight> incomplete = const [],
   });
+
+  /// Replaces each waiting entry by its [IncompleteUpdate.flight], turning it
+  /// into a draft where that is now complete and the aircraft is known. All of
+  /// them or none. Returns what [undoIncompleteUpdates] needs.
+  Future<List<AppliedIncompleteUpdate>> updateIncomplete(
+    List<IncompleteUpdate> updates,
+  );
+
+  /// Puts back the entries as they were before [updateIncomplete]. Throws
+  /// [StateError], changing nothing, if one was edited, exported or removed
+  /// since.
+  Future<void> undoIncompleteUpdates(List<AppliedIncompleteUpdate> applied);
 
   /// Turns the incomplete entry [incompleteId] into the draft [flight],
   /// keeping its import batch, and removes the entry — in one transaction, so

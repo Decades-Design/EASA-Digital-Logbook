@@ -173,10 +173,11 @@ void main() {
     expect(find.text('Third-class medical'), findsNothing);
 
     // Each licence has its own page. No FAA rating is held in this fixture,
-    // only an FAA medical.
+    // only medicals, and the certificate is based on the EASA licence.
     await tester.tap(find.text('FAA'));
     await tester.pumpAndSettle();
-    expect(find.text('Third-class medical'), findsWidgets);
+    expect(find.text('Medical (EASA or FAA)'), findsWidgets);
+    expect(find.text('Third-class medical'), findsNothing);
     expect(find.text('Flight review'), findsNothing);
     expect(find.textContaining('Passengers in ASEL'), findsNothing);
     expect(find.text('Class 2 medical'), findsNothing);
@@ -267,6 +268,63 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('a revalidation not due yet is not called out, and a licence '
+      'with no medical is', (tester) async {
+    await pumpScreen(
+      tester,
+      seed: (db) async {
+        final today = CalendarDate.fromUtcInstant(
+          UtcInstant.fromDateTime(DateTime.now().toUtc()),
+        );
+        await PilotProfileRepository(db).save(samplePilotProfile);
+        await LicenceRepository(db).save(
+          const Licence(
+            jurisdictionId: 'eu.easa.part-fcl',
+            level: LicenceLevel.ppl,
+          ),
+        );
+        await HeldRatingRepository(db).upsert(
+          HeldRating(
+            jurisdictionId: 'eu.easa.part-fcl',
+            kind: HeldRatingKind.classRating,
+            designator: 'SEP(land)',
+            issueDate: today.addMonths(-18),
+            expiryDate: today.addMonths(6),
+          ),
+        );
+        await HeldRatingRepository(db).upsert(
+          HeldRating(
+            jurisdictionId: 'eu.easa.part-fcl',
+            kind: HeldRatingKind.languageProficiency,
+            designator: 'English',
+            issueDate: today.addMonths(-18),
+            expiryDate: today.addMonths(30),
+            languageProficiencyLevel: 4,
+          ),
+        );
+        // Flown, so that the page asks about the class.
+        final aircraftId = await AircraftRepository(db).upsert(sampleAircraft);
+        for (final record in sampleCurrencyFlights(today)) {
+          await DriftFlightRepository(
+            db,
+          ).createDraft(record.flight, aircraftId: aircraftId);
+        }
+      },
+    );
+
+    // Once, in the list: not among the cards above it.
+    expect(find.text('SEP (land) revalidation'), findsOneWidget);
+    expect(
+      find.text('Not done yet. The rating is valid until then.'),
+      findsOneWidget,
+    );
+    expect(find.text('Language proficiency'), findsOneWidget);
+    // In both: the pilot needs one and has none.
+    expect(find.text('Class 2 medical'), findsNWidgets(2));
+    expect(find.text('None on file'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('says why night landings nobody described do not count for the '
       'FAA, and opens them', (tester) async {

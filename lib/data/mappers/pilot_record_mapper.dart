@@ -32,6 +32,7 @@ LicenceRow licenceToRow(domain.Licence licence, {required int position}) {
     jurisdictionId: licence.jurisdictionId,
     number: licence.number,
     basedOnJurisdictionId: licence.basedOnJurisdictionId,
+    level: licence.level?.name,
     position: position,
   );
 }
@@ -41,6 +42,7 @@ domain.Licence licenceFromRow(LicenceRow row) {
     jurisdictionId: row.jurisdictionId,
     number: row.number,
     basedOnJurisdictionId: row.basedOnJurisdictionId,
+    level: domain.LicenceLevel.values.asNameMap()[row.level],
   );
 }
 

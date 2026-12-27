@@ -96,7 +96,10 @@ A flight can always be saved incomplete.
 
 - An **imported** entry can lack facts a stored flight must have (block times, most often). It is
   kept apart as an `IncompleteFlight`, listed under "Needs information", and becomes a draft once
-  completed. Missing times are never inferred from take-off and landing.
+  completed. Missing times are never inferred from take-off and landing. A pilot who logged block
+  times under the wrong heading can say so, during an import or afterwards, and the wheel times
+  then move to the block times. The app only offers this, and leaves unticked any flight whose
+  imported total does not match its wheel times.
 
 - **Save draft** is a peer of **Save**, not a hidden option.
 - Drafts appear in the flight list with a distinct marker and are excluded from all totals,
@@ -330,7 +333,7 @@ licences held.
 
 | Field | Shown when | Notes |
 |---|---|---|
-| Night time | Always | Pre-filled from twilight computation; editable |
+| Night time | Always | Blank means worked out from the route and times. A typed figure is saved and used instead, for every licence |
 | IFR time | EASA licence held | Time operated under IFR (FCL.010), regardless of meteorological conditions. Entered by the pilot, never assumed from a filed plan |
 | Navigated a pre-planned route | Always | EASA cross-country needs it (FCL.010). Only the pilot knows |
 | Actual instrument | FAA licence held | Time solely by reference to instruments, §61.51(g)(1) |

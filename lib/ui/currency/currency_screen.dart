@@ -222,9 +222,13 @@ class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
     final loader = loaderAsync.requireValue;
     final heldRecords = [
       for (final rating in ratings) heldRatingHeldRecord(rating),
-      if (profile != null)
+      if (profile != null) ...[
         for (final medical in medicals)
           ...medicalCertificateHeldRecords(medical, profile.dateOfBirth),
+        // Only with a date of birth: these ask for a medical, and without one
+        // a medical on file would be reported as missing.
+        for (final licence in licences) ?licenceHeldRecord(licence),
+      ],
     ];
     final rulesInForce = loader.allInForce(_today);
     final recency = {
@@ -409,9 +413,9 @@ class _HeroCards extends StatelessWidget {
     }
     final ordered = [
       for (final entry in atRisk)
-        if (!entry.$3.evaluation.result.satisfied) entry,
+        if (entry.$3.isNotCurrent) entry,
       for (final entry in atRisk)
-        if (entry.$3.evaluation.result.satisfied) entry,
+        if (!entry.$3.isNotCurrent) entry,
     ];
     // Most of the screen, leaving the edge of the next card to say there is one.
     final cardWidth = min(MediaQuery.sizeOf(context).width - 56, 440.0);
@@ -498,9 +502,7 @@ class _LicenceTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final surfaces = context.surfaces;
-    final lapsed = group.rows
-        .where((row) => !row.evaluation.result.satisfied && !row.lapsedTier)
-        .length;
+    final lapsed = group.rows.where((row) => row.isNotCurrent).length;
     final dueSoon = group.rows.where((row) => row.isAtRisk).length - lapsed;
     final (color, status) = lapsed > 0
         ? (surfaces.bad, '$lapsed not current')

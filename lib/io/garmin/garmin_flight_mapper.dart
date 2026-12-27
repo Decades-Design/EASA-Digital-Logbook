@@ -446,39 +446,40 @@ GarminFlightMapping mapGarminFlight({
   final trackingPerformed =
       (row['Track Nav Aid'] ?? '').toLowerCase() == 'true';
 
-  final offBlocks = times.offBlocks;
-  final onBlocks = times.onBlocks;
-  if (registration.isEmpty ||
-      aircraft == null ||
-      route.length < 2 ||
-      offBlocks == null ||
-      onBlocks == null) {
+  final entry = IncompleteFlight(
+    aircraftRegistration: registration,
+    route: route,
+    date: date,
+    offBlocks: times.offBlocks,
+    onBlocks: times.onBlocks,
+    takeoff: times.takeoff,
+    landing: times.landing,
+    capacity: classified,
+    otherPilotName: otherPilotName,
+    takeoffs: takeoffs,
+    landings: landings,
+    actualInstrumentTime: actualInstrumentTime,
+    simulatedInstrumentTime: simulatedInstrumentTime,
+    approaches: approachParse.approaches,
+    holdingProceduresCount: holdingProceduresCount,
+    trackingPerformed: trackingPerformed,
+    remarks: remarks,
+  );
+  final flight = registration.isEmpty || aircraft == null
+      ? null
+      : entry.copyWith(capacity: capacity).toFlight();
+
+  if (flight == null) {
     final type = row['Aircraft Type'] ?? '';
     final totalDuration = row['Total Duration'] ?? '';
     final nightDuration = _duration(row, 'Night Duration');
     return GarminFlightMapping.incomplete(
-      IncompleteFlight(
-        aircraftRegistration: registration,
-        route: route,
-        date: date,
-        offBlocks: offBlocks,
-        onBlocks: onBlocks,
-        takeoff: times.takeoff,
-        landing: times.landing,
-        capacity: classified,
-        otherPilotName: otherPilotName,
-        takeoffs: takeoffs,
-        landings: landings,
-        actualInstrumentTime: actualInstrumentTime,
-        simulatedInstrumentTime: simulatedInstrumentTime,
-        approaches: approachParse.approaches,
-        holdingProceduresCount: holdingProceduresCount,
-        trackingPerformed: trackingPerformed,
-        remarks: remarks,
+      entry.copyWith(
         // Kept with the entry, unlike a complete row's: it may be weeks
         // before the pilot fills in the rest, with no file at hand.
         notes: [
           if (totalDuration.isNotEmpty)
+            // Read back by [IncompleteFlight.sourceTotal].
             'Total duration in Garmin: $totalDuration h.',
           if (nightDuration.inMinutes > 0)
             'Night duration in Garmin: ${row['Night Duration']} h.',
@@ -500,29 +501,6 @@ GarminFlightMapping mapGarminFlight({
       'defaults to every flag unset. Verify.',
     );
   }
-
-  final flight = Flight(
-    aircraftRegistration: registration,
-    route: route,
-    prePlannedNavigation: false,
-    offBlocks: offBlocks,
-    onBlocks: onBlocks,
-    takeoff: times.takeoff,
-    landing: times.landing,
-    capacity: capacity,
-    otherPilotName: otherPilotName,
-    carryingPassengers: false,
-    takeoffs: takeoffs,
-    landings: landings,
-    landingTypesRecorded: false,
-    ifrFlightPlanFiled: false,
-    actualInstrumentTime: actualInstrumentTime,
-    simulatedInstrumentTime: simulatedInstrumentTime,
-    approaches: approachParse.approaches,
-    holdingProceduresCount: holdingProceduresCount,
-    trackingPerformed: trackingPerformed,
-    remarks: remarks,
-  );
 
   return GarminFlightMapping.mapped(flight: flight, reviewNotes: notes);
 }

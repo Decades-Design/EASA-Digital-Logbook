@@ -45,7 +45,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 
   @override
-  int get schemaVersion => 16;
+  int get schemaVersion => 18;
 
   // SQLite does not enforce foreign keys — including this schema's
   // `onDelete: KeyAction.cascade` on the flight/aircraft child tables —
@@ -241,6 +241,17 @@ class AppDatabase extends _$AppDatabase {
       if (from < 16) {
         await m.createTable(startingTotalsTable);
         await m.createTable(startingTotalFiguresTable);
+      }
+      // Adds the night time a pilot typed. Null on existing flights, whose
+      // night stays worked out from the route and times: the form used to
+      // discard the figure, so there is nothing to recover.
+      if (from < 17) {
+        await m.addColumn(flightsTable, flightsTable.recordedNightMinutes);
+      }
+      // Adds level to licences, left null: only the pilot knows it. Guarded to
+      // `from >= 14` for the reason given at `primaryJurisdictionId`.
+      if (from >= 14 && from < 18) {
+        await m.addColumn(licencesTable, licencesTable.level);
       }
     },
     beforeOpen: (details) async {

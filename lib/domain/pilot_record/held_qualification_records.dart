@@ -2,6 +2,7 @@ import '../currency/held_record.dart';
 import '../model/calendar_date.dart';
 import 'held_aircraft_qualification.dart';
 import 'held_rating.dart';
+import 'licence.dart';
 
 /// [HeldAircraftQualification] projected to the generic [HeldRecord] shape
 /// the currency engine consumes — #52. No expiry date on either authority
@@ -18,6 +19,18 @@ HeldRecord heldAircraftQualificationHeldRecord(HeldAircraftQualification held) {
   );
 }
 
+/// [licence] as `licence.<jurisdiction>.<level>`, for rules about what that
+/// level needs. Null when the level was never entered. A licence itself does
+/// not expire, and its issue date is not asked for, so it covers any date.
+HeldRecord? licenceHeldRecord(Licence licence) {
+  final level = licence.level;
+  if (level == null) return null;
+  return HeldRecord(
+    kind: 'licence.${licence.jurisdictionId}.${level.name}',
+    validFrom: const CalendarDate(1900, 1, 1),
+  );
+}
+
 /// FCL.055's fixed per-level validity: Level 6 never expires, Level 5 is
 /// valid 6 years, Level 4 is valid 4 years — EASA's implemented figure,
 /// not ICAO Doc 9835's own 3-year recommendation for Level 4, which EASA
@@ -30,19 +43,19 @@ const Map<int, int> _languageProficiencyValidityMonths = {5: 72, 4: 48};
 /// Every kind but [HeldRatingKind.languageProficiency] passes
 /// [HeldRating.expiryDate] straight through — it is already the raw fact
 /// the licence states, not something to recompute (see the class
-/// dartdoc). Language proficiency is the one case with real logic: the
-/// duration is fixed per level, so it is worth computing from
-/// [HeldRating.languageProficiencyLevel] rather than trusting a
-/// hand-entered date to match FCL.055 exactly.
+/// dartdoc). Language proficiency states its validity date too
+/// (`FCL.055(a)`), and only where that was not entered is it worked out from
+/// the level.
 HeldRecord heldRatingHeldRecord(HeldRating held) {
   return HeldRecord(
     kind: 'rating.${held.jurisdictionId}.${held.kind.name}.${held.designator}',
     validFrom: held.issueDate,
     validUntil: held.kind == HeldRatingKind.languageProficiency
-        ? _languageProficiencyExpiry(
-            held.issueDate,
-            held.languageProficiencyLevel,
-          )
+        ? held.expiryDate ??
+              _languageProficiencyExpiry(
+                held.issueDate,
+                held.languageProficiencyLevel,
+              )
         : held.expiryDate,
   );
 }

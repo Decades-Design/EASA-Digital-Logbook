@@ -60,6 +60,8 @@ class CurrencyRuleEvaluator {
         return _evaluateAircraftRating(requirement, subject, asOf);
       case RequirementKind.heldRecordsAllValid:
         return _evaluateHeldRecordsAllValid(requirement, subject, asOf);
+      case RequirementKind.heldRecordsAnyValid:
+        return _evaluateHeldRecordsAnyValid(requirement, subject, asOf);
       case RequirementKind.allOf:
         return _evaluateAllOf(requirement, subject, asOf);
       case RequirementKind.anyOf:
@@ -222,14 +224,14 @@ class CurrencyRuleEvaluator {
     CalendarDate asOf,
   ) {
     final kind = requirement.heldRecordKind!;
-    final covering = _longestCovering(
-      subject.heldRecords.where((record) => record.kind == kind),
-      asOf,
-    );
+    final held = subject.heldRecords.where((record) => record.kind == kind);
+    final covering = _longestCovering(held, asOf);
     return RuleResult(
       satisfied: covering != null,
       explanation: covering == null
-          ? 'No currently-valid "$kind" held'
+          ? held.isEmpty
+                ? 'None on file'
+                : 'Expired'
           : 'Currently-valid "$kind" held'
                 '${covering.validUntil != null ? ', expires ${covering.validUntil}' : ''}',
       expiresOn: covering?.validUntil,
@@ -343,13 +345,8 @@ class CurrencyRuleEvaluator {
     CalendarDate asOf,
   ) {
     final byKind = <String, List<HeldRecord>>{};
-    for (final record in subject.heldRecords) {
-      for (final kind in requirement.heldRecordKinds) {
-        if (record.kind == kind || record.kind.startsWith('$kind.')) {
-          (byKind[record.kind] ??= []).add(record);
-          break;
-        }
-      }
+    for (final record in _named(requirement, subject)) {
+      (byKind[record.kind] ??= []).add(record);
     }
 
     final invalid = <String>[];
@@ -383,6 +380,53 @@ class CurrencyRuleEvaluator {
           : null,
     );
   }
+
+  RuleResult _evaluateHeldRecordsAnyValid(
+    Requirement requirement,
+    EvaluationSubject subject,
+    CalendarDate asOf,
+  ) {
+    final held = _named(requirement, subject).toList();
+    final covering = _longestCovering(held, asOf);
+    if (covering != null) {
+      final until = covering.validUntil;
+      return RuleResult(
+        satisfied: true,
+        explanation: until == null ? 'Valid' : 'Valid, expires $until',
+        expiresOn: until,
+        progress: RuleProgress.validity(
+          validFrom: covering.validFrom,
+          validUntil: until,
+        ),
+      );
+    }
+
+    CalendarDate? lapsed;
+    for (final record in held) {
+      final until = record.validUntil;
+      if (until != null && until < asOf && (lapsed == null || until > lapsed)) {
+        lapsed = until;
+      }
+    }
+    return RuleResult(
+      satisfied: false,
+      explanation: switch ((held.isEmpty, lapsed)) {
+        (true, _) => 'None on file',
+        (_, null) => 'None valid yet',
+        (_, final date?) => 'Expired on $date',
+      },
+    );
+  }
+
+  /// The held records [Requirement.heldRecordKinds] names, by kind or prefix.
+  Iterable<HeldRecord> _named(
+    Requirement requirement,
+    EvaluationSubject subject,
+  ) => subject.heldRecords.where(
+    (record) => requirement.heldRecordKinds.any(
+      (kind) => record.kind == kind || record.kind.startsWith('$kind.'),
+    ),
+  );
 
   /// The record covering [asOf] that lasts longest. A renewed document can be
   /// on file beside the one it replaced.

@@ -175,6 +175,11 @@ List<FlightFieldChange> diffFlightsForDisplay(
     _yesNo(after.prePlannedNavigation),
   );
   add(
+    'Night time recorded',
+    before.recordedNight?.toHoursMinutes() ?? '—',
+    after.recordedNight?.toHoursMinutes() ?? '—',
+  );
+  add(
     'IFR time',
     before.ifrTime?.toHoursMinutes() ?? '—',
     after.ifrTime?.toHoursMinutes() ?? '—',

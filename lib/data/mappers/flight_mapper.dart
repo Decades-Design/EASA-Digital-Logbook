@@ -51,6 +51,7 @@ FlightRow flightToRow(
         : _epoch(flight.ownPowerMovement!),
     overflownPoints: jsonEncode(flight.overflownPoints),
     ifrFlightPlanFiled: flight.ifrFlightPlanFiled,
+    recordedNightMinutes: flight.recordedNight?.inMinutes,
     ifrTimeMinutes: flight.ifrTime?.inMinutes,
     actualInstrumentMinutes: flight.actualInstrumentTime.inMinutes,
     simulatedInstrumentMinutes: flight.simulatedInstrumentTime.inMinutes,
@@ -241,6 +242,9 @@ domain.Flight flightFromRow(
         : _fromEpoch(row.ownPowerMovement!),
     overflownPoints: (jsonDecode(row.overflownPoints) as List).cast<String>(),
     ifrFlightPlanFiled: row.ifrFlightPlanFiled,
+    recordedNight: row.recordedNightMinutes == null
+        ? null
+        : FlightDuration(row.recordedNightMinutes!),
     ifrTime: row.ifrTimeMinutes == null
         ? null
         : FlightDuration(row.ifrTimeMinutes!),

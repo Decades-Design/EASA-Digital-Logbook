@@ -42,6 +42,7 @@ applies_to:
   also_held_record: rating.eu.easa.part-fcl.nightRating   # optional; must be held too
   basis_must_hold:                       # optional; for a licence based on another one
     eu.easa.part-fcl: rating.eu.easa.part-fcl.nightRating
+  licence_basis: eu.easa.part-fcl        # optional; or none, for a licence that stands alone
   aircraft_requires: faaTailwheel        # optional; or aircraft_does_not_require
   reference_class:                       # optional
     category: aeroplane
@@ -54,6 +55,9 @@ A lapsed record still counts as held: a pilot whose medical expired needs to see
 the row disappear. `also_held_record` hides a rule about a privilege the pilot does not have.
 `basis_must_hold` does the same where a licence was issued on the basis of another authority's and
 takes on its limitations (§61.75(e)(3)); it asks nothing of a licence that stands on its own.
+`licence_basis` picks a rule for one of the two cases: `none` hides it from every based licence, so
+a new authority that certificates can be based on needs its own versions of the FAA's
+`61_3_c_medical_foreign_based.yaml` and `61_75_easa_rating.yaml`.
 `aircraft_requires` and `aircraft_does_not_require` name an
 `AircraftQualification` and are checked against the class or type the pilot is asking about.
 The Currency page's choice of class or type comes from these rules: `aircraft_match` decides how
@@ -65,7 +69,8 @@ class rather than about a particular aeroplane (a class-rating revalidation).
 ## The requirement tree
 
 A `requirement` is one of eight `kind`s. `flight_event_count`, `flight_event_hours`,
-`held_record_currently_valid`, `aircraft_rating_currently_valid` and `held_records_all_valid`
+`held_record_currently_valid`, `aircraft_rating_currently_valid`,
+`held_records_all_valid` and `held_records_any_valid`
 are leaves; `met_within_months` wraps one requirement; `all_of` and `any_of` compose other
 requirements (including each other) to arbitrary depth.
 
@@ -145,6 +150,11 @@ kind: held_records_all_valid
 held_record_kinds:
   - rating.eu.easa.part-fcl
 ```
+
+### `held_records_any_valid`
+
+"Is at least one document of these kinds valid." Same fields. For documents that stand in for each
+other, such as a US or an EASA medical (§61.3(c)(2)(xi)).
 
 ### `all_of` / `any_of`
 

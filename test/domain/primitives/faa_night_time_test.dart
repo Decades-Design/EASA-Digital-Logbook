@@ -62,6 +62,76 @@ Flight _flight({
 );
 
 void main() {
+  final recordedAerodromes = _directoryWith({'KXXX': _london});
+
+  group('night time the pilot recorded', () {
+    // Wholly in daylight, so a computed figure would be zero.
+    Flight recorded(int minutes, {List<String> route = const ['KXXX']}) =>
+        _flight(
+          route: route,
+          offBlocks: UtcInstant.utc(2024, 6, 21, 10, 0),
+          onBlocks: UtcInstant.utc(2024, 6, 21, 11, 30),
+        ).copyWith(recordedNight: FlightDuration(minutes));
+
+    test('is used instead of the computed figure', () {
+      final night = faaNightTime(
+        recorded(25),
+        recordedAerodromes,
+      )['nightFlightTime']!;
+      expect(night.value, const FlightDuration(25));
+      expect(night.creditable, isTrue);
+    });
+
+    test('is used where no aerodrome could be resolved', () {
+      final night = faaNightTime(
+        recorded(25, route: const ['ZZZZ']),
+        recordedAerodromes,
+      )['nightFlightTime']!;
+      expect(night.value, const FlightDuration(25));
+      expect(night.creditable, isTrue);
+    });
+
+    test('of zero overrides a computed night', () {
+      final flight = _flight(
+        route: const ['KXXX'],
+        offBlocks: UtcInstant.utc(2024, 12, 21, 20, 0),
+        onBlocks: UtcInstant.utc(2024, 12, 21, 21, 0),
+      );
+      expect(
+        faaNightTime(flight, recordedAerodromes)['nightFlightTime']!.value,
+        const FlightDuration(60),
+      );
+      expect(
+        faaNightTime(
+          flight.copyWith(recordedNight: FlightDuration.zero),
+          recordedAerodromes,
+        )['nightFlightTime']!.value,
+        FlightDuration.zero,
+      );
+    });
+
+    test('longer than the flight is not credited', () {
+      final night = faaNightTime(
+        recorded(91),
+        recordedAerodromes,
+      )['nightFlightTime']!;
+      expect(night.creditable, isFalse);
+    });
+
+    // FCL.010 counts the pushback, §1.1 does not.
+    test('of the whole flight after a pushback', () {
+      final flight = recorded(
+        90,
+      ).copyWith(ownPowerMovement: UtcInstant.utc(2024, 6, 21, 10, 10));
+      final night = faaNightTime(
+        flight,
+        recordedAerodromes,
+      )['nightFlightTime']!;
+      expect(night.value, const FlightDuration(80));
+      expect(night.creditable, isTrue);
+    });
+  });
+
   final aerodromes = _directoryWith({'KXXX': _london});
 
   group('faaNightTime', () {

@@ -32,6 +32,7 @@ import '../theme/app_typography.dart';
 import '../widgets/neu_field.dart';
 import '../widgets/date_field.dart';
 import '../widgets/date_format.dart';
+import '../widgets/neu.dart';
 import 'entry_form_types.dart';
 import 'fleet.dart';
 import 'flight_diff.dart';
@@ -477,11 +478,16 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
 
     _ifrFlightPlanFiled = state.ifrFlightPlanFiled;
     // Not [_fillDuration], which leaves a recorded zero looking unanswered.
-    final ifrTime = state.ifrTime;
-    if (ifrTime != null) {
-      _ifrHoursController.text = '${ifrTime.inMinutes ~/ 60}';
-      _ifrMinutesController.text = '${ifrTime.inMinutes % 60}';
-    }
+    _fillOptionalDuration(
+      state.recordedNight,
+      _nightHoursController,
+      _nightMinutesController,
+    );
+    _fillOptionalDuration(
+      state.ifrTime,
+      _ifrHoursController,
+      _ifrMinutesController,
+    );
     _fillDuration(
       state.actualInstrumentTime,
       _actualInstHoursController,
@@ -664,6 +670,18 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     TextEditingController minutes,
   ) {
     if (duration == null || duration.inMinutes == 0) return;
+    hours.text = '${duration.inMinutes ~/ 60}';
+    minutes.text = '${duration.inMinutes % 60}';
+  }
+
+  /// Like [_fillDuration], for a figure where a recorded zero differs from a
+  /// blank.
+  void _fillOptionalDuration(
+    FlightDuration? duration,
+    TextEditingController hours,
+    TextEditingController minutes,
+  ) {
+    if (duration == null) return;
     hours.text = '${duration.inMinutes ~/ 60}';
     minutes.text = '${duration.inMinutes % 60}';
   }
@@ -1049,10 +1067,19 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
         (route.isNotEmpty && route.any((leg) => leg != route.first));
   }
 
-  FlightDuration? get _ifrTime =>
-      _ifrHoursController.text.isEmpty && _ifrMinutesController.text.isEmpty
+  /// Null when both boxes are blank, which is not the same as zero.
+  FlightDuration? _optionalDurationOf(
+    TextEditingController hours,
+    TextEditingController minutes,
+  ) => hours.text.isEmpty && minutes.text.isEmpty
       ? null
-      : _durationOf(_ifrHoursController, _ifrMinutesController);
+      : _durationOf(hours, minutes);
+
+  FlightDuration? get _recordedNight =>
+      _optionalDurationOf(_nightHoursController, _nightMinutesController);
+
+  FlightDuration? get _ifrTime =>
+      _optionalDurationOf(_ifrHoursController, _ifrMinutesController);
 
   /// The entry being completed, while its imported crew facts still stand: the
   /// pilot has not touched a crew answer. The form cannot express all of them,
@@ -1063,6 +1090,29 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     return _snapshotValueEquals(_crewSnapshot(), _initialCrewSnapshot)
         ? flight
         : null;
+  }
+
+  bool get _canUseWheelTimes =>
+      _offBlocks == null &&
+      _onBlocks == null &&
+      _takeoff != null &&
+      _landing != null;
+
+  /// For an entry whose block times were logged under the wrong heading, see
+  /// [IncompleteFlight.wheelTimesAsBlockTimes].
+  void _useWheelTimes() {
+    // The form's one date is that of off blocks, which the source may have
+    // filed under the day before.
+    final imported = widget.completing?.flight.takeoff;
+    if (imported != null &&
+        TimeOfDay.fromDateTime(imported.asUtcDateTime) == _takeoff) {
+      _date = _utcMidnight(CalendarDate.fromUtcInstant(imported));
+      _dateKnown = true;
+    }
+    _offBlocks = _takeoff;
+    _onBlocks = _landing;
+    _takeoff = null;
+    _landing = null;
   }
 
   /// What still has to be filled in before an imported entry can be saved.
@@ -1145,6 +1195,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
             ? null
             : UtcInstant.fromDateTime(_signedAt!.toUtc()),
         ifrFlightPlanFiled: _ifrFlightPlanFiled,
+        recordedNight: _recordedNight,
         ifrTime: _ifrTime,
         actualInstrumentTime: _durationOf(
           _actualInstHoursController,
@@ -1662,6 +1713,9 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
                         ...completing.flight.notes,
                       ],
                       keepsImportedCrew: _crew == null && _keptImport != null,
+                      onUseWheelTimes: _canUseWheelTimes
+                          ? () => setState(_useWheelTimes)
+                          : null,
                     ),
                   if (editingRecord == null)
                     AircraftSection(
@@ -1835,6 +1889,10 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
                   ),
                   ConditionsSection(
                     blockTime: _blockTime,
+                    nightLongerThanFlight:
+                        _blockTime != null &&
+                        (_recordedNight?.inMinutes ?? 0) >
+                            _blockTime!.inMinutes,
                     nightHoursController: _nightHoursController,
                     nightMinutesController: _nightMinutesController,
                     hasEasaLicence: _hasEasaLicence,
@@ -1923,6 +1981,7 @@ class _MissingFactsCard extends StatelessWidget {
     required this.missing,
     required this.notes,
     required this.keepsImportedCrew,
+    required this.onUseWheelTimes,
   });
 
   final List<RequiredFact> missing;
@@ -1930,6 +1989,9 @@ class _MissingFactsCard extends StatelessWidget {
 
   /// The imported crew arrangement is one the crew section has no answer for.
   final bool keepsImportedCrew;
+
+  /// Null when there are no wheel times to use, or block times already.
+  final VoidCallback? onUseWheelTimes;
 
   @override
   Widget build(BuildContext context) {
@@ -1969,6 +2031,15 @@ class _MissingFactsCard extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: Text(note, style: small),
+            ),
+          if (onUseWheelTimes != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: NeuButton(
+                label: 'Use wheel times as block times',
+                compact: true,
+                onPressed: onUseWheelTimes,
+              ),
             ),
         ],
       ),
