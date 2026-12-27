@@ -6,6 +6,7 @@ import '../model/pilot_capacity.dart';
 import '../model/countersignature.dart';
 import '../model/instructor_presence.dart';
 import '../primitives/easa_aircraft_class.dart';
+import '../primitives/faa_aircraft_class.dart';
 import '../repository/flight_read_repository.dart';
 import 'currency_rule.dart';
 import 'evaluation_subject.dart';
@@ -881,37 +882,16 @@ bool _aircraftMatches(Aircraft flown, Aircraft reference, AircraftMatch level) {
     AircraftMatch.sameClass => sameEasaClass,
     AircraftMatch.sameTypeOrClass =>
       referenceClasses.isEmpty ? sameType : sameEasaClass,
-    AircraftMatch.sameCategory =>
-      _faaCategory(flown) == _faaCategory(reference),
+    AircraftMatch.sameCategory => faaCategory(flown) == faaCategory(reference),
     // §61.57(a): a type match only if the reference aircraft is itself
     // type-rated — tested against the actual type-rating designators, not
     // the icaoTypeDesignator fallback [sameType] uses, since this is
     // specifically about type-rating currency.
     AircraftMatch.classOrTypeIfRequired =>
       reference.typeRatingDesignator == null
-          ? _sameFaaClass(flown, reference)
+          ? faaClass(flown) == faaClass(reference)
           : flown.typeRatingDesignator == reference.typeRatingDesignator,
   };
-}
-
-/// §61.5(b)(1) has no motor-glider category: a touring motor glider is a
-/// glider.
-AircraftCategory _faaCategory(Aircraft aircraft) =>
-    aircraft.category == AircraftCategory.touringMotorGlider
-    ? AircraftCategory.glider
-    : aircraft.category;
-
-/// §61.5(b)(2)-(5). Only aeroplanes split by number of engines and by land or
-/// sea, and never by engine type or by how many more than one.
-///
-/// An amphibian is still its own class here. It is flown in either class
-/// depending on where it lands, and the app does not record that, so counting
-/// it towards one would be a guess.
-bool _sameFaaClass(Aircraft flown, Aircraft reference) {
-  if (_faaCategory(flown) != _faaCategory(reference)) return false;
-  if (flown.category != AircraftCategory.aeroplane) return true;
-  return (flown.engineCount > 1) == (reference.engineCount > 1) &&
-      flown.operatingSurface == reference.operatingSurface;
 }
 
 String _eventLabel(CountableFlightEvent event) => switch (event) {

@@ -49,7 +49,10 @@ applies_to:
 
 A lapsed record still counts as held: a pilot whose medical expired needs to see that, not have
 the row disappear. `aircraft_requires` and `aircraft_does_not_require` name an
-`AircraftQualification` and are checked against the aircraft the pilot is asking about.
+`AircraftQualification` and are checked against the class or type the pilot is asking about.
+The Currency page's choice of class or type comes from these rules: `aircraft_match` decides how
+aircraft are grouped, and an `aircraft_requires` splits a group in two
+(`lib/domain/currency/recency_group.dart`).
 `reference_class` replaces that aircraft for `aircraft_match` conditions, for a rule about a
 class rather than about a particular aeroplane (a class-rating revalidation).
 

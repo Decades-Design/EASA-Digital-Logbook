@@ -58,12 +58,14 @@ bool _anchorsResolve(Requirement requirement, List<HeldRecord> held) {
 }
 
 /// One [CurrencyLicenceSpec] per licence held, in the pilot's own order.
-/// [labels] supplies display names by jurisdiction id.
+/// [labels] supplies display names by jurisdiction id, and [referenceAircraft]
+/// what the pilot is asking about under each.
 List<CurrencyLicenceSpec> currencyLicences({
   required List<Licence> licences,
   required List<HeldRating> ratings,
   required List<CurrencyRule> rules,
   required Map<String, String> labels,
+  Map<String, Aircraft> referenceAircraft = const {},
 }) => [
   for (final (index, licence) in licences.indexed)
     CurrencyLicenceSpec(
@@ -75,6 +77,7 @@ List<CurrencyLicenceSpec> currencyLicences({
         for (final rule in rules)
           if (rule.jurisdictionId == licence.jurisdictionId) rule.id,
       ],
+      referenceAircraft: referenceAircraft[licence.jurisdictionId],
     ),
 ];
 

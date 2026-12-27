@@ -5,12 +5,14 @@ import '../logbook/flight_detail_screen.dart';
 import '../../domain/currency/applicable_rules.dart';
 import '../../domain/currency/currency_dashboard.dart';
 import '../../domain/currency/evaluation_subject.dart';
+import '../../domain/currency/recency_group.dart';
 import '../../domain/model/aircraft.dart';
 import '../../domain/model/calendar_date.dart';
 import '../../domain/model/utc_instant.dart';
 import '../../domain/pilot_record/held_qualification_records.dart';
 import '../../domain/pilot_record/medical_certificate_validity.dart';
 import '../../domain/repository/flight_read_repository.dart';
+import '../aircraft/aircraft_qualification_display.dart';
 import '../jurisdiction_display.dart';
 import '../logbook/incomplete_flights.dart';
 import '../providers/currency_providers.dart';
@@ -31,9 +33,9 @@ import 'widgets/currency_rule_card.dart';
 /// licence; below it each held licence has its own page (design 2a). Evaluates the pilot's own flights, ratings and medicals;
 /// which rules appear is each rule's own `applies_to` (`applicable_rules.dart`).
 ///
-/// Recency is asked about one aircraft at a time ("am I current to carry
-/// passengers in *this*?"), so the header names it: the one flown most
-/// recently, until the pilot picks another.
+/// Recency is asked about one class or type at a time, and the authorities
+/// group aircraft differently, so each licence's page has its own choice: the
+/// one flown most recently, until the pilot picks another.
 class CurrencyScreen extends ConsumerStatefulWidget {
   const CurrencyScreen({super.key});
 
@@ -49,8 +51,9 @@ class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
   final _pages = PageController();
   bool _heroesCollapsed = false;
 
-  /// `null` until the pilot picks one — the most recently flown is used.
-  String? _selectedRegistration;
+  /// The `RecencyGroup.key` picked under each jurisdiction. Where there is
+  /// none, the most recently flown is used.
+  final _selectedGroups = <String, String>{};
 
   @override
   void initState() {
@@ -212,13 +215,6 @@ class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
       );
     }
 
-    // Reversed, so where records of one aircraft differ the newest wins.
-    final aircraftFlown = {
-      for (final record in _flights.reversed)
-        record.aircraft.registration: record.aircraft,
-    };
-    final referenceAircraft =
-        aircraftFlown[_selectedRegistration] ?? _flights.firstOrNull?.aircraft;
     final loader = loaderAsync.requireValue;
     final heldRecords = [
       for (final rating in ratings) heldRatingHeldRecord(rating),
@@ -226,22 +222,47 @@ class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
         for (final medical in medicals)
           ...medicalCertificateHeldRecords(medical, profile.dateOfBirth),
     ];
+    final rulesInForce = loader.allInForce(_today);
+    final recency = {
+      for (final licence in licences)
+        licence.jurisdictionId: recencyGroups(
+          flown: _flights.map((record) => record.aircraft),
+          jurisdictionId: licence.jurisdictionId,
+          rules: rulesInForce,
+        ),
+    };
+    final chosen = {
+      for (final MapEntry(key: id, value: options) in recency.entries)
+        if (options.isNotEmpty)
+          id: options.firstWhere(
+            (group) => group.key == _selectedGroups[id],
+            orElse: () => options.first,
+          ),
+    };
+    final latestAircraft = _flights.first.aircraft;
     final dashboard = buildCurrencyDashboard(
       licences: currencyLicences(
         licences: licences,
         ratings: ratings,
-        rules: applicableRules(
-          loader: loader,
-          heldRecords: heldRecords,
-          referenceAircraft: referenceAircraft,
-          asOf: _today,
-        ),
+        rules: [
+          for (final id in recency.keys)
+            ...applicableRules(
+              loader: loader,
+              heldRecords: heldRecords,
+              referenceAircraft: chosen[id]?.reference ?? latestAircraft,
+              asOf: _today,
+            ).where((rule) => rule.jurisdictionId == id),
+        ],
         labels: jurisdictionLabels,
+        referenceAircraft: {
+          for (final MapEntry(key: id, value: group) in chosen.entries)
+            id: group.reference,
+        },
       ),
       loader: loader,
       subject: EvaluationSubject(
         flights: _flights,
-        referenceAircraft: referenceAircraft,
+        referenceAircraft: latestAircraft,
         heldRecords: heldRecords,
       ),
       asOf: _today,
@@ -258,25 +279,12 @@ class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
               header: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (referenceAircraft != null)
-                    _AircraftChoice(
-                      aircraft: referenceAircraft,
-                      registrations: aircraftFlown.keys.toList()..sort(),
-                      warnTailwheel:
-                          groups.any(
-                            (g) => g.jurisdictionId == 'us.faa.part61',
-                          ) &&
-                          !referenceAircraft.requiredQualifications.containsKey(
-                            'us.faa.part61',
-                          ),
-                      onChanged: (registration) =>
-                          setState(() => _selectedRegistration = registration),
-                    ),
                   const IncompleteFlightsNotice(
                     consequence: 'Not counted towards currency.',
                   ),
                   _HeroCards(
                     groups: groups,
+                    chosen: chosen,
                     asOf: _today,
                     collapsed: _heroesCollapsed,
                     onToggle: () =>
@@ -294,6 +302,15 @@ class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
                 for (final group in groups)
                   [
                     _LicenceHeading(group: group, showName: groups.length == 1),
+                    if (chosen[group.jurisdictionId] case final choice?
+                        when group.rows.any((row) => row.asksAboutClass))
+                      _RecencyChoice(
+                        chosen: choice,
+                        options: recency[group.jurisdictionId]!,
+                        onChanged: (key) => setState(
+                          () => _selectedGroups[group.jurisdictionId] = key,
+                        ),
+                      ),
                     for (final row in group.rows)
                       Padding(
                         padding: const EdgeInsets.fromLTRB(16, 0, 16, 13),
@@ -323,52 +340,86 @@ class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
   }
 }
 
-/// Which aircraft the passenger rules are answered for.
-class _AircraftChoice extends StatelessWidget {
-  const _AircraftChoice({
-    required this.aircraft,
-    required this.registrations,
-    required this.warnTailwheel,
+/// `SEP(land)`, `ASEL · Tailwheel`.
+String _groupLabel(RecencyGroup group) => [
+  group.name,
+  for (final q in group.qualifications) qualificationInfo[q]!.label,
+].join(' · ');
+
+String _registrations(List<Aircraft> aircraft) {
+  const shown = 3;
+  final names = [for (final a in aircraft.take(shown)) a.registration];
+  return aircraft.length > shown
+      ? '${names.join(', ')} and ${aircraft.length - shown} more'
+      : names.join(', ');
+}
+
+/// Which class or type the passenger rules are answered for under one licence.
+class _RecencyChoice extends StatelessWidget {
+  const _RecencyChoice({
+    required this.chosen,
+    required this.options,
     required this.onChanged,
   });
 
-  final Aircraft aircraft;
+  final RecencyGroup chosen;
 
-  /// Every aircraft flown, offered as "current in which one?".
-  final List<String> registrations;
+  /// Every class and type flown.
+  final List<RecencyGroup> options;
 
-  /// §61.57(a)(2) is stricter for a tailwheel aeroplane, and a missing key
-  /// means "never set up", not "nothing required" (see
-  /// `Aircraft.requiredQualifications`) — so the assumption is stated.
-  final bool warnTailwheel;
+  /// Called with the [RecencyGroup.key] picked.
   final ValueChanged<String> onChanged;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(20, 8, 20, 14),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        NeuDropdown<String>(
-          value: aircraft.registration,
-          label: 'Passengers in ${aircraft.registration}',
-          options: {for (final r in registrations) r: r},
-          onChanged: onChanged,
-        ),
-        if (warnTailwheel) ...[
-          const SizedBox(height: 10),
-          Text(
-            'No FAA requirements are recorded for ${aircraft.registration}, '
-            'so it is treated as not being a tailwheel aircraft. If it is '
-            'one, set that under Settings, Aircraft.',
-            style: Theme.of(
-              context,
-            ).textTheme.bodySmall?.copyWith(color: context.inkTiers.muted),
+  Widget build(BuildContext context) {
+    final small = Theme.of(
+      context,
+    ).textTheme.bodySmall?.copyWith(color: context.inkTiers.muted);
+    // Where a detail was never filled in, the grouping rests on an assumption,
+    // so that is said rather than left to look settled.
+    final notes = [
+      if (chosen.unplaced)
+        'No class or type rating is recorded for ${chosen.name}, so it is on '
+            'its own here.'
+      else if (chosen.unconfirmedClass.isNotEmpty)
+        'The engine or type rating is not recorded for '
+            '${_registrations(chosen.unconfirmedClass)}. The app is assuming '
+            '${chosen.name}.',
+      if (chosen.unconfirmedQualifications.isNotEmpty)
+        'FAA requirements are not recorded for '
+            '${_registrations(chosen.unconfirmedQualifications)}. The app is '
+            'assuming no tailwheel.',
+    ];
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          NeuDropdown<String>(
+            value: chosen.key,
+            label: 'Passengers in ${_groupLabel(chosen)}',
+            options: {for (final g in options) g.key: _groupLabel(g)},
+            onChanged: onChanged,
           ),
+          if (!chosen.unplaced) ...[
+            const SizedBox(height: 9),
+            Text(
+              'You have flown ${_registrations(chosen.aircraft)}',
+              style: small,
+            ),
+          ],
+          if (notes.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Text(
+              '${notes.join(' ')} You can change this under Settings, '
+              'Aircraft.',
+              style: small,
+            ),
+          ],
         ],
-      ],
-    ),
-  );
+      ),
+    );
+  }
 }
 
 /// Everything expired or due soon under any licence: what has lapsed first,
@@ -376,6 +427,7 @@ class _AircraftChoice extends StatelessWidget {
 class _HeroCards extends StatelessWidget {
   const _HeroCards({
     required this.groups,
+    required this.chosen,
     required this.asOf,
     required this.collapsed,
     required this.onToggle,
@@ -383,6 +435,9 @@ class _HeroCards extends StatelessWidget {
   });
 
   final List<CurrencyLicenceGroup> groups;
+
+  /// The class or type asked about, by jurisdiction id.
+  final Map<String, RecencyGroup> chosen;
   final CalendarDate asOf;
   final bool collapsed;
   final VoidCallback onToggle;
@@ -427,9 +482,12 @@ class _HeroCards extends StatelessWidget {
     Widget card((int, CurrencyLicenceGroup, CurrencyDashboardRow) entry) =>
         CurrencyHeroCard(
           row: entry.$3,
-          authority:
-              jurisdictionShortLabels[entry.$2.jurisdictionId] ??
-              entry.$2.label,
+          authority: [
+            jurisdictionShortLabels[entry.$2.jurisdictionId] ?? entry.$2.label,
+            if (chosen[entry.$2.jurisdictionId] case final group?
+                when entry.$3.asksAboutClass)
+              _groupLabel(group),
+          ].join(' · '),
           asOf: asOf,
           onTap: () => onOpenLicence(entry.$1),
         );
