@@ -2,6 +2,7 @@ import 'package:drift/drift.dart' hide isNull;
 import 'package:drift/native.dart';
 import 'package:easa_digital_log/data/database.dart';
 import '../../support/seed_sample_data.dart';
+import 'package:easa_digital_log/ui/entry/new_flight_screen.dart';
 import 'package:easa_digital_log/ui/logbook/logbook_screen.dart';
 import 'package:easa_digital_log/ui/providers/database_provider.dart';
 import 'package:easa_digital_log/ui/providers/jurisdiction_projection_providers.dart';
@@ -9,6 +10,7 @@ import 'package:easa_digital_log/ui/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import '../../support/preferences.dart';
 
 /// #56: the first widget test for this screen — proves the provider-
 /// override capability actually works against a real database, jurisdiction
@@ -36,7 +38,10 @@ void main() {
     if (seed != null) await seed(db);
 
     final container = ProviderContainer(
-      overrides: [databaseProvider.overrideWithValue(db)],
+      overrides: [
+        databaseProvider.overrideWithValue(db),
+        await preferencesOverride(),
+      ],
     );
     addTearDown(container.dispose);
     // `jurisdictionProjectionsProvider` reads the ~13MB bundled OurAirports
@@ -85,4 +90,27 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('a row slides left to offer Repeat, which opens a new entry '
+      'on the same route', (tester) async {
+    await pumpScreen(tester, seed: seedSampleData);
+    final row = find
+        .textContaining(RegExp(r'^G-ARRW · PIC$'), findRichText: true)
+        .first;
+    final repeat = find.text('Repeat').hitTestable();
+    expect(repeat, findsNothing);
+
+    await tester.drag(row, const Offset(-220, 0));
+    await tester.pumpAndSettle();
+    expect(repeat, findsOneWidget);
+    // The slide on its own opens nothing.
+    expect(find.byType(NewFlightScreen), findsNothing);
+
+    await tester.tap(repeat);
+    await tester.pumpAndSettle();
+    expect(find.byType(NewFlightScreen), findsOneWidget);
+    expect(find.text('G-ARRW'), findsOneWidget);
+    expect(find.text('EGKA'), findsNWidgets(2));
+    expect(tester.takeException(), isNull);
+  });
 }

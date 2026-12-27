@@ -1,4 +1,5 @@
 import 'package:easa_digital_log/domain/model/calendar_date.dart';
+import 'package:easa_digital_log/ui/theme/app_theme.dart';
 import 'package:easa_digital_log/ui/widgets/date_format.dart';
 import 'package:easa_digital_log/ui/widgets/licence_number_field.dart';
 import 'package:flutter/material.dart';
@@ -144,6 +145,7 @@ void main() {
     addTearDown(controller.dispose);
     await tester.pumpWidget(
       MaterialApp(
+        theme: AppTheme.light(),
         home: Material(
           child: LicenceNumberField(controller: controller, label: 'Number'),
         ),

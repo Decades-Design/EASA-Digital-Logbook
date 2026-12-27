@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../../theme/app_colors.dart';
-import 'entry_card.dart';
+import '../../theme/app_typography.dart';
+import '../../widgets/neu_field.dart';
 import 'entry_section_label.dart';
-import 'entry_value_column.dart';
+import '../../widgets/duration_text.dart';
 
-/// §2 of docs/entry-form.md. Block time (off blocks → on blocks) is the
+/// §2 of docs/entry-form.md, the lower half of the "Route and time" card. Block time (off blocks → on blocks) is the
 /// legal figure under both EASA and FAA — this is not an "air time first"
 /// mode dressed up, it's the one time figure every jurisdiction agrees on.
 ///
@@ -72,11 +73,10 @@ class TimesSection extends StatefulWidget {
 }
 
 class _TimesSectionState extends State<TimesSection> {
-  bool _airTimeExpanded = false;
   late final TextEditingController _blockController;
 
   String get _computedText =>
-      widget.blockTime != null ? _formatDuration(widget.blockTime!) : '—:—';
+      widget.blockTime != null ? formatHoursMinutes(widget.blockTime!) : '—:—';
 
   @override
   void initState() {
@@ -104,187 +104,81 @@ class _TimesSectionState extends State<TimesSection> {
     super.dispose();
   }
 
+  /// Shown only, like the block figure: the two times are what is stored.
+  String? get _airTimeText {
+    final (takeoff, landing) = (widget.takeoff, widget.landing);
+    if (takeoff == null || landing == null) return null;
+    var minutes =
+        landing.hour * 60 + landing.minute - takeoff.hour * 60 - takeoff.minute;
+    if (minutes < 0) minutes += 24 * 60; // past midnight
+    return formatHoursMinutes(Duration(minutes: minutes));
+  }
+
   @override
   Widget build(BuildContext context) {
-    final ink = context.inkTiers;
+    final muted = context.inkTiers.muted;
     final theme = Theme.of(context);
+    final ink = theme.colorScheme.onSurface;
     final overridden =
         widget.blockOverrideText?.isNotEmpty == true &&
         widget.blockOverrideText != _computedText;
+    TextStyle figure(Color color) =>
+        AppMonoText.value(color, size: 14.5, weight: FontWeight.w600);
 
-    return EntrySection(
-      label: 'Times',
-      trailing: Text(
-        'ALL TIMES ZULU',
-        style: theme.textTheme.labelSmall?.copyWith(
-          color: ink.faint,
-          letterSpacing: 0.6,
-        ),
+    Widget time(String label, TimeOfDay? value, VoidCallback onTap) => NeuField(
+      label: label,
+      onTap: onTap,
+      child: Text(
+        value == null ? '--:--' : '${_formatTimeOfDay(value)}Z',
+        style: figure(value == null ? muted : ink),
       ),
-      child: EntryCard(
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 4),
-        child: Column(
+    );
+
+    return EntryGrid(
+      columns: 3,
+      children: [
+        time(widget.startLabel, widget.offBlocks, widget.onTapOffBlocks),
+        time(widget.endLabel, widget.onBlocks, widget.onTapOnBlocks),
+        NeuTextField(
+          label: 'Block',
+          controller: _blockController,
+          mono: true,
+          onChanged: widget.onBlockOverrideChanged,
+          below: Text(
+            overridden ? 'was $_computedText' : 'computed',
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: overridden
+                  ? context.semanticColors.currencyWarning
+                  : muted,
+            ),
+          ),
+        ),
+        time('Take-off', widget.takeoff, widget.onTapTakeoff),
+        time('Landing', widget.landing, widget.onTapLanding),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: EntryValueColumn(
-                    label: widget.startLabel,
-                    value: widget.offBlocks != null
-                        ? '${_formatTimeOfDay(widget.offBlocks!)}Z'
-                        : '--:--',
-                    placeholder: widget.offBlocks == null,
-                    onTap: widget.onTapOffBlocks,
-                  ),
-                ),
-                Expanded(
-                  child: EntryValueColumn(
-                    label: widget.endLabel,
-                    value: widget.onBlocks != null
-                        ? '${_formatTimeOfDay(widget.onBlocks!)}Z'
-                        : '--:--',
-                    placeholder: widget.onBlocks == null,
-                    onTap: widget.onTapOnBlocks,
-                  ),
-                ),
-                Container(
-                  padding: const EdgeInsets.only(left: 12),
-                  // Wide enough that a two-digit-hour block time ("15:19")
-                  // never gets clipped by the single-line TextField's
-                  // internal horizontal scroll — 74px cut the trailing
-                  // digit off on a real device (only single-digit hours
-                  // happened to fit in testing).
-                  width: 96,
-                  decoration: BoxDecoration(
-                    border: Border(
-                      left: BorderSide(
-                        color: Theme.of(context).colorScheme.outlineVariant,
-                      ),
-                    ),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'BLOCK',
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: ink.faint,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      TextField(
-                        controller: _blockController,
-                        onChanged: widget.onBlockOverrideChanged,
-                        style: TextStyle(
-                          fontFamily: 'IBM Plex Mono',
-                          fontWeight: FontWeight.w600,
-                          fontSize: 19,
-                          color: overridden
-                              ? theme.colorScheme.primary
-                              : theme.colorScheme.onSurface,
-                        ),
-                        decoration: const InputDecoration(
-                          isDense: true,
-                          border: InputBorder.none,
-                          enabledBorder: InputBorder.none,
-                          focusedBorder: InputBorder.none,
-                          contentPadding: EdgeInsets.zero,
-                        ),
-                      ),
-                      Text(
-                        overridden ? 'override · $_computedText' : 'computed',
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          fontSize: 10,
-                          color: overridden
-                              ? context.semanticColors.currencyWarning
-                              : ink.faint,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+            Text(
+              'Air time',
+              style: theme.textTheme.labelMedium?.copyWith(color: muted),
             ),
-            const SizedBox(height: 10),
-            const EntryCardDivider(),
-            InkWell(
-              onTap: () => setState(() => _airTimeExpanded = !_airTimeExpanded),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 10),
-                child: Row(
-                  children: [
-                    AnimatedRotation(
-                      turns: _airTimeExpanded ? 0.25 : 0,
-                      duration: const Duration(milliseconds: 150),
-                      child: Icon(
-                        Icons.chevron_right,
-                        size: 18,
-                        color: ink.muted,
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      'Air time',
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: ink.medium,
-                      ),
-                    ),
-                    Expanded(
-                      child: Text(
-                        'optional · not logged as total',
-                        textAlign: TextAlign.right,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: ink.faint,
-                        ),
-                      ),
-                    ),
-                  ],
+            const SizedBox(height: 6),
+            SizedBox(
+              height: 46,
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  _airTimeText ?? '—:—',
+                  style: figure(_airTimeText == null ? muted : ink),
                 ),
               ),
             ),
-            if (_airTimeExpanded)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: EntryValueColumn(
-                        label: 'Take-off',
-                        value: widget.takeoff != null
-                            ? '${_formatTimeOfDay(widget.takeoff!)}Z'
-                            : '--:--',
-                        placeholder: widget.takeoff == null,
-                        onTap: widget.onTapTakeoff,
-                      ),
-                    ),
-                    Expanded(
-                      child: EntryValueColumn(
-                        label: 'Landing',
-                        value: widget.landing != null
-                            ? '${_formatTimeOfDay(widget.landing!)}Z'
-                            : '--:--',
-                        placeholder: widget.landing == null,
-                        onTap: widget.onTapLanding,
-                      ),
-                    ),
-                    const Expanded(child: SizedBox()),
-                  ],
-                ),
-              ),
           ],
         ),
-      ),
+      ],
     );
   }
 }
 
 String _formatTimeOfDay(TimeOfDay t) =>
     '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
-
-String _formatDuration(Duration d) {
-  final hours = d.inHours;
-  final minutes = d.inMinutes.remainder(60).abs();
-  return '$hours:${minutes.toString().padLeft(2, '0')}';
-}

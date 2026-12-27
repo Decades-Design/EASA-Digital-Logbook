@@ -22,6 +22,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../support/preferences.dart';
+
 /// Imported entries that lack required facts, from the import preview to the
 /// draft they become. Uses the Garmin fixtures; row numbers are lines in
 /// `logbook_entries_sample.csv`.
@@ -89,6 +91,7 @@ void main() {
       ProviderScope(
         overrides: [
           databaseProvider.overrideWithValue(db),
+          await preferencesOverride(),
           allFlightRecordsProvider.overrideWith((ref) => <FlightRecord>[]),
         ],
         child: MaterialApp(
@@ -305,7 +308,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Delete'));
     await tester.pumpAndSettle();
-    expect(find.byType(ListTile), findsNWidgets(count - 1));
+    expect(find.byType(IncompleteFlightCard), findsNWidgets(count - 1));
   });
 
   test('RequiredFact.crew is reported when the source names no role', () {

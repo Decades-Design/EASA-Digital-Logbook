@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../theme/app_colors.dart';
 import 'counter_stepper.dart';
-import 'entry_card.dart';
 import 'entry_section_label.dart';
 
 /// §5 of docs/entry-form.md: take-offs and landings are four independent
@@ -27,6 +25,8 @@ class CountersSection extends StatelessWidget {
     required this.showFullStop,
     required this.fullStop,
     required this.onChangeFullStop,
+    required this.holdingProceduresCount,
+    required this.onChangeHoldingProcedures,
   });
 
   final int takeoffsDay;
@@ -45,159 +45,59 @@ class CountersSection extends StatelessWidget {
   final int fullStop;
   final ValueChanged<int> onChangeFullStop;
 
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final ink = context.inkTiers;
+  final int holdingProceduresCount;
+  final ValueChanged<int> onChangeHoldingProcedures;
 
-    return EntrySection(
-      label: 'Your take-offs and landings',
-      child: EntryCard(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+  @override
+  Widget build(BuildContext context) => EntrySection(
+    label: 'Take-offs and landings',
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        EntryGrid(
           children: [
-            Row(
-              children: [
-                const Expanded(flex: 3, child: SizedBox()),
-                Expanded(
-                  flex: 5,
-                  child: Text(
-                    'DAY',
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: ink.faint,
-                    ),
-                  ),
-                ),
-                Expanded(
-                  flex: 5,
-                  child: Text(
-                    'NIGHT',
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: ink.faint,
-                    ),
-                  ),
-                ),
-              ],
+            CounterStepper(
+              title: 'Day take-offs',
+              label: 'day take-offs',
+              value: takeoffsDay,
+              onChanged: onChangeTakeoffsDay,
             ),
-            const SizedBox(height: 6),
-            _CounterRow(
-              label: 'Take-offs',
-              dayValue: takeoffsDay,
-              nightValue: takeoffsNight,
-              onDayChanged: onChangeTakeoffsDay,
-              onNightChanged: onChangeTakeoffsNight,
+            CounterStepper(
+              title: 'Night take-offs',
+              label: 'night take-offs',
+              value: takeoffsNight,
+              onChanged: onChangeTakeoffsNight,
             ),
-            const SizedBox(height: 8),
-            _CounterRow(
-              label: 'Landings',
-              dayValue: landingsDay,
-              nightValue: landingsNight,
-              onDayChanged: onChangeLandingsDay,
-              onNightChanged: onChangeLandingsNight,
+            CounterStepper(
+              title: 'Day landings',
+              label: 'day landings',
+              value: landingsDay,
+              onChanged: onChangeLandingsDay,
             ),
-            if (showFullStop) ...[
-              const SizedBox(height: 10),
-              const EntryCardDivider(),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text.rich(
-                      TextSpan(
-                        children: [
-                          const TextSpan(text: 'of which full-stop '),
-                          TextSpan(
-                            text: 'FAA night',
-                            style: TextStyle(color: ink.faint),
-                          ),
-                        ],
-                      ),
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: ink.medium,
-                      ),
-                    ),
-                  ),
-                  CounterStepper(
-                    width: 128,
-                    value: fullStop,
-                    label: 'full-stop landings',
-                    onIncrement: () => onChangeFullStop(fullStop + 1),
-                    onDecrement: fullStop > 0
-                        ? () => onChangeFullStop(fullStop - 1)
-                        : null,
-                  ),
-                ],
+            CounterStepper(
+              title: 'Night landings',
+              label: 'night landings',
+              value: landingsNight,
+              onChanged: onChangeLandingsNight,
+            ),
+            if (showFullStop)
+              CounterStepper(
+                title: 'Full-stop (FAA night)',
+                label: 'full-stop landings',
+                value: fullStop,
+                onChanged: onChangeFullStop,
               ),
-            ],
-            const SizedBox(height: 9),
-            Text(
-              'Counted as landings you flew, not landings the aircraft '
-              'made.',
-              style: theme.textTheme.bodySmall?.copyWith(color: ink.faint),
+            CounterStepper(
+              title: 'Holds',
+              label: 'holding procedures',
+              value: holdingProceduresCount,
+              onChanged: onChangeHoldingProcedures,
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _CounterRow extends StatelessWidget {
-  const _CounterRow({
-    required this.label,
-    required this.dayValue,
-    required this.nightValue,
-    required this.onDayChanged,
-    required this.onNightChanged,
-  });
-
-  final String label;
-  final int dayValue;
-  final int nightValue;
-  final ValueChanged<int> onDayChanged;
-  final ValueChanged<int> onNightChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Row(
-      children: [
-        Expanded(
-          flex: 3,
-          child: Text(label, style: theme.textTheme.bodyMedium),
-        ),
-        Expanded(
-          flex: 5,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: CounterStepper(
-              value: dayValue,
-              label: 'day ${label.toLowerCase()}',
-              onIncrement: () => onDayChanged(dayValue + 1),
-              onDecrement: dayValue > 0
-                  ? () => onDayChanged(dayValue - 1)
-                  : null,
-            ),
-          ),
-        ),
-        Expanded(
-          flex: 5,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: CounterStepper(
-              value: nightValue,
-              label: 'night ${label.toLowerCase()}',
-              onIncrement: () => onNightChanged(nightValue + 1),
-              onDecrement: nightValue > 0
-                  ? () => onNightChanged(nightValue - 1)
-                  : null,
-            ),
-          ),
-        ),
+        const SizedBox(height: 12),
+        const EntryHint('Count the landings you flew.'),
       ],
-    );
-  }
+    ),
+  );
 }

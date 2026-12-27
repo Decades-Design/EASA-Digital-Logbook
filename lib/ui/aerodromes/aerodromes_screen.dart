@@ -13,6 +13,7 @@ import '../providers/pilot_profile_providers.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
 import '../widgets/large_title_scaffold.dart';
+import '../widgets/neu.dart';
 
 enum _AeroTab { map, list }
 
@@ -104,100 +105,34 @@ class _Header extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
+      padding: const EdgeInsets.fromLTRB(8, 4, 20, 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          InkWell(
-            onTap: () => Navigator.of(context).pop(),
-            borderRadius: BorderRadius.circular(6),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.chevron_left, size: 20, color: scheme.primary),
-                  Text(
-                    'Totals',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: scheme.primary,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ],
-              ),
-            ),
+          // Reached from Totals and from Settings, so it does not name either.
+          TextButton.icon(
+            onPressed: () => Navigator.of(context).pop(),
+            icon: const Icon(Icons.chevron_left, size: 24),
+            label: const Text('Back'),
           ),
-          const SizedBox(height: 2),
           Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                'Aerodromes',
-                style: theme.textTheme.displaySmall?.copyWith(fontSize: 27),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  'Aerodromes',
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.displaySmall?.copyWith(fontSize: 27),
+                ),
               ),
-              _AeroTabSwitch(selected: tab, onChanged: onTabChanged),
+              NeuSegmented<_AeroTab>(
+                value: tab,
+                options: const {_AeroTab.map: 'Map', _AeroTab.list: 'List'},
+                onChanged: onTabChanged,
+              ),
             ],
           ),
-        ],
-      ),
-    );
-  }
-}
-
-class _AeroTabSwitch extends StatelessWidget {
-  const _AeroTabSwitch({required this.selected, required this.onChanged});
-
-  final _AeroTab selected;
-  final ValueChanged<_AeroTab> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    const labels = {_AeroTab.map: 'Map', _AeroTab.list: 'List'};
-    return Container(
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerLowest,
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (final entry in labels.entries)
-            InkWell(
-              onTap: () => onChanged(entry.key),
-              borderRadius: BorderRadius.circular(6),
-              child: Container(
-                width: 54,
-                padding: const EdgeInsets.symmetric(vertical: 6),
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: entry.key == selected ? scheme.surface : null,
-                  borderRadius: BorderRadius.circular(6),
-                  boxShadow: entry.key == selected
-                      ? [
-                          BoxShadow(
-                            color: scheme.onSurface.withValues(alpha: 0.14),
-                            blurRadius: 3,
-                            offset: const Offset(0, 1),
-                          ),
-                        ]
-                      : null,
-                ),
-                child: Text(
-                  entry.value,
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: scheme.onSurface,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ),
         ],
       ),
     );
@@ -239,55 +174,57 @@ class _MapTab extends StatelessWidget {
     return Stack(
       children: [
         Positioned.fill(
-          child: Container(
-            color: scheme.surfaceContainerLowest,
-            child: Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 34,
-                    height: 34,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: ink.faint,
-                        width: 1.5,
-                        style: BorderStyle.solid,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
+            child: NeuWell(
+              radius: 22,
+              child: Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: ink.faint,
+                          width: 1.5,
+                          style: BorderStyle.solid,
+                        ),
+                      ),
+                      child: Center(
+                        child: Container(
+                          width: 8,
+                          height: 8,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: ink.faint,
+                          ),
+                        ),
                       ),
                     ),
-                    child: Center(
-                      child: Container(
-                        width: 8,
-                        height: 8,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
+                    const SizedBox(height: 9),
+                    Text(
+                      'Map not available yet',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        color: ink.muted,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 40),
+                      child: Text(
+                        'Every aerodrome you have visited will be plotted here. '
+                        'The list has them now.',
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.labelSmall?.copyWith(
                           color: ink.faint,
                         ),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 9),
-                  Text(
-                    'Map placeholder',
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      color: ink.muted,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 40),
-                    child: Text(
-                      'Full-bleed map with every visited aerodrome plotted, '
-                      'pin size by visits, tap a pin for its flights — '
-                      'planned once a mapping package is added.',
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: ink.faint,
-                      ),
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -296,20 +233,8 @@ class _MapTab extends StatelessWidget {
           left: 16,
           right: 16,
           bottom: 14,
-          child: Container(
-            padding: const EdgeInsets.fromLTRB(15, 13, 15, 13),
-            decoration: BoxDecoration(
-              color: scheme.surface,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: scheme.outlineVariant),
-              boxShadow: [
-                BoxShadow(
-                  color: scheme.onSurface.withValues(alpha: 0.16),
-                  blurRadius: 22,
-                  offset: const Offset(0, 8),
-                ),
-              ],
-            ),
+          child: NeuCard(
+            depth: NeuDepth.large,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -479,39 +404,28 @@ class _ListTab extends StatelessWidget {
         : ranked.length.clamp(0, _collapsedRowCount);
 
     return ListView(
+      padding: const EdgeInsets.fromLTRB(14, 0, 14, 28),
       children: [
-        Container(
-          color: theme.colorScheme.surfaceContainerLowest,
-          padding: const EdgeInsets.fromLTRB(20, 9, 20, 8),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'MOST VISITED',
-                  style: AppMonoText.tag(
-                    ink.muted,
-                  ).copyWith(letterSpacing: 1.1),
-                ),
-              ),
-              Text('VISITS', style: AppMonoText.tag(ink.faint)),
-            ],
-          ),
+        SectionCaps(
+          'MOST VISITED',
+          padding: const EdgeInsets.fromLTRB(10, 10, 10, 12),
+          trailing: Text('VISITS', style: AppMonoText.tag(ink.muted)),
         ),
-        const _Divider(),
-        for (var i = 0; i < visibleCount; i++) ...[
-          _AerodromeRow(
-            visit: ranked[i],
-            isHomeBase: ranked[i].icao == homeBaseIcao,
-            isFurthest: ranked[i].icao == furthest?.icao,
-            furthestNm: furthest?.nm,
+        for (var i = 0; i < visibleCount; i++)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 11),
+            child: _AerodromeRow(
+              visit: ranked[i],
+              isHomeBase: ranked[i].icao == homeBaseIcao,
+              isFurthest: ranked[i].icao == furthest?.icao,
+              furthestNm: furthest?.nm,
+            ),
           ),
-          const _Divider(),
-        ],
         if (!showAll && ranked.length > _collapsedRowCount)
           InkWell(
             onTap: onShowAll,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
@@ -531,7 +445,6 @@ class _ListTab extends StatelessWidget {
               ),
             ),
           ),
-        const SizedBox(height: 24),
       ],
     );
   }
@@ -562,8 +475,9 @@ class _AerodromeRow extends StatelessWidget {
         'furthest ${furthestNm!.round()} nm',
     ].join(' · ');
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 11),
+    return NeuCard(
+      radius: 18,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: Row(
         children: [
           Expanded(
@@ -602,12 +516,4 @@ class _AerodromeRow extends StatelessWidget {
       ),
     );
   }
-}
-
-class _Divider extends StatelessWidget {
-  const _Divider();
-
-  @override
-  Widget build(BuildContext context) =>
-      Divider(height: 1, color: Theme.of(context).colorScheme.outlineVariant);
 }

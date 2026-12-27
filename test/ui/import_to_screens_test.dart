@@ -19,9 +19,12 @@ import 'package:easa_digital_log/ui/providers/flight_records_providers.dart';
 import 'package:easa_digital_log/ui/providers/jurisdiction_providers.dart';
 import 'package:easa_digital_log/ui/theme/app_theme.dart';
 import 'package:easa_digital_log/ui/totals/totals_screen.dart';
+import 'package:easa_digital_log/ui/widgets/duration_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../support/preferences.dart';
 
 /// An imported logbook has to show up without being exported first: imports
 /// are stored as drafts, and Totals used to count committed flights only.
@@ -71,7 +74,10 @@ void main() {
       );
 
       final container = ProviderContainer(
-        overrides: [databaseProvider.overrideWithValue(db)],
+        overrides: [
+          databaseProvider.overrideWithValue(db),
+          await preferencesOverride(),
+        ],
       );
       addTearDown(container.dispose);
       await tester.runAsync(() async {
@@ -97,11 +103,11 @@ void main() {
       final total = FlightDuration.sum([
         for (final row in rows) row.flight.blockTime,
       ]);
-      expect(find.text(total.toHoursMinutes()), findsWidgets);
+      expect(find.text(total.text), findsWidgets);
       expect(tester.takeException(), isNull);
 
       await show(const NewFlightScreen());
-      await tester.tap(find.text('Change aircraft'));
+      await tester.tap(find.byTooltip('Change aircraft'));
       await tester.pumpAndSettle();
       for (final registration in {
         for (final row in rows) row.aircraft.registration,
@@ -126,7 +132,10 @@ void main() {
       ),
     );
     final container = ProviderContainer(
-      overrides: [databaseProvider.overrideWithValue(db)],
+      overrides: [
+        databaseProvider.overrideWithValue(db),
+        await preferencesOverride(),
+      ],
     );
     addTearDown(container.dispose);
 

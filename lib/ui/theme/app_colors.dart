@@ -1,99 +1,63 @@
 import 'package:flutter/material.dart';
 
 /// Raw palette values, kept private so every screen goes through
-/// [ColorScheme] / [AppSemanticColors] rather than reaching for a hex code
-/// directly.
+/// [ColorScheme], [AppSemanticColors] or [AppSurfaces] rather than reaching for
+/// a hex code directly.
 ///
-/// "Twilight" palette — replaces the M4 warm-paper theme. Almost every hard
-/// problem in this app is a day/night problem (civil twilight, FAA night
-/// windows, night landings, night passenger recency), so the brand is
-/// twilight: a deep indigo night and a warm ochre day, one hue each, on
-/// near-neutral greys. Values are converted from the OKLCH swatches in the
-/// "Flight Logbook - App Design" doc (Claude Design project
-/// 513e7fc3-e41a-40ea-b3a5-f16f086d15f8, section 1a) via the standard
-/// OKLab/sRGB matrices — see memory (twilight-palette-oklch-source) for the
-/// swatch list. No dark-mode 1b mock exists; dark values not directly
-/// sampled from a swatch (badge/banner surfaces) are relit by hand from the
-/// same hue/chroma family rather than guessed from scratch.
+/// "Neumorphic" palette: one flat blue-grey surface that everything is raised
+/// from or pressed into, with an indigo-to-violet accent. Values come from the
+/// app redesign, light and dark; oklch() swatches there are converted to sRGB.
 class _Palette {
-  // Night — indigo. The one accent hue, but *not* the one exact value
-  // across light/dark: #67's contrast audit found the light-mode value
-  // (nightPrimary) at only 2.88:1 against the dark surface — well under
-  // WCAG AA's 4.5:1 for text — because it was never re-tuned for a dark
-  // background, only originally sampled against the light-mode swatch.
-  // nightPrimaryDark is a lightened tint of the same hue, used only by
-  // buildDarkColorScheme(): white-on-it (button fill) is 4.75:1, and it
-  // reads 3.78:1 directly on the dark surface (the "large text/UI
-  // component" AA threshold — see that function's own note on why small
-  // plain-text accent labels are the one case this doesn't fully clear).
-  static const nightPrimary = Color(0xFF325AC2);
-  static const nightPrimaryDark = Color(0xFF4A6ECF);
-  static const nightPressed = Color(0xFF142C6F);
+  static const surfaceLight = Color(0xFFE4E9F2);
+  static const surfaceDark = Color(0xFF222736);
 
-  // Day — ochre. Secondary accent, also constant across modes.
-  static const daySecondary = Color(0xFFB86B00);
+  /// Dark mode seats the screen header and the navigation bar in darker bands.
+  static const headerDark = Color(0xFF0F131A);
+  static const navDark = Color(0xFF14171F);
 
-  // Light neutrals.
-  static const paperLight = Color(0xFFEFF0F3);
-  static const surfaceLight = Color(0xFFF5F7FA);
-  static const inkLight = Color(0xFF1C202A);
-  static const inkMediumLight = Color(0xFF424853);
-  static const inkMutedLight = Color(0xFF6C7079);
-  // #67: darkened from the original #878B92 (3.19:1 against surfaceLight,
-  // 3.00:1 against paperLight — both under WCAG AA's 4.5:1 for text this
-  // tier is actually used for, e.g. row captions and hint text, not just
-  // large/decorative text). This value clears 4.5:1 against both.
-  static const inkFaintLight = Color(0xFF686C74);
-  static const borderLight = Color(0xFFDDE0E5);
-  static const borderStrongLight = Color(0xFFC7CBD2);
+  static const accentLight = Color(0xFF4338CA);
+  static const accentEndLight = Color(0xFF6D28D9);
+  static const accentDark = Color(0xFFA5B1FF);
+  static const accentEndDark = Color(0xFFC9A8FF);
+  static const onAccentDark = Color(0xFF141833);
 
-  // Dark neutrals — near-black indigo rather than pure black, so the same
-  // hue family carries into dark mode.
-  static const paperDark = Color(0xFF0A0C11);
-  static const surfaceDark = Color(0xFF14171E);
-  static const inkDark = Color(0xFFF0F2F6);
-  static const inkMediumDark = Color(0xFFB9BEC7);
-  static const inkMutedDark = Color(0xFFA1A5AC);
-  static const inkFaintDark = Color(0xFF8F929A);
-  static const borderDark = Color(0xFF2A2E36);
-  static const borderStrongDark = Color(0xFF3A3F49);
+  static const linkLight = Color(0xFF325AC2);
+  static const linkDark = Color(0xFF79A1FC);
 
-  // Divergence ("MISMATCH" chip) — same ochre family as attention; the new
-  // design doesn't give jurisdiction divergence a separate hue from
-  // "needs attention".
-  static const divergenceLight = Color(0xFF733E00);
-  static const divergenceSurfaceLight = Color(0xFFFFE7C7);
-  static const divergenceDark = Color(0xFFE3B47D);
-  static const divergenceSurfaceDark = Color(0xFF3F2810);
+  static const inkLight = Color(0xFF1C2641);
+  static const inkMediumLight = Color(0xFF333E5C);
+  static const inkMutedLight = Color(0xFF4A5573);
+  // Lightest ink that still clears WCAG AA's 4.5:1 on [surfaceLight] (#67).
+  static const inkFaintLight = Color(0xFF59637F);
 
-  // Attention/currency warning — DRAFT/UNSIGNED badges and the "N flights
-  // need attention" banner. Ochre, same family as divergence above.
-  static const currencyLight = Color(0xFF733E00);
-  static const currencySurfaceLight = Color(0xFFFFE7C7);
-  static const currencyDark = Color(0xFFE3B47D);
-  static const currencySurfaceDark = Color(0xFF3F2810);
+  static const inkDark = Color(0xFFEEF0F8);
+  static const inkMediumDark = Color(0xFFD5DAEA);
+  static const inkMutedDark = Color(0xFFB6BED6);
+  static const inkFaintDark = Color(0xFF9FA8C4);
 
-  // Neutral badge (e.g. "IFR") — flat grey chip, no hue.
-  static const neutralBadgeTextLight = Color(0xFF595E66);
-  static const neutralBadgeSurfaceLight = Color(0xFFEDF0F6);
-  static const neutralBadgeBorderLight = Color(0xFFDBDEE5);
-  static const neutralBadgeTextDark = Color(0xFFB4B7BF);
-  static const neutralBadgeSurfaceDark = Color(0xFF21242B);
-  static const neutralBadgeBorderDark = Color(0xFF343840);
+  static const edgeLight = Color(0xFF75809F);
+  static const edgeDark = Color(0xFF7E89AB);
 
-  // Night badge (the "NIGHT" tag on a flight row) — a dark indigo chip that
-  // reads the same on a light or dark page background.
+  static const warnTextLight = Color(0xFF6B3A00);
+  static const warnSurfaceLight = Color(0xFFFFEFD5);
+  static const warnEdgeLight = Color(0xFFB86B00);
+  static const warnTextDark = Color(0xFFFFD999);
+  static const warnSurfaceDark = Color(0xFF3A3228);
+  static const warnEdgeDark = Color(0xFFEEBA70);
+
+  static const badLight = Color(0xFFB71824);
+  static const badDark = Color(0xFFFB817A);
+  static const okLight = Color(0xFF00774B);
+  static const okDark = Color(0xFF5DC291);
+  static const okTextLight = Color(0xFF005C39);
+  static const okSurfaceLight = Color(0xFFD3F0E0);
+  static const okSurfaceDark = Color(0xFF20382F);
+
+  // Night badge: a dark indigo chip that reads the same on a light or dark
+  // page background.
   static const nightBadgeText = Color(0xFFE1E8F6);
   static const nightBadgeSurface = Color(0xFF1F2D4C);
-
-  // "OVERRIDDEN" marker — a manually-entered value overriding what the
-  // rule engine would otherwise compute. Indigo, distinct from the
-  // primary accent so it reads as a marker rather than a link/action.
-  static const overriddenTextLight = Color(0xFF264698);
-  static const overriddenTextDark = Color(0xFF80A3F0);
-
-  static const errorLight = Color(0xFFBD3838);
-  static const errorDark = Color(0xFFF07F77);
+  static const nightBadgeSurfaceDark = Color(0xFF34477A);
 }
 
 /// Colour roles that Material's [ColorScheme] doesn't have a slot for —
@@ -144,37 +108,36 @@ class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
   /// Text colour for the "NIGHT" tag.
   final Color nightBadgeText;
 
-  /// Background for the "NIGHT" tag — a dark indigo chip that reads the
-  /// same regardless of page background, so it isn't themed per mode.
+  /// Background for the "NIGHT" tag, an indigo chip in both modes.
   final Color nightBadgeSurface;
 
   /// Text/marker colour for a manually-overridden derived value.
   final Color overriddenText;
 
   static const light = AppSemanticColors(
-    divergence: _Palette.divergenceLight,
-    divergenceSurface: _Palette.divergenceSurfaceLight,
-    currencyWarning: _Palette.currencyLight,
-    currencyWarningSurface: _Palette.currencySurfaceLight,
-    neutralBadgeText: _Palette.neutralBadgeTextLight,
-    neutralBadgeSurface: _Palette.neutralBadgeSurfaceLight,
-    neutralBadgeBorder: _Palette.neutralBadgeBorderLight,
+    divergence: _Palette.warnTextLight,
+    divergenceSurface: _Palette.warnSurfaceLight,
+    currencyWarning: _Palette.warnTextLight,
+    currencyWarningSurface: _Palette.warnSurfaceLight,
+    neutralBadgeText: _Palette.inkMutedLight,
+    neutralBadgeSurface: _Palette.surfaceLight,
+    neutralBadgeBorder: _Palette.edgeLight,
     nightBadgeText: _Palette.nightBadgeText,
     nightBadgeSurface: _Palette.nightBadgeSurface,
-    overriddenText: _Palette.overriddenTextLight,
+    overriddenText: _Palette.accentLight,
   );
 
   static const dark = AppSemanticColors(
-    divergence: _Palette.divergenceDark,
-    divergenceSurface: _Palette.divergenceSurfaceDark,
-    currencyWarning: _Palette.currencyDark,
-    currencyWarningSurface: _Palette.currencySurfaceDark,
-    neutralBadgeText: _Palette.neutralBadgeTextDark,
-    neutralBadgeSurface: _Palette.neutralBadgeSurfaceDark,
-    neutralBadgeBorder: _Palette.neutralBadgeBorderDark,
+    divergence: _Palette.warnTextDark,
+    divergenceSurface: _Palette.warnSurfaceDark,
+    currencyWarning: _Palette.warnTextDark,
+    currencyWarningSurface: _Palette.warnSurfaceDark,
+    neutralBadgeText: _Palette.inkMutedDark,
+    neutralBadgeSurface: _Palette.surfaceDark,
+    neutralBadgeBorder: _Palette.edgeDark,
     nightBadgeText: _Palette.nightBadgeText,
-    nightBadgeSurface: _Palette.nightBadgeSurface,
-    overriddenText: _Palette.overriddenTextDark,
+    nightBadgeSurface: _Palette.nightBadgeSurfaceDark,
+    overriddenText: _Palette.accentDark,
   );
 
   @override
@@ -253,51 +216,49 @@ extension AppSemanticColorsContext on BuildContext {
 }
 
 ColorScheme buildLightColorScheme() => const ColorScheme.light(
-  primary: _Palette.nightPrimary,
+  primary: _Palette.accentLight,
   onPrimary: Colors.white,
-  primaryContainer: _Palette.nightPrimary,
+  primaryContainer: _Palette.accentLight,
   onPrimaryContainer: Colors.white,
-  secondary: _Palette.daySecondary,
+  secondary: _Palette.warnEdgeLight,
   onSecondary: Colors.white,
   surface: _Palette.surfaceLight,
   onSurface: _Palette.inkLight,
-  surfaceContainerLowest: _Palette.paperLight,
-  surfaceContainerLow: _Palette.paperLight,
+  surfaceContainerLowest: _Palette.surfaceLight,
+  surfaceContainerLow: _Palette.surfaceLight,
   surfaceContainer: _Palette.surfaceLight,
   surfaceContainerHigh: _Palette.surfaceLight,
+  surfaceContainerHighest: Color(0xFFD5DBE8),
   onSurfaceVariant: _Palette.inkMutedLight,
-  outline: _Palette.borderStrongLight,
-  outlineVariant: _Palette.borderLight,
-  error: _Palette.errorLight,
+  outline: _Palette.edgeLight,
+  outlineVariant: Color(0xFFCBD2E0),
+  error: _Palette.badLight,
   onError: Colors.white,
-  inversePrimary: _Palette.nightPressed,
+  inversePrimary: _Palette.accentDark,
 );
 
 ColorScheme buildDarkColorScheme() => const ColorScheme.dark(
-  // #67: nightPrimaryDark, not nightPrimary — see that constant's own
-  // dartdoc. `primary` is read directly as a text/icon colour all over
-  // this app (jurisdiction dropdown, "Edit"/"History"/"Duplicate",
-  // "Filters", link-style rows), not only as a filled-button background,
-  // so it needs to hold up against the dark *surface*, not just behind
-  // white button text.
-  primary: _Palette.nightPrimaryDark,
-  onPrimary: Colors.white,
-  primaryContainer: _Palette.nightPrimaryDark,
-  onPrimaryContainer: Colors.white,
-  secondary: _Palette.daySecondary,
-  onSecondary: Colors.white,
+  // Lightened for dark mode: `primary` is read as a text and icon colour all
+  // over the app, so it has to hold up against the dark surface (#67).
+  primary: _Palette.accentDark,
+  onPrimary: _Palette.onAccentDark,
+  primaryContainer: _Palette.accentDark,
+  onPrimaryContainer: _Palette.onAccentDark,
+  secondary: _Palette.warnEdgeDark,
+  onSecondary: _Palette.onAccentDark,
   surface: _Palette.surfaceDark,
   onSurface: _Palette.inkDark,
-  surfaceContainerLowest: _Palette.paperDark,
-  surfaceContainerLow: _Palette.paperDark,
+  surfaceContainerLowest: _Palette.surfaceDark,
+  surfaceContainerLow: _Palette.surfaceDark,
   surfaceContainer: _Palette.surfaceDark,
-  surfaceContainerHigh: _Palette.surfaceDark,
+  surfaceContainerHigh: Color(0xFF2A3042),
+  surfaceContainerHighest: Color(0xFF394057),
   onSurfaceVariant: _Palette.inkMutedDark,
-  outline: _Palette.borderStrongDark,
-  outlineVariant: _Palette.borderDark,
-  error: _Palette.errorDark,
-  onError: _Palette.paperDark,
-  inversePrimary: _Palette.nightPrimary,
+  outline: _Palette.edgeDark,
+  outlineVariant: Color(0xFF394057),
+  error: _Palette.badDark,
+  onError: _Palette.onAccentDark,
+  inversePrimary: _Palette.accentLight,
 );
 
 /// The muted/faint ink tiers sit outside [ColorScheme]'s roles too — expose
@@ -349,4 +310,135 @@ class AppInkTiers extends ThemeExtension<AppInkTiers> {
 
 extension AppInkTiersContext on BuildContext {
   AppInkTiers get inkTiers => Theme.of(this).extension<AppInkTiers>()!;
+}
+
+/// What the neumorphic surfaces are drawn with: the two shadow colours, the
+/// accent gradient, and the status colours that carry a currency verdict.
+/// `widgets/neu.dart` is the only place that turns these into shadows.
+@immutable
+class AppSurfaces extends ThemeExtension<AppSurfaces> {
+  const AppSurfaces({
+    required this.header,
+    required this.nav,
+    required this.highlight,
+    required this.shadow,
+    required this.hairline,
+    required this.edge,
+    required this.track,
+    required this.tick,
+    required this.accentStart,
+    required this.accentEnd,
+    required this.onAccent,
+    required this.fabStart,
+    required this.fabEnd,
+    required this.link,
+    required this.selected,
+    required this.warningEdge,
+    required this.bad,
+    required this.warn,
+    required this.ok,
+    required this.okText,
+    required this.okSurface,
+  });
+
+  /// Behind a tab's title. The page colour in light mode, a darker band in dark.
+  final Color header;
+  final Color nav;
+
+  /// Light from the top left, and the shade it leaves at the bottom right.
+  final Color highlight;
+  final Color shadow;
+
+  /// Rules between rows inside a card.
+  final Color hairline;
+
+  /// Outline of an unselected control. 3:1 against the surface, since a shadow
+  /// alone is too faint to say "this can be pressed".
+  final Color edge;
+
+  final Color track;
+  final Color tick;
+  final Color accentStart;
+  final Color accentEnd;
+  final Color onAccent;
+  final Color fabStart;
+  final Color fabEnd;
+  final Color link;
+
+  /// The chosen segment of a segmented control.
+  final Color selected;
+  final Color warningEdge;
+  final Color bad;
+  final Color warn;
+  final Color ok;
+  final Color okText;
+  final Color okSurface;
+
+  LinearGradient get accentGradient => LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [accentStart, accentEnd],
+  );
+
+  static const light = AppSurfaces(
+    header: _Palette.surfaceLight,
+    nav: _Palette.surfaceLight,
+    highlight: Color(0xF2FFFFFF),
+    shadow: Color(0x7A8290B2),
+    hairline: Color(0x3875809F),
+    edge: _Palette.edgeLight,
+    track: Color(0xFFC6CEDE),
+    tick: Color(0xFF404860),
+    accentStart: _Palette.accentLight,
+    accentEnd: _Palette.accentEndLight,
+    onAccent: Colors.white,
+    fabStart: _Palette.accentLight,
+    fabEnd: _Palette.accentEndLight,
+    link: _Palette.linkLight,
+    selected: _Palette.surfaceLight,
+    warningEdge: _Palette.warnEdgeLight,
+    bad: _Palette.badLight,
+    warn: Color(0xFF854F15),
+    ok: _Palette.okLight,
+    okText: _Palette.okTextLight,
+    okSurface: _Palette.okSurfaceLight,
+  );
+
+  static const dark = AppSurfaces(
+    header: _Palette.headerDark,
+    nav: _Palette.navDark,
+    highlight: Color(0x11FFFFFF),
+    shadow: Color(0x80000000),
+    hairline: Color(0x12FFFFFF),
+    edge: _Palette.edgeDark,
+    track: Color(0xFF394057),
+    tick: Color(0xFFD5DAEA),
+    accentStart: _Palette.accentDark,
+    accentEnd: _Palette.accentEndDark,
+    onAccent: _Palette.onAccentDark,
+    fabStart: _Palette.linkDark,
+    fabEnd: _Palette.linkDark,
+    link: _Palette.linkDark,
+    selected: Color(0xFF373D49),
+    warningEdge: _Palette.warnEdgeDark,
+    bad: _Palette.badDark,
+    warn: _Palette.warnEdgeDark,
+    ok: _Palette.okDark,
+    okText: _Palette.okDark,
+    okSurface: _Palette.okSurfaceDark,
+  );
+
+  /// Only [light] and [dark] exist; nothing varies them one colour at a time.
+  @override
+  AppSurfaces copyWith() => this;
+
+  /// Snaps halfway instead of blending: there are only two modes, and the
+  /// switch between them happens on the Settings screen.
+  @override
+  AppSurfaces lerp(ThemeExtension<AppSurfaces>? other, double t) =>
+      other is AppSurfaces && t >= 0.5 ? other : this;
+}
+
+extension AppSurfacesContext on BuildContext {
+  AppSurfaces get surfaces => Theme.of(this).extension<AppSurfaces>()!;
 }

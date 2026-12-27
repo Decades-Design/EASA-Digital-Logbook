@@ -6,6 +6,7 @@ import '../providers/aircraft_providers.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
 import 'aircraft_edit_screen.dart';
+import '../widgets/neu.dart';
 
 /// #61: add, edit and archive the aircraft the pilot flies. Reached from
 /// Settings; the entry form's picker offers the active ones.
@@ -22,29 +23,19 @@ class AircraftListScreen extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(4, 4, 16, 4),
-              child: Row(
-                children: [
-                  IconButton(
-                    icon: const Icon(Icons.arrow_back),
-                    tooltip: 'Back',
-                    onPressed: () => Navigator.of(context).pop(),
-                  ),
-                  Expanded(
-                    child: Text('Aircraft', style: theme.textTheme.titleMedium),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.add),
-                    tooltip: 'Add aircraft',
-                    onPressed: () => Navigator.of(context).push<void>(
-                      MaterialPageRoute(
-                        builder: (_) => const AircraftEditScreen(),
-                      ),
+            PushedScreenBar(
+              title: 'Aircraft',
+              actions: [
+                NeuIconButton(
+                  icon: Icons.add,
+                  tooltip: 'Add aircraft',
+                  onPressed: () => Navigator.of(context).push<void>(
+                    MaterialPageRoute(
+                      builder: (_) => const AircraftEditScreen(),
                     ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
             Expanded(
               child: recordsAsync.when(
@@ -86,11 +77,11 @@ class AircraftListScreen extends ConsumerWidget {
                   }
 
                   return ListView(
-                    padding: const EdgeInsets.only(bottom: 32),
+                    padding: const EdgeInsets.only(top: 4, bottom: 32),
                     children: [
                       for (final record in active) _AircraftRow(record: record),
                       if (archived.isNotEmpty) ...[
-                        const _SectionHeader('ARCHIVED'),
+                        const SectionCaps('ARCHIVED'),
                         for (final record in archived)
                           _AircraftRow(record: record),
                       ],
@@ -101,26 +92,6 @@ class AircraftListScreen extends ConsumerWidget {
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _SectionHeader extends StatelessWidget {
-  const _SectionHeader(this.label);
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final ink = context.inkTiers;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(20, 14, 20, 6),
-      color: Theme.of(context).colorScheme.surfaceContainerLowest,
-      child: Text(
-        label,
-        style: AppMonoText.tag(ink.muted).copyWith(letterSpacing: 1.1),
       ),
     );
   }
@@ -140,45 +111,44 @@ class _AircraftRow extends StatelessWidget {
       for (final set in aircraft.requiredQualifications.values) ...set,
     ].length;
 
-    return InkWell(
+    return NeuCard(
+      radius: 18,
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
       onTap: () => Navigator.of(context).push<void>(
         MaterialPageRoute(builder: (_) => AircraftEditScreen(existing: record)),
       ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    aircraft.registration,
-                    style: AppMonoText.value(
-                      aircraft.archived
-                          ? ink.faint
-                          : theme.colorScheme.onSurface,
-                      size: 15,
-                      weight: FontWeight.w700,
-                    ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  aircraft.registration,
+                  style: AppMonoText.value(
+                    aircraft.archived ? ink.faint : theme.colorScheme.onSurface,
+                    size: 15,
+                    weight: FontWeight.w700,
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    '${aircraft.manufacturer} ${aircraft.model}'.trim(),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: aircraft.archived ? ink.faint : ink.muted,
-                    ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '${aircraft.manufacturer} ${aircraft.model}'.trim(),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: aircraft.archived ? ink.faint : ink.muted,
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
-            if (qualificationCount > 0)
-              Text(
-                '$qualificationCount qual${qualificationCount == 1 ? '' : 's'}',
-                style: theme.textTheme.labelSmall?.copyWith(color: ink.faint),
-              ),
-          ],
-        ),
+          ),
+          if (qualificationCount > 0)
+            Text(
+              '$qualificationCount qual${qualificationCount == 1 ? '' : 's'}',
+              style: theme.textTheme.labelSmall?.copyWith(color: ink.muted),
+            ),
+          const SizedBox(width: 4),
+          Icon(Icons.chevron_right, size: 20, color: ink.muted),
+        ],
       ),
     );
   }

@@ -8,8 +8,10 @@ import '../../io/generic_csv/generic_csv_mapping.dart';
 import '../../io/import_adapter.dart';
 import '../providers/csv_mapping_profile_providers.dart';
 import '../providers/repository_providers.dart';
-import '../theme/app_colors.dart';
 import 'import_preview_screen.dart';
+import '../entry/widgets/entry_toggle_row.dart';
+import '../widgets/neu.dart';
+import '../widgets/neu_field.dart';
 
 const Map<GenericCsvField, String> _fieldLabels = {
   GenericCsvField.date: 'Date',
@@ -137,8 +139,6 @@ class _GenericCsvMappingScreenState
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final ink = context.inkTiers;
     final savedProfilesAsync = ref.watch(savedCsvMappingProfilesProvider);
 
     return Scaffold(
@@ -146,159 +146,97 @@ class _GenericCsvMappingScreenState
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(4, 4, 16, 4),
-              child: Row(
-                children: [
-                  IconButton(
-                    icon: const Icon(Icons.arrow_back),
-                    tooltip: 'Back',
-                    onPressed: () => Navigator.of(context).pop(),
-                  ),
-                  Expanded(
-                    child: Text(
-                      'Map columns',
-                      style: theme.textTheme.titleMedium,
-                    ),
-                  ),
-                ],
-              ),
-            ),
+            const PushedScreenBar(title: 'Map columns'),
             Expanded(
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(20, 0, 20, 96),
                 children: [
-                  savedProfilesAsync.when(
-                    loading: () => const SizedBox.shrink(),
-                    error: (error, stackTrace) => const SizedBox.shrink(),
-                    data: (profiles) => profiles.isEmpty
-                        ? const SizedBox.shrink()
-                        : Padding(
-                            padding: const EdgeInsets.only(bottom: 16),
-                            child:
-                                DropdownButtonFormField<
-                                  CsvMappingProfileRecord
-                                >(
-                                  decoration: const InputDecoration(
-                                    labelText: 'Load a saved mapping',
-                                  ),
-                                  items: [
-                                    for (final record in profiles)
-                                      DropdownMenuItem(
-                                        value: record,
-                                        child: Text(record.mapping.name),
-                                      ),
-                                  ],
-                                  onChanged: (record) {
-                                    if (record != null) {
-                                      _loadProfile(record.mapping);
-                                    }
-                                  },
-                                ),
-                          ),
-                  ),
-                  Text(
-                    'COLUMNS',
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: ink.muted,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  for (final field in GenericCsvField.values)
+                  if (savedProfilesAsync.value case final profiles?
+                      when profiles.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 8),
-                      child: DropdownButtonFormField<String?>(
-                        initialValue: _selection[field],
-                        decoration: InputDecoration(
-                          labelText:
-                              '${_fieldLabels[field]}'
-                              '${requiredGenericCsvFields.contains(field) ? ' *' : ''}',
-                        ),
-                        items: [
-                          const DropdownMenuItem<String?>(
-                            child: Text('— not mapped —'),
-                          ),
-                          for (final header in _headers)
-                            DropdownMenuItem(
-                              value: header,
-                              child: Text(header),
-                            ),
-                        ],
+                      child: NeuMenuField<CsvMappingProfileRecord>(
+                        label: 'Load a saved mapping',
+                        value: null,
+                        options: {
+                          for (final record in profiles)
+                            record: record.mapping.name,
+                        },
+                        onChanged: (record) {
+                          if (record != null) _loadProfile(record.mapping);
+                        },
+                      ),
+                    ),
+                  const SectionCaps('COLUMNS', padding: _capsPadding),
+                  for (final field in GenericCsvField.values)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 14),
+                      child: NeuMenuField<String?>(
+                        label:
+                            '${_fieldLabels[field]}'
+                            '${requiredGenericCsvFields.contains(field) ? ' *' : ''}',
+                        value: _selection[field],
+                        options: {
+                          null: '— not mapped —',
+                          for (final header in _headers) header: header,
+                        },
                         onChanged: (value) =>
                             setState(() => _selection[field] = value),
                       ),
                     ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'FORMATS',
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: ink.muted,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  DropdownButtonFormField<CsvDateFormat>(
-                    initialValue: _dateFormat,
-                    decoration: const InputDecoration(labelText: 'Date format'),
-                    items: [
+                  const SectionCaps('FORMATS', padding: _capsPadding),
+                  NeuMenuField<CsvDateFormat>(
+                    label: 'Date format',
+                    value: _dateFormat,
+                    options: {
                       for (final format in CsvDateFormat.values)
-                        DropdownMenuItem(
-                          value: format,
-                          child: Text(_dateFormatLabels[format]!),
-                        ),
-                    ],
+                        format: _dateFormatLabels[format]!,
+                    },
                     onChanged: (value) =>
                         setState(() => _dateFormat = value ?? _dateFormat),
                   ),
-                  const SizedBox(height: 8),
-                  DropdownButtonFormField<CsvDurationFormat>(
-                    initialValue: _durationFormat,
-                    decoration: const InputDecoration(
-                      labelText: 'Duration format',
-                    ),
-                    items: [
+                  const SizedBox(height: 14),
+                  NeuMenuField<CsvDurationFormat>(
+                    label: 'Duration format',
+                    value: _durationFormat,
+                    options: {
                       for (final format in CsvDurationFormat.values)
-                        DropdownMenuItem(
-                          value: format,
-                          child: Text(_durationFormatLabels[format]!),
-                        ),
-                    ],
+                        format: _durationFormatLabels[format]!,
+                    },
                     onChanged: (value) => setState(
                       () => _durationFormat = value ?? _durationFormat,
                     ),
                   ),
-                  const SizedBox(height: 16),
-                  CheckboxListTile(
-                    contentPadding: EdgeInsets.zero,
+                  const SizedBox(height: 14),
+                  EntryToggleRow(
+                    label: 'Save this mapping for reuse',
                     value: _saveForReuse,
-                    onChanged: (value) =>
-                        setState(() => _saveForReuse = value ?? false),
-                    title: const Text('Save this mapping for reuse'),
+                    onChanged: (value) => setState(() => _saveForReuse = value),
                   ),
-                  if (_saveForReuse)
-                    TextField(
+                  if (_saveForReuse) ...[
+                    const SizedBox(height: 8),
+                    NeuTextField(
+                      label: 'Mapping name',
                       controller: _nameController,
-                      decoration: const InputDecoration(
-                        labelText: 'Mapping name',
-                      ),
                     ),
+                  ],
                 ],
               ),
             ),
           ],
         ),
       ),
-      bottomNavigationBar: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-          child: SizedBox(
-            width: double.infinity,
-            child: FilledButton(
-              onPressed: _continue,
-              child: const Text('Preview import'),
-            ),
+      bottomNavigationBar: PinnedActions(
+        children: [
+          NeuButton(
+            label: 'Preview import',
+            style: NeuButtonStyle.accent,
+            onPressed: _continue,
           ),
-        ),
+        ],
       ),
     );
   }
 }
+
+const _capsPadding = EdgeInsets.fromLTRB(2, 16, 2, 12);

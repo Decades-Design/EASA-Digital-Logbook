@@ -8,10 +8,12 @@ import '../../domain/model/aircraft.dart';
 import '../../domain/model/calendar_date.dart';
 import '../../domain/model/utc_instant.dart';
 import '../../domain/pilot_record/held_qualification_records.dart';
+import '../../domain/pilot_record/licence_order.dart';
 import '../../domain/pilot_record/medical_certificate_validity.dart';
 import '../../domain/repository/flight_read_repository.dart';
 import '../jurisdiction_display.dart';
 import '../logbook/incomplete_flights.dart';
+import '../preferences/app_preferences.dart';
 import '../providers/currency_providers.dart';
 import '../providers/flight_records_providers.dart';
 import '../providers/pilot_profile_providers.dart';
@@ -19,13 +21,15 @@ import '../settings/pilot_record_screen.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
 import '../widgets/date_format.dart';
-import '../widgets/jurisdiction_dropdown.dart';
 import '../widgets/large_title_scaffold.dart';
+import '../widgets/neu.dart';
+import '../widgets/neu_dropdown.dart';
+import '../widgets/paged_tabs.dart';
 import 'widgets/currency_hero_card.dart';
-import 'widgets/currency_rule_row.dart';
+import 'widgets/currency_rule_card.dart';
 
-/// #62: the currency dashboard — every held licence, grouped, with a reason
-/// for each pill. Evaluates the pilot's own flights, ratings and medicals;
+/// #62: the currency dashboard. What is expired or due soon leads, across every
+/// licence; below it each held licence has its own page (design 2a). Evaluates the pilot's own flights, ratings and medicals;
 /// which rules appear is each rule's own `applies_to` (`applicable_rules.dart`).
 ///
 /// Recency is asked about one aircraft at a time ("am I current to carry
@@ -42,9 +46,9 @@ class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
   List<FlightRecord> _flights = const [];
   late final CalendarDate _today;
 
-  /// `null` means "Both" — the default, matching CLAUDE.md's "show all held
-  /// licences grouped by default."
-  String? _selectedJurisdictionId;
+  /// One page per licence.
+  final _pages = PageController();
+  bool _heroesCollapsed = false;
 
   /// `null` until the pilot picks one — the most recently flown is used.
   String? _selectedRegistration;
@@ -55,6 +59,12 @@ class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
     _today = CalendarDate.fromUtcInstant(
       UtcInstant.fromDateTime(DateTime.now().toUtc()),
     );
+  }
+
+  @override
+  void dispose() {
+    _pages.dispose();
+    super.dispose();
   }
 
   void _showContributingFlights(CurrencyDashboardRow row) {
@@ -156,48 +166,218 @@ class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
       ),
       asOf: _today,
     );
-    final header = _Header(
-      asOf: _today,
-      groups: dashboard.groups,
-      selectedJurisdictionId: _selectedJurisdictionId,
-      onJurisdictionChanged: (id) =>
-          setState(() => _selectedJurisdictionId = id),
-      referenceAircraft: referenceAircraft,
-      registrations: aircraftFlown.keys.toList()..sort(),
-      onRegistrationChanged: (registration) =>
-          setState(() => _selectedRegistration = registration),
+    final order = orderLicences(
+      [for (final group in dashboard.groups) group.jurisdictionId],
+      primaryJurisdictionId: profile?.primaryJurisdictionId,
+      savedOrder: ref.watch(licenceOrderProvider),
     );
+    final groups = [...dashboard.groups]
+      ..sort(
+        (a, b) => order
+            .indexOf(a.jurisdictionId)
+            .compareTo(order.indexOf(b.jurisdictionId)),
+      );
 
-    final theme = Theme.of(context);
-    final selected = _selectedJurisdictionId;
-    final visibleGroups = selected == null
-        ? dashboard.groups
-        : [
-            for (final group in dashboard.groups)
-              if (group.jurisdictionId == selected) group,
-          ];
-    final heroRows = [
-      for (final group in visibleGroups)
-        for (final row in group.rows)
-          if (row.isAtRisk) row,
-    ];
+    final titleRow = TabHeader(
+      title: 'Currency',
+      trailing: Text.rich(
+        TextSpan(
+          children: [
+            const TextSpan(text: 'as at '),
+            TextSpan(
+              text: context.dateFormat.format(_today),
+              style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
+            ),
+          ],
+        ),
+        style: AppMonoText.value(context.inkTiers.muted, size: 12),
+      ),
+    );
 
     if (_flights.isEmpty) {
       return Scaffold(
-        body: SafeArea(
-          bottom: false,
-          child: Column(
-            children: [
-              header,
-              const IncompleteFlightsNotice(
-                consequence: 'Not counted towards currency.',
+        body: Column(
+          children: [
+            titleRow,
+            const IncompleteFlightsNotice(
+              consequence: 'Not counted towards currency.',
+            ),
+            const Expanded(
+              child: EmptyStateMessage(
+                icon: Icons.verified_outlined,
+                headline: 'No flights logged yet',
+                caption:
+                    'Currency requirements will appear here once you log your '
+                    'first flight.',
               ),
-              const Expanded(
-                child: EmptyStateMessage(
-                  icon: Icons.verified_outlined,
-                  headline: 'No flights logged yet',
-                  caption:
-                      'Currency requirements will appear here once you log your first flight.',
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Scaffold(
+      body: Column(
+        children: [
+          titleRow,
+          Expanded(
+            child: PagedTabs(
+              controller: _pages,
+              header: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (referenceAircraft != null)
+                    _AircraftChoice(
+                      aircraft: referenceAircraft,
+                      registrations: aircraftFlown.keys.toList()..sort(),
+                      warnTailwheel:
+                          groups.any(
+                            (g) => g.jurisdictionId == 'us.faa.part61',
+                          ) &&
+                          !referenceAircraft.requiredQualifications.containsKey(
+                            'us.faa.part61',
+                          ),
+                      onChanged: (registration) =>
+                          setState(() => _selectedRegistration = registration),
+                    ),
+                  const IncompleteFlightsNotice(
+                    consequence: 'Not counted towards currency.',
+                  ),
+                  _HeroCards(
+                    groups: groups,
+                    asOf: _today,
+                    collapsed: _heroesCollapsed,
+                    onToggle: () =>
+                        setState(() => _heroesCollapsed = !_heroesCollapsed),
+                    onOpenLicence: (index) => _pages.animateToPage(
+                      index,
+                      duration: const Duration(milliseconds: 260),
+                      curve: Curves.easeOutCubic,
+                    ),
+                  ),
+                ],
+              ),
+              tabs: [for (final group in groups) _LicenceTab(group: group)],
+              pages: [
+                for (final group in groups)
+                  [
+                    _LicenceHeading(group: group, showName: groups.length == 1),
+                    for (final row in group.rows)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 13),
+                        child: CurrencyRuleCard(
+                          row: row,
+                          asOf: _today,
+                          onShowContributingFlights: _showContributingFlights,
+                        ),
+                      ),
+                    if (group.rows.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.all(20),
+                        child: Text(
+                          'No currency rule applies to what you hold here.',
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(color: context.inkTiers.muted),
+                        ),
+                      ),
+                  ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Which aircraft the passenger rules are answered for.
+class _AircraftChoice extends StatelessWidget {
+  const _AircraftChoice({
+    required this.aircraft,
+    required this.registrations,
+    required this.warnTailwheel,
+    required this.onChanged,
+  });
+
+  final Aircraft aircraft;
+
+  /// Every aircraft flown, offered as "current in which one?".
+  final List<String> registrations;
+
+  /// §61.57(a)(2) is stricter for a tailwheel aeroplane, and a missing key
+  /// means "never set up", not "nothing required" (see
+  /// `Aircraft.requiredQualifications`) — so the assumption is stated.
+  final bool warnTailwheel;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(20, 8, 20, 14),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        NeuDropdown<String>(
+          value: aircraft.registration,
+          label: 'Passengers in ${aircraft.registration}',
+          options: {for (final r in registrations) r: r},
+          onChanged: onChanged,
+        ),
+        if (warnTailwheel) ...[
+          const SizedBox(height: 10),
+          Text(
+            'No FAA requirements are recorded for ${aircraft.registration}, '
+            'so it is treated as not being a tailwheel aircraft. If it is '
+            'one, set that under Settings, Aircraft.',
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(color: context.inkTiers.muted),
+          ),
+        ],
+      ],
+    ),
+  );
+}
+
+/// Everything expired or due soon under any licence: what has lapsed first,
+/// then what is about to, each in licence order.
+class _HeroCards extends StatelessWidget {
+  const _HeroCards({
+    required this.groups,
+    required this.asOf,
+    required this.collapsed,
+    required this.onToggle,
+    required this.onOpenLicence,
+  });
+
+  final List<CurrencyLicenceGroup> groups;
+  final CalendarDate asOf;
+  final bool collapsed;
+  final VoidCallback onToggle;
+
+  /// Called with the index of the licence the tapped rule belongs to.
+  final ValueChanged<int> onOpenLicence;
+
+  @override
+  Widget build(BuildContext context) {
+    final atRisk = [
+      for (final (index, group) in groups.indexed)
+        for (final row in group.rows)
+          if (row.isAtRisk) (index, group, row),
+    ];
+    if (atRisk.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+        child: NeuWell(
+          radius: 18,
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              Icon(Icons.check, size: 18, color: context.surfaces.ok),
+              const SizedBox(width: 9),
+              Expanded(
+                child: Text(
+                  'Nothing expired or due within 30 days',
+                  style: Theme.of(context).textTheme.titleSmall,
                 ),
               ),
             ],
@@ -205,355 +385,174 @@ class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
         ),
       );
     }
+    final ordered = [
+      for (final entry in atRisk)
+        if (!entry.$3.evaluation.result.satisfied) entry,
+      for (final entry in atRisk)
+        if (entry.$3.evaluation.result.satisfied) entry,
+    ];
+    Widget card((int, CurrencyLicenceGroup, CurrencyDashboardRow) entry) =>
+        CurrencyHeroCard(
+          row: entry.$3,
+          authority:
+              jurisdictionShortLabels[entry.$2.jurisdictionId] ??
+              entry.$2.label,
+          asOf: asOf,
+          onTap: () => onOpenLicence(entry.$1),
+        );
 
-    return Scaffold(
-      body: CustomScrollView(
-        slivers: [
-          // One continuous tinted band for the title and the hero
-          // scroller — the mockup's status-bar-to-hero-row area shares a
-          // background a shade off the page, distinct from the plain
-          // white list below.
-          SliverSafeArea(
-            bottom: false,
-            sliver: SliverToBoxAdapter(
-              child: ColoredBox(
-                color: theme.colorScheme.surfaceContainerLowest,
-                child: Column(
-                  children: [
-                    header,
-                    const IncompleteFlightsNotice(
-                      consequence: 'Not counted towards currency.',
+    return Column(
+      children: [
+        AnimatedSize(
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.topCenter,
+          child: collapsed
+              ? const SizedBox(width: double.infinity)
+              : ordered.length == 1
+              ? Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: card(ordered.single),
+                )
+              : SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  // Every card as tall as the tallest, whatever the text size.
+                  child: IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final (i, entry) in ordered.indexed) ...[
+                          if (i > 0) const SizedBox(width: 12),
+                          SizedBox(width: 300, child: card(entry)),
+                        ],
+                      ],
                     ),
-                    if (heroRows.isNotEmpty) ...[
-                      // A fixed-height `SizedBox` here (this row's earlier
-                      // approach) clips at any text scale taller than the
-                      // pixel count it was tuned for. A plain `Row` sizes
-                      // its own cross axis (height) to its tallest child
-                      // during normal layout — no `IntrinsicHeight` needed,
-                      // which is just as well: `CurrencyProgressBar` uses a
-                      // `LayoutBuilder` internally, and `LayoutBuilder`
-                      // can't answer the intrinsic-dimension queries
-                      // `IntrinsicHeight` would make. `SingleChildScrollView`
-                      // passes its child unbounded main-axis space, so the
-                      // hero row is free to size itself to whatever its
-                      // tallest card needs.
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                        child: Row(
-                          children: [
-                            for (var i = 0; i < heroRows.length; i++) ...[
-                              if (i > 0) const SizedBox(width: 12),
-                              CurrencyHeroCard(
-                                row: heroRows[i],
-                                asOf: _today,
-                                onShowContributingFlights:
-                                    _showContributingFlights,
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                      _HeroPageDots(count: heroRows.length),
-                      const SizedBox(height: 11),
-                    ] else
-                      const SizedBox(height: 12),
-                  ],
+                  ),
                 ),
-              ),
-            ),
-          ),
-          SliverToBoxAdapter(
-            child: Container(
-              decoration: BoxDecoration(
-                color: theme.colorScheme.surface,
-                border: Border(
-                  top: BorderSide(color: theme.colorScheme.outlineVariant),
-                ),
-              ),
-              child: Column(
+        ),
+        Tooltip(
+          message: collapsed
+              ? 'Show what needs attention'
+              : 'Hide what needs attention',
+          child: InkResponse(
+            onTap: onToggle,
+            child: SizedBox(
+              height: 44,
+              width: double.infinity,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  for (final group in visibleGroups)
-                    _LicenceGroupSection(
-                      group: group,
-                      asOf: _today,
-                      onShowContributingFlights: _showContributingFlights,
+                  if (collapsed) ...[
+                    Text(
+                      '${ordered.length} need attention',
+                      style: Theme.of(context).textTheme.labelMedium,
                     ),
+                    const SizedBox(width: 4),
+                  ],
+                  Icon(
+                    collapsed ? Icons.expand_more : Icons.expand_less,
+                    size: 30,
+                    color: context.inkTiers.muted,
+                  ),
                 ],
               ),
             ),
           ),
-          const SliverPadding(padding: EdgeInsets.only(bottom: 96)),
-        ],
-      ),
-    );
-  }
-}
-
-/// The mockup's own pagination hint below the hero scroller — decorative,
-/// always showing the first dot "active" rather than tracking real scroll
-/// position, since the row is short enough to skim without a live indicator
-/// mattering.
-class _HeroPageDots extends StatelessWidget {
-  const _HeroPageDots({required this.count});
-
-  final int count;
-
-  @override
-  Widget build(BuildContext context) {
-    final ink = context.inkTiers;
-    if (count <= 1) return const SizedBox.shrink();
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        Container(
-          width: 15,
-          height: 4,
-          decoration: BoxDecoration(
-            color: ink.medium,
-            borderRadius: BorderRadius.circular(2),
-          ),
         ),
-        const SizedBox(width: 5),
-        for (var i = 1; i < count; i++) ...[
-          if (i > 1) const SizedBox(width: 5),
-          Container(
-            width: 4,
-            height: 4,
-            decoration: BoxDecoration(
-              color: ink.faint,
-              borderRadius: BorderRadius.circular(2),
-            ),
-          ),
-        ],
       ],
     );
   }
 }
 
-class _Header extends StatelessWidget {
-  const _Header({
-    required this.asOf,
-    required this.groups,
-    required this.selectedJurisdictionId,
-    required this.onJurisdictionChanged,
-    required this.referenceAircraft,
-    required this.registrations,
-    required this.onRegistrationChanged,
-  });
-
-  final Aircraft? referenceAircraft;
-
-  /// Every aircraft flown, offered as "current in which one?".
-  final List<String> registrations;
-  final ValueChanged<String> onRegistrationChanged;
-
-  final CalendarDate asOf;
-  final List<CurrencyLicenceGroup> groups;
-
-  /// `null` means "Both".
-  final String? selectedJurisdictionId;
-  final ValueChanged<String?> onJurisdictionChanged;
-
-  /// §61.57(a)(2) is stricter for a tailwheel aeroplane, and a missing key
-  /// means "never set up", not "nothing required" (see
-  /// `Aircraft.requiredQualifications`) — so the assumption is stated.
-  bool _tailwheelUnknown(Aircraft aircraft) =>
-      groups.any((g) => g.jurisdictionId == 'us.faa.part61') &&
-      !aircraft.requiredQualifications.containsKey('us.faa.part61');
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final ink = context.inkTiers;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            children: [
-              // #66: `spaceBetween` with two fixed-size children (this
-              // row's earlier shape) overflows once either grows past
-              // what's left at a larger text scale. Both texts are
-              // `Flexible` now, sharing the row's width instead of each
-              // assuming its own unscaled natural width always fits —
-              // `flex: 2` keeps the title the larger of the two, matching
-              // the original visual balance.
-              Flexible(
-                flex: 2,
-                child: Text(
-                  'Currency',
-                  style: theme.textTheme.displaySmall?.copyWith(fontSize: 27),
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Text.rich(
-                  TextSpan(
-                    children: [
-                      TextSpan(
-                        text: 'as at ',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: ink.muted,
-                        ),
-                      ),
-                      TextSpan(
-                        text: '$asOf',
-                        style: AppMonoText.value(ink.medium),
-                      ),
-                    ],
-                  ),
-                  textAlign: TextAlign.right,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              JurisdictionDropdown<String?>(
-                value: selectedJurisdictionId,
-                label: selectedJurisdictionId == null
-                    ? 'Both'
-                    : (jurisdictionLabels[selectedJurisdictionId] ??
-                          selectedJurisdictionId!),
-                options: {
-                  null: 'Both',
-                  for (final group in groups)
-                    group.jurisdictionId:
-                        jurisdictionLabels[group.jurisdictionId] ??
-                        group.jurisdictionId,
-                },
-                onChanged: onJurisdictionChanged,
-              ),
-              if (referenceAircraft case final aircraft?)
-                JurisdictionDropdown<String>(
-                  value: aircraft.registration,
-                  label: 'Passengers in ${aircraft.registration}',
-                  options: {for (final r in registrations) r: r},
-                  onChanged: onRegistrationChanged,
-                ),
-            ],
-          ),
-          if (referenceAircraft case final aircraft?
-              when _tailwheelUnknown(aircraft)) ...[
-            const SizedBox(height: 8),
-            Text(
-              'No FAA requirements are recorded for ${aircraft.registration}, '
-              'so it is treated as not being a tailwheel aircraft. If it is '
-              'one, set that under Settings, Aircraft.',
-              style: theme.textTheme.bodySmall?.copyWith(color: ink.muted),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-/// One held licence's currency rules, flowing directly into the continuous
-/// white list alongside every other licence — the mockup keeps the whole
-/// group list as one panel, section headers doing the separating rather
-/// than each licence getting its own boxed card with a gap around it.
-class _LicenceGroupSection extends StatelessWidget {
-  const _LicenceGroupSection({
-    required this.group,
-    required this.asOf,
-    required this.onShowContributingFlights,
-  });
+class _LicenceTab extends StatelessWidget {
+  const _LicenceTab({required this.group});
 
   final CurrencyLicenceGroup group;
-  final CalendarDate asOf;
-  final ValueChanged<CurrencyDashboardRow> onShowContributingFlights;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final ink = context.inkTiers;
-    final scheme = theme.colorScheme;
-
+    final surfaces = context.surfaces;
+    final lapsed = group.rows
+        .where((row) => !row.evaluation.result.satisfied)
+        .length;
+    final dueSoon = group.rows.where((row) => row.isAtRisk).length - lapsed;
+    final (color, status) = lapsed > 0
+        ? (surfaces.bad, '$lapsed not current')
+        : dueSoon > 0
+        ? (surfaces.warn, '$dueSoon due soon')
+        : (surfaces.ok, 'all current');
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 9),
-          decoration: BoxDecoration(
-            color: scheme.surfaceContainerLowest,
-            border: Border(
-              top: BorderSide(color: scheme.outlineVariant),
-              bottom: BorderSide(color: scheme.outlineVariant),
-            ),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Expanded(
-                child: Wrap(
-                  spacing: 8,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
-                      group.label.toUpperCase(),
-                      style: AppMonoText.tag(
-                        ink.muted,
-                      ).copyWith(letterSpacing: 1.1),
-                    ),
-                    if (group.isPrimary)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: scheme.primary.withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                        child: Text(
-                          'PRIMARY',
-                          style: AppMonoText.tag(
-                            context.semanticColors.overriddenText,
-                          ).copyWith(letterSpacing: 0.7),
-                        ),
-                      )
-                    else
-                      Text(
-                        group.privilegeSummary,
-                        style: AppMonoText.value(ink.faint, size: 10.5),
-                      ),
-                  ],
-                ),
-              ),
-              InkWell(
-                onTap: () => Navigator.of(context).push<void>(
-                  MaterialPageRoute(builder: (_) => const PilotRecordScreen()),
-                ),
-                child: Text(
-                  'Edit',
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: scheme.primary,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ],
+        Text(
+          jurisdictionShortLabels[group.jurisdictionId] ?? group.label,
+          style: theme.textTheme.labelLarge?.copyWith(
+            fontWeight: FontWeight.w700,
           ),
         ),
-        for (var i = 0; i < group.rows.length; i++) ...[
-          if (i > 0) Divider(height: 1, color: scheme.outlineVariant),
-          CurrencyRuleRow(
-            row: group.rows[i],
-            asOf: asOf,
-            onShowContributingFlights: onShowContributingFlights,
+        const SizedBox(height: 2),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 7,
+              height: 7,
+              decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+            ),
+            const SizedBox(width: 6),
+            Text(
+              status,
+              style: theme.textTheme.labelSmall?.copyWith(
+                fontSize: 11,
+                letterSpacing: 0,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// What is held under this licence, and the way to change it.
+class _LicenceHeading extends StatelessWidget {
+  const _LicenceHeading({required this.group, required this.showName});
+
+  final CurrencyLicenceGroup group;
+
+  /// With one licence there are no tabs to name it.
+  final bool showName;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 4, 8, 4),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              [
+                if (showName) group.label,
+                if (group.privilegeSummary.isNotEmpty)
+                  group.privilegeSummary
+                else if (!showName)
+                  'No ratings recorded',
+              ].join(' · '),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: context.inkTiers.muted,
+              ),
+            ),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(builder: (_) => const PilotRecordScreen()),
+            ),
+            child: const Text('Edit'),
           ),
         ],
-      ],
+      ),
     );
   }
 }

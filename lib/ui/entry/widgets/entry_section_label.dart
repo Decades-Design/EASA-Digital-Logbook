@@ -2,35 +2,24 @@ import 'package:flutter/material.dart';
 
 import '../../theme/app_colors.dart';
 import '../../theme/app_typography.dart';
+import '../../widgets/neu.dart';
 
-/// The small uppercase mono label above each section of the entry form —
-/// "AIRCRAFT", "DATE & ROUTE", "TIMES". Sections are told apart by this
-/// label and plain whitespace, not by boxing each one off in its own
-/// bordered container — see [EntryCard] for the one enclosing surface a
-/// section's actual content sits in, where it needs one at all.
+/// The small uppercase mono label above a group of settings on the shorter
+/// forms: aircraft, custom aerodrome, logbook filters.
 class EntrySectionLabel extends StatelessWidget {
   const EntrySectionLabel(this.text, {super.key});
 
   final String text;
 
   @override
-  Widget build(BuildContext context) {
-    final ink = context.inkTiers;
-    return Text(
-      text.toUpperCase(),
-      style: AppMonoText.value(
-        ink.faint,
-        size: 11.5,
-        weight: FontWeight.w600,
-      ).copyWith(letterSpacing: 1.2),
-    );
-  }
+  Widget build(BuildContext context) => Text(
+    text.toUpperCase(),
+    style: AppMonoText.tag(context.inkTiers.muted).copyWith(letterSpacing: 1.4),
+  );
 }
 
-/// A section of the scrolling entry form: a label, optional trailing note,
-/// then its content. Purely spacing — no border, no card of its own, so
-/// consecutive sections read as one flowing form rather than a stack of
-/// separate boxes.
+/// One card of the flight entry form: a title with the accent dot, an optional
+/// trailing note, then its fields.
 class EntrySection extends StatelessWidget {
   const EntrySection({
     super.key,
@@ -45,26 +34,97 @@ class EntrySection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 22, 16, 0),
+    final surfaces = context.surfaces;
+    return NeuCard(
+      radius: 26,
+      depth: NeuDepth.large,
+      margin: const EdgeInsets.fromLTRB(18, 8, 18, 14),
+      padding: const EdgeInsets.fromLTRB(18, 17, 18, 18),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (trailing == null)
-            EntrySectionLabel(label)
-          else
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Expanded(child: EntrySectionLabel(label)),
-                const SizedBox(width: 8),
-                trailing!,
-              ],
-            ),
-          const SizedBox(height: 8),
+          Row(
+            children: [
+              Container(
+                width: 10,
+                height: 10,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: surfaces.accentGradient,
+                  boxShadow: [
+                    BoxShadow(
+                      color: surfaces.accentStart.withValues(alpha: 0.4),
+                      blurRadius: 6,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 9),
+              Expanded(
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    label,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontSize: 16.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+              ?trailing,
+            ],
+          ),
+          const SizedBox(height: 14),
           child,
         ],
       ),
     );
   }
+}
+
+/// Fields in rows of [columns], each row as tall as its tallest field. A short
+/// last row keeps its fields the same width as the rows above.
+class EntryGrid extends StatelessWidget {
+  const EntryGrid({super.key, required this.children, this.columns = 2});
+
+  final List<Widget> children;
+  final int columns;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      for (var row = 0; row < children.length; row += columns) ...[
+        if (row > 0) const SizedBox(height: 14),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (var i = row; i < row + columns; i++) ...[
+              if (i > row) const SizedBox(width: 9),
+              Expanded(
+                child: i < children.length
+                    ? children[i]
+                    : const SizedBox.shrink(),
+              ),
+            ],
+          ],
+        ),
+      ],
+    ],
+  );
+}
+
+/// The quiet line that explains a group of fields.
+class EntryHint extends StatelessWidget {
+  const EntryHint(this.text, {super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    text,
+    style: Theme.of(
+      context,
+    ).textTheme.bodySmall?.copyWith(color: context.inkTiers.muted),
+  );
 }

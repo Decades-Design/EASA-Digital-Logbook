@@ -7,6 +7,12 @@ const jurisdictionLabels = {
   'us.faa.part61': 'FAA Part 61',
 };
 
+/// For a tab or a one-line summary, where the full name does not fit.
+const jurisdictionShortLabels = {
+  'eu.easa.part-fcl': 'EASA',
+  'us.faa.part61': 'FAA',
+};
+
 /// Function-tab rows, per jurisdiction — EASA and FAA pilot function time
 /// are genuinely different regulatory concepts (`pic`/`picus`/`spic`/
 /// `copilot`/`dual`/`instructor` vs `actingPic`/`loggedPic`/`dualReceived`/

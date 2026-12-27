@@ -1,13 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../../../domain/model/flight.dart';
-import '../../theme/app_colors.dart';
+import '../../widgets/neu.dart';
 import 'approach_row.dart';
-import 'counter_stepper.dart';
 import 'duration_field.dart';
-import 'entry_card.dart';
 import 'entry_section_label.dart';
 import 'entry_toggle_row.dart';
+import '../../widgets/duration_text.dart';
 
 /// §6 of docs/entry-form.md.
 ///
@@ -50,8 +49,6 @@ class ConditionsSection extends StatelessWidget {
     required this.onApproachCountChanged,
     required this.onApproachRemoved,
     required this.onApproachAdded,
-    required this.holdingProceduresCount,
-    required this.onHoldingProceduresChanged,
     required this.trackingPerformed,
     required this.onToggleTracking,
   });
@@ -84,17 +81,13 @@ class ConditionsSection extends StatelessWidget {
   final ValueChanged<int> onApproachRemoved;
   final VoidCallback onApproachAdded;
 
-  final int holdingProceduresCount;
-  final ValueChanged<int> onHoldingProceduresChanged;
   final bool trackingPerformed;
   final VoidCallback onToggleTracking;
 
   String? get _blockTimeText {
     final block = blockTime;
     if (block == null) return null;
-    final hours = block.inHours;
-    final minutes = block.inMinutes.remainder(60).abs();
-    return '$hours:${minutes.toString().padLeft(2, '0')}';
+    return formatHoursMinutes(block);
   }
 
   /// Sets both controllers directly rather than routing through a
@@ -117,99 +110,74 @@ class ConditionsSection extends StatelessWidget {
         .padLeft(2, '0');
   }
 
+  DurationField _duration(
+    String label,
+    TextEditingController hours,
+    TextEditingController minutes,
+  ) => DurationField(
+    label: label,
+    hoursController: hours,
+    minutesController: minutes,
+    blockTimeText: _blockTimeText,
+    onFillFromBlock: blockTime == null
+        ? null
+        : () => _fillFromBlock(hours, minutes),
+  );
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
     return Column(
       children: [
         EntrySection(
           label: 'Conditions',
-          child: EntryCard(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-            child: Column(
-              children: [
-                _ConditionRow(
-                  label: 'Night time',
-                  hint: 'not yet auto-computed — enter directly',
-                  child: DurationField(
-                    label: '',
-                    hoursController: nightHoursController,
-                    minutesController: nightMinutesController,
-                    blockTimeText: _blockTimeText,
-                    onFillFromBlock: blockTime == null
-                        ? null
-                        : () => _fillFromBlock(
-                            nightHoursController,
-                            nightMinutesController,
-                          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              EntryGrid(
+                children: [
+                  _duration(
+                    'Night time',
+                    nightHoursController,
+                    nightMinutesController,
                   ),
+                  if (hasFaaLicence) ...[
+                    _duration(
+                      'Actual instrument',
+                      actualInstHoursController,
+                      actualInstMinutesController,
+                    ),
+                    _duration(
+                      'Simulated instrument',
+                      simInstHoursController,
+                      simInstMinutesController,
+                    ),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 10),
+              const EntryHint(
+                'Your logbook works out night from the route and times. A '
+                'figure typed here is not saved yet.',
+              ),
+              if (hasEasaLicence) ...[
+                const SizedBox(height: 6),
+                EntryToggleRow(
+                  label: 'IFR flight plan filed',
+                  subtitle:
+                      'Whatever the weather was. EASA counts the whole '
+                      'flight as IFR.',
+                  value: ifrFlightPlanFiled,
+                  onChanged: (_) => onToggleIfrFlightPlanFiled(),
                 ),
-                if (hasEasaLicence) ...[
-                  const EntryCardDivider(),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 4),
-                    child: EntryToggleRow(
-                      label: 'IFR flight plan filed',
-                      subtitle:
-                          'Operational condition, independent of actual met '
-                          'conditions',
-                      value: ifrFlightPlanFiled,
-                      onChanged: (_) => onToggleIfrFlightPlanFiled(),
-                    ),
-                  ),
-                ],
-                if (hasFaaLicence) ...[
-                  const EntryCardDivider(),
-                  _ConditionRow(
-                    label: 'Actual instrument',
-                    hint: '§61.51(g)(1) — solely by reference to instruments',
-                    child: DurationField(
-                      label: '',
-                      hoursController: actualInstHoursController,
-                      minutesController: actualInstMinutesController,
-                      blockTimeText: _blockTimeText,
-                      onFillFromBlock: blockTime == null
-                          ? null
-                          : () => _fillFromBlock(
-                              actualInstHoursController,
-                              actualInstMinutesController,
-                            ),
-                    ),
-                  ),
-                  const EntryCardDivider(),
-                  _ConditionRow(
-                    label: 'Simulated instrument',
-                    hint: 'under a view-limiting device',
-                    child: DurationField(
-                      label: '',
-                      hoursController: simInstHoursController,
-                      minutesController: simInstMinutesController,
-                      blockTimeText: _blockTimeText,
-                      onFillFromBlock: blockTime == null
-                          ? null
-                          : () => _fillFromBlock(
-                              simInstHoursController,
-                              simInstMinutesController,
-                            ),
-                    ),
-                  ),
-                ],
               ],
-            ),
+            ],
           ),
         ),
         if (hasFaaLicence)
           EntrySection(
-            label: 'IR currency and proficiency',
-            trailing: Text(
-              'FAA §61.57(c)',
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: context.inkTiers.faint,
-              ),
-            ),
+            label: 'Instrument (FAA)',
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 for (var i = 0; i < approaches.length; i++) ...[
                   ApproachRow(
@@ -222,38 +190,10 @@ class ConditionsSection extends StatelessWidget {
                     onCountChanged: (c) => onApproachCountChanged(i, c),
                     onRemove: () => onApproachRemoved(i),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 18),
                 ],
-                OutlinedButton(
-                  onPressed: onApproachAdded,
-                  child: const Text('+ Add approach'),
-                ),
-                const SizedBox(height: 13),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'Holding procedures',
-                        style: theme.textTheme.bodyMedium,
-                      ),
-                    ),
-                    CounterStepper(
-                      width: 128,
-                      value: holdingProceduresCount,
-                      label: 'holding procedures',
-                      onIncrement: () => onHoldingProceduresChanged(
-                        holdingProceduresCount + 1,
-                      ),
-                      onDecrement: holdingProceduresCount > 0
-                          ? () => onHoldingProceduresChanged(
-                              holdingProceduresCount - 1,
-                            )
-                          : null,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
+                NeuButton(label: '+ Add approach', onPressed: onApproachAdded),
+                const SizedBox(height: 10),
                 EntryToggleRow(
                   label: 'Intercepted and tracked a course',
                   value: trackingPerformed,
@@ -263,46 +203,6 @@ class ConditionsSection extends StatelessWidget {
             ),
           ),
       ],
-    );
-  }
-}
-
-class _ConditionRow extends StatelessWidget {
-  const _ConditionRow({
-    required this.label,
-    required this.hint,
-    required this.child,
-  });
-
-  final String label;
-  final String hint;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final ink = context.inkTiers;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(label, style: theme.textTheme.bodyMedium),
-                const SizedBox(height: 2),
-                Text(
-                  hint,
-                  style: theme.textTheme.labelSmall?.copyWith(color: ink.faint),
-                ),
-              ],
-            ),
-          ),
-          child,
-        ],
-      ),
     );
   }
 }

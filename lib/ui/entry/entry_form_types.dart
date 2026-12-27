@@ -12,9 +12,9 @@ enum InstructorArrangement {
   inCommandObserving;
 
   String get label => switch (this) {
-    InstructorArrangement.receivingInstruction => 'I was receiving instruction',
+    InstructorArrangement.receivingInstruction => 'Receiving instruction',
     InstructorArrangement.inCommandObserving =>
-      'I was in command, instructor observing only',
+      'In command, instructor observing',
   };
 }
 
@@ -44,15 +44,7 @@ enum FlyingChoice {
 
 /// The countersignature block's own choice — always present, never required
 /// to save (§4B/§4C, §8).
-enum SignChoice {
-  now,
-  defer;
-
-  String get label => switch (this) {
-    SignChoice.now => 'Sign now',
-    SignChoice.defer => 'Defer',
-  };
-}
+enum SignChoice { now, defer }
 
 /// §4B purpose-of-flight options, in the order docs/entry-form.md lists them.
 const List<String> flightPurposes = [

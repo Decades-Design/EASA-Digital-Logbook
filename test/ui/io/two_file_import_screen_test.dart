@@ -11,9 +11,12 @@ import 'package:easa_digital_log/ui/io/two_file_import_screen.dart';
 import 'package:easa_digital_log/ui/providers/database_provider.dart';
 import 'package:easa_digital_log/ui/providers/flight_records_providers.dart';
 import 'package:easa_digital_log/ui/theme/app_theme.dart';
+import 'package:easa_digital_log/ui/widgets/neu.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../../support/preferences.dart';
 
 void main() {
   PickedCsv fixture(String name) => PickedCsv(
@@ -42,6 +45,7 @@ void main() {
       ProviderScope(
         overrides: [
           databaseProvider.overrideWithValue(db),
+          await preferencesOverride(),
           allFlightRecordsProvider.overrideWith(
             (ref) => const <FlightRecord>[],
           ),
@@ -76,28 +80,24 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  bool enabled(WidgetTester tester, String label) => tester
-      .widget<ButtonStyleButton>(
-        find.ancestor(
-          of: find.text(label),
-          matching: find.bySubtype<ButtonStyleButton>(),
-        ),
-      )
-      .enabled;
+  bool enabled(WidgetTester tester, String label) =>
+      tester
+          .widget<NeuButton>(find.widgetWithText(NeuButton, label))
+          .onPressed !=
+      null;
+
+  /// The accent button is the step to do next.
+  Finder step(String label, NeuButtonStyle style) => find.byWidgetPredicate(
+    (w) => w is NeuButton && w.label == label && w.style == style,
+  );
 
   testWidgets('marks the aircraft file as the first step', (tester) async {
     await pumpScreen(tester, []);
 
     expect(find.text('Step 1: Aircraft file'), findsOneWidget);
     expect(find.text('Step 2: Flights file'), findsOneWidget);
-    expect(
-      find.widgetWithText(FilledButton, 'Choose aircraft file'),
-      findsOneWidget,
-    );
-    expect(
-      find.widgetWithText(OutlinedButton, 'Choose flights file'),
-      findsOneWidget,
-    );
+    expect(step('Choose aircraft file', NeuButtonStyle.accent), findsOneWidget);
+    expect(step('Choose flights file', NeuButtonStyle.soft), findsOneWidget);
     expect(enabled(tester, 'Choose both files to preview'), isFalse);
   });
 
@@ -107,10 +107,7 @@ void main() {
 
     await tap(tester, 'Choose aircraft file');
     expect(find.textContaining('aircraft type(s) found'), findsOneWidget);
-    expect(
-      find.widgetWithText(FilledButton, 'Choose flights file'),
-      findsOneWidget,
-    );
+    expect(step('Choose flights file', NeuButtonStyle.accent), findsOneWidget);
     expect(enabled(tester, 'Choose both files to preview'), isFalse);
 
     await tap(tester, 'Choose flights file');
@@ -130,7 +127,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(
       find.descendant(
-        of: find.byType(FilledButton),
+        of: find.byType(NeuButton),
         matching: find.textContaining('Import '),
       ),
     );

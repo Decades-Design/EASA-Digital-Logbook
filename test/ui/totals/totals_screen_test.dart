@@ -11,6 +11,7 @@ import 'package:easa_digital_log/ui/totals/totals_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import '../../support/preferences.dart';
 
 /// #56: the first widget test for this screen — proves the provider-
 /// override capability actually works against a real database, jurisdiction
@@ -36,7 +37,10 @@ void main() {
     if (seed != null) await seed(db);
 
     final container = ProviderContainer(
-      overrides: [databaseProvider.overrideWithValue(db)],
+      overrides: [
+        databaseProvider.overrideWithValue(db),
+        await preferencesOverride(),
+      ],
     );
     addTearDown(container.dispose);
     await tester.runAsync(() async {
@@ -76,5 +80,43 @@ void main() {
 
     expect(find.text('No licence on file yet'), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('PIC, night and the like always show which licence they are read '
+      'under, and follow it when it changes', (tester) async {
+    await pumpScreen(tester, seed: seedSampleData);
+    // Total time is the same under every licence, so it names none.
+    expect(find.text('EASA Part-FCL'), findsNothing);
+
+    await tester.tap(find.text('Function'));
+    await tester.pumpAndSettle();
+    expect(find.text('EASA Part-FCL'), findsOneWidget);
+    expect(find.text('PICUS'), findsOneWidget);
+    expect(find.text('Acting PIC'), findsNothing);
+
+    await tester.tap(find.text('EASA Part-FCL'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('FAA Part 61').last);
+    await tester.pumpAndSettle();
+    expect(find.text('FAA Part 61'), findsOneWidget);
+    expect(find.text('Acting PIC'), findsOneWidget);
+    expect(find.text('PICUS'), findsNothing);
+
+    // The choice holds on the next page, and is still named there.
+    await tester.tap(find.text('Conditions'));
+    await tester.pumpAndSettle();
+    expect(find.text('FAA Part 61'), findsOneWidget);
+    expect(find.text('Night'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a sideways swipe turns the page', (tester) async {
+    await pumpScreen(tester, seed: seedSampleData);
+    expect(find.text('RECENT'), findsOneWidget);
+
+    await tester.fling(find.text('RECENT'), const Offset(-300, 0), 1000);
+    await tester.pumpAndSettle();
+    expect(find.text('RECENT'), findsNothing);
+    expect(find.text('SINGLE-PILOT'), findsOneWidget);
   });
 }

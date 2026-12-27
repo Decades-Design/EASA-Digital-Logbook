@@ -10,6 +10,8 @@ import '../providers/pilot_profile_providers.dart';
 import '../providers/repository_providers.dart';
 import '../widgets/date_format.dart';
 import '../widgets/licence_number_field.dart';
+import '../widgets/neu.dart';
+import '../widgets/neu_field.dart';
 
 const _easa = 'eu.easa.part-fcl';
 const _faa = 'us.faa.part61';
@@ -80,72 +82,83 @@ class PilotRecordScreen extends ConsumerWidget {
     final profile = profileAsync.value;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Profile and licences')),
-      body: profileAsync.hasError
-          ? const Center(child: Text('Your profile could not be loaded.'))
-          : !profileAsync.hasValue
-          ? const Center(child: CircularProgressIndicator())
-          : ListView(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
-              children: [
-                _ProfileForm(profile: profile),
-                const SizedBox(height: 28),
-                Text('Ratings', style: Theme.of(context).textTheme.titleMedium),
-                for (final row in ratings)
-                  _RecordTile(
-                    title:
-                        '${jurisdictionLabels[row.record.jurisdictionId] ?? row.record.jurisdictionId}'
-                        ' · ${row.record.designator}',
-                    subtitle:
-                        '${_ratingKindLabels[row.record.kind]} · '
-                        'issued ${context.dateFormat.format(row.record.issueDate)}'
-                        '${row.record.expiryDate == null ? '' : ' · expires ${context.dateFormat.format(row.record.expiryDate!)}'}',
-                    onRemove: () async {
-                      await ref
-                          .read(heldRatingRepositoryProvider)
-                          .delete(row.id);
-                      _refreshRatings(ref);
-                    },
-                  ),
-                _AddButton(
-                  label: 'Add a rating',
-                  enabled: profile != null,
-                  onPressed: () => _addRating(context, ref),
-                ),
-                const SizedBox(height: 28),
-                Text(
-                  'Medicals',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                for (final row in medicals)
-                  _RecordTile(
-                    title:
-                        '${jurisdictionLabels[row.record.jurisdictionId] ?? row.record.jurisdictionId}'
-                        ' · ${_medicalLabels[row.record.certificateClass]}',
-                    subtitle:
-                        'Issued ${context.dateFormat.format(row.record.issueDate)}',
-                    onRemove: () async {
-                      await ref
-                          .read(medicalCertificateRepositoryProvider)
-                          .delete(row.id);
-                      _refreshMedicals(ref);
-                    },
-                  ),
-                _AddButton(
-                  label: 'Add a medical',
-                  enabled: profile != null,
-                  onPressed: () => _addMedical(context, ref),
-                ),
-                if (profile == null)
-                  const Padding(
-                    padding: EdgeInsets.only(top: 12),
-                    child: Text(
-                      'Save your details first. Medical validity depends on '
-                      'your date of birth.',
+      body: SafeArea(
+        child: Column(
+          children: [
+            const PushedScreenBar(title: 'Profile and licences'),
+            Expanded(
+              child: profileAsync.hasError
+                  ? const Center(
+                      child: Text('Your profile could not be loaded.'),
+                    )
+                  : !profileAsync.hasValue
+                  ? const Center(child: CircularProgressIndicator())
+                  : ListView(
+                      padding: const EdgeInsets.fromLTRB(16, 6, 16, 32),
+                      children: [
+                        _ProfileForm(profile: profile),
+                        const SectionCaps(
+                          'RATINGS',
+                          padding: EdgeInsets.fromLTRB(4, 26, 4, 12),
+                        ),
+                        for (final row in ratings)
+                          _RecordTile(
+                            title:
+                                '${jurisdictionLabels[row.record.jurisdictionId] ?? row.record.jurisdictionId}'
+                                ' · ${row.record.designator}',
+                            subtitle:
+                                '${_ratingKindLabels[row.record.kind]} · '
+                                'issued ${context.dateFormat.format(row.record.issueDate)}'
+                                '${row.record.expiryDate == null ? '' : ' · expires ${context.dateFormat.format(row.record.expiryDate!)}'}',
+                            onRemove: () async {
+                              await ref
+                                  .read(heldRatingRepositoryProvider)
+                                  .delete(row.id);
+                              _refreshRatings(ref);
+                            },
+                          ),
+                        _AddButton(
+                          label: 'Add a rating',
+                          enabled: profile != null,
+                          onPressed: () => _addRating(context, ref),
+                        ),
+                        const SectionCaps(
+                          'MEDICALS',
+                          padding: EdgeInsets.fromLTRB(4, 26, 4, 12),
+                        ),
+                        for (final row in medicals)
+                          _RecordTile(
+                            title:
+                                '${jurisdictionLabels[row.record.jurisdictionId] ?? row.record.jurisdictionId}'
+                                ' · ${_medicalLabels[row.record.certificateClass]}',
+                            subtitle:
+                                'Issued ${context.dateFormat.format(row.record.issueDate)}',
+                            onRemove: () async {
+                              await ref
+                                  .read(medicalCertificateRepositoryProvider)
+                                  .delete(row.id);
+                              _refreshMedicals(ref);
+                            },
+                          ),
+                        _AddButton(
+                          label: 'Add a medical',
+                          enabled: profile != null,
+                          onPressed: () => _addMedical(context, ref),
+                        ),
+                        if (profile == null)
+                          const Padding(
+                            padding: EdgeInsets.only(top: 12),
+                            child: Text(
+                              'Save your details first. Medical validity depends on '
+                              'your date of birth.',
+                            ),
+                          ),
+                      ],
                     ),
-                  ),
-              ],
             ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -247,46 +260,48 @@ class _ProfileFormState extends ConsumerState<_ProfileForm> {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        TextField(
-          controller: _name,
-          textCapitalization: TextCapitalization.words,
-          decoration: const InputDecoration(labelText: 'Name on your licence'),
-        ),
-        const SizedBox(height: 12),
-        _DateField(
-          label: 'Date of birth',
-          value: _dateOfBirth,
-          onChanged: (date) => setState(() => _dateOfBirth = date),
-        ),
-        const SizedBox(height: 12),
-        _Choice<String>(
-          label: 'Primary authority',
-          value: _primary,
-          options: jurisdictionLabels,
-          onChanged: (id) => setState(() => _primary = id),
-        ),
-        const SizedBox(height: 12),
-        LicenceNumberField(
-          controller: _licenceNumber,
-          label: 'Primary licence number (optional)',
-        ),
-        const SizedBox(height: 12),
-        TextField(
-          controller: _homeBase,
-          textCapitalization: TextCapitalization.characters,
-          decoration: const InputDecoration(
-            labelText: 'Home aerodrome, ICAO code (optional)',
+    return NeuCard(
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          NeuTextField(
+            label: 'Name on your licence',
+            controller: _name,
+            textCapitalization: TextCapitalization.words,
           ),
-        ),
-        const SizedBox(height: 16),
-        FilledButton(
-          onPressed: _dateOfBirth == null || _primary == null ? null : _save,
-          child: const Text('Save details'),
-        ),
-      ],
+          const SizedBox(height: 14),
+          _DateField(
+            label: 'Date of birth',
+            value: _dateOfBirth,
+            onChanged: (date) => setState(() => _dateOfBirth = date),
+          ),
+          const SizedBox(height: 14),
+          _Choice<String>(
+            label: 'Primary authority',
+            value: _primary,
+            options: jurisdictionLabels,
+            onChanged: (id) => setState(() => _primary = id),
+          ),
+          const SizedBox(height: 14),
+          LicenceNumberField(
+            controller: _licenceNumber,
+            label: 'Primary licence number (optional)',
+          ),
+          const SizedBox(height: 14),
+          NeuTextField(
+            label: 'Home aerodrome, ICAO code (optional)',
+            controller: _homeBase,
+            textCapitalization: TextCapitalization.characters,
+          ),
+          const SizedBox(height: 16),
+          NeuButton(
+            label: 'Save details',
+            style: NeuButtonStyle.accent,
+            onPressed: _dateOfBirth == null || _primary == null ? null : _save,
+          ),
+        ],
+      ),
     );
   }
 }
@@ -386,10 +401,10 @@ class _RatingDialogState extends State<_RatingDialog> {
             onChanged: (value) => setState(() => _classRating = value),
           ),
         if (_kind == HeldRatingKind.typeRating)
-          TextField(
+          NeuTextField(
+            label: 'Type, e.g. A320',
             controller: _type,
             textCapitalization: TextCapitalization.characters,
-            decoration: const InputDecoration(labelText: 'Type, e.g. A320'),
           ),
         _DateField(
           label: 'Issued or last revalidated',
@@ -519,33 +534,37 @@ class _RecordTile extends StatelessWidget {
   final VoidCallback onRemove;
 
   @override
-  Widget build(BuildContext context) => ListTile(
-    contentPadding: EdgeInsets.zero,
-    title: Text(title),
-    subtitle: Text(subtitle),
-    trailing: IconButton(
-      icon: const Icon(Icons.delete_outline),
-      tooltip: 'Remove $title',
-      onPressed: () async {
-        final confirmed = await showDialog<bool>(
-          context: context,
-          builder: (context) => AlertDialog(
-            title: Text('Remove $title?'),
-            content: const Text('Your flights are not affected.'),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(context).pop(false),
-                child: const Text('Cancel'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.of(context).pop(true),
-                child: const Text('Remove'),
-              ),
-            ],
-          ),
-        );
-        if (confirmed == true) onRemove();
-      },
+  Widget build(BuildContext context) => NeuCard(
+    radius: 18,
+    margin: const EdgeInsets.only(bottom: 12),
+    padding: const EdgeInsets.fromLTRB(16, 8, 6, 8),
+    child: NeuRowContent(
+      title: title,
+      subtitle: subtitle,
+      trailing: IconButton(
+        icon: const Icon(Icons.delete_outline),
+        tooltip: 'Remove $title',
+        onPressed: () async {
+          final confirmed = await showDialog<bool>(
+            context: context,
+            builder: (context) => AlertDialog(
+              title: Text('Remove $title?'),
+              content: const Text('Your flights are not affected.'),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop(false),
+                  child: const Text('Cancel'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.of(context).pop(true),
+                  child: const Text('Remove'),
+                ),
+              ],
+            ),
+          );
+          if (confirmed == true) onRemove();
+        },
+      ),
     ),
   );
 }
@@ -562,14 +581,8 @@ class _AddButton extends StatelessWidget {
   final VoidCallback onPressed;
 
   @override
-  Widget build(BuildContext context) => Align(
-    alignment: Alignment.centerLeft,
-    child: TextButton.icon(
-      onPressed: enabled ? onPressed : null,
-      icon: const Icon(Icons.add, size: 18),
-      label: Text(label),
-    ),
-  );
+  Widget build(BuildContext context) =>
+      NeuButton(label: '+ $label', onPressed: enabled ? onPressed : null);
 }
 
 class _Choice<T> extends StatelessWidget {
@@ -587,14 +600,10 @@ class _Choice<T> extends StatelessWidget {
   final ValueChanged<T?> onChanged;
 
   @override
-  Widget build(BuildContext context) => DropdownButtonFormField<T>(
-    initialValue: value,
-    isExpanded: true,
-    decoration: InputDecoration(labelText: label),
-    items: [
-      for (final entry in options.entries)
-        DropdownMenuItem(value: entry.key, child: Text(entry.value)),
-    ],
+  Widget build(BuildContext context) => NeuMenuField<T>(
+    label: label,
+    value: value,
+    options: options,
     onChanged: onChanged,
   );
 }
@@ -658,21 +667,28 @@ class _DateFieldState extends State<_DateField> {
     final malformed =
         _controller.text.trim().length >= 10 &&
         format.parse(_controller.text) == null;
-    return TextField(
+    final error = malformed ? 'Not a valid date' : widget.error;
+    return NeuTextField(
+      label: widget.label,
       controller: _controller,
+      hint: format.pattern,
+      mono: true,
       keyboardType: TextInputType.datetime,
       inputFormatters: [DateTextFormatter(format)],
       onChanged: (text) => widget.onChanged(format.parse(text)),
-      decoration: InputDecoration(
-        labelText: widget.label,
-        hintText: format.pattern,
-        errorText: malformed ? 'Not a valid date' : widget.error,
-        suffixIcon: IconButton(
-          icon: const Icon(Icons.calendar_today, size: 18),
-          tooltip: 'Pick a date',
-          onPressed: _pick,
-        ),
+      trailing: NeuFieldAction(
+        icon: Icons.calendar_today,
+        tooltip: 'Pick a date',
+        onPressed: _pick,
       ),
+      below: error == null
+          ? null
+          : Text(
+              error,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: Theme.of(context).colorScheme.error,
+              ),
+            ),
     );
   }
 }

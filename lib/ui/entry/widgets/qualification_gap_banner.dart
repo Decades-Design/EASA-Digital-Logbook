@@ -7,7 +7,7 @@ import '../../../domain/model/utc_instant.dart';
 import '../../../domain/pilot_record/qualification_gap.dart';
 import '../../aircraft/aircraft_qualification_display.dart';
 import '../../providers/pilot_profile_providers.dart';
-import '../../theme/app_colors.dart';
+import '../../widgets/neu.dart';
 
 /// #58/#105: a non-blocking warning when [aircraft] requires a
 /// qualification the pilot has no record of holding under *any* held
@@ -61,8 +61,6 @@ class QualificationGapBanner extends ConsumerWidget {
       gapsByJurisdiction[jurisdictionId] = gaps;
     }
 
-    final theme = Theme.of(context);
-    final semantic = context.semanticColors;
     final lines = [
       for (final entry in gapsByJurisdiction.entries)
         '${qualificationJurisdictionLabels[entry.key] ?? entry.key}: '
@@ -70,22 +68,12 @@ class QualificationGapBanner extends ConsumerWidget {
     ];
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-      child: Container(
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          color: semantic.currencyWarningSurface,
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: Text(
-          'This aircraft needs a qualification you have no record of '
-          'holding — ${lines.join('; ')}. Logging it anyway is fine if '
-          "you're flying under a different licence, a permit, or an "
-          'exemption this app doesn\'t model.',
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: semantic.currencyWarning,
-          ),
-        ),
+      padding: const EdgeInsets.fromLTRB(18, 0, 18, 10),
+      child: NeuNote(
+        'This aircraft needs a qualification you have no record of '
+        'holding — ${lines.join('; ')}. Logging it anyway is fine if '
+        "you're flying under a different licence, a permit, or an "
+        'exemption this app doesn\'t model.',
       ),
     );
   }

@@ -13,9 +13,13 @@ import 'package:easa_digital_log/ui/providers/database_provider.dart';
 import 'package:easa_digital_log/ui/providers/foreflight_export_providers.dart';
 import 'package:easa_digital_log/ui/providers/repository_providers.dart';
 import 'package:easa_digital_log/ui/theme/app_theme.dart';
+import 'package:easa_digital_log/ui/widgets/neu.dart';
+import 'package:easa_digital_log/ui/widgets/neu_field.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../../support/preferences.dart';
 
 /// A minimal fake — `ExportScreen` only ever calls `watchFlights`, so
 /// everything else is unreachable and just throws if that ever changes
@@ -87,6 +91,7 @@ void main() {
     final container = ProviderContainer(
       overrides: [
         databaseProvider.overrideWithValue(db),
+        await preferencesOverride(),
         faaProjectionProvider.overrideWith((ref) async => fakeFaaProjection),
         flightReadRepositoryProvider.overrideWithValue(
           _FakeFlightReadRepository(projectedFlights),
@@ -106,7 +111,7 @@ void main() {
   }
 
   Future<void> pickDate(WidgetTester tester, String label) async {
-    await tester.tap(find.widgetWithText(ListTile, label));
+    await tester.tap(find.widgetWithText(NeuField, label));
     await tester.pumpAndSettle();
     await tester.tap(find.text('OK'));
     await tester.pumpAndSettle();
@@ -117,13 +122,13 @@ void main() {
   ) async {
     await pumpScreen(tester);
 
-    final button = tester.widget<FilledButton>(find.byType(FilledButton));
+    final button = tester.widget<NeuButton>(find.byType(NeuButton));
     expect(button.onPressed, isNull);
 
     await pickDate(tester, 'From');
     await pickDate(tester, 'To');
 
-    final buttonAfter = tester.widget<FilledButton>(find.byType(FilledButton));
+    final buttonAfter = tester.widget<NeuButton>(find.byType(NeuButton));
     expect(buttonAfter.onPressed, isNotNull);
   });
 
@@ -136,7 +141,7 @@ void main() {
       await pickDate(tester, 'From');
       await pickDate(tester, 'To');
 
-      await tester.tap(find.widgetWithText(FilledButton, 'Export'));
+      await tester.tap(find.widgetWithText(NeuButton, 'Export'));
       await tester.pumpAndSettle();
 
       expect(find.textContaining('No committed flights'), findsOneWidget);

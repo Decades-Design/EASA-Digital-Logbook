@@ -9,6 +9,7 @@ import '../../domain/jurisdiction/jurisdiction_profile.dart';
 import '../../domain/jurisdiction/jurisdiction_registry.dart';
 import '../../domain/model/aerodrome_directory.dart';
 import '../../domain/model/aircraft.dart';
+import '../../domain/model/calendar_date.dart';
 import '../../domain/model/flight.dart';
 import '../../domain/model/flight_duration.dart';
 import '../../domain/model/incomplete_flight.dart';
@@ -22,8 +23,12 @@ import '../aerodromes/aerodrome_picker_screen.dart';
 import '../aircraft/aircraft_edit_screen.dart';
 import '../preferences/app_preferences.dart';
 import '../providers/aircraft_providers.dart';
+import '../providers/flight_records_providers.dart';
+import '../providers/jurisdiction_projection_providers.dart';
 import '../providers/repository_providers.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_typography.dart';
+import '../widgets/neu_field.dart';
 import '../widgets/date_format.dart';
 import 'entry_form_types.dart';
 import 'fleet.dart';
@@ -38,8 +43,7 @@ import 'widgets/counters_section.dart';
 import 'widgets/crew/crew_form_data.dart';
 import 'widgets/crew/crew_section.dart';
 import 'widgets/crew/crew_selection.dart';
-import 'widgets/date_route_section.dart';
-import 'widgets/entry_card.dart';
+import 'widgets/route_fields.dart';
 import 'widgets/entry_footer.dart';
 import 'widgets/entry_section_label.dart';
 import 'widgets/entry_top_bar.dart';
@@ -84,10 +88,9 @@ class NewFlightScreen extends ConsumerStatefulWidget {
        reverseRouteOnDuplicate = false;
 
   /// #65: a fresh, unremarkable new entry (same save flow as the plain
-  /// constructor — [editingRecord] stays null) pre-filled from [record]'s
-  /// aircraft, route and crew arrangement only. Times, landings, instrument
-  /// data and remarks are deliberately left at their normal new-entry
-  /// defaults rather than carried over — see [_prefillForDuplicating].
+  /// constructor — [editingRecord] stays null) pre-filled with what a repeat
+  /// of [record] would have in common with it — see
+  /// [_prefillForDuplicating].
   const NewFlightScreen.duplicate({
     super.key,
     required FlightRecord record,
@@ -220,9 +223,8 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
   final bool _hasFaaLicence = true;
   final bool _isStudent = false;
 
-  // ---- Jurisdiction projection, loaded once from assets/jurisdictions/.
-  JurisdictionProjection? _easaProjection;
-  JurisdictionProjection? _faaProjection;
+  // ---- Jurisdiction projections, loaded once from assets/jurisdictions/.
+  Map<String, JurisdictionProjection> _projections = const {};
 
   /// The form's field values right after prefill (or, for a fresh entry,
   /// right at open) — what [_changedFieldCount] diffs the live form
@@ -421,9 +423,11 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     _remarksController.text = state.remarks;
   }
 
-  /// #65: "quick entry" — carries aircraft, route and crew arrangement
-  /// (capacity) over from [NewFlightScreen.duplicatingFrom]; date, times,
-  /// landings, instrument data and remarks stay at this screen's normal
+  /// #65: "quick entry" — carries aircraft, route, crew arrangement
+  /// (capacity), take-off and landing counts and the IFR flight plan answer
+  /// over from [NewFlightScreen.duplicatingFrom], all of which a regular trip
+  /// repeats and all of which are on screen to correct. Date, times,
+  /// instrument time, approaches and remarks stay at this screen's normal
   /// new-entry defaults rather than being copied, since those describe the
   /// *specific occurrence* being duplicated away from, not the repeat
   /// flight about to be logged. Refuses the same way [_prefillForEditing]
@@ -485,6 +489,12 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     _picusClaimed = state.picusClaimed;
     _picInterventionNotRequired = state.picInterventionNotRequired;
     _otherPilotPassengers = state.otherPilotPassengers;
+
+    _ifrFlightPlanFiled = state.ifrFlightPlanFiled;
+    _takeoffsDay = state.takeoffsDay;
+    _takeoffsNight = state.takeoffsNight;
+    _landingsDay = state.landingsDay;
+    _landingsNight = state.landingsNight;
   }
 
   TimeOfDay? _timeOfDay(DateTimeComponents? components) => components == null
@@ -705,18 +715,15 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     final aerodromes = AerodromeDirectory(const []);
     if (!mounted) return;
     setState(() {
-      _easaProjection = JurisdictionProjection(
-        registry: registry,
-        primitives: defaultPrimitives,
-        aerodromes: aerodromes,
-        jurisdictionId: 'eu.easa.part-fcl',
-      );
-      _faaProjection = JurisdictionProjection(
-        registry: registry,
-        primitives: defaultPrimitives,
-        aerodromes: aerodromes,
-        jurisdictionId: 'us.faa.part61',
-      );
+      _projections = {
+        for (final id in const ['eu.easa.part-fcl', 'us.faa.part61'])
+          id: JurisdictionProjection(
+            registry: registry,
+            primitives: defaultPrimitives,
+            aerodromes: aerodromes,
+            jurisdictionId: id,
+          ),
+      };
     });
   }
 
@@ -823,13 +830,6 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     var onMinutes = on.hour * 60 + on.minute;
     if (onMinutes < offMinutes) onMinutes += 24 * 60; // past midnight
     return Duration(minutes: onMinutes - offMinutes);
-  }
-
-  String get _blockTimeText {
-    if (_blockOverride?.isNotEmpty == true) return _blockOverride!;
-    final block = _blockTime;
-    if (block == null) return '—:—';
-    return '${block.inHours}:${block.inMinutes.remainder(60).abs().toString().padLeft(2, '0')}';
   }
 
   String get _startLabel => switch (_resolvedAircraft?.category) {
@@ -982,16 +982,16 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     );
   }
 
-  ProjectionResult? get _easaResult {
+  /// What the entry so far logs under each licence held, in the pilot's order.
+  /// With no licence on file yet, both authorities the app knows are shown
+  /// rather than nothing.
+  List<ProjectionResult> _results(List<String> held) {
     final flight = _draftFlight;
-    if (flight == null || _easaProjection == null) return null;
-    return _easaProjection!.project(flight, _effectiveAircraft);
-  }
-
-  ProjectionResult? get _faaResult {
-    final flight = _draftFlight;
-    if (flight == null || _faaProjection == null) return null;
-    return _faaProjection!.project(flight, _effectiveAircraft);
+    if (flight == null) return const [];
+    return [
+      for (final id in held.isEmpty ? _projections.keys : held)
+        ?_projections[id]?.project(flight, _effectiveAircraft),
+    ];
   }
 
   bool get _simulatedInstrumentPresent =>
@@ -1050,9 +1050,8 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
 
   void _addStop() {
     setState(() {
-      final insertAt = _legControllers.length - 1;
-      _legControllers.insert(insertAt, TextEditingController());
-      _legFocusNodes.insert(insertAt, FocusNode());
+      _legControllers.add(TextEditingController());
+      _legFocusNodes.add(FocusNode());
     });
   }
 
@@ -1278,6 +1277,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
           finalFlight,
           reason: reason.isEmpty ? null : reason,
         );
+    ref.invalidate(flightHistoryProvider(record.id));
     if (mounted) Navigator.of(context).pop();
   }
 
@@ -1344,9 +1344,6 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     final showCountersignature =
         _crew == CrewSelection.withInstructor ||
         (_crew == CrewSelection.withOtherPilot && _picusClaimed);
-    final signatoryName = _crew == CrewSelection.withInstructor
-        ? _instructorNameController.text
-        : _otherPilotNameController.text;
     final needsRemarks =
         _crew == CrewSelection.withInstructor &&
         (flightPurposeNotes[_purpose] != null);
@@ -1354,6 +1351,35 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     final editingRecord = widget.editingRecord;
     final isEditingCommitted = editingRecord != null && !widget.editingIsDraft;
     final completing = widget.completing;
+    final held = ref.watch(heldJurisdictionIdsProvider).value ?? const [];
+    final dateField = NeuField(
+      label: 'Date',
+      onTap: _pickDate,
+      padding: const EdgeInsets.only(left: 12, right: 10),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              _dateKnown
+                  ? context.dateFormat.format(
+                      CalendarDate(_date.year, _date.month, _date.day),
+                    )
+                  : 'Not set',
+              style: AppMonoText.value(
+                Theme.of(context).colorScheme.onSurface,
+                size: 14,
+                weight: FontWeight.w600,
+              ),
+            ),
+          ),
+          Icon(
+            Icons.calendar_today_outlined,
+            size: 16,
+            color: context.inkTiers.muted,
+          ),
+        ],
+      ),
+    );
 
     return PopScope(
       canPop: _changedFieldCount() < 2,
@@ -1362,6 +1388,29 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
         _confirmExit();
       },
       child: Scaffold(
+        // Here rather than at the end of the body, so that a message saying
+        // what is still missing appears above the save button and not over it.
+        // The padding keeps it above the keyboard.
+        bottomNavigationBar: Padding(
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.viewInsetsOf(context).bottom,
+          ),
+          child: EntryFooter(
+            results: _results(held),
+            onSave: completing != null
+                ? _saveCompleted
+                : editingRecord == null
+                ? _saveNewFlight
+                : (isEditingCommitted
+                      ? _saveEditedCommitted
+                      : _saveEditedDraft),
+            saveLabel: completing != null
+                ? 'Save'
+                : editingRecord == null
+                ? 'Save flight'
+                : (isEditingCommitted ? 'Save changes' : 'Save'),
+          ),
+        ),
         body: Column(
           children: [
             EntryTopBar(
@@ -1388,7 +1437,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
               // produced the large blank gap between the top bar and
               // "Aircraft" reported after the first real-device run.
               child: ListView(
-                padding: EdgeInsets.zero,
+                padding: const EdgeInsets.only(top: 4),
                 children: [
                   if (completing != null)
                     _MissingFactsCard(
@@ -1418,51 +1467,71 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
                           setState(() => _fleetOpen = true),
                       onPickAircraft: _pickAircraft,
                       searchController: _fleetSearchController,
+                      dateField: dateField,
                     )
                   else
-                    _LockedAircraftSection(aircraft: editingRecord.aircraft),
+                    _LockedAircraftSection(
+                      aircraft: editingRecord.aircraft,
+                      dateField: dateField,
+                    ),
                   QualificationGapBanner(
                     aircraft: _resolvedAircraft ?? editingRecord?.aircraft,
                   ),
-                  DateRouteSection(
-                    date: _dateKnown ? _date : null,
-                    onTapDate: _pickDate,
-                    legControllers: _legControllers,
-                    legFocusNodes: _legFocusNodes,
-                    onAddStop: _addStop,
-                    onRemoveStop: _removeStop,
-                    onPickLeg: _pickAerodromeForLeg,
-                  ),
-                  TimesSection(
-                    offBlocks: _offBlocks,
-                    onBlocks: _onBlocks,
-                    onTapOffBlocks: () => _pickTime(
-                      (t) => _offBlocks = t,
-                      _offBlocks,
-                      helpText: '${_startLabel.toUpperCase()} (ZULU)',
+                  EntrySection(
+                    label: 'Route and time',
+                    trailing: Text(
+                      'ALL TIMES ZULU',
+                      style: AppMonoText.tag(context.inkTiers.muted),
                     ),
-                    onTapOnBlocks: () => _pickTime(
-                      (t) => _onBlocks = t,
-                      _onBlocks,
-                      helpText: '${_endLabel.toUpperCase()} (ZULU)',
-                    ),
-                    blockTime: _blockTime,
-                    blockOverrideText: _blockOverride,
-                    onBlockOverrideChanged: (v) =>
-                        setState(() => _blockOverride = v),
-                    startLabel: _startLabel,
-                    endLabel: _endLabel,
-                    takeoff: _takeoff,
-                    landing: _landing,
-                    onTapTakeoff: () => _pickTime(
-                      (t) => _takeoff = t,
-                      _takeoff,
-                      helpText: 'TAKE-OFF (ZULU)',
-                    ),
-                    onTapLanding: () => _pickTime(
-                      (t) => _landing = t,
-                      _landing,
-                      helpText: 'LANDING (ZULU)',
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        RouteFields(
+                          legControllers: _legControllers,
+                          legFocusNodes: _legFocusNodes,
+                          onAddStop: _addStop,
+                          onRemoveStop: _removeStop,
+                          onPickLeg: _pickAerodromeForLeg,
+                        ),
+                        const SizedBox(height: 14),
+                        TimesSection(
+                          offBlocks: _offBlocks,
+                          onBlocks: _onBlocks,
+                          onTapOffBlocks: () => _pickTime(
+                            (t) => _offBlocks = t,
+                            _offBlocks,
+                            helpText: '${_startLabel.toUpperCase()} (ZULU)',
+                          ),
+                          onTapOnBlocks: () => _pickTime(
+                            (t) => _onBlocks = t,
+                            _onBlocks,
+                            helpText: '${_endLabel.toUpperCase()} (ZULU)',
+                          ),
+                          blockTime: _blockTime,
+                          blockOverrideText: _blockOverride,
+                          onBlockOverrideChanged: (v) =>
+                              setState(() => _blockOverride = v),
+                          startLabel: _startLabel,
+                          endLabel: _endLabel,
+                          takeoff: _takeoff,
+                          landing: _landing,
+                          onTapTakeoff: () => _pickTime(
+                            (t) => _takeoff = t,
+                            _takeoff,
+                            helpText: 'TAKE-OFF (ZULU)',
+                          ),
+                          onTapLanding: () => _pickTime(
+                            (t) => _landing = t,
+                            _landing,
+                            helpText: 'LANDING (ZULU)',
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        const EntryHint(
+                          'Block time is what you log. Take-off and landing '
+                          'times are optional.',
+                        ),
+                      ],
                     ),
                   ),
                   CrewSection(data: crewData),
@@ -1482,6 +1551,9 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
                     showFullStop: _hasFaaLicence && _landingsNight > 0,
                     fullStop: _fullStop,
                     onChangeFullStop: (v) => setState(() => _fullStop = v),
+                    holdingProceduresCount: _holdingProceduresCount,
+                    onChangeHoldingProcedures: (v) =>
+                        setState(() => _holdingProceduresCount = v),
                   ),
                   ConditionsSection(
                     blockTime: _blockTime,
@@ -1516,9 +1588,6 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
                     ),
                     onApproachRemoved: _removeApproach,
                     onApproachAdded: _addApproach,
-                    holdingProceduresCount: _holdingProceduresCount,
-                    onHoldingProceduresChanged: (v) =>
-                        setState(() => _holdingProceduresCount = v),
                     trackingPerformed: _trackingPerformed,
                     onToggleTracking: () => setState(
                       () => _trackingPerformed = !_trackingPerformed,
@@ -1526,9 +1595,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
                   ),
                   RemarksSection(
                     controller: _remarksController,
-                    remarksRequiredNote: needsRemarks
-                        ? flightPurposeNotes[_purpose]
-                        : null,
+                    remarksRequired: needsRemarks,
                     showCountersignature: showCountersignature,
                     sign: _sign,
                     onSignChanged: (v) => setState(() {
@@ -1536,32 +1603,10 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
                       if (v == SignChoice.now) _signedAt = DateTime.now();
                     }),
                     signedAt: _signedAt,
-                    signatoryName: signatoryName,
                   ),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 14),
                 ],
               ),
-            ),
-            EntryFooter(
-              blockTimeText: _blockTimeText,
-              easaResult: _easaResult,
-              faaResult: _faaResult,
-              hasFaaLicence: _hasFaaLicence,
-              onSaveDraft: editingRecord == null && completing == null
-                  ? _saveNewDraft
-                  : null,
-              onSave: completing != null
-                  ? _saveCompleted
-                  : editingRecord == null
-                  ? _saveNewFlight
-                  : (isEditingCommitted
-                        ? _saveEditedCommitted
-                        : _saveEditedDraft),
-              saveLabel: completing != null
-                  ? 'Save'
-                  : editingRecord == null
-                  ? 'Save flight'
-                  : (isEditingCommitted ? 'Save changes' : 'Save'),
             ),
           ],
         ),
@@ -1606,11 +1651,11 @@ class _MissingFactsCard extends StatelessWidget {
       color: semantic.currencyWarning,
     );
     return Container(
-      margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-      padding: const EdgeInsets.all(13),
+      margin: const EdgeInsets.fromLTRB(18, 6, 18, 10),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: semantic.currencyWarningSurface,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(16),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1648,41 +1693,51 @@ class _MissingFactsCard extends StatelessWidget {
 /// `_effectiveAircraft`'s own dartdoc for why silently allowing a pick here
 /// would look like it worked and then not persist.
 class _LockedAircraftSection extends StatelessWidget {
-  const _LockedAircraftSection({required this.aircraft});
+  const _LockedAircraftSection({
+    required this.aircraft,
+    required this.dateField,
+  });
 
   final Aircraft aircraft;
+  final Widget dateField;
 
   @override
   Widget build(BuildContext context) {
-    final ink = context.inkTiers;
     return EntrySection(
       label: 'Aircraft',
-      child: EntryCard(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 11),
-          child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          EntryGrid(
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+              NeuField(
+                label: 'Registration',
+                child: Row(
                   children: [
-                    Text(
-                      aircraft.registration,
-                      style: Theme.of(context).textTheme.titleMedium,
+                    Expanded(
+                      child: Text(
+                        aircraft.registration,
+                        style: AppMonoText.value(
+                          Theme.of(context).colorScheme.onSurface,
+                          size: 14.5,
+                          weight: FontWeight.w600,
+                        ),
+                      ),
                     ),
-                    Text(
-                      '${aircraft.manufacturer} ${aircraft.model}',
-                      style: Theme.of(
-                        context,
-                      ).textTheme.bodySmall?.copyWith(color: ink.muted),
+                    Icon(
+                      Icons.lock_outline,
+                      size: 16,
+                      color: context.inkTiers.muted,
                     ),
                   ],
                 ),
               ),
-              Icon(Icons.lock_outline, size: 16, color: ink.faint),
+              dateField,
             ],
           ),
-        ),
+          const SizedBox(height: 11),
+          AircraftLine(aircraft),
+        ],
       ),
     );
   }

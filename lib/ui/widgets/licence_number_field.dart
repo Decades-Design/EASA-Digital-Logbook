@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'neu_field.dart';
+
 /// A licence, certificate or examiner number, such as `DE.FCL.12345`.
 ///
 /// Phone keyboards treat the periods as sentence ends and add a space after
@@ -19,13 +21,15 @@ class LicenceNumberField extends StatelessWidget {
   final String? hint;
 
   @override
-  Widget build(BuildContext context) => TextField(
+  Widget build(BuildContext context) => NeuTextField(
     controller: controller,
+    label: label,
+    hint: hint,
+    mono: true,
     autocorrect: false,
     enableSuggestions: false,
     textCapitalization: TextCapitalization.characters,
     inputFormatters: [TextInputFormatter.withFunction(_removeSpaceAfterPeriod)],
-    decoration: InputDecoration(labelText: label, hintText: hint),
   );
 }
 

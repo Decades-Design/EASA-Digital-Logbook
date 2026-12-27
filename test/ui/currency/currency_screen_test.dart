@@ -18,6 +18,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/sample_currency_data.dart';
+import '../../support/preferences.dart';
 
 void main() {
   Future<void> seedPilot(AppDatabase db) async {
@@ -60,7 +61,10 @@ void main() {
     addTearDown(db.close);
     if (seed != null) await seed(db);
     final container = ProviderContainer(
-      overrides: [databaseProvider.overrideWithValue(db)],
+      overrides: [
+        databaseProvider.overrideWithValue(db),
+        await preferencesOverride(),
+      ],
     );
     addTearDown(container.dispose);
     await tester.runAsync(() async {
@@ -108,9 +112,15 @@ void main() {
     expect(find.text('Passenger recency'), findsWidgets);
     expect(find.text('12 / 3'), findsWidgets);
     expect(find.text('Class 2 medical'), findsWidgets);
-    // No FAA rating is held in this fixture, only an FAA medical.
+    expect(find.text('Third-class medical'), findsNothing);
+
+    // Each licence has its own page. No FAA rating is held in this fixture,
+    // only an FAA medical.
+    await tester.tap(find.text('FAA'));
+    await tester.pumpAndSettle();
     expect(find.text('Third-class medical'), findsWidgets);
     expect(find.text('Flight review'), findsNothing);
+    expect(find.text('Class 2 medical'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

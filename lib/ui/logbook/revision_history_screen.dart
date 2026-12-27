@@ -9,6 +9,7 @@ import '../providers/repository_providers.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
 import '../widgets/date_format.dart';
+import '../widgets/neu.dart';
 
 /// #60: the full revision chain for a committed flight — CLAUDE.md rule 4
 /// exists so a pilot can show this to an inspector, not just so the data is
@@ -53,7 +54,6 @@ class RevisionHistoryScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
     final historyAsync = ref.watch(flightHistoryProvider(flightId));
 
     return Scaffold(
@@ -61,24 +61,7 @@ class RevisionHistoryScreen extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(4, 4, 16, 4),
-              child: Row(
-                children: [
-                  IconButton(
-                    icon: const Icon(Icons.arrow_back),
-                    tooltip: 'Back',
-                    onPressed: () => Navigator.of(context).pop(),
-                  ),
-                  Expanded(
-                    child: Text(
-                      'Revision history',
-                      style: theme.textTheme.titleMedium,
-                    ),
-                  ),
-                ],
-              ),
-            ),
+            const PushedScreenBar(title: 'Revision history'),
             Expanded(
               child: historyAsync.when(
                 loading: () => const Center(child: CircularProgressIndicator()),
@@ -129,7 +112,7 @@ class _TombstonedBanner extends StatelessWidget {
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: semantic.currencyWarningSurface,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(18),
       ),
       child: Row(
         children: [
@@ -167,13 +150,8 @@ class _RevisionCard extends StatelessWidget {
             dateFormat: context.dateFormat,
           );
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerLowest,
-        borderRadius: BorderRadius.circular(10),
-      ),
+    return NeuCard(
+      margin: const EdgeInsets.only(bottom: 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -183,7 +161,7 @@ class _RevisionCard extends StatelessWidget {
               const Spacer(),
               Text(
                 _formatUtcDateTime(context, entry.recordedAt),
-                style: AppMonoText.value(ink.faint, size: 11.5),
+                style: AppMonoText.value(ink.muted, size: 11.5),
               ),
             ],
           ),
@@ -202,7 +180,7 @@ class _RevisionCard extends StatelessWidget {
                 Text(
                   'Raw facts recorded at commit — the record\'s starting '
                   'point.',
-                  style: theme.textTheme.bodySmall?.copyWith(color: ink.faint),
+                  style: theme.textTheme.bodySmall?.copyWith(color: ink.muted),
                 ),
                 if (entry.sealedByExport != null) ...[
                   const SizedBox(height: 4),
@@ -212,7 +190,7 @@ class _RevisionCard extends StatelessWidget {
                     '${context.dateFormat.format(entry.sealedByExport!.to)}, '
                     'generated ${_formatUtcDateTime(context, entry.sealedByExport!.exportedAt)}.',
                     style: theme.textTheme.bodySmall?.copyWith(
-                      color: ink.faint,
+                      color: ink.muted,
                     ),
                   ),
                 ],
@@ -220,15 +198,15 @@ class _RevisionCard extends StatelessWidget {
             ),
             FlightRevisionKind.tombstone => Text(
               'Removed from the logbook and every total.',
-              style: theme.textTheme.bodySmall?.copyWith(color: ink.faint),
+              style: theme.textTheme.bodySmall?.copyWith(color: ink.muted),
             ),
             FlightRevisionKind.restore => Text(
               'Reinstated — counts toward totals again.',
-              style: theme.textTheme.bodySmall?.copyWith(color: ink.faint),
+              style: theme.textTheme.bodySmall?.copyWith(color: ink.muted),
             ),
             FlightRevisionKind.edit when changes.isEmpty => Text(
               'No raw-fact fields changed.',
-              style: theme.textTheme.bodySmall?.copyWith(color: ink.faint),
+              style: theme.textTheme.bodySmall?.copyWith(color: ink.muted),
             ),
             FlightRevisionKind.edit => Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -264,13 +242,13 @@ class _ChangeRow extends StatelessWidget {
                 TextSpan(
                   text: change.before,
                   style: AppMonoText.value(
-                    ink.faint,
+                    ink.muted,
                     size: 12,
                   ).copyWith(decoration: TextDecoration.lineThrough),
                 ),
                 TextSpan(
                   text: '  →  ',
-                  style: AppMonoText.value(ink.faint, size: 12),
+                  style: AppMonoText.value(ink.muted, size: 12),
                 ),
                 TextSpan(
                   text: change.after,

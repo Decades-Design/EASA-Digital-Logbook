@@ -16,6 +16,9 @@ import '../providers/repository_providers.dart';
 import '../theme/app_colors.dart';
 import '../widgets/date_format.dart';
 import '../widgets/licence_number_field.dart';
+import '../entry/widgets/entry_section_label.dart';
+import '../widgets/neu.dart';
+import '../widgets/neu_field.dart';
 
 const _amc1Fcl050ExportFormatLabel = 'AMC1 FCL.050';
 
@@ -272,7 +275,6 @@ class _Amc1Fcl050ExportScreenState
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final ink = context.inkTiers;
-    final semantic = context.semanticColors;
     final from = _from;
     final to = _to;
     final rangeValid = from != null && to != null && from <= to;
@@ -284,24 +286,7 @@ class _Amc1Fcl050ExportScreenState
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(4, 4, 16, 4),
-              child: Row(
-                children: [
-                  IconButton(
-                    icon: const Icon(Icons.arrow_back),
-                    tooltip: 'Back',
-                    onPressed: () => Navigator.of(context).pop(),
-                  ),
-                  Expanded(
-                    child: Text(
-                      'Export to $_amc1Fcl050ExportFormatLabel',
-                      style: theme.textTheme.titleMedium,
-                    ),
-                  ),
-                ],
-              ),
-            ),
+            PushedScreenBar(title: 'Export to $_amc1Fcl050ExportFormatLabel'),
             Expanded(
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(20, 0, 20, 96),
@@ -310,11 +295,10 @@ class _Amc1Fcl050ExportScreenState
                     consequence: 'Left out of this export until filled in.',
                     margin: EdgeInsets.only(bottom: 16),
                   ),
-                  TextField(
+                  NeuTextField(
+                    label: "Holder's name",
                     controller: _holderNameController,
-                    decoration: const InputDecoration(
-                      labelText: "Holder's name",
-                    ),
+                    textCapitalization: TextCapitalization.words,
                   ),
                   const SizedBox(height: 12),
                   LicenceNumberField(
@@ -329,25 +313,18 @@ class _Amc1Fcl050ExportScreenState
                     ),
                   ),
                   const SizedBox(height: 16),
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('From'),
-                    subtitle: Text(
-                      from == null
-                          ? 'Not set'
-                          : context.dateFormat.format(from),
-                    ),
-                    trailing: const Icon(Icons.calendar_today),
-                    onTap: () => _pickDate(isFrom: true),
-                  ),
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('To'),
-                    subtitle: Text(
-                      to == null ? 'Not set' : context.dateFormat.format(to),
-                    ),
-                    trailing: const Icon(Icons.calendar_today),
-                    onTap: () => _pickDate(isFrom: false),
+                  EntryGrid(
+                    children: [
+                      for (final isFrom in const [true, false])
+                        NeuField(
+                          label: isFrom ? 'From' : 'To',
+                          onTap: () => _pickDate(isFrom: isFrom),
+                          child: Text(switch (isFrom ? from : to) {
+                            null => 'Not set',
+                            final date => context.dateFormat.format(date),
+                          }),
+                        ),
+                    ],
                   ),
                   if (from != null && to != null && from > to)
                     Padding(
@@ -365,19 +342,11 @@ class _Amc1Fcl050ExportScreenState
                       builder: (context, snapshot) {
                         final overlapping = snapshot.data ?? const [];
                         if (overlapping.isEmpty) return const SizedBox.shrink();
-                        return Container(
-                          margin: const EdgeInsets.only(top: 16),
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: semantic.currencyWarningSurface,
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Text(
+                        return Padding(
+                          padding: const EdgeInsets.only(top: 16),
+                          child: NeuNote(
                             'This range overlaps ${overlapping.length} '
                             'previous export(s).',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: semantic.currencyWarning,
-                            ),
                           ),
                         );
                       },
@@ -388,33 +357,19 @@ class _Amc1Fcl050ExportScreenState
           ],
         ),
       ),
-      bottomNavigationBar: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-          child: Row(
-            children: [
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: (rangeValid && !_busy) ? _preview : null,
-                  child: const Text('Preview'),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: FilledButton(
-                  onPressed: (rangeValid && !_busy) ? _exportAndSeal : null,
-                  child: _busy
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Text('Export & Seal'),
-                ),
-              ),
-            ],
+      bottomNavigationBar: PinnedActions(
+        children: [
+          NeuButton(
+            label: 'Preview',
+            onPressed: (rangeValid && !_busy) ? _preview : null,
           ),
-        ),
+          NeuButton(
+            label: 'Export & Seal',
+            style: NeuButtonStyle.accent,
+            busy: _busy,
+            onPressed: (rangeValid && !_busy) ? _exportAndSeal : null,
+          ),
+        ],
       ),
     );
   }

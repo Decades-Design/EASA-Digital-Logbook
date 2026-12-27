@@ -15,6 +15,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../support/preferences.dart';
+
 /// A minimal fake, same convention as `export_screen_test.dart`'s own
 /// `_FakeFlightReadRepository` — this screen only ever calls `watchFlights`
 /// and `watchDrafts` (via `buildAmc1Fcl050ExportPlan`), so everything else
@@ -71,6 +73,7 @@ void main() {
     final container = ProviderContainer(
       overrides: [
         databaseProvider.overrideWithValue(db),
+        await preferencesOverride(),
         easaProjectionProvider.overrideWith((ref) async => fakeEasaProjection),
         flightReadRepositoryProvider.overrideWithValue(
           _FakeFlightReadRepository(),

@@ -11,6 +11,7 @@ import '../../domain/model/flight.dart';
 import '../../domain/model/flight_times.dart';
 import '../../domain/model/utc_instant.dart';
 import '../widgets/date_format.dart';
+import '../widgets/duration_text.dart';
 
 class FlightFieldChange {
   const FlightFieldChange(this.label, this.before, this.after);
@@ -40,11 +41,7 @@ List<FlightFieldChange> diffFlightsForDisplay(
   add('Route', before.route.join(' → '), after.route.join(' → '));
   add('Off-blocks', utc(before.offBlocks), utc(after.offBlocks));
   add('On-blocks', utc(before.onBlocks), utc(after.onBlocks));
-  add(
-    'Block time',
-    before.blockTime.toHoursMinutes(),
-    after.blockTime.toHoursMinutes(),
-  );
+  add('Block time', before.blockTime.text, after.blockTime.text);
   add(
     'Command authority',
     _yesNo(before.capacity.commandAuthority),
@@ -107,13 +104,13 @@ List<FlightFieldChange> diffFlightsForDisplay(
   );
   add(
     'Actual instrument',
-    before.actualInstrumentTime.toHoursMinutes(),
-    after.actualInstrumentTime.toHoursMinutes(),
+    before.actualInstrumentTime.text,
+    after.actualInstrumentTime.text,
   );
   add(
     'Simulated instrument',
-    before.simulatedInstrumentTime.toHoursMinutes(),
-    after.simulatedInstrumentTime.toHoursMinutes(),
+    before.simulatedInstrumentTime.text,
+    after.simulatedInstrumentTime.text,
   );
   add(
     'Holding procedures',
