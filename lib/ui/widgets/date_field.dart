@@ -17,6 +17,7 @@ class DateField extends StatefulWidget {
     required this.onChanged,
     this.error,
     this.latest,
+    this.onUnfinished,
   });
 
   final String label;
@@ -29,12 +30,33 @@ class DateField extends StatefulWidget {
   /// here but still handed to [onChanged], so whoever saves it checks too.
   final CalendarDate? latest;
 
+  /// Told whether the box holds text that is not a date, for an optional date:
+  /// [onChanged] gives null for that and for an empty box alike, and only the
+  /// second may be saved.
+  final ValueChanged<bool>? onUnfinished;
+
   @override
   State<DateField> createState() => _DateFieldState();
 }
 
-class _DateFieldState extends State<DateField> {
+class _DateFieldState extends State<DateField>
+    with AutomaticKeepAliveClientMixin {
   final _controller = TextEditingController();
+
+  bool get _unfinished =>
+      _controller.text.trim().isNotEmpty &&
+      context.dateFormat.parse(_controller.text) == null;
+
+  /// Scrolled out of a long form, the field would otherwise forget text that
+  /// its parent never got as a date.
+  @override
+  bool get wantKeepAlive => _unfinished;
+
+  void _changed(CalendarDate? date) {
+    updateKeepAlive();
+    widget.onUnfinished?.call(_unfinished);
+    widget.onChanged(date);
+  }
 
   /// Here rather than in `initState`, which cannot read the date format.
   @override
@@ -79,11 +101,12 @@ class _DateFieldState extends State<DateField> {
     if (picked == null || !mounted) return;
     final date = CalendarDate(picked.year, picked.month, picked.day);
     _controller.text = context.dateFormat.format(date);
-    widget.onChanged(date);
+    _changed(date);
   }
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final format = context.dateFormat;
     final typed = format.parse(_controller.text);
     final latest = widget.latest;
@@ -99,7 +122,7 @@ class _DateFieldState extends State<DateField> {
       mono: true,
       keyboardType: TextInputType.datetime,
       inputFormatters: [DateTextFormatter(format)],
-      onChanged: (text) => widget.onChanged(format.parse(text)),
+      onChanged: (text) => _changed(format.parse(text)),
       trailing: NeuFieldAction(
         icon: Icons.calendar_today,
         tooltip: 'Pick a date',

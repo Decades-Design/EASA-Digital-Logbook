@@ -1354,6 +1354,21 @@ void main() {
       expect(find.text('Not a valid date'), findsNothing);
     }
     expect(tester.widget<TextField>(expiry).controller!.text, '03-04-2039');
+
+    // Half a date is not the same as none: it is not dropped on saving.
+    const refusal = 'Finish or clear the certificate expiry date to save.';
+    await tester.enterText(expiry, '03-04');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save flight'));
+    await tester.pumpAndSettle();
+    expect(find.text(refusal), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    await tester.enterText(expiry, '');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save flight'));
+    await tester.pumpAndSettle();
+    expect(find.text(refusal), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }

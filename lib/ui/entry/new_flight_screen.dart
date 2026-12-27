@@ -149,20 +149,21 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
 
   bool get _dateInFuture => _dateKnown && _calendarDate > utcToday();
 
-  /// Runs [save], unless the date is unfinished or has not come yet.
+  /// Runs [save], unless a date is unfinished or the flight's has not come yet.
   Future<void> _ifDateValid(Future<void> Function() save) async {
     // Completing an import names every fact still missing, the date included.
     final unfinished = !_dateKnown && widget.completing == null;
-    if (!unfinished && !_dateInFuture) return save();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          unfinished
-              ? 'Enter the date of the flight to save.'
-              : '$futureDateMessage. Change it to save.',
-        ),
-      ),
-    );
+    final message = unfinished
+        ? 'Enter the date of the flight to save.'
+        : _dateInFuture
+        ? '$futureDateMessage. Change it to save.'
+        : _instructorCertExpiryUnfinished
+        ? 'Finish or clear the certificate expiry date to save.'
+        : null;
+    if (message == null) return save();
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
   }
 
   /// False while the date field does not hold a whole date, as in an entry
@@ -202,6 +203,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
   final _instructorNameController = TextEditingController();
   final _instructorLicenceController = TextEditingController();
   CalendarDate? _instructorCertExpiry;
+  bool _instructorCertExpiryUnfinished = false;
   String? _purpose;
   AssessmentResult? _result;
 
@@ -1250,7 +1252,10 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
       }
       // Asked again: a hidden answer about one arrangement says nothing about
       // the next.
-      if (crew != _crew) _ratedForAircraft = null;
+      if (crew != _crew) {
+        _ratedForAircraft = null;
+        _instructorCertExpiryUnfinished = false;
+      }
       _crew = crew;
     });
   }
@@ -1365,7 +1370,9 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     if (widget.editingRecord != null || widget.completing != null) return;
     final flight = _draftFlight;
     if (flight == null || _resolvedAircraft == null) return;
-    if (!_dateKnown || _dateInFuture) return;
+    if (!_dateKnown || _dateInFuture || _instructorCertExpiryUnfinished) {
+      return;
+    }
     await _upsertAutosaveDraft(flight);
   }
 
@@ -1509,6 +1516,8 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
       instructorCertExpiry: _instructorCertExpiry,
       onInstructorCertExpiryChanged: (date) =>
           setState(() => _instructorCertExpiry = date),
+      onInstructorCertExpiryUnfinished: (unfinished) =>
+          _instructorCertExpiryUnfinished = unfinished,
       purpose: _purpose,
       onPurposeChanged: (v) => setState(() => _purpose = v),
       result: _result,

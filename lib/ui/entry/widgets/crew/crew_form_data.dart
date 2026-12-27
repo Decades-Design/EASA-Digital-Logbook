@@ -33,6 +33,7 @@ class CrewFormData {
     required this.hasFaaLicence,
     required this.instructorCertExpiry,
     required this.onInstructorCertExpiryChanged,
+    required this.onInstructorCertExpiryUnfinished,
     required this.purpose,
     required this.onPurposeChanged,
     required this.result,
@@ -99,6 +100,7 @@ class CrewFormData {
   final bool hasFaaLicence;
   final CalendarDate? instructorCertExpiry;
   final ValueChanged<CalendarDate?> onInstructorCertExpiryChanged;
+  final ValueChanged<bool> onInstructorCertExpiryUnfinished;
   final String? purpose;
   final ValueChanged<String?> onPurposeChanged;
   final AssessmentResult? result;
