@@ -18,6 +18,7 @@ import 'package:easa_digital_log/ui/logbook/incomplete_flights.dart';
 import 'package:easa_digital_log/ui/providers/database_provider.dart';
 import 'package:easa_digital_log/ui/providers/flight_records_providers.dart';
 import 'package:easa_digital_log/ui/theme/app_theme.dart';
+import 'package:easa_digital_log/ui/widgets/neu_field.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -285,7 +286,19 @@ void main() {
     );
 
     expect(find.text('Missing: date, off blocks, on blocks'), findsOneWidget);
-    expect(find.text('Not set'), findsOneWidget);
+    final date = find.descendant(
+      of: find.widgetWithText(NeuField, 'Date'),
+      matching: find.byType(TextField),
+    );
+    expect(tester.widget<TextField>(date).controller!.text, isEmpty);
+
+    await tester.enterText(date, '12012026');
+    await tester.pumpAndSettle();
+    expect(find.text('Missing: off blocks, on blocks'), findsOneWidget);
+    // Missing again as soon as it is no longer a whole date.
+    await tester.enterText(date, '12-01');
+    await tester.pumpAndSettle();
+    expect(find.text('Missing: date, off blocks, on blocks'), findsOneWidget);
   });
 
   testWidgets('the notice counts waiting entries, and the list can delete '

@@ -30,6 +30,7 @@ import '../providers/repository_providers.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
 import '../widgets/neu_field.dart';
+import '../widgets/date_field.dart';
 import '../widgets/date_format.dart';
 import 'entry_form_types.dart';
 import 'fleet.dart';
@@ -143,22 +144,30 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
   static DateTime _utcMidnight(CalendarDate date) =>
       DateTime.utc(date.year, date.month, date.day);
 
-  /// Only for an entry that was imported, or saved by an earlier version: the
-  /// calendar does not offer a later day than today.
-  bool get _dateInFuture =>
-      _dateKnown &&
-      CalendarDate(_date.year, _date.month, _date.day) > utcToday();
+  CalendarDate get _calendarDate =>
+      CalendarDate(_date.year, _date.month, _date.day);
 
-  /// Runs [save], unless the flight's date has not come yet.
-  Future<void> _unlessInFuture(Future<void> Function() save) async {
-    if (!_dateInFuture) return save();
+  bool get _dateInFuture => _dateKnown && _calendarDate > utcToday();
+
+  /// Runs [save], unless the date is unfinished or has not come yet.
+  Future<void> _ifDateValid(Future<void> Function() save) async {
+    // Completing an import names every fact still missing, the date included.
+    final unfinished = !_dateKnown && widget.completing == null;
+    if (!unfinished && !_dateInFuture) return save();
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('$futureDateMessage. Change it to save.')),
+      SnackBar(
+        content: Text(
+          unfinished
+              ? 'Enter the date of the flight to save.'
+              : '$futureDateMessage. Change it to save.',
+        ),
+      ),
     );
   }
 
-  /// False while completing an entry imported without a date, until the pilot
-  /// picks one: [_date]'s "today" must not pass for the date of that flight.
+  /// False while the date field does not hold a whole date, as in an entry
+  /// imported without one: neither [_date]'s "today" nor the date being
+  /// corrected may pass for the date of that flight.
   bool _dateKnown = true;
 
   /// The pilot's own answer. Null until they give one, when the toggle shows
@@ -192,7 +201,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
       InstructorArrangement.receivingInstruction;
   final _instructorNameController = TextEditingController();
   final _instructorLicenceController = TextEditingController();
-  DateTime? _instructorCertExpiry;
+  CalendarDate? _instructorCertExpiry;
   String? _purpose;
   AssessmentResult? _result;
 
@@ -415,7 +424,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     final expiry = state.instructorCredentialExpiry;
     _instructorCertExpiry = expiry == null
         ? null
-        : DateTime(expiry.year, expiry.month, expiry.day);
+        : CalendarDate(expiry.year, expiry.month, expiry.day);
     _purpose = state.purpose;
     _result = state.assessmentResult;
     _ratingAffectedController.text = state.assessedRating;
@@ -554,7 +563,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     _instructorLicenceController.text = state.instructorLicence;
     _instructorCertExpiry = state.instructorCredentialExpiry == null
         ? null
-        : DateTime(
+        : CalendarDate(
             state.instructorCredentialExpiry!.year,
             state.instructorCredentialExpiry!.month,
             state.instructorCredentialExpiry!.day,
@@ -670,6 +679,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
   List<Object?> _formSnapshot() => [
     _registrationController.text,
     _date,
+    _dateKnown,
     [for (final c in _legControllers) c.text],
     _offBlocks,
     _onBlocks,
@@ -782,10 +792,10 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
   /// entries are never silently rewritten), so that one case falls through
   /// to the same diff/reason flow the footer's own "Save" already uses.
   Future<void> _saveFromExitConfirmation() {
-    if (widget.completing != null) return _unlessInFuture(_saveCompleted);
-    if (widget.editingRecord == null) return _saveNewDraft();
-    if (_isEditingCommitted) return _unlessInFuture(_saveEditedCommitted);
-    return _unlessInFuture(_saveEditedDraft);
+    if (widget.completing != null) return _ifDateValid(_saveCompleted);
+    if (widget.editingRecord == null) return _ifDateValid(_saveNewDraft);
+    if (_isEditingCommitted) return _ifDateValid(_saveEditedCommitted);
+    return _ifDateValid(_saveEditedDraft);
   }
 
   String get _exitConfirmationSaveLabel =>
@@ -1208,21 +1218,6 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
 
   // ---- Callbacks.
 
-  Future<void> _pickDate() async {
-    final picked = await showAppDatePicker(
-      context: context,
-      initialDate: _date,
-      firstDate: DateTime(1900),
-      lastDate: _utcMidnight(utcToday()),
-      pastOnly: true,
-    );
-    if (picked == null) return;
-    setState(() {
-      _date = DateTime.utc(picked.year, picked.month, picked.day);
-      _dateKnown = true;
-    });
-  }
-
   Future<void> _pickTime(
     ValueChanged<TimeOfDay> onPicked,
     TimeOfDay? initial, {
@@ -1242,16 +1237,6 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
       ),
     );
     if (picked != null) setState(() => onPicked(picked));
-  }
-
-  Future<void> _pickInstructorCertExpiry() async {
-    final picked = await showAppDatePicker(
-      context: context,
-      initialDate: _instructorCertExpiry ?? DateTime.now(),
-      firstDate: DateTime.now(),
-      lastDate: DateTime(DateTime.now().year + 20),
-    );
-    if (picked != null) setState(() => _instructorCertExpiry = picked);
   }
 
   /// Instructing starts from the other person flying, every other path from
@@ -1380,6 +1365,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     if (widget.editingRecord != null || widget.completing != null) return;
     final flight = _draftFlight;
     if (flight == null || _resolvedAircraft == null) return;
+    if (!_dateKnown || _dateInFuture) return;
     await _upsertAutosaveDraft(flight);
   }
 
@@ -1521,7 +1507,8 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
       instructorLicenceController: _instructorLicenceController,
       hasFaaLicence: _hasFaaLicence,
       instructorCertExpiry: _instructorCertExpiry,
-      onPickInstructorCertExpiry: _pickInstructorCertExpiry,
+      onInstructorCertExpiryChanged: (date) =>
+          setState(() => _instructorCertExpiry = date),
       purpose: _purpose,
       onPurposeChanged: (v) => setState(() => _purpose = v),
       result: _result,
@@ -1591,41 +1578,14 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     final isEditingCommitted = editingRecord != null && !widget.editingIsDraft;
     final completing = widget.completing;
     final held = ref.watch(heldJurisdictionIdsProvider).value ?? const [];
-    final dateField = NeuField(
+    final dateField = DateField(
       label: 'Date',
-      onTap: _pickDate,
-      below: _dateInFuture
-          ? Text(
-              futureDateMessage,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: Theme.of(context).colorScheme.error,
-              ),
-            )
-          : null,
-      padding: const EdgeInsets.only(left: 12, right: 10),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              _dateKnown
-                  ? context.dateFormat.format(
-                      CalendarDate(_date.year, _date.month, _date.day),
-                    )
-                  : 'Not set',
-              style: AppMonoText.value(
-                Theme.of(context).colorScheme.onSurface,
-                size: 14,
-                weight: FontWeight.w600,
-              ),
-            ),
-          ),
-          Icon(
-            Icons.calendar_today_outlined,
-            size: 16,
-            color: context.inkTiers.muted,
-          ),
-        ],
-      ),
+      value: _dateKnown ? _calendarDate : null,
+      latest: utcToday(),
+      onChanged: (date) => setState(() {
+        _dateKnown = date != null;
+        if (date != null) _date = _utcMidnight(date);
+      }),
     );
 
     return PopScope(
@@ -1645,12 +1605,12 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
           child: EntryFooter(
             results: _results(held),
             onSave: completing != null
-                ? () => _unlessInFuture(_saveCompleted)
+                ? () => _ifDateValid(_saveCompleted)
                 : editingRecord == null
-                ? _saveNewFlight
+                ? () => _ifDateValid(_saveNewFlight)
                 : (isEditingCommitted
-                      ? () => _unlessInFuture(_saveEditedCommitted)
-                      : () => _unlessInFuture(_saveEditedDraft)),
+                      ? () => _ifDateValid(_saveEditedCommitted)
+                      : () => _ifDateValid(_saveEditedDraft)),
             saveLabel: completing != null
                 ? 'Save'
                 : editingRecord == null
@@ -1668,12 +1628,12 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
               // only — no quick shortcut that would skip it. A draft edit
               // gets a single unified "Save", same as the footer's own.
               onSaveDraft: completing != null
-                  ? () => _unlessInFuture(_saveCompleted)
+                  ? () => _ifDateValid(_saveCompleted)
                   : editingRecord == null
-                  ? _saveNewDraft
+                  ? () => _ifDateValid(_saveNewDraft)
                   : (isEditingCommitted
                         ? null
-                        : () => _unlessInFuture(_saveEditedDraft)),
+                        : () => _ifDateValid(_saveEditedDraft)),
               saveLabel: editingRecord == null && completing == null
                   ? 'Save draft'
                   : 'Save',

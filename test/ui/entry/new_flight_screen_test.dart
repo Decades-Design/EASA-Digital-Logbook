@@ -28,6 +28,8 @@ import 'package:easa_digital_log/ui/entry/widgets/countersignature_block.dart';
 import 'package:easa_digital_log/ui/entry/widgets/entry_top_bar.dart';
 import 'package:easa_digital_log/ui/widgets/neu_field.dart';
 import 'package:easa_digital_log/ui/widgets/date_format.dart';
+import 'package:easa_digital_log/data/repositories/aircraft_repository.dart';
+import 'package:easa_digital_log/data/repositories/flight_repository_drift.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -1211,7 +1213,7 @@ void main() {
       findsOneWidget,
     );
 
-    await tester.tap(find.byIcon(Icons.calendar_today_outlined));
+    await tester.tap(find.byTooltip('Pick a date'));
     await tester.pumpAndSettle();
     final dialog = tester.widget<DatePickerDialog>(
       find.byType(DatePickerDialog),
@@ -1256,11 +1258,102 @@ void main() {
     expect(find.textContaining('Change it to save'), findsOneWidget);
     expect(find.byType(NewFlightScreen), findsOneWidget);
 
-    await tester.tap(find.byIcon(Icons.calendar_today_outlined));
+    await tester.tap(find.byTooltip('Pick a date'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('OK'));
     await tester.pumpAndSettle();
     expect(find.text(futureDateMessage), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the date can be typed, and an unfinished, impossible or future '
+      'one is never saved as the date before it', (tester) async {
+    tester.view.physicalSize = const Size(390, 9000);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    final db = AppDatabase(
+      DatabaseConnection(
+        NativeDatabase.memory(),
+        closeStreamsSynchronously: true,
+      ),
+    );
+    addTearDown(db.close);
+    final source = _duplicateSourceRecord();
+    final flights = DriftFlightRepository(db);
+    final id = await flights.createDraft(
+      source.flight,
+      aircraftId: await AircraftRepository(db).upsert(source.aircraft),
+    );
+    Future<UtcInstant> storedOffBlocks() async =>
+        (await DriftFlightReadRepository(db).findDraft(id))!.flight.offBlocks;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          databaseProvider.overrideWithValue(db),
+          await preferencesOverride(),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          home: NewFlightScreen.edit(
+            record: (await DriftFlightReadRepository(db).findDraft(id))!,
+            isDraft: true,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final date = find.descendant(
+      of: find.widgetWithText(NeuField, 'Date'),
+      matching: find.byType(TextField),
+    );
+    expect(tester.widget<TextField>(date).controller!.text, '01-06-2026');
+
+    Future<void> typeAndSave(String text) async {
+      await tester.enterText(date, text);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save').last);
+      await tester.pumpAndSettle();
+    }
+
+    await typeAndSave('0205');
+    expect(find.text('Enter the date of the flight to save.'), findsOneWidget);
+    await typeAndSave('30022026');
+    expect(find.text('Not a valid date'), findsOneWidget);
+    await typeAndSave(
+      AppDateFormat.dayFirstDashes.format(utcToday().addDays(1)),
+    );
+    expect(find.text(futureDateMessage), findsOneWidget);
+    expect(await storedOffBlocks(), UtcInstant.utc(2026, 6, 1, 9));
+
+    await typeAndSave('02052026');
+    expect(await storedOffBlocks(), UtcInstant.utc(2026, 5, 2, 9));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets("an instructor's certificate expiry can be typed, past or "
+      'future', (tester) async {
+    await pumpScreen(
+      tester,
+      seed: (db) => LicenceRepository(
+        db,
+      ).save(const Licence(jurisdictionId: 'us.faa.part61')),
+    );
+    await tester.tap(find.text('With an instructor'));
+    await tester.pumpAndSettle();
+    final expiry = find.descendant(
+      of: find.widgetWithText(
+        NeuField,
+        'Certificate expiry or recency end date',
+      ),
+      matching: find.byType(TextField),
+    );
+    for (final typed in ['03042019', '03042039']) {
+      await tester.enterText(expiry, typed);
+      await tester.pumpAndSettle();
+      expect(find.text(futureDateMessage), findsNothing);
+      expect(find.text('Not a valid date'), findsNothing);
+    }
+    expect(tester.widget<TextField>(expiry).controller!.text, '03-04-2039');
     expect(tester.takeException(), isNull);
   });
 }

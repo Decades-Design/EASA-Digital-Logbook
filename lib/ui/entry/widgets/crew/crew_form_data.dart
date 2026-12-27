@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../domain/model/calendar_date.dart';
 import '../../../../domain/model/flight.dart';
 import '../../../../domain/model/pilot_capacity.dart';
 import '../../entry_form_types.dart';
@@ -31,7 +32,7 @@ class CrewFormData {
     required this.instructorLicenceController,
     required this.hasFaaLicence,
     required this.instructorCertExpiry,
-    required this.onPickInstructorCertExpiry,
+    required this.onInstructorCertExpiryChanged,
     required this.purpose,
     required this.onPurposeChanged,
     required this.result,
@@ -96,8 +97,8 @@ class CrewFormData {
   final TextEditingController instructorNameController;
   final TextEditingController instructorLicenceController;
   final bool hasFaaLicence;
-  final DateTime? instructorCertExpiry;
-  final VoidCallback onPickInstructorCertExpiry;
+  final CalendarDate? instructorCertExpiry;
+  final ValueChanged<CalendarDate?> onInstructorCertExpiryChanged;
   final String? purpose;
   final ValueChanged<String?> onPurposeChanged;
   final AssessmentResult? result;

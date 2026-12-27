@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../../../../domain/model/calendar_date.dart';
 import '../../../../domain/model/flight.dart';
-import '../../../widgets/date_format.dart';
+import '../../../widgets/date_field.dart';
 import '../../../widgets/licence_number_field.dart';
 import '../../../widgets/neu.dart';
 import '../../../widgets/neu_field.dart';
@@ -28,7 +27,6 @@ class CrewWithInstructor extends StatelessWidget {
   Widget build(BuildContext context) {
     final receiving =
         data.arrangement == InstructorArrangement.receivingInstruction;
-    final expiry = data.instructorCertExpiry;
     final examined = purposeHasExaminer(data.purpose);
     final person = examined ? 'Examiner' : 'Instructor';
     const gap = SizedBox(height: 14);
@@ -90,12 +88,10 @@ class CrewWithInstructor extends StatelessWidget {
         ),
         if (data.hasFaaLicence) ...[
           gap,
-          NeuField(
+          DateField(
             label: 'Certificate expiry or recency end date',
-            onTap: data.onPickInstructorCertExpiry,
-            child: Text(
-              expiry == null ? 'Not set' : _formatDate(context, expiry),
-            ),
+            value: data.instructorCertExpiry,
+            onChanged: data.onInstructorCertExpiryChanged,
           ),
         ],
         if (examined) ...[
@@ -149,6 +145,3 @@ class CrewWithInstructor extends StatelessWidget {
     );
   }
 }
-
-String _formatDate(BuildContext context, DateTime d) =>
-    context.dateFormat.format(CalendarDate(d.year, d.month, d.day));

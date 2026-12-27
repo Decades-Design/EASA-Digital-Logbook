@@ -11,6 +11,7 @@ import '../jurisdiction_display.dart';
 import '../providers/pilot_profile_providers.dart';
 import '../providers/repository_providers.dart';
 import '../theme/app_colors.dart';
+import '../widgets/date_field.dart';
 import '../widgets/date_format.dart';
 import '../widgets/licence_number_field.dart';
 import '../widgets/neu.dart';
@@ -465,9 +466,9 @@ class _ProfileFormState extends ConsumerState<_ProfileForm> {
             textCapitalization: TextCapitalization.words,
           ),
           const SizedBox(height: 14),
-          _DateField(
+          DateField(
             label: 'Date of birth',
-            pastOnly: true,
+            latest: localToday(),
             value: _dateOfBirth,
             onChanged: (date) => setState(() => _dateOfBirth = date),
           ),
@@ -680,14 +681,14 @@ class _RatingDialogState extends State<_RatingDialog> {
             controller: _type,
             textCapitalization: TextCapitalization.characters,
           ),
-        _DateField(
+        DateField(
           label: 'Issued or last revalidated',
-          pastOnly: true,
+          latest: localToday(),
           value: _issued,
           onChanged: (date) => setState(() => _issued = date),
         ),
         if (_needsExpiry)
-          _DateField(
+          DateField(
             label: 'Expires',
             value: _expires,
             error: expires != null && issued != null && expires < issued
@@ -752,14 +753,14 @@ class _MedicalDialogState extends State<_MedicalDialog> {
           },
           onChanged: (value) => setState(() => _class = value),
         ),
-        _DateField(
+        DateField(
           label: 'Date of examination',
-          pastOnly: true,
+          latest: localToday(),
           value: issued,
           onChanged: (date) => setState(() => _issued = date),
         ),
         if (easa)
-          _DateField(
+          DateField(
             label: 'Previous certificate expired or expires (optional)',
             value: _previousExpiry,
             onChanged: (date) => setState(() => _previousExpiry = date),
@@ -917,99 +918,3 @@ class _Choice<T> extends StatelessWidget {
 }
 
 bool _happened(CalendarDate? date) => date != null && date <= localToday();
-
-/// A calendar date typed in the pilot's date format or picked. Typing matters here: a
-/// date of birth is decades of scrolling away in a picker.
-class _DateField extends StatefulWidget {
-  const _DateField({
-    required this.label,
-    required this.value,
-    required this.onChanged,
-    this.error,
-    this.pastOnly = false,
-  });
-
-  final String label;
-  final CalendarDate? value;
-  final ValueChanged<CalendarDate?> onChanged;
-  final String? error;
-
-  /// For something that has already happened. A later date is still handed to
-  /// [onChanged], so whoever saves it checks [_happened] too.
-  final bool pastOnly;
-
-  @override
-  State<_DateField> createState() => _DateFieldState();
-}
-
-class _DateFieldState extends State<_DateField> {
-  final _controller = TextEditingController();
-
-  /// Here rather than in `initState`, which cannot read the date format.
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final value = widget.value;
-    if (value != null) _controller.text = context.dateFormat.format(value);
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  Future<void> _pick() async {
-    final current = widget.value;
-    final today = localToday();
-    final picked = await showAppDatePicker(
-      context: context,
-      initialDate: current == null
-          ? DateTime.now()
-          : DateTime(current.year, current.month, current.day),
-      firstDate: DateTime(1900),
-      lastDate: widget.pastOnly
-          ? DateTime(today.year, today.month, today.day)
-          : DateTime(2100),
-      pastOnly: widget.pastOnly,
-    );
-    if (picked == null) return;
-    if (!mounted) return;
-    final date = CalendarDate(picked.year, picked.month, picked.day);
-    _controller.text = context.dateFormat.format(date);
-    widget.onChanged(date);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final format = context.dateFormat;
-    final typed = format.parse(_controller.text);
-    final error = typed == null && _controller.text.trim().length >= 10
-        ? 'Not a valid date'
-        : widget.pastOnly && typed != null && !_happened(typed)
-        ? futureDateMessage
-        : widget.error;
-    return NeuTextField(
-      label: widget.label,
-      controller: _controller,
-      hint: format.pattern,
-      mono: true,
-      keyboardType: TextInputType.datetime,
-      inputFormatters: [DateTextFormatter(format)],
-      onChanged: (text) => widget.onChanged(format.parse(text)),
-      trailing: NeuFieldAction(
-        icon: Icons.calendar_today,
-        tooltip: 'Pick a date',
-        onPressed: _pick,
-      ),
-      below: error == null
-          ? null
-          : Text(
-              error,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: Theme.of(context).colorScheme.error,
-              ),
-            ),
-    );
-  }
-}
