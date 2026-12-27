@@ -14,12 +14,14 @@ import '../../domain/model/utc_instant.dart';
 import '../../domain/pilot_record/held_qualification_records.dart';
 import '../../domain/pilot_record/medical_certificate_validity.dart';
 import '../../domain/repository/flight_read_repository.dart';
+import '../../domain/repository/simulator_session_repository.dart';
 import '../aircraft/aircraft_qualification_display.dart';
 import '../jurisdiction_display.dart';
 import '../logbook/incomplete_flights.dart';
 import '../providers/currency_providers.dart';
 import '../providers/flight_records_providers.dart';
 import '../providers/pilot_profile_providers.dart';
+import '../providers/simulator_session_providers.dart';
 import '../settings/pilot_record_screen.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
@@ -47,6 +49,7 @@ class CurrencyScreen extends ConsumerStatefulWidget {
 
 class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
   List<FlightRecord> _flights = const [];
+  List<SimulatorSessionRecord> _sessions = const [];
   late final CalendarDate _today;
 
   /// One page per licence.
@@ -73,13 +76,13 @@ class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
 
   void _showContributingFlights(CurrencyDashboardRow row) => _showFlights(
     row,
-    title: 'Which flights counted',
+    title: 'What counted',
     flightIds: row.evaluation.result.contributingFlightIds,
   );
 
   void _showUnconfirmedFlights(CurrencyDashboardRow row) => _showFlights(
     row,
-    title: 'Flights to confirm',
+    title: 'To confirm',
     flightIds: row.evaluation.result.unconfirmedFlightIds,
     opensFlight: true,
   );
@@ -94,6 +97,10 @@ class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
       for (final record in _flights)
         if (flightIds.contains(record.id)) record,
     ]..sort((a, b) => b.flight.offBlocks.compareTo(a.flight.offBlocks));
+    final sessions = [
+      for (final record in _sessions)
+        if (flightIds.contains(record.id)) record,
+    ];
 
     showModalBottomSheet<void>(
       context: context,
@@ -102,6 +109,7 @@ class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
         row: row,
         title: title,
         flights: matching,
+        sessions: sessions,
         onOpen: !opensFlight
             ? null
             : (record) {
@@ -128,6 +136,7 @@ class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
   Widget build(BuildContext context) {
     final loaderAsync = ref.watch(currencyRuleLoaderProvider);
     final flightsAsync = ref.watch(allFlightRecordsProvider);
+    final sessionsAsync = ref.watch(simulatorSessionRecordsProvider);
     final ratingsAsync = ref.watch(heldRatingsProvider);
     final medicalsAsync = ref.watch(medicalCertificatesProvider);
     final profileAsync = ref.watch(pilotProfileProvider);
@@ -135,6 +144,7 @@ class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
     final all = [
       loaderAsync,
       flightsAsync,
+      sessionsAsync,
       ratingsAsync,
       medicalsAsync,
       profileAsync,
@@ -174,6 +184,7 @@ class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
       );
     }
 
+    _sessions = sessionsAsync.requireValue;
     _flights = [...flightsAsync.requireValue]
       ..sort((a, b) => b.flight.offBlocks.compareTo(a.flight.offBlocks));
 
@@ -270,6 +281,7 @@ class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
       loader: loader,
       subject: EvaluationSubject(
         flights: _flights,
+        sessions: _sessions,
         referenceAircraft: latestAircraft,
         heldRecords: heldRecords,
       ),
@@ -648,6 +660,7 @@ class _FlightsSheet extends StatelessWidget {
     required this.row,
     required this.title,
     required this.flights,
+    required this.sessions,
     this.onOpen,
   });
 
@@ -658,6 +671,7 @@ class _FlightsSheet extends StatelessWidget {
 
   final CurrencyDashboardRow row;
   final List<FlightRecord> flights;
+  final List<SimulatorSessionRecord> sessions;
 
   @override
   Widget build(BuildContext context) {
@@ -736,6 +750,25 @@ class _FlightsSheet extends StatelessWidget {
                               ),
                           ],
                         ),
+                      ),
+                    ),
+                  for (final SimulatorSessionRecord(:session) in sessions)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      child: Row(
+                        children: [
+                          Text(
+                            context.dateFormat.format(session.date),
+                            style: AppMonoText.value(ink.medium),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              'Simulator · ${session.device.name}',
+                              style: theme.textTheme.bodyMedium,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                 ],

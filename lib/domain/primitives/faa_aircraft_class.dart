@@ -7,6 +7,13 @@ AircraftCategory faaCategory(Aircraft aircraft) =>
     ? AircraftCategory.glider
     : aircraft.category;
 
+/// `§61.58(a)`: "type certificated for more than one required pilot flight
+/// crewmember or is turbojet-powered". A turbofan is a turbojet to the FAA.
+bool faaNeedsPicProficiencyCheck(Aircraft aircraft) =>
+    aircraft.requiresMultiCrew ||
+    aircraft.engineType == EngineType.turbojet ||
+    aircraft.engineType == EngineType.turbofan;
+
 /// The FAA category and class of [aircraft] (§61.5(b)), as the designator used
 /// on a certificate (`ASEL`) where there is one. Two aircraft are in the same
 /// class exactly when this is equal.

@@ -5,6 +5,7 @@ import '../model/calendar_date.dart';
 import '../model/flight_duration.dart';
 import 'flight_condition.dart';
 import 'rule_window.dart';
+import 'simulator_credit.dart';
 
 part 'currency_rule.freezed.dart';
 
@@ -83,6 +84,9 @@ abstract class RuleApplicability with _$RuleApplicability {
     /// The complement of [aircraftRequires].
     AircraftQualification? aircraftDoesNotRequire,
 
+    /// Only when the chosen aircraft is of this kind.
+    AircraftTrait? aircraftIs,
+
     /// Stands in for the pilot's chosen aircraft when evaluating
     /// `aircraftMatch` conditions. For a rule about a class rather than an
     /// aircraft: SEP revalidation counts SEP hours even if the last flight
@@ -116,6 +120,9 @@ abstract class Requirement with _$Requirement {
     RuleWindow? window,
     @Default(<FlightCondition>[]) List<FlightCondition> conditions,
 
+    // ---- flightEventCount only.
+    SimulatorCredit? simulator,
+
     // ---- heldRecordCurrentlyValid. Also the "prerequisite on the pilot"
     // case (#40) -- "holds an instrument rating" and "the medical
     // certificate is valid" are the same check: is there a currently-valid
@@ -142,12 +149,14 @@ abstract class Requirement with _$Requirement {
     required int count,
     required RuleWindow window,
     List<FlightCondition> conditions = const [],
+    SimulatorCredit? simulator,
   }) => Requirement(
     kind: RequirementKind.flightEventCount,
     event: event,
     count: count,
     window: window,
     conditions: conditions,
+    simulator: simulator,
   );
 
   factory Requirement.flightEventHours({
@@ -248,6 +257,10 @@ enum CountableFlightEvent {
   faaInstrumentProficiencyCheck,
   faaPracticalTestPassed,
   faaProficiencyProgramPhase,
+
+  /// Passed ones only, like [faaPracticalTestPassed].
+  faaPicProficiencyCheckPassed,
+  faaSecondInCommandTraining,
   easaClassRatingProficiencyCheck,
   easaSkillTest,
   easaAssessmentOfCompetence,

@@ -3,9 +3,11 @@ import 'package:yaml/yaml.dart';
 import '../model/aircraft.dart';
 import '../model/calendar_date.dart';
 import '../model/flight_duration.dart';
+import '../model/fstd.dart';
 import 'currency_rule.dart';
 import 'flight_condition.dart';
 import 'rule_window.dart';
+import 'simulator_credit.dart';
 
 /// Parses one `assets/rules/*.yaml` document into a [CurrencyRule] — #40.
 ///
@@ -34,7 +36,7 @@ CurrencyRule parseCurrencyRuleYaml(String yamlContent) {
   if (requirementYaml is! YamlMap) {
     throw FormatException('Currency rule "$id" is missing a "requirement" map');
   }
-  final requirement = _parseRequirement(requirementYaml, id);
+  final requirement = _parseRequirement(requirementYaml, id, jurisdictionId);
 
   return CurrencyRule(
     id: id,
@@ -129,9 +131,27 @@ RuleApplicability? _parseAppliesTo(YamlMap yaml, String ruleId) {
       ruleId,
       optional: true,
     ),
+    aircraftIs: map.containsKey('aircraft_is')
+        ? _aircraftTrait(
+            _requiredString(map, 'aircraft_is', ruleId, context: 'applies_to'),
+            ruleId,
+          )
+        : null,
     referenceClass: referenceClass,
   );
 }
+
+const Map<String, AircraftTrait> _aircraftTraits = {
+  'multi_crew': AircraftTrait.multiCrew,
+  'faa_multi_crew_or_turbojet': AircraftTrait.faaMultiCrewOrTurbojet,
+};
+
+AircraftTrait _aircraftTrait(String value, String ruleId) =>
+    _aircraftTraits[value] ??
+    (throw FormatException(
+      'Currency rule "$ruleId": "aircraft_is" must be one of '
+      '${_aircraftTraits.keys.join(', ')}, got "$value"',
+    ));
 
 T? _enumValue<T extends Enum>(
   List<T> values,
@@ -163,7 +183,11 @@ const Map<String, RequirementKind> _requirementKinds = {
   'any_of': RequirementKind.anyOf,
 };
 
-Requirement _parseRequirement(YamlMap yaml, String ruleId) {
+Requirement _parseRequirement(
+  YamlMap yaml,
+  String ruleId,
+  String jurisdictionId,
+) {
   final kindText = _requiredString(
     yaml,
     'kind',
@@ -185,6 +209,7 @@ Requirement _parseRequirement(YamlMap yaml, String ruleId) {
         count: _requiredInt(yaml, 'count', ruleId, context: 'requirement'),
         window: _parseWindow(_requiredMap(yaml, 'window', ruleId), ruleId),
         conditions: _parseConditions(yaml, ruleId),
+        simulator: _parseSimulator(yaml, ruleId, jurisdictionId),
       );
     case RequirementKind.flightEventHours:
       return Requirement.flightEventHours(
@@ -205,7 +230,11 @@ Requirement _parseRequirement(YamlMap yaml, String ruleId) {
     case RequirementKind.metWithinMonths:
       return Requirement.metWithinMonths(
         _requiredInt(yaml, 'months', ruleId, context: 'requirement'),
-        _parseRequirement(_requiredMap(yaml, 'requirement', ruleId), ruleId),
+        _parseRequirement(
+          _requiredMap(yaml, 'requirement', ruleId),
+          ruleId,
+          jurisdictionId,
+        ),
       );
     case RequirementKind.aircraftRatingCurrentlyValid:
       return Requirement.aircraftRatingCurrentlyValid(
@@ -225,13 +254,21 @@ Requirement _parseRequirement(YamlMap yaml, String ruleId) {
         _requiredStrings(yaml, 'held_record_kinds', ruleId),
       );
     case RequirementKind.allOf:
-      return Requirement.allOf(_parseSubRequirements(yaml, ruleId));
+      return Requirement.allOf(
+        _parseSubRequirements(yaml, ruleId, jurisdictionId),
+      );
     case RequirementKind.anyOf:
-      return Requirement.anyOf(_parseSubRequirements(yaml, ruleId));
+      return Requirement.anyOf(
+        _parseSubRequirements(yaml, ruleId, jurisdictionId),
+      );
   }
 }
 
-List<Requirement> _parseSubRequirements(YamlMap yaml, String ruleId) {
+List<Requirement> _parseSubRequirements(
+  YamlMap yaml,
+  String ruleId,
+  String jurisdictionId,
+) {
   final of = yaml['of'];
   if (of is! YamlList || of.isEmpty) {
     throw FormatException(
@@ -241,7 +278,7 @@ List<Requirement> _parseSubRequirements(YamlMap yaml, String ruleId) {
   return [
     for (final entry in of)
       if (entry is YamlMap)
-        _parseRequirement(entry, ruleId)
+        _parseRequirement(entry, ruleId, jurisdictionId)
       else
         throw FormatException(
           'Currency rule "$ruleId": requirement "of" entries must be maps',
@@ -262,6 +299,10 @@ const Map<String, CountableFlightEvent> _events = {
   'faa_practical_test_passed': CountableFlightEvent.faaPracticalTestPassed,
   'faa_proficiency_program_phase':
       CountableFlightEvent.faaProficiencyProgramPhase,
+  'faa_pic_proficiency_check_passed':
+      CountableFlightEvent.faaPicProficiencyCheckPassed,
+  'faa_second_in_command_training':
+      CountableFlightEvent.faaSecondInCommandTraining,
   'easa_class_rating_proficiency_check':
       CountableFlightEvent.easaClassRatingProficiencyCheck,
   'easa_skill_test': CountableFlightEvent.easaSkillTest,
@@ -355,6 +396,62 @@ const Map<String, CapacityRequirement> _capacityValues = {
   'command_authority': CapacityRequirement.commandAuthority,
 };
 
+/// Families of levels, for a rule that names the kind of device. A rule that
+/// asks for a particular level names it as [FstdQualificationLevel] does.
+const Map<String, String> _deviceFamilies = {
+  'full_flight_simulator': 'fullFlightSimulator',
+  'flight_training_device': 'flightTrainingDevice',
+  'flight_navigation_procedures_trainer': 'flightNavigationProceduresTrainer',
+};
+
+Set<FstdQualificationLevel> _deviceLevels(String name, String ruleId) {
+  final levels = switch (_deviceFamilies[name]) {
+    final prefix? => FstdQualificationLevel.values.where(
+      (level) => level.name.startsWith(prefix),
+    ),
+    null when name == 'aviation_training_device' => const [
+      FstdQualificationLevel.basicAviationTrainingDevice,
+      FstdQualificationLevel.advancedAviationTrainingDevice,
+    ],
+    null => FstdQualificationLevel.values.where((level) => level.name == name),
+  };
+  if (levels.isEmpty) {
+    throw FormatException(
+      'Currency rule "$ruleId": simulator "devices" has an unknown device '
+      '"$name"',
+    );
+  }
+  return levels.toSet();
+}
+
+SimulatorCredit? _parseSimulator(
+  YamlMap yaml,
+  String ruleId,
+  String jurisdictionId,
+) {
+  if (!yaml.containsKey('simulator')) return null;
+  final map = _requiredMap(yaml, 'simulator', ruleId);
+  bool flag(String key) => switch (map[key]) {
+    null => false,
+    final bool value => value,
+    final other => throw FormatException(
+      'Currency rule "$ruleId": simulator "$key" must be true or false, got '
+      '"$other"',
+    ),
+  };
+  return SimulatorCredit(
+    jurisdictionId: jurisdictionId,
+    levels: {
+      for (final name in _requiredStrings(map, 'devices', ruleId))
+        ..._deviceLevels(name, ruleId),
+    },
+    only: flag('only'),
+    approvedForLandings: flag('approved_for_landings'),
+    approvedCourse: flag('approved_course'),
+    soleManipulator: flag('sole_manipulator'),
+  );
+}
+
 List<FlightCondition> _parseConditions(YamlMap yaml, String ruleId) {
   final conditions = yaml['conditions'];
   if (conditions == null) {
@@ -421,6 +518,14 @@ FlightCondition _parseCondition(Object? entry, String ruleId) {
         );
       }
       return FlightCondition.aircraftMatch(match);
+    case 'aircraft_is':
+      final value = _requiredString(
+        entry,
+        'value',
+        ruleId,
+        context: 'condition',
+      );
+      return FlightCondition.aircraftIs(_aircraftTrait(value, ruleId));
     case 'capacity':
       final value = _requiredString(
         entry,

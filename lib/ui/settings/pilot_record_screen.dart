@@ -49,6 +49,19 @@ const _levelLabels = {
   LicenceLevel.atpl: 'Airline transport (ATPL)',
 };
 
+/// The same levels by the FAA's names (`§61.5(a)(1)`), which has no
+/// multi-crew certificate. Commercial and airline transport certificates give
+/// other privileges, and an airline transport one includes the instrument
+/// rating (`§61.3(e)(2)`).
+const _faaLevelLabels = {
+  LicenceLevel.ppl: 'Private',
+  LicenceLevel.cpl: 'Commercial',
+  LicenceLevel.atpl: 'Airline transport (ATP)',
+};
+
+Map<LicenceLevel, String> _levelLabelsOf(String authority) =>
+    authority == _faa ? _faaLevelLabels : _levelLabels;
+
 /// `FCL.055(a)`: level 4 is the lowest one accepted.
 const _languageLevels = {
   4: 'Level 4, operational',
@@ -79,6 +92,7 @@ const _medicalLabels = {
 const _ratingKindLabels = {
   HeldRatingKind.classRating: 'Class rating',
   HeldRatingKind.typeRating: 'Type rating',
+  HeldRatingKind.secondInCommandTypeRating: 'Type rating (second in command)',
   HeldRatingKind.instrumentRating: 'Instrument rating',
   HeldRatingKind.nightRating: 'Night rating',
   HeldRatingKind.instructorCertificate: 'Instructor certificate',
@@ -98,6 +112,7 @@ const _addableKinds = {
   _faa: [
     HeldRatingKind.classRating,
     HeldRatingKind.typeRating,
+    HeldRatingKind.secondInCommandTypeRating,
     HeldRatingKind.instrumentRating,
   ],
 };
@@ -273,7 +288,7 @@ class _LicenceCard extends ConsumerWidget {
           NeuRowContent(
             title: label,
             subtitle: [
-              ?_levelLabels[licence.level],
+              ?_levelLabelsOf(licence.jurisdictionId)[licence.level],
               licence.number ?? 'No number entered',
               if (isPrimary && licences.length > 1) 'primary',
             ].join(' · '),
@@ -704,6 +719,9 @@ class _LicenceDialogState extends State<_LicenceDialog> {
     ];
     final authority = _authority;
     final number = _number.text.trim();
+    // An FAA certificate based on another licence is a private one, §61.75(a).
+    final asksLevel =
+        authority == _easa || (authority == _faa && _basedOn == null);
     return _RecordDialog(
       title: current == null
           ? 'Add a licence'
@@ -715,7 +733,7 @@ class _LicenceDialogState extends State<_LicenceDialog> {
               jurisdictionId: authority,
               number: number.isEmpty ? null : number,
               basedOnJurisdictionId: _basedOn,
-              level: authority == _easa ? _level : null,
+              level: asksLevel ? _level : null,
             ),
       children: [
         // Fixed once added: ratings and medicals hang off the authority.
@@ -729,11 +747,11 @@ class _LicenceDialogState extends State<_LicenceDialog> {
             },
             onChanged: (id) => setState(() => _authority = id),
           ),
-        if (authority == _easa)
+        if (asksLevel)
           _Choice<LicenceLevel>(
             label: 'Type of licence',
             value: _level,
-            options: _levelLabels,
+            options: _levelLabelsOf(authority!),
             onChanged: (level) => setState(() => _level = level),
           ),
         LicenceNumberField(
@@ -775,7 +793,9 @@ class _RatingDialogState extends State<_RatingDialog> {
   late String? _classRating = _currentIf(HeldRatingKind.classRating);
   late String? _instrumentRating = _currentIf(HeldRatingKind.instrumentRating);
   late final _type = TextEditingController(
-    text: _currentIf(HeldRatingKind.typeRating),
+    text:
+        _currentIf(HeldRatingKind.typeRating) ??
+        _currentIf(HeldRatingKind.secondInCommandTypeRating),
   );
   late final _language = TextEditingController(
     text: _currentIf(HeldRatingKind.languageProficiency),
@@ -806,7 +826,7 @@ class _RatingDialogState extends State<_RatingDialog> {
   /// own (`FCL.835`) which that alternative does not name.
   String? get _designator => switch (_kind) {
     HeldRatingKind.classRating => _classRating,
-    HeldRatingKind.typeRating =>
+    HeldRatingKind.typeRating || HeldRatingKind.secondInCommandTypeRating =>
       _type.text.trim().isEmpty ? null : _type.text.trim().toUpperCase(),
     HeldRatingKind.instrumentRating =>
       _authority == _easa ? _instrumentRating : 'IR',
@@ -880,7 +900,8 @@ class _RatingDialogState extends State<_RatingDialog> {
             options: _easaInstrumentRatings,
             onChanged: (value) => setState(() => _instrumentRating = value),
           ),
-        if (_kind == HeldRatingKind.typeRating)
+        if (_kind == HeldRatingKind.typeRating ||
+            _kind == HeldRatingKind.secondInCommandTypeRating)
           NeuTextField(
             label: 'Type, e.g. A320',
             controller: _type,

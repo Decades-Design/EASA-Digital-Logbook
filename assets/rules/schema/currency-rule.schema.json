@@ -68,6 +68,7 @@
         },
         "aircraft_requires": { "type": "string", "minLength": 1 },
         "aircraft_does_not_require": { "type": "string", "minLength": 1 },
+        "aircraft_is": { "$ref": "#/$defs/aircraftTrait" },
         "reference_class": {
           "type": "object",
           "required": ["category", "engine_type", "engine_count", "operating_surface"],
@@ -98,15 +99,26 @@
         "faa_instrument_proficiency_check",
         "faa_practical_test_passed",
         "faa_proficiency_program_phase",
+        "faa_pic_proficiency_check_passed",
+        "faa_second_in_command_training",
         "easa_class_rating_proficiency_check",
         "easa_skill_test",
         "easa_assessment_of_competence"
       ]
     },
+    "aircraftTrait": { "enum": ["multi_crew", "faa_multi_crew_or_turbojet"] },
     "condition": {
       "type": "object",
       "required": ["kind"],
       "oneOf": [
+        {
+          "properties": {
+            "kind": { "const": "aircraft_is" },
+            "value": { "$ref": "#/$defs/aircraftTrait" }
+          },
+          "required": ["value"],
+          "additionalProperties": false
+        },
         {
           "properties": {
             "kind": { "const": "day_night" },
@@ -188,6 +200,23 @@
         }
       ]
     },
+    "simulator": {
+      "type": "object",
+      "required": ["devices"],
+      "additionalProperties": false,
+      "description": "Counts simulator sessions too, in a device the rule's own authority has qualified as one of these. Without it only flights count.",
+      "properties": {
+        "devices": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "only": { "type": "boolean" },
+        "approved_for_landings": { "type": "boolean" },
+        "approved_course": { "type": "boolean" },
+        "sole_manipulator": { "type": "boolean" }
+      }
+    },
     "window": {
       "type": "object",
       "required": ["kind"],
@@ -225,7 +254,8 @@
             "conditions": {
               "type": "array",
               "items": { "$ref": "#/$defs/condition" }
-            }
+            },
+            "simulator": { "$ref": "#/$defs/simulator" }
           },
           "required": ["event", "count", "window"],
           "additionalProperties": false

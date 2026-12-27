@@ -366,7 +366,7 @@ void main() {
 
     await tester.tap(note);
     await tester.pumpAndSettle();
-    expect(find.text('Flights to confirm'), findsOneWidget);
+    expect(find.text('To confirm'), findsOneWidget);
     await tester.tap(find.text('EGKA → EGKA'));
     await tester.pumpAndSettle();
     expect(find.byType(FlightDetailScreen), findsOneWidget);

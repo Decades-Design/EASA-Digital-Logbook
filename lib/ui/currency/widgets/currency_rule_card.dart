@@ -176,7 +176,12 @@ class CurrencyRuleCard extends StatelessWidget {
     final count = result.unconfirmedFlightIds.length;
     final fact = result.unconfirmedFact;
     if (count == 0 || fact == null) return null;
-    final flights = count == 1 ? '1 flight' : '$count flights';
+    final flights = switch (fact) {
+      // Flights can be among them, waiting on a fact of their own.
+      UnconfirmedFact.simulatorDetails =>
+        count == 1 ? '1 simulator session' : '$count entries',
+      _ => count == 1 ? '1 flight' : '$count flights',
+    };
     final missing = switch (fact) {
       UnconfirmedFact.landingTypes =>
         'the logbook does not say which landings were full stops',
@@ -185,6 +190,9 @@ class CurrencyRuleCard extends StatelessWidget {
             'between 1 hour after sunset and 1 hour before sunrise',
       UnconfirmedFact.approachConditions =>
         'the logbook does not say which approaches were flown on instruments',
+      UnconfirmedFact.simulatorDetails =>
+        'the logbook does not say enough about how the simulator is qualified '
+            'or how the session was flown',
     };
     return '$flights not counted: $missing. Tap to confirm.';
   }

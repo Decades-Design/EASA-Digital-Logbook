@@ -44,6 +44,7 @@ applies_to:
     eu.easa.part-fcl: rating.eu.easa.part-fcl.nightRating
   licence_basis: eu.easa.part-fcl        # optional; or none, for a licence that stands alone
   aircraft_requires: faaTailwheel        # optional; or aircraft_does_not_require
+  aircraft_is: multi_crew                # optional; or faa_multi_crew_or_turbojet (§61.58(a))
   reference_class:                       # optional
     category: aeroplane
     engine_type: piston
@@ -94,7 +95,8 @@ not something a rule author invents inline:
 
 `landings`, `takeoffs`, `approaches`, `holding_procedures`, `tracking_performed`, `flights`,
 `faa_flight_review`, `faa_instrument_proficiency_check`, `faa_practical_test_passed`,
-`faa_proficiency_program_phase`, `easa_class_rating_proficiency_check`, `easa_skill_test`,
+`faa_proficiency_program_phase`, `faa_pic_proficiency_check_passed`,
+`faa_second_in_command_training`, `easa_class_rating_proficiency_check`, `easa_skill_test`,
 `easa_assessment_of_competence`.
 
 `flights` counts every flight, or its hours, with or without a landing by this pilot.
@@ -140,6 +142,26 @@ class or type rating that aircraft needs.
 kind: aircraft_rating_currently_valid
 held_record_prefix: rating.eu.easa.part-fcl
 ```
+
+### `simulator`
+
+Optional on `flight_event_count`: counts simulator sessions as well as flights. Without it, only
+flights count.
+
+```yaml
+simulator:
+  devices: [full_flight_simulator, flight_training_device]   # required
+  approved_for_landings: true   # optional; the device, by this authority
+  approved_course: true         # optional; the session was in one
+  sole_manipulator: true        # optional
+  only: true                    # optional; counts sessions and no flights
+```
+
+A device is one of `full_flight_simulator`, `flight_training_device`,
+`flight_navigation_procedures_trainer` or `aviation_training_device`, each meaning any level, or one
+level by its `FstdQualificationLevel` name. It counts by what the rule's own authority qualified it
+as. Where the session does not record a fact the rule needs, it is listed as unconfirmed and not
+counted. Conditions apply to the aircraft the device represents.
 
 ### `held_records_all_valid`
 
@@ -208,7 +230,7 @@ once the anchoring record's expiry is known. Leave `anchor` off (or write
 ## Conditions
 
 Narrow *which flights* count (`aircraft_match`, `capacity`, `instructor_aboard`, `aircraft_class`,
-`aircraft_category`, `signed_instruction`, `assessment_passed`) or *which part*
+`aircraft_category`, `signed_instruction`, `assessment_passed`, `aircraft_is`) or *which part*
 of a qualifying flight counts (`day_night`, `landing_type`). Optional; omit `conditions`
 entirely for "every flight of the right event type, unnarrowed."
 
@@ -227,6 +249,7 @@ entirely for "every flight of the right event type, unnarrowed."
 | `aircraft_category` | `values` | `AircraftCategory` names, e.g. `[aeroplane, touringMotorGlider]` | As above, by category. |
 | `signed_instruction` | — | — | Gates on an instructor who gave instruction and signed for it. |
 | `assessment_passed` | — | — | Gates on the recorded result of a test or check being a pass. A missing result does not count. |
+| `aircraft_is` | `value` | `multi_crew`, `faa_multi_crew_or_turbojet` | Gates on what the flown aircraft is, whatever the pilot is asking about. |
 
 A rule needing a new condition kind or a new `aircraft_match`/`capacity` value is a schema
 change (`lib/domain/currency/flight_condition.dart`, the YAML parser, and the JSON Schema, in

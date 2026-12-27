@@ -19,6 +19,8 @@ effective_from: 1997-08-04
 applies_to:
   any_held_record:
     - rating.us.faa.part61.instrumentRating
+    # Sec.61.3(e)(2): includes instrument privileges, with no rating to list.
+    - licence.us.faa.part61.atpl
 requirement:
   kind: met_within_months
   months: 6
@@ -29,6 +31,7 @@ requirement:
         of:
           - kind: flight_event_count
             event: approaches
+            simulator: { devices: [full_flight_simulator, flight_training_device, aviation_training_device] }
             count: 6
             window:
               kind: calendar_months
@@ -39,6 +42,7 @@ requirement:
                 level: same_category
           - kind: flight_event_count
             event: holding_procedures
+            simulator: { devices: [full_flight_simulator, flight_training_device, aviation_training_device] }
             count: 1
             window:
               kind: calendar_months
@@ -49,6 +53,7 @@ requirement:
                 level: same_category
           - kind: flight_event_count
             event: tracking_performed
+            simulator: { devices: [full_flight_simulator, flight_training_device, aviation_training_device] }
             count: 1
             window:
               kind: calendar_months
@@ -59,6 +64,7 @@ requirement:
                 level: same_category
       - kind: flight_event_count
         event: faa_instrument_proficiency_check
+        simulator: { devices: [full_flight_simulator, flight_training_device] }
         count: 1
         window:
           kind: calendar_months

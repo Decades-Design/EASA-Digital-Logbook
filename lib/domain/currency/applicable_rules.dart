@@ -58,6 +58,11 @@ bool _applies(
     if (needed != null && !holds(needed)) return false;
   }
 
+  final trait = appliesTo.aircraftIs;
+  if (trait != null && (aircraft == null || !trait.describes(aircraft))) {
+    return false;
+  }
+
   final required =
       aircraft?.requiredQualifications[rule.jurisdictionId] ?? const {};
   final needs = appliesTo.aircraftRequires;
