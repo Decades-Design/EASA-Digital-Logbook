@@ -4,13 +4,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../domain/aerodromes/aerodrome_summary.dart';
 import '../../domain/model/aerodrome_directory.dart';
 import '../../domain/model/calendar_date.dart';
+import '../../domain/model/flight.dart';
 import '../../domain/model/flight_duration.dart';
 import '../../domain/model/flight_times.dart';
-import '../../domain/model/utc_instant.dart';
 import '../../domain/projection/jurisdiction_projection.dart';
 import '../../domain/repository/flight_read_repository.dart';
 import '../../domain/repository/simulator_session_repository.dart';
+import '../../domain/totals/flight_shares.dart';
 import '../../domain/totals/starting_totals.dart';
+import '../../domain/totals/totals_period.dart';
 import '../../domain/totals/totals_summary.dart';
 import '../aerodromes/aerodromes_screen.dart';
 import '../io/export_choice_sheet.dart';
@@ -31,6 +33,9 @@ import '../widgets/neu.dart';
 import '../widgets/neu_dropdown.dart';
 import '../widgets/paged_tabs.dart';
 import '../widgets/duration_text.dart';
+import 'figure_flights_screen.dart';
+import 'period_sheet.dart';
+import 'totals_figure.dart';
 
 /// #85: totals and summary view (design 3a). The headline total stays put
 /// above five pages, one per section, that turn by tab or by swipe.
@@ -52,6 +57,9 @@ import '../widgets/duration_text.dart';
 /// figure, and each one says how much of it came from there, or that the
 /// paper figure was never entered. The Time page is by date, which they do not
 /// have, so it shows flights only.
+///
+/// The period in the header (#85) applies to every page, and is named there for
+/// as long as it is not all time. Every figure opens the flights behind it.
 class TotalsScreen extends ConsumerStatefulWidget {
   const TotalsScreen({super.key});
 
@@ -69,14 +77,40 @@ class _TotalsScreenState extends ConsumerState<TotalsScreen> {
   /// primary licence itself can only be known once the profile has loaded.
   String? _selectedJurisdictionId;
 
-  late final CalendarDate _today;
+  /// Null for dates the pilot chose, which are then in [_chosenDates].
+  PeriodPreset? _preset = PeriodPreset.allTime;
+  TotalsPeriod _chosenDates = TotalsPeriod.allTime;
 
-  @override
-  void initState() {
-    super.initState();
-    _today = CalendarDate.fromUtcInstant(
-      UtcInstant.fromDateTime(DateTime.now().toUtc()),
-    );
+  /// Read afresh each time: this tab stays open for days.
+  CalendarDate get _today => utcToday();
+
+  TotalsPeriod get _period => _preset?.on(_today) ?? _chosenDates;
+
+  void _setPeriod(PeriodPreset? preset, TotalsPeriod dates) => setState(() {
+    _preset = preset;
+    _chosenDates = dates;
+    _granularity = _granularityFor(_period);
+  });
+
+  /// The coarsest bars that still split [period] up.
+  Granularity _granularityFor(TotalsPeriod period) {
+    final from = period.from;
+    if (from == null) return Granularity.year;
+    final days = (period.to ?? _today).differenceInDays(from);
+    if (days <= 92) return Granularity.week;
+    return days <= 366 ? Granularity.month : Granularity.year;
+  }
+
+  Future<void> _choosePeriod(PeriodPreset? preset) async {
+    if (preset != null) {
+      _setPeriod(preset, TotalsPeriod.allTime);
+      return;
+    }
+    final dates = await showPeriodSheet(context, initial: _period);
+    if (dates == null || !mounted) return;
+    dates.isAllTime
+        ? _setPeriod(PeriodPreset.allTime, dates)
+        : _setPeriod(null, dates);
   }
 
   @override
@@ -146,7 +180,13 @@ class _TotalsScreenState extends ConsumerState<TotalsScreen> {
         ),
       ),
       data: (flights) {
-        final added = flightsToAdd(flights, starting);
+        final period = _period;
+        final basis = TotalsBasis(
+          flights: flights,
+          starting: starting,
+          period: period,
+        );
+        final projected = projectRecords(basis.added, projection);
         final licence = NeuDropdown<String>(
           value: selectedId,
           label: jurisdictionLabels[selectedId] ?? selectedId,
@@ -179,9 +219,15 @@ class _TotalsScreenState extends ConsumerState<TotalsScreen> {
                   ],
                 ),
                 below: _Headline(
-                  flights: flights,
-                  added: added,
-                  starting: starting,
+                  basis: basis,
+                  period: period,
+                  picker: NeuDropdown<PeriodPreset?>(
+                    value: _preset,
+                    label: _periodLabels[_preset]!,
+                    options: {..._periodLabels, null: 'Choose dates'},
+                    onChanged: _choosePeriod,
+                  ),
+                  onOpen: () => _open(_totalTimeFigure, period),
                 ),
               ),
               Expanded(
@@ -194,15 +240,21 @@ class _TotalsScreenState extends ConsumerState<TotalsScreen> {
                         dismissKey: 'totals',
                         margin: EdgeInsets.fromLTRB(16, 8, 16, 6),
                       ),
-                      if (starting != null && added.length < flights.length)
+                      for (final note in [
+                        if (basis.starting case final starting?
+                            when basis.added.length < basis.flights.length)
+                          alreadyInStartingTotals(
+                            basis.flights.length - basis.added.length,
+                            context.dateFormat.format(starting.upTo),
+                          ),
+                        if (basis.startingLeftOut case final left?)
+                          startingTotalsLeftOut(
+                            context.dateFormat.format(left.upTo),
+                          ),
+                      ])
                         Padding(
                           padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
-                          child: NeuNote(
-                            _notAddedAgain(
-                              flights.length - added.length,
-                              context.dateFormat.format(starting.upTo),
-                            ),
-                          ),
+                          child: NeuNote(note),
                         ),
                     ],
                   ),
@@ -215,17 +267,23 @@ class _TotalsScreenState extends ConsumerState<TotalsScreen> {
                     _TabLabel('Ops'),
                   ],
                   pages: [
-                    _timePage(context, flights, starting),
-                    _aircraftPage(context, added, starting),
-                    _functionPage(added, projection, licence, starting),
-                    _conditionsPage(
-                      flights,
-                      added,
+                    _timePage(context, basis, period),
+                    _aircraftPage(context, basis, period),
+                    _functionPage(
+                      basis,
+                      period,
                       projection,
+                      projected,
                       licence,
-                      starting,
                     ),
-                    _opsPage(context, flights, added, aerodromes, starting),
+                    _conditionsPage(
+                      basis,
+                      period,
+                      projection,
+                      projected,
+                      licence,
+                    ),
+                    _opsPage(context, basis, period, aerodromes),
                   ],
                 ),
               ),
@@ -240,32 +298,59 @@ class _TotalsScreenState extends ConsumerState<TotalsScreen> {
     context,
   ).push<void>(MaterialPageRoute(builder: (_) => const AerodromesScreen()));
 
-  static String _notAddedAgain(int count, String upTo) => count == 1
-      ? '1 flight up to $upTo is already in your starting totals, so it is '
-            'not added again.'
-      : '$count flights up to $upTo are already in your starting totals, so '
-            'they are not added again.';
+  void _open<T>(TotalsFigure<T> figure, TotalsPeriod period) =>
+      Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) =>
+              FigureFlightsScreen<T>(figure: figure, period: period),
+        ),
+      );
 
-  /// A career figure: [fromFlights] plus [paper], with a line saying which
-  /// part is which. Without starting totals, just the flights.
-  static Widget _careerTile(
-    String label,
-    FlightDuration fromFlights,
-    StartingTotals? starting,
-    FlightDuration? paper,
-  ) => _Tile(
-    label,
-    (fromFlights + (paper ?? FlightDuration.zero)).text,
-    source: starting == null ? null : _PaperPart(paper?.text),
-  );
+  /// [figure] over [period], opening the flights behind it. A career figure
+  /// also says how much of it was carried over.
+  ///
+  /// [shares] are [figure]'s own, passed in where they are already worked out.
+  _Tile _tile<T>(
+    TotalsFigure<T> figure,
+    TotalsBasis basis,
+    TotalsPeriod period, {
+    List<FlightShare<T>>? shares,
+    String? label,
+    Color? color,
+  }) {
+    final behind = shares ?? figure.shares(figure.flightsOf(basis));
+    final starting = figure.startingPart == StartingPart.added
+        ? basis.starting
+        : null;
+    final carried = starting == null ? null : figure.starting?.call(starting);
+    final unit = figure.unit;
+    final fromFlights = unit.sum(behind);
+    return _Tile(
+      label ?? figure.title,
+      unit.text(carried == null ? fromFlights : unit.add(fromFlights, carried)),
+      color: color,
+      source: starting == null
+          ? null
+          : _PaperPart(carried == null ? null : unit.text(carried)),
+      onTap: behind.isEmpty && carried == null
+          ? null
+          : () => _open(figure, period),
+    );
+  }
 
   List<Widget> _timePage(
     BuildContext context,
-    List<FlightRecord> flights,
-    StartingTotals? starting,
+    TotalsBasis basis,
+    TotalsPeriod period,
   ) {
-    String since(CalendarDate from) =>
-        sumBlockTimeInRange(flights, from, _today).text;
+    final today = _today;
+    TotalsFigure<FlightDuration> flown(String title) => TotalsFigure(
+      title: title,
+      unit: timeUnit,
+      shares: blockTimeShares,
+      startingPart: StartingPart.ignored,
+    );
+    final last = period.to;
     return [
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
@@ -280,15 +365,40 @@ class _TotalsScreenState extends ConsumerState<TotalsScreen> {
           onChanged: (value) => setState(() => _granularity = value),
         ),
       ),
-      _ChartCard(buckets: bucketTotals(flights, _granularity, _today)),
-      const SectionCaps('RECENT'),
-      _TileGrid([
-        _Tile('This year', since(CalendarDate(_today.year, 1, 1))),
-        _Tile('Last 12 months', since(_today.addDays(-365))),
-        _Tile('Last 90 days', since(_today.addDays(-90))),
-        _Tile('Last 28 days', since(_today.addDays(-28))),
-      ]),
-      if (starting != null)
+      _ChartCard(
+        buckets: bucketTotals(
+          basis.flights,
+          _granularity,
+          last == null || last > today ? today : last,
+          from: period.from,
+          today: today,
+        ),
+        onOpen: (bucket) =>
+            _open(flown('Flight time'), bucket.period.within(period)),
+      ),
+      // They name periods of their own, so beside a chosen one they confuse.
+      if (period.isAllTime) ...[
+        const SectionCaps('RECENT'),
+        _TileGrid([
+          for (final preset in const [
+            PeriodPreset.thisYear,
+            PeriodPreset.last12Months,
+            PeriodPreset.last90Days,
+            PeriodPreset.last28Days,
+          ])
+            _tile(
+              flown('Flight time'),
+              TotalsBasis(
+                flights: basis.flights,
+                starting: null,
+                period: preset.on(today),
+              ),
+              preset.on(today),
+              label: _periodLabels[preset],
+            ),
+        ]),
+      ],
+      if (basis.starting != null)
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
           child: Text(
@@ -304,32 +414,63 @@ class _TotalsScreenState extends ConsumerState<TotalsScreen> {
 
   List<Widget> _aircraftPage(
     BuildContext context,
-    List<FlightRecord> flights,
-    StartingTotals? starting,
+    TotalsBasis basis,
+    TotalsPeriod period,
   ) {
-    final groups = groupByAircraft(flights);
+    final groups = groupByAircraft(basis.added);
     final types = {
-      for (final record in flights) aircraftTypeLabel(record.aircraft),
+      for (final record in basis.added) aircraftTypeLabel(record.aircraft),
     }.length;
+    void open(String title, bool Function(FlightRecord record) matches) =>
+        _open(
+          TotalsFigure(
+            title: title,
+            unit: timeUnit,
+            shares: (flights) => blockTimeShares(flights.where(matches)),
+            startingPart: StartingPart.notSplit,
+          ),
+          period,
+        );
     return [
       _PageNote('$types type${types == 1 ? '' : 's'}'),
       for (final group in groups) ...[
         // Only worth saying when there are both kinds to tell apart.
         if (groups.length > 1)
-          SectionCaps(
-            group.multiPilot ? 'MULTI-PILOT' : 'SINGLE-PILOT',
-            trailing: Text(
-              group.total.text,
-              style: AppMonoText.value(context.inkTiers.muted, size: 12),
+          InkWell(
+            onTap: () => open(
+              group.multiPilot ? 'Multi-pilot' : 'Single-pilot',
+              (record) => isMultiPilot(record) == group.multiPilot,
+            ),
+            child: SectionCaps(
+              group.multiPilot ? 'MULTI-PILOT' : 'SINGLE-PILOT',
+              trailing: Text(
+                group.total.text,
+                style: AppMonoText.value(context.inkTiers.muted, size: 12),
+              ),
             ),
           ),
         for (final classTotal in group.classes)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-            child: _ClassCard(total: classTotal),
+            child: _ClassCard(
+              total: classTotal,
+              onOpen: (type) => open(
+                [
+                  type ?? classTotal.classLabel,
+                  if (groups.length > 1)
+                    group.multiPilot ? 'multi-pilot' : 'single-pilot',
+                ].join(', '),
+                (record) =>
+                    isMultiPilot(record) == group.multiPilot &&
+                    aircraftClassLabel(record.aircraft) ==
+                        classTotal.classLabel &&
+                    (type == null ||
+                        aircraftTypeLabel(record.aircraft) == type),
+              ),
+            ),
           ),
       ],
-      if (starting != null)
+      if (basis.starting case final starting?)
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
           child: _PaperCard(starting: starting),
@@ -337,86 +478,178 @@ class _TotalsScreenState extends ConsumerState<TotalsScreen> {
     ];
   }
 
-  List<Widget> _functionPage(
-    List<FlightRecord> flights,
+  /// The tile of one quantity that [projection] derives.
+  Widget _quantityTile(
+    TotalsBasis basis,
+    TotalsPeriod period,
     JurisdictionProjection projection,
+    List<ProjectedRecord> projected, {
+    required String title,
+    required String startingName,
+    required List<FlightShare<FlightDuration>> Function(
+      List<ProjectedRecord> projected,
+    )
+    shares,
+  }) => _tile(
+    TotalsFigure(
+      title: title,
+      unit: timeUnit,
+      jurisdictionId: projection.jurisdictionId,
+      shares: (flights) => shares(projectRecords(flights, projection)),
+      starting: (starting) =>
+          starting.figure(projection.jurisdictionId, startingName),
+    ),
+    basis,
+    period,
+    shares: shares(projected),
+  );
+
+  List<Widget> _functionPage(
+    TotalsBasis basis,
+    TotalsPeriod period,
+    JurisdictionProjection projection,
+    List<ProjectedRecord> projected,
     Widget licence,
-    StartingTotals? starting,
   ) {
-    final result = projection.projectAggregate([
-      for (final record in flights) (record.flight, record.aircraft),
-    ]);
     final rows =
         functionRowsByJurisdiction[projection.jurisdictionId] ?? const [];
-    final unsigned = awaitingCountersignatureTime(flights);
+    final unsigned = unsignedShares(basis.added);
     return [
       // No sum of the tiles: an instructor's hour counts in two of them, so it
       // would not match the total above.
       _PageNote(null, leading: licence),
       _TileGrid([
         for (final (name, label) in rows)
-          // With no flights yet there is no quantity, but there may be paper.
-          if (result[name] != null || starting != null)
-            _careerTile(
-              label,
-              result[name]?.value ?? FlightDuration.zero,
-              starting,
-              starting?.figure(projection.jurisdictionId, name),
+          if (_hasFigure(name, projected, basis))
+            _quantityTile(
+              basis,
+              period,
+              projection,
+              projected,
+              title: label,
+              startingName: name,
+              shares: (projected) => quantityShares(projected, name),
             ),
-        _careerTile('Solo', soloTime(flights), starting, starting?.solo),
-        if (unsigned != FlightDuration.zero)
-          _Tile('Unsigned', unsigned.text, color: context.surfaces.warn),
+        _tile(
+          TotalsFigure(
+            title: 'Solo',
+            unit: timeUnit,
+            shares: soloShares,
+            starting: (starting) => starting.solo,
+          ),
+          basis,
+          period,
+        ),
+        if (unsigned.isNotEmpty)
+          _tile(
+            TotalsFigure(
+              title: 'Unsigned',
+              unit: timeUnit,
+              shares: unsignedShares,
+              startingPart: StartingPart.notSplit,
+            ),
+            basis,
+            period,
+            shares: unsigned,
+            color: context.surfaces.warn,
+          ),
       ]),
     ];
   }
 
+  /// With no flights there is no quantity, but there may be a starting figure.
+  static bool _hasFigure(
+    String name,
+    List<ProjectedRecord> projected,
+    TotalsBasis basis,
+  ) =>
+      basis.starting != null ||
+      projected.any((flight) => flight.$2[name] != null);
+
   List<Widget> _conditionsPage(
-    List<FlightRecord> flights,
-    List<FlightRecord> added,
+    TotalsBasis basis,
+    TotalsPeriod period,
     JurisdictionProjection projection,
+    List<ProjectedRecord> projected,
     Widget licence,
-    StartingTotals? starting,
   ) {
-    final result = projection.projectAggregate([
-      for (final record in added) (record.flight, record.aircraft),
-    ]);
     final rows =
         conditionRowsByJurisdiction[projection.jurisdictionId] ?? const [];
+    final longest = longestFlight(basis.flights);
     return [
-      _PageNote('longest ${longestFlight(flights).text}', leading: licence),
+      _PageNote(
+        'longest ${(longest?.flight.blockTime ?? FlightDuration.zero).text}',
+        leading: licence,
+        onTap: longest == null ? null : () => openFlight(context, ref, longest),
+      ),
       _TileGrid([
         for (final (name, label) in rows)
-          if (result[name] != null || starting != null) ...[
-            _careerTile(
-              label,
-              result[name]?.value ?? FlightDuration.zero,
-              starting,
-              starting?.figure(projection.jurisdictionId, name),
+          if (_hasFigure(name, projected, basis)) ...[
+            _quantityTile(
+              basis,
+              period,
+              projection,
+              projected,
+              title: label,
+              startingName: name,
+              shares: (projected) => quantityShares(projected, name),
             ),
             if (name == 'crossCountry')
-              _careerTile(
-                'Cross-country, of which PIC',
-                crossCountryOfWhichPic(added, projection),
-                starting,
-                starting?.figure(
-                  projection.jurisdictionId,
-                  crossCountryPicQuantity,
-                ),
+              _quantityTile(
+                basis,
+                period,
+                projection,
+                projected,
+                title: 'Cross-country, of which PIC',
+                startingName: crossCountryPicQuantity,
+                shares: crossCountryPicShares,
               ),
           ],
       ]),
     ];
   }
 
+  Widget _circuitsCard(
+    TotalsBasis basis,
+    TotalsPeriod period, {
+    required String title,
+    required StopCounts Function(CircuitCounts counts) part,
+    required int? Function(StartingTotals starting) startingLandings,
+  }) {
+    TotalsFigure<StopCounts> figure(
+      String what,
+      CircuitCounts Function(FlightRecord record) countsOf,
+    ) => TotalsFigure(
+      title: '$title $what',
+      unit: stopsUnit,
+      shares: (flights) =>
+          stopShares(flights, (record) => part(countsOf(record))),
+      startingPart: StartingPart.notSplit,
+      note: 'Full stop / touch and go.',
+    );
+    final takeoffs = figure('take-offs', (record) => record.flight.takeoffs);
+    final landings = figure('landings', (record) => record.flight.landings);
+    final starting = basis.starting;
+    return _CircuitsCard(
+      title: title,
+      takeoffs: stopsUnit.sum(takeoffs.shares(basis.added)),
+      landings: stopsUnit.sum(landings.shares(basis.added)),
+      starting: starting,
+      paperLandings: starting == null ? null : startingLandings(starting),
+      onOpenTakeoffs: () => _open(takeoffs, period),
+      onOpenLandings: () => _open(landings, period),
+    );
+  }
+
   List<Widget> _opsPage(
     BuildContext context,
-    List<FlightRecord> flights,
-    List<FlightRecord> added,
+    TotalsBasis basis,
+    TotalsPeriod period,
     AerodromeDirectory aerodromes,
-    StartingTotals? starting,
   ) {
-    final counts = opsCounts(added);
-    final sessions =
+    final flights = basis.flights;
+    final starting = basis.starting;
+    final allSessions =
         ref.watch(simulatorSessionsProvider).value ??
         const <SimulatorSessionRecord>[];
     final visited = aerodromesVisited(flights, aerodromes);
@@ -428,49 +661,65 @@ class _TotalsScreenState extends ConsumerState<TotalsScreen> {
     final link = theme.colorScheme.primary;
     return [
       const SizedBox(height: 8),
-      _CircuitsCard(
+      _circuitsCard(
+        basis,
+        period,
         title: 'Day',
-        takeoffs: (counts.dayFullStopTakeoffs, counts.dayTouchAndGoTakeoffs),
-        landings: (counts.dayFullStopLandings, counts.dayTouchAndGoLandings),
-        starting: starting,
-        paperLandings: starting?.landingsDay,
+        part: dayStops,
+        startingLandings: (starting) => starting.landingsDay,
       ),
-      _CircuitsCard(
+      _circuitsCard(
+        basis,
+        period,
         title: 'Night',
-        takeoffs: (
-          counts.nightFullStopTakeoffs,
-          counts.nightTouchAndGoTakeoffs,
-        ),
-        landings: (
-          counts.nightFullStopLandings,
-          counts.nightTouchAndGoLandings,
-        ),
-        starting: starting,
-        paperLandings: starting?.landingsNight,
+        part: nightStops,
+        startingLandings: (starting) => starting.landingsNight,
       ),
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-        child: _Tile(
-          'Approaches',
-          '${counts.instrumentApproaches + (starting?.approaches ?? 0)}',
-          source: starting == null
-              ? null
-              : _PaperPart(starting.approaches?.toString()),
+        child: _tile(
+          TotalsFigure(
+            title: 'Approaches',
+            unit: numberUnit,
+            shares: approachShares,
+            starting: (starting) => starting.approaches,
+          ),
+          basis,
+          period,
         ),
       ),
-      if (sessions.isNotEmpty || starting?.simulatorTime != null)
+      if (allSessions.isNotEmpty || starting?.simulatorTime != null)
         _SimulatorTile(
           fromApp: FlightDuration.sum([
-            for (final record in sessions)
-              if (!(starting?.coversDate(record.session.date) ?? false))
-                record.session.totalTime,
+            for (final record in sessionsToAdd(allSessions, period, basis))
+              record.session.totalTime,
           ]),
           starting: starting,
+          onTap: () => Navigator.of(context).push<void>(
+            MaterialPageRoute(
+              builder: (_) => FigureSessionsScreen(period: period),
+            ),
+          ),
         ),
       NeuCard(
         margin: const EdgeInsets.symmetric(horizontal: 16),
         padding: const EdgeInsets.fromLTRB(18, 16, 12, 16),
-        onTap: () => _openAerodromes(context),
+        // The Aerodromes screen is about the whole logbook, so a period opens
+        // the flights that reached these instead.
+        onTap: () => period.isAllTime
+            ? _openAerodromes(context)
+            : _open(
+                TotalsFigure(
+                  title: 'Aerodromes visited',
+                  unit: numberUnit,
+                  shares: newAerodromeShares,
+                  startingPart: StartingPart.ignored,
+                  note:
+                      'Beside each flight is how many aerodromes it was the '
+                      'first to reach in this period.',
+                ),
+                period,
+              ),
         child: Row(
           children: [
             Expanded(
@@ -509,12 +758,27 @@ class _TotalsScreenState extends ConsumerState<TotalsScreen> {
   }
 }
 
+const _periodLabels = {
+  PeriodPreset.allTime: 'All time',
+  PeriodPreset.last28Days: 'Last 28 days',
+  PeriodPreset.last90Days: 'Last 90 days',
+  PeriodPreset.last12Months: 'Last 12 months',
+  PeriodPreset.thisYear: 'This year',
+  PeriodPreset.lastYear: 'Last year',
+  null: 'Chosen dates',
+};
+
 /// Simulator time, on its own because no authority adds it to flight time.
 class _SimulatorTile extends StatelessWidget {
-  const _SimulatorTile({required this.fromApp, required this.starting});
+  const _SimulatorTile({
+    required this.fromApp,
+    required this.starting,
+    required this.onTap,
+  });
 
   final FlightDuration fromApp;
   final StartingTotals? starting;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -522,6 +786,7 @@ class _SimulatorTile extends StatelessWidget {
     child: _Tile(
       'Simulator, not in flight time',
       (fromApp + (starting?.simulatorTime ?? FlightDuration.zero)).text,
+      onTap: onTap,
       source: starting == null
           ? null
           : _PaperPart(
@@ -534,85 +799,120 @@ class _SimulatorTile extends StatelessWidget {
 
 class _Headline extends StatelessWidget {
   const _Headline({
-    required this.flights,
-    required this.added,
-    required this.starting,
+    required this.basis,
+    required this.period,
+    required this.picker,
+    required this.onOpen,
   });
 
-  final List<FlightRecord> flights;
-
-  /// The part of [flights] that [starting] does not already include.
-  final List<FlightRecord> added;
-  final StartingTotals? starting;
+  final TotalsBasis basis;
+  final TotalsPeriod period;
+  final Widget picker;
+  final VoidCallback onOpen;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final muted = context.inkTiers.muted;
-    final starting = this.starting;
+    final starting = basis.starting;
+    final small = theme.textTheme.bodySmall?.copyWith(color: muted);
     final total = FlightDuration.sum([
       ?starting?.totalTime,
-      for (final record in added) record.flight.blockTime,
+      for (final record in basis.added) record.flight.blockTime,
     ]);
+    final count = basis.flights.length;
     return Padding(
-      padding: const EdgeInsets.only(top: 12),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
+      padding: const EdgeInsets.only(top: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
+          Row(
+            children: [
+              Expanded(
+                child: Text(
                   'TOTAL TIME OF FLIGHT',
                   style: AppMonoText.tag(muted).copyWith(letterSpacing: 1.2),
                 ),
-                const SizedBox(height: 2),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    total.text,
-                    style: AppMonoText.value(
-                      theme.colorScheme.onSurface,
-                      size: 40,
-                      weight: FontWeight.w600,
-                    ).copyWith(height: 1.15, letterSpacing: -1),
+              ),
+              const SizedBox(width: 10),
+              picker,
+            ],
+          ),
+          InkWell(
+            onTap: onOpen,
+            borderRadius: BorderRadius.circular(12),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          total.text,
+                          style: AppMonoText.value(
+                            theme.colorScheme.onSurface,
+                            size: 40,
+                            weight: FontWeight.w600,
+                          ).copyWith(height: 1.15, letterSpacing: -1),
+                        ),
+                      ),
+                      if (!period.isAllTime)
+                        Text(
+                          periodDates(period, context.dateFormat),
+                          style: small,
+                        ),
+                      if (starting != null)
+                        Text(
+                          'includes ${starting.totalTime.text} carried over, '
+                          'up to ${context.dateFormat.format(starting.upTo)}',
+                          style: small,
+                        ),
+                    ],
                   ),
                 ),
-                if (starting != null)
-                  Text(
-                    'includes ${starting.totalTime.text} carried over, up to '
-                    '${context.dateFormat.format(starting.upTo)}',
-                    style: theme.textTheme.bodySmall?.copyWith(color: muted),
-                  ),
+                const SizedBox(width: 12),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      '$count',
+                      style: AppMonoText.value(
+                        theme.colorScheme.onSurface,
+                        size: 17,
+                        weight: FontWeight.w600,
+                      ),
+                    ),
+                    Text(
+                      count == 1 ? 'FLIGHT' : 'FLIGHTS',
+                      style: theme.textTheme.labelSmall?.copyWith(color: muted),
+                    ),
+                    const SizedBox(height: 5),
+                  ],
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(left: 4, bottom: 9),
+                  child: Icon(Icons.chevron_right, size: 20, color: muted),
+                ),
               ],
             ),
-          ),
-          const SizedBox(width: 12),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(
-                '${flights.length}',
-                style: AppMonoText.value(
-                  theme.colorScheme.onSurface,
-                  size: 17,
-                  weight: FontWeight.w600,
-                ),
-              ),
-              Text(
-                flights.length == 1 ? 'FLIGHT' : 'FLIGHTS',
-                style: theme.textTheme.labelSmall?.copyWith(color: muted),
-              ),
-              const SizedBox(height: 5),
-            ],
           ),
         ],
       ),
     );
   }
 }
+
+/// The number that heads every page, which the starting totals always have.
+final _totalTimeFigure = TotalsFigure<FlightDuration>(
+  title: 'Total time of flight',
+  unit: timeUnit,
+  shares: blockTimeShares,
+  starting: (starting) => starting.totalTime,
+);
 
 class _TabLabel extends StatelessWidget {
   const _TabLabel(this.label);
@@ -633,9 +933,12 @@ class _TabLabel extends StatelessWidget {
 
 /// The figure a page leads with, and the licence its numbers are read under.
 class _PageNote extends StatelessWidget {
-  const _PageNote(this.text, {this.leading});
+  const _PageNote(this.text, {this.leading, this.onTap});
 
   final String? text;
+
+  /// Opens what [text] is about.
+  final VoidCallback? onTap;
   final Widget? leading;
 
   @override
@@ -648,9 +951,29 @@ class _PageNote extends StatelessWidget {
         ),
         if (text case final text?) ...[
           const SizedBox(width: 10),
-          Text(
-            text,
-            style: AppMonoText.value(context.inkTiers.muted, size: 12.5),
+          InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(8),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              child: Row(
+                children: [
+                  Text(
+                    text,
+                    style: AppMonoText.value(
+                      context.inkTiers.muted,
+                      size: 12.5,
+                    ),
+                  ),
+                  if (onTap != null)
+                    Icon(
+                      Icons.chevron_right,
+                      size: 16,
+                      color: context.inkTiers.muted,
+                    ),
+                ],
+              ),
+            ),
           ),
         ],
       ],
@@ -659,7 +982,7 @@ class _PageNote extends StatelessWidget {
 }
 
 class _Tile extends StatelessWidget {
-  const _Tile(this.label, this.value, {this.color, this.source});
+  const _Tile(this.label, this.value, {this.color, this.source, this.onTap});
 
   final String label;
   final String value;
@@ -668,20 +991,37 @@ class _Tile extends StatelessWidget {
   /// A line under the value saying where it comes from.
   final Widget? source;
 
+  /// Opens the flights behind [value]. Null when there are none.
+  final VoidCallback? onTap;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return NeuCard(
       padding: const EdgeInsets.fromLTRB(16, 18, 12, 18),
+      onTap: onTap,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Text(
-            label,
-            style: theme.textTheme.titleSmall?.copyWith(
-              color: color ?? context.inkTiers.muted,
-            ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    color: color ?? context.inkTiers.muted,
+                  ),
+                ),
+              ),
+              if (onTap != null)
+                Icon(
+                  Icons.chevron_right,
+                  size: 18,
+                  color: context.inkTiers.faint,
+                ),
+            ],
           ),
           const SizedBox(height: 4),
           FittedBox(
@@ -779,9 +1119,10 @@ class _TileGrid extends StatelessWidget {
 
 /// One bar per period, the current one in the accent colour.
 class _ChartCard extends StatelessWidget {
-  const _ChartCard({required this.buckets});
+  const _ChartCard({required this.buckets, required this.onOpen});
 
   final List<TimeBucket> buckets;
+  final ValueChanged<TimeBucket> onOpen;
 
   static const _height = 190.0;
 
@@ -808,36 +1149,47 @@ class _ChartCard extends StatelessWidget {
       return Expanded(
         child: Semantics(
           label: '${bucket.label}: ${bucket.value.text}',
+          button: minutes > 0,
+          onTap: minutes == 0 ? null : () => onOpen(bucket),
           excludeSemantics: true,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 3.5),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                if (minutes > 0)
+          child: InkWell(
+            onTap: minutes == 0 ? null : () => onOpen(bucket),
+            borderRadius: BorderRadius.circular(8),
+            child: Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: buckets.length > 8 ? 2 : 3.5,
+              ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  if (minutes > 0)
+                    caption(
+                      minutes < 60
+                          ? bucket.value.text
+                          : '${(minutes / 60).round()}',
+                      theme.colorScheme.onSurface,
+                      FontWeight.w600,
+                    ),
+                  const SizedBox(height: 5),
+                  Container(
+                    constraints: const BoxConstraints(maxWidth: 72),
+                    height: minutes == 0 ? 3 : 8 + minutes / most * _height,
+                    decoration: BoxDecoration(
+                      color: bucket.isCurrent ? null : surfaces.track,
+                      gradient: bucket.isCurrent
+                          ? surfaces.accentGradient
+                          : null,
+                      borderRadius: BorderRadius.circular(minutes == 0 ? 2 : 7),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
                   caption(
-                    minutes < 60
-                        ? bucket.value.text
-                        : '${(minutes / 60).round()}',
-                    theme.colorScheme.onSurface,
-                    FontWeight.w600,
+                    bucket.label,
+                    bucket.isCurrent ? theme.colorScheme.primary : muted,
+                    bucket.isCurrent ? FontWeight.w600 : FontWeight.w500,
                   ),
-                const SizedBox(height: 5),
-                Container(
-                  height: minutes == 0 ? 3 : 8 + minutes / most * _height,
-                  decoration: BoxDecoration(
-                    color: bucket.isCurrent ? null : surfaces.track,
-                    gradient: bucket.isCurrent ? surfaces.accentGradient : null,
-                    borderRadius: BorderRadius.circular(minutes == 0 ? 2 : 7),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                caption(
-                  bucket.label,
-                  bucket.isCurrent ? theme.colorScheme.primary : muted,
-                  bucket.isCurrent ? FontWeight.w600 : FontWeight.w500,
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -868,9 +1220,12 @@ class _ChartCard extends StatelessWidget {
 
 /// One aircraft class, with a bar per type once there is more than one.
 class _ClassCard extends StatelessWidget {
-  const _ClassCard({required this.total});
+  const _ClassCard({required this.total, required this.onOpen});
 
   final AircraftClassTotal total;
+
+  /// Opens the flights of one type, or of the whole class for null.
+  final ValueChanged<String?> onOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -880,6 +1235,7 @@ class _ClassCard extends StatelessWidget {
     final ink = theme.colorScheme.onSurface;
     final all = total.total.inMinutes;
     return NeuCard(
+      onTap: () => onOpen(null),
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 17),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -915,49 +1271,64 @@ class _ClassCard extends StatelessWidget {
                   weight: FontWeight.w600,
                 ),
               ),
+              const SizedBox(width: 4),
+              Icon(
+                Icons.chevron_right,
+                size: 18,
+                color: context.inkTiers.faint,
+              ),
             ],
           ),
           if (total.types.length > 1)
-            for (final type in total.types) ...[
-              const SizedBox(height: 14),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      type.typeLabel,
-                      style: AppMonoText.value(muted, size: 13),
+            for (final type in total.types)
+              InkWell(
+                onTap: () => onOpen(type.typeLabel),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const SizedBox(height: 14),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            type.typeLabel,
+                            style: AppMonoText.value(muted, size: 13),
+                          ),
+                        ),
+                        Text(
+                          type.total.text,
+                          style: AppMonoText.value(
+                            ink,
+                            size: 13,
+                            weight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
-                  Text(
-                    type.total.text,
-                    style: AppMonoText.value(
-                      ink,
-                      size: 13,
-                      weight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(4),
-                child: Container(
-                  height: 8,
-                  color: surfaces.track,
-                  alignment: Alignment.centerLeft,
-                  child: FractionallySizedBox(
-                    widthFactor: all == 0 ? 0 : type.total.inMinutes / all,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: surfaces.accentGradient,
-                        borderRadius: BorderRadius.circular(4),
+                    const SizedBox(height: 6),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: Container(
+                        height: 8,
+                        color: surfaces.track,
+                        alignment: Alignment.centerLeft,
+                        child: FractionallySizedBox(
+                          widthFactor: all == 0
+                              ? 0
+                              : type.total.inMinutes / all,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: surfaces.accentGradient,
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: const SizedBox.expand(),
+                          ),
+                        ),
                       ),
-                      child: const SizedBox.expand(),
                     ),
-                  ),
+                  ],
                 ),
               ),
-            ],
         ],
       ),
     );
@@ -973,11 +1344,15 @@ class _CircuitsCard extends StatelessWidget {
     required this.landings,
     required this.starting,
     required this.paperLandings,
+    required this.onOpenTakeoffs,
+    required this.onOpenLandings,
   });
 
   final String title;
-  final (int, int) takeoffs;
-  final (int, int) landings;
+  final StopCounts takeoffs;
+  final StopCounts landings;
+  final VoidCallback onOpenTakeoffs;
+  final VoidCallback onOpenLandings;
 
   /// Printed logbooks count landings without saying which were full stops, so
   /// [paperLandings] can only join a total of both.
@@ -988,26 +1363,41 @@ class _CircuitsCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final muted = context.inkTiers.muted;
-    Widget figure(String label, (int, int) counts) => Expanded(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label, style: AppMonoText.tag(muted)),
-          const SizedBox(height: 3),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              '${counts.$1} / ${counts.$2}',
-              style: AppMonoText.value(
-                theme.colorScheme.onSurface,
-                size: 25,
-                weight: FontWeight.w600,
-              ),
+    Widget figure(String label, StopCounts counts, VoidCallback onOpen) =>
+        Expanded(
+          child: InkWell(
+            onTap: counts == (0, 0) ? null : onOpen,
+            borderRadius: BorderRadius.circular(8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Text(label, style: AppMonoText.tag(muted)),
+                    if (counts != (0, 0))
+                      Icon(
+                        Icons.chevron_right,
+                        size: 16,
+                        color: context.inkTiers.faint,
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 3),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    stopsUnit.text(counts),
+                    style: AppMonoText.value(
+                      theme.colorScheme.onSurface,
+                      size: 25,
+                      weight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
-        ],
-      ),
-    );
+        );
     return NeuCard(
       margin: const EdgeInsets.fromLTRB(16, 0, 16, 14),
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
@@ -1031,8 +1421,8 @@ class _CircuitsCard extends StatelessWidget {
           const SizedBox(height: 12),
           Row(
             children: [
-              figure('TAKE-OFFS', takeoffs),
-              figure('LANDINGS', landings),
+              figure('TAKE-OFFS', takeoffs, onOpenTakeoffs),
+              figure('LANDINGS', landings, onOpenLandings),
             ],
           ),
           if (starting != null) ...[

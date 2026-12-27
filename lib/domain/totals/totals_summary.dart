@@ -1,21 +1,21 @@
 import '../model/aircraft.dart';
 import '../model/aerodrome_directory.dart';
 import '../model/calendar_date.dart';
-import '../model/countersignature.dart';
 import '../model/flight.dart';
 import '../model/flight_duration.dart';
 import '../model/flight_times.dart';
-import '../projection/projection.dart';
 import '../repository/flight_read_repository.dart';
 import 'starting_totals.dart';
+import 'totals_period.dart';
 
 /// Pure aggregation over a flight set for the Totals screen — mirrors
 /// `currency_dashboard.dart`'s shape (no Flutter import, unit-tested,
 /// deterministic). Every figure here is either jurisdiction-agnostic (total
 /// time of flight, aircraft hours, take-off/landing counts — CLAUDE.md rule
-/// 5) or a raw-fact sum straight off [Flight]/[PilotCapacity]; anything
+/// 5) or a raw-fact sum straight off [Flight]/`PilotCapacity`; anything
 /// genuinely jurisdiction-dependent (PIC/dual/night/instrument/...) goes
-/// through the existing [Projection.projectAggregate] instead, unchanged.
+/// through a projection instead. The figures a pilot can open to see their
+/// flights are in `flight_shares.dart`.
 
 /// The flights to add on top of [starting]: those it does not already include.
 List<FlightRecord> flightsToAdd(
@@ -35,56 +35,122 @@ enum Granularity { year, month, week, day }
 class TimeBucket {
   const TimeBucket({
     required this.label,
+    required this.period,
     required this.value,
     required this.isCurrent,
   });
 
   final String label;
+  final TotalsPeriod period;
   final FlightDuration value;
 
-  /// Whether this is the bucket [asOf] itself falls in — the chart's own
-  /// "current period" highlight.
+  /// Whether today falls in it.
   final bool isCurrent;
 }
 
-/// Buckets total time of flight into the last [count] periods ending at
-/// [asOf], oldest first.
+/// The most bars a chart of a chosen period has: 90 days in weeks, or 12 months
+/// that start partway through one.
+const _mostBuckets = 13;
+
+/// Buckets total time of flight into periods ending with the one [asOf] falls
+/// in, oldest first: [count] of them, or as many as it takes to reach back to
+/// [from], up to 13.
 ///
-/// [Granularity.week] is 8 rolling 7-day windows ending at [asOf], not ISO
+/// [Granularity.week] is rolling 7-day windows ending at [asOf], not ISO
 /// calendar weeks — a deliberate simplification for a chart axis label, not
 /// a figure anything else depends on.
+///
+/// [today] is [asOf] unless the chart ends in the past.
 List<TimeBucket> bucketTotals(
   List<FlightRecord> flights,
   Granularity granularity,
   CalendarDate asOf, {
   int count = 8,
+  CalendarDate? from,
+  CalendarDate? today,
 }) {
+  final now = today ?? asOf;
+  final needed = from == null
+      ? count
+      : _bucketsBack(granularity, asOf, from) + 1;
+  final periods = [
+    for (var back = needed.clamp(1, _mostBuckets) - 1; back >= 0; back--)
+      _bucketPeriod(granularity, asOf, back),
+  ];
+  final totals = List.filled(periods.length, FlightDuration.zero);
+  for (final record in flights) {
+    final back = _bucketsBack(granularity, asOf, flightDate(record));
+    // Before the chart begins, or logged in the future.
+    if (back < 0 || back >= periods.length) continue;
+    totals[periods.length - 1 - back] += record.flight.blockTime;
+  }
+  return [
+    for (final (i, period) in periods.indexed)
+      TimeBucket(
+        label: _bucketLabel(granularity, period.to!, asOf, now),
+        period: period,
+        value: totals[i],
+        isCurrent: period.includes(now),
+      ),
+  ];
+}
+
+/// How many buckets before the one holding [asOf] the one holding [date] is.
+/// Negative for a later one.
+int _bucketsBack(
+  Granularity granularity,
+  CalendarDate asOf,
+  CalendarDate date,
+) => switch (granularity) {
+  Granularity.year => asOf.year - date.year,
+  Granularity.month => (asOf.year - date.year) * 12 + asOf.month - date.month,
+  // Floored, so that tomorrow is not in this week.
+  Granularity.week => (asOf.differenceInDays(date) / 7).floor(),
+  Granularity.day => asOf.differenceInDays(date),
+};
+
+TotalsPeriod _bucketPeriod(
+  Granularity granularity,
+  CalendarDate asOf,
+  int back,
+) {
   switch (granularity) {
     case Granularity.year:
-      return _bucketByCalendarField(
-        flights,
-        asOf,
-        count,
-        fieldOf: (date) => date.year,
-        currentField: asOf.year,
-        labelOf: (year) => '$year',
-        stepBack: (field, steps) => field - steps,
+      final year = asOf.year - back;
+      return TotalsPeriod(
+        from: CalendarDate(year, 1, 1),
+        to: CalendarDate(year, 12, 31),
       );
     case Granularity.month:
-      final currentIndex = asOf.year * 12 + (asOf.month - 1);
-      return _bucketByCalendarField(
-        flights,
-        asOf,
-        count,
-        fieldOf: (date) => date.year * 12 + (date.month - 1),
-        currentField: currentIndex,
-        labelOf: (index) => _monthAbbreviations[index % 12],
-        stepBack: (field, steps) => field - steps,
-      );
+      final first = CalendarDate(asOf.year, asOf.month, 1).addMonths(-back);
+      return TotalsPeriod(from: first, to: first.addMonths(1).addDays(-1));
     case Granularity.week:
-      return _bucketByDayWindow(flights, asOf, count, windowDays: 7);
+      final last = asOf.addDays(-7 * back);
+      return TotalsPeriod(from: last.addDays(-6), to: last);
     case Granularity.day:
-      return _bucketByDayWindow(flights, asOf, count, windowDays: 1);
+      final day = asOf.addDays(-back);
+      return TotalsPeriod(from: day, to: day);
+  }
+}
+
+String _bucketLabel(
+  Granularity granularity,
+  CalendarDate last,
+  CalendarDate asOf,
+  CalendarDate today,
+) {
+  switch (granularity) {
+    case Granularity.year:
+      return '${last.year}';
+    case Granularity.month:
+      return _monthAbbreviations[last.month - 1];
+    case Granularity.week:
+      if (asOf != today) {
+        return '${last.day} ${_monthAbbreviations[last.month - 1]}';
+      }
+      return last == today ? 'now' : '-${today.differenceInDays(last)}d';
+    case Granularity.day:
+      return '${last.day}';
   }
 }
 
@@ -103,85 +169,8 @@ const _monthAbbreviations = [
   'Dec',
 ];
 
-List<TimeBucket> _bucketByCalendarField(
-  List<FlightRecord> flights,
-  CalendarDate asOf,
-  int count, {
-  required int Function(CalendarDate date) fieldOf,
-  required int currentField,
-  required String Function(int field) labelOf,
-  required int Function(int field, int steps) stepBack,
-}) {
-  final totals = <int, FlightDuration>{};
-  for (final record in flights) {
-    final field = fieldOf(CalendarDate.fromUtcInstant(record.flight.offBlocks));
-    totals[field] =
-        (totals[field] ?? FlightDuration.zero) + record.flight.blockTime;
-  }
-
-  return [
-    for (var i = 0; i < count; i++)
-      () {
-        final field = stepBack(currentField, count - 1 - i);
-        return TimeBucket(
-          label: labelOf(field),
-          value: totals[field] ?? FlightDuration.zero,
-          isCurrent: field == currentField,
-        );
-      }(),
-  ];
-}
-
-List<TimeBucket> _bucketByDayWindow(
-  List<FlightRecord> flights,
-  CalendarDate asOf,
-  int count, {
-  required int windowDays,
-}) {
-  // Bucket 0 is the oldest window, bucket `count - 1` is the one containing
-  // `asOf` itself; a flight `daysAgo` days before `asOf` falls in window
-  // `daysAgo ~/ windowDays` counting back from the current one.
-  final sums = List<FlightDuration>.filled(count, FlightDuration.zero);
-  for (final record in flights) {
-    final date = CalendarDate.fromUtcInstant(record.flight.offBlocks);
-    final daysAgo = asOf.differenceInDays(date);
-    if (daysAgo < 0) continue; // A flight logged in the future — ignore it.
-    final windowsBack = daysAgo ~/ windowDays;
-    if (windowsBack >= count) continue;
-    final index = count - 1 - windowsBack;
-    sums[index] = sums[index] + record.flight.blockTime;
-  }
-
-  return [
-    for (var i = 0; i < count; i++)
-      TimeBucket(
-        label: windowDays == 1
-            ? '${asOf.addDays(-(count - 1 - i)).day}'
-            : (count - 1 - i == 0
-                  ? 'now'
-                  : '-${(count - 1 - i) * windowDays}d'),
-        value: sums[i],
-        isCurrent: i == count - 1,
-      ),
-  ];
-}
-
-/// Total time of flight for every flight whose off-blocks date falls within
-/// `[from, to]`, inclusive both ends — the four fixed summary rows (this
-/// year / last 12 months / last 90 days / last 28 days).
-FlightDuration sumBlockTimeInRange(
-  List<FlightRecord> flights,
-  CalendarDate from,
-  CalendarDate to,
-) {
-  return FlightDuration.sum([
-    for (final record in flights)
-      if (_dateOf(record) case final date when date >= from && date <= to)
-        record.flight.blockTime,
-  ]);
-}
-
-CalendarDate _dateOf(FlightRecord record) =>
+/// The day a flight belongs to: the UTC date it went off blocks.
+CalendarDate flightDate(FlightRecord record) =>
     CalendarDate.fromUtcInstant(record.flight.offBlocks);
 
 // ---- Aircraft tab.
@@ -217,6 +206,9 @@ String aircraftTypeLabel(Aircraft aircraft) =>
     aircraft.typeRatingDesignator ??
     aircraft.icaoTypeDesignator ??
     '${aircraft.manufacturer} ${aircraft.model}'.trim();
+
+bool isMultiPilot(FlightRecord record) =>
+    record.flight.capacity.multiPilotOperation;
 
 class AircraftTypeTotal {
   const AircraftTypeTotal({required this.typeLabel, required this.total});
@@ -261,7 +253,7 @@ List<AircraftGroupTotal> groupByAircraft(List<FlightRecord> flights) {
   final byMultiPilot = <bool, Map<String, Map<String, FlightDuration>>>{};
 
   for (final record in flights) {
-    final multiPilot = record.flight.capacity.multiPilotOperation;
+    final multiPilot = isMultiPilot(record);
     final classLabel = aircraftClassLabel(record.aircraft);
     final typeLabel = aircraftTypeLabel(record.aircraft);
     final classes = byMultiPilot.putIfAbsent(multiPilot, () => {});
@@ -305,112 +297,14 @@ List<AircraftGroupTotal> groupByAircraft(List<FlightRecord> flights) {
 int distinctAircraftFlown(List<FlightRecord> flights) =>
     {for (final record in flights) record.aircraft.registration}.length;
 
-// ---- Function tab: "other arrangements".
-
-/// Sum of block time for flights flown as sole occupant.
-FlightDuration soloTime(List<FlightRecord> flights) => FlightDuration.sum([
-  for (final record in flights)
-    if (record.flight.capacity.soleOccupant) record.flight.blockTime,
-]);
-
-/// Sum of block time for flights whose countersignature is still
-/// [CountersignatureStatus.pending] — a raw fact straight off
-/// [PilotCapacity.countersignature], not something [Projection] needs to
-/// compute: this is the same fact `easa_pilot_function_time.dart`'s own
-/// `_countersignedQuantity` already branches on, just summed directly
-/// rather than folded into an excluded-total string.
-FlightDuration awaitingCountersignatureTime(List<FlightRecord> flights) =>
-    FlightDuration.sum([
-      for (final record in flights)
-        if (record.flight.capacity.countersignature?.status ==
-            CountersignatureStatus.pending)
-          record.flight.blockTime,
-    ]);
-
 // ---- Conditions tab.
 
-/// Cross-country time, restricted to flights flown with command authority —
-/// the Conditions tab's "of which PIC" sub-row. Reads the per-flight
-/// cross-country quantity from [projection] rather than re-deriving it.
-FlightDuration crossCountryOfWhichPic(
-  List<FlightRecord> flights,
-  Projection projection,
-) {
-  var total = FlightDuration.zero;
-  for (final record in flights) {
-    if (!record.flight.capacity.commandAuthority) continue;
-    final result = projection.project(record.flight, record.aircraft);
-    final quantity = result['crossCountry'];
-    if (quantity != null && quantity.creditable) {
-      total = total + quantity.value;
-    }
-  }
-  return total;
-}
-
-FlightDuration longestFlight(List<FlightRecord> flights) => flights.isEmpty
-    ? FlightDuration.zero
-    : flights.map((r) => r.flight.blockTime).reduce((a, b) => a > b ? a : b);
+/// The first of them, if several are as long.
+FlightRecord? longestFlight(List<FlightRecord> flights) => flights.isEmpty
+    ? null
+    : flights.reduce((a, b) => b.flight.blockTime > a.flight.blockTime ? b : a);
 
 // ---- Ops tab.
-
-class OpsCounts {
-  const OpsCounts({
-    required this.dayFullStopTakeoffs,
-    required this.dayFullStopLandings,
-    required this.dayTouchAndGoTakeoffs,
-    required this.dayTouchAndGoLandings,
-    required this.nightFullStopTakeoffs,
-    required this.nightFullStopLandings,
-    required this.nightTouchAndGoTakeoffs,
-    required this.nightTouchAndGoLandings,
-    required this.instrumentApproaches,
-  });
-
-  final int dayFullStopTakeoffs;
-  final int dayFullStopLandings;
-  final int dayTouchAndGoTakeoffs;
-  final int dayTouchAndGoLandings;
-  final int nightFullStopTakeoffs;
-  final int nightFullStopLandings;
-  final int nightTouchAndGoTakeoffs;
-  final int nightTouchAndGoLandings;
-  final int instrumentApproaches;
-}
-
-OpsCounts opsCounts(List<FlightRecord> flights) {
-  var dfsT = 0, dfsL = 0, dtgT = 0, dtgL = 0;
-  var nfsT = 0, nfsL = 0, ntgT = 0, ntgL = 0;
-  var approaches = 0;
-
-  for (final record in flights) {
-    final t = record.flight.takeoffs;
-    final l = record.flight.landings;
-    dfsT += t.dayFullStop;
-    dtgT += t.dayTouchAndGo;
-    nfsT += t.nightFullStop;
-    ntgT += t.nightTouchAndGo;
-    dfsL += l.dayFullStop;
-    dtgL += l.dayTouchAndGo;
-    nfsL += l.nightFullStop;
-    ntgL += l.nightTouchAndGo;
-    for (final approach in record.flight.approaches) {
-      approaches += approach.count;
-    }
-  }
-
-  return OpsCounts(
-    dayFullStopTakeoffs: dfsT,
-    dayFullStopLandings: dfsL,
-    dayTouchAndGoTakeoffs: dtgT,
-    dayTouchAndGoLandings: dtgL,
-    nightFullStopTakeoffs: nfsT,
-    nightFullStopLandings: nfsL,
-    nightTouchAndGoTakeoffs: ntgT,
-    nightTouchAndGoLandings: ntgL,
-    instrumentApproaches: approaches,
-  );
-}
 
 /// Aerodromes visited across every route leg, resolved for country via
 /// [directory] — the Ops tab's "Aerodromes visited" row. An identifier the

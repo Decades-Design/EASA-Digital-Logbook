@@ -14,6 +14,9 @@ import 'package:easa_digital_log/domain/projection/projection.dart';
 import 'package:easa_digital_log/domain/projection/projection_result.dart';
 import 'package:easa_digital_log/domain/repository/flight_read_repository.dart';
 import 'package:easa_digital_log/domain/totals/totals_summary.dart';
+import 'package:easa_digital_log/domain/totals/flight_shares.dart';
+import 'package:easa_digital_log/domain/totals/starting_totals.dart';
+import 'package:easa_digital_log/domain/totals/totals_period.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const _picCapacity = PilotCapacity(
@@ -75,8 +78,15 @@ FlightRecord _record(
   Aircraft aircraft = _testAircraft,
 }) => FlightRecord(id: id, flight: flight, aircraft: aircraft);
 
+/// The part of [shares] that counts.
+FlightDuration _counted(List<FlightShare<FlightDuration>> shares) =>
+    FlightDuration.sum([
+      for (final share in shares)
+        if (share.counted) share.value,
+    ]);
+
 /// Returns `crossCountry` equal to block time for a flight, so
-/// [crossCountryOfWhichPic] tests can assert exact totals without a real
+/// [crossCountryPicShares] tests can assert exact totals without a real
 /// jurisdiction profile.
 class _FakeProjection implements Projection {
   const _FakeProjection();
@@ -87,6 +97,9 @@ class _FakeProjection implements Projection {
         jurisdictionId: 'test',
         quantities: {
           'crossCountry': DerivedQuantity.creditable(flight.blockTime, 'test'),
+          'picus': flight.capacity.picusClaimed
+              ? DerivedQuantity.notCreditable(flight.blockTime, 'unsigned')
+              : DerivedQuantity.zero('not claimed'),
         },
       );
 
@@ -189,22 +202,70 @@ void main() {
     });
   });
 
-  group('sumBlockTimeInRange', () {
-    test('includes both range endpoints', () {
-      final flights = [
-        _record('1', _flight(date: const CalendarDate(2026, 1, 1))),
-        _record('2', _flight(date: const CalendarDate(2026, 6, 15))),
-        _record('3', _flight(date: const CalendarDate(2026, 12, 31))),
-        _record('4', _flight(date: const CalendarDate(2027, 1, 1))),
-      ];
+  group('bucketTotals over a chosen period', () {
+    const today = CalendarDate(2026, 8, 21);
 
-      final total = sumBlockTimeInRange(
-        flights,
-        const CalendarDate(2026, 1, 1),
-        const CalendarDate(2026, 12, 31),
+    test('has as many bars as reach back to its first day', () {
+      final buckets = bucketTotals(
+        const [],
+        Granularity.month,
+        today,
+        from: const CalendarDate(2025, 11, 30),
       );
+      expect(buckets.map((b) => b.label), [
+        for (final month in 'Nov Dec Jan Feb Mar Apr May Jun Jul Aug'.split(
+          ' ',
+        ))
+          month,
+      ]);
+      expect(
+        buckets.first.period,
+        const TotalsPeriod(
+          from: CalendarDate(2025, 11, 1),
+          to: CalendarDate(2025, 11, 30),
+        ),
+      );
+    });
 
-      expect(total, const FlightDuration(180));
+    test('stops at 13 bars, keeping the latest', () {
+      final buckets = bucketTotals(
+        const [],
+        Granularity.week,
+        today,
+        from: const CalendarDate(2020, 1, 1),
+      );
+      expect(buckets, hasLength(13));
+      expect(buckets.last.label, 'now');
+      expect(buckets.first.label, '-84d');
+    });
+
+    test('one that ended in the past has dates, and no current bar', () {
+      final buckets = bucketTotals(
+        [_record('1', _flight(date: const CalendarDate(2025, 3, 4)))],
+        Granularity.week,
+        const CalendarDate(2025, 3, 10),
+        from: const CalendarDate(2025, 3, 1),
+        today: today,
+      );
+      expect(buckets.map((b) => b.label), ['3 Mar', '10 Mar']);
+      expect(buckets.any((b) => b.isCurrent), isFalse);
+      expect(buckets.last.value, const FlightDuration(60));
+      expect(
+        buckets.last.period,
+        const TotalsPeriod(
+          from: CalendarDate(2025, 3, 4),
+          to: CalendarDate(2025, 3, 10),
+        ),
+      );
+    });
+
+    test('a flight logged for tomorrow is in no week', () {
+      final buckets = bucketTotals(
+        [_record('1', _flight(date: today.addDays(1)))],
+        Granularity.week,
+        today,
+      );
+      expect(buckets.every((b) => b.value == FlightDuration.zero), isTrue);
     });
   });
 
@@ -340,7 +401,7 @@ void main() {
     expect(distinctAircraftFlown(flights), 1);
   });
 
-  test('soloTime sums only sole-occupant flights', () {
+  test('soloShares holds only sole-occupant flights', () {
     final flights = [
       _record(
         '1',
@@ -354,11 +415,11 @@ void main() {
         ),
       ),
     ];
-    expect(soloTime(flights), const FlightDuration(60));
+    expect(_counted(soloShares(flights)), const FlightDuration(60));
   });
 
-  group('awaitingCountersignatureTime', () {
-    test('sums only flights with a pending countersignature', () {
+  group('unsignedShares', () {
+    test('holds only flights with a pending countersignature', () {
       final flights = [
         _record(
           '1',
@@ -396,12 +457,12 @@ void main() {
         _record('4', _flight(date: const CalendarDate(2026, 1, 4))), // null
       ];
 
-      expect(awaitingCountersignatureTime(flights), const FlightDuration(60));
+      expect(_counted(unsignedShares(flights)), const FlightDuration(60));
     });
   });
 
   test(
-    'crossCountryOfWhichPic sums only flights flown with command authority',
+    'crossCountryPicShares holds only flights flown with command authority',
     () {
       final flights = [
         _record(
@@ -423,7 +484,11 @@ void main() {
       ];
 
       expect(
-        crossCountryOfWhichPic(flights, const _FakeProjection()),
+        _counted(
+          crossCountryPicShares(
+            projectRecords(flights, const _FakeProjection()),
+          ),
+        ),
         const FlightDuration(120),
       );
     },
@@ -447,15 +512,15 @@ void main() {
           ),
         ),
       ];
-      expect(longestFlight(flights), const FlightDuration(240));
+      expect(longestFlight(flights)?.id, '2');
     });
 
-    test('is zero for an empty flight set', () {
-      expect(longestFlight(const []), FlightDuration.zero);
+    test('is nothing for an empty flight set', () {
+      expect(longestFlight(const []), isNull);
     });
   });
 
-  test('opsCounts sums takeoffs, landings and approaches across flights', () {
+  test('stop and approach shares leave out flights with none', () {
     final flights = [
       _record(
         '1',
@@ -483,13 +548,219 @@ void main() {
       ),
     ];
 
-    final counts = opsCounts(flights);
+    expect(
+      stopShares(
+        flights,
+        (r) => dayStops(r.flight.landings),
+      ).map((s) => (s.record.id, s.value)),
+      [('1', (2, 0)), ('2', (1, 0))],
+    );
+    expect(
+      stopShares(
+        flights,
+        (r) => nightStops(r.flight.takeoffs),
+      ).map((s) => (s.record.id, s.value)),
+      [('1', (0, 1))],
+    );
+    expect(approachShares(flights).map((s) => (s.record.id, s.value)), [
+      ('1', 2),
+    ]);
+  });
 
-    expect(counts.dayFullStopTakeoffs, 3);
-    expect(counts.dayFullStopLandings, 3);
-    expect(counts.nightTouchAndGoTakeoffs, 1);
-    expect(counts.nightTouchAndGoLandings, 1);
-    expect(counts.instrumentApproaches, 2);
+  test('quantityShares keeps time that does not count, marked with why', () {
+    final claimed = _flight(
+      date: const CalendarDate(2026, 1, 1),
+      capacity: _picCapacity.copyWith(picusClaimed: true),
+    );
+    final shares = quantityShares(
+      projectRecords([
+        _record('1', claimed),
+        _record('2', _flight(date: const CalendarDate(2026, 1, 2))),
+      ], const _FakeProjection()),
+      'picus',
+    );
+    expect(shares.single.record.id, '1');
+    expect(shares.single.value, const FlightDuration(60));
+    expect(shares.single.notCounted, 'unsigned');
+    expect(_counted(shares), FlightDuration.zero);
+  });
+
+  test('newAerodromeShares credits the first flight there, whatever order they '
+      'come in, and adds up to the aerodromes visited', () {
+    final flights = [
+      _record(
+        'later',
+        _flight(
+          date: const CalendarDate(2026, 2, 1),
+          route: const ['EGKA', 'LFAT'],
+        ),
+      ),
+      _record(
+        'first',
+        _flight(
+          date: const CalendarDate(2026, 1, 1),
+          route: const ['EGKA', 'EGHH', 'EGKA'],
+        ),
+      ),
+      _record(
+        'nothing new',
+        _flight(
+          date: const CalendarDate(2026, 3, 1),
+          route: const ['LFAT', 'EGKA'],
+        ),
+      ),
+    ];
+    final shares = newAerodromeShares(flights);
+    expect(shares.map((s) => (s.record.id, s.value)), [
+      ('first', 2),
+      ('later', 1),
+    ]);
+    expect(
+      aerodromesVisited(flights, AerodromeDirectory(const [])).aerodromes,
+      3,
+    );
+  });
+
+  group('TotalsPeriod', () {
+    test('includes both its ends, and everything past an open one', () {
+      const period = TotalsPeriod(
+        from: CalendarDate(2026, 1, 1),
+        to: CalendarDate(2026, 12, 31),
+      );
+      expect(period.includes(const CalendarDate(2026, 1, 1)), isTrue);
+      expect(period.includes(const CalendarDate(2026, 12, 31)), isTrue);
+      expect(period.includes(const CalendarDate(2025, 12, 31)), isFalse);
+      expect(period.includes(const CalendarDate(2027, 1, 1)), isFalse);
+      expect(
+        TotalsPeriod.allTime.includes(const CalendarDate(1950, 1, 1)),
+        isTrue,
+      );
+    });
+
+    test('presets', () {
+      const today = CalendarDate(2024, 2, 29);
+      TotalsPeriod p(CalendarDate from, CalendarDate to) =>
+          TotalsPeriod(from: from, to: to);
+      expect(PeriodPreset.allTime.on(today).isAllTime, isTrue);
+      expect(
+        PeriodPreset.last28Days.on(today),
+        p(const CalendarDate(2024, 2, 1), today),
+      );
+      expect(
+        PeriodPreset.last90Days.on(today),
+        p(const CalendarDate(2023, 12, 1), today),
+      );
+      expect(
+        PeriodPreset.last12Months.on(today),
+        p(const CalendarDate(2023, 2, 28), today),
+      );
+      expect(
+        PeriodPreset.thisYear.on(today),
+        p(const CalendarDate(2024, 1, 1), today),
+      );
+      expect(
+        PeriodPreset.lastYear.on(today),
+        p(const CalendarDate(2023, 1, 1), const CalendarDate(2023, 12, 31)),
+      );
+    });
+
+    test('within keeps only the days in both', () {
+      const a = TotalsPeriod(from: CalendarDate(2026, 1, 1));
+      const b = TotalsPeriod(
+        from: CalendarDate(2025, 1, 1),
+        to: CalendarDate(2026, 6, 1),
+      );
+      const both = TotalsPeriod(
+        from: CalendarDate(2026, 1, 1),
+        to: CalendarDate(2026, 6, 1),
+      );
+      expect(a.within(b), both);
+      expect(b.within(a), both);
+      expect(
+        b.within(const TotalsPeriod(to: CalendarDate(2026, 3, 1))),
+        const TotalsPeriod(
+          from: CalendarDate(2025, 1, 1),
+          to: CalendarDate(2026, 3, 1),
+        ),
+      );
+      expect({a, a.within(TotalsPeriod.allTime)}, hasLength(1));
+      expect('$both', 'TotalsPeriod(2026-01-01 to 2026-06-01)');
+    });
+  });
+
+  group('TotalsBasis', () {
+    const paper = StartingTotals(
+      upTo: CalendarDate(2024, 6, 30),
+      totalTime: FlightDuration(6000),
+    );
+    final before = _record(
+      'before',
+      _flight(date: const CalendarDate(2024, 6, 30)),
+    );
+    final after = _record(
+      'after',
+      _flight(date: const CalendarDate(2024, 7, 1)),
+    );
+    TotalsBasis basis(
+      TotalsPeriod period, [
+      StartingTotals? starting = paper,
+    ]) => TotalsBasis(
+      flights: [before, after],
+      starting: starting,
+      period: period,
+    );
+
+    test('all time has the starting totals, and not again the flights they '
+        'include', () {
+      final all = basis(TotalsPeriod.allTime);
+      expect(all.flights, [before, after]);
+      expect(all.added, [after]);
+      expect(all.starting, paper);
+      expect(all.startingLeftOut, isNull);
+    });
+
+    test('so has a period with no first day that takes all of them in', () {
+      final upTo = basis(const TotalsPeriod(to: CalendarDate(2024, 6, 30)));
+      expect(upTo.flights, [before]);
+      expect(upTo.added, isEmpty);
+      expect(upTo.starting, paper);
+    });
+
+    test('a period they only partly fall in leaves them out, says so, and '
+        'counts every flight in the app', () {
+      for (final period in const [
+        TotalsPeriod(from: CalendarDate(2024, 6, 30)),
+        TotalsPeriod(
+          from: CalendarDate(2024, 1, 1),
+          to: CalendarDate(2024, 12, 31),
+        ),
+      ]) {
+        final part = basis(period);
+        expect(part.added, [before, after]);
+        expect(part.starting, isNull);
+        expect(part.startingLeftOut, paper);
+      }
+      expect(
+        basis(
+          const TotalsPeriod(to: CalendarDate(2024, 6, 29)),
+        ).startingLeftOut,
+        paper,
+      );
+    });
+
+    test('a period after them has nothing to say about them', () {
+      final later = basis(const TotalsPeriod(from: CalendarDate(2024, 7, 1)));
+      expect(later.added, [after]);
+      expect(later.starting, isNull);
+      expect(later.startingLeftOut, isNull);
+    });
+
+    test('without starting totals there are just the flights', () {
+      final none = basis(TotalsPeriod.allTime, null);
+      expect(none.added, [before, after]);
+      expect(none.starting, isNull);
+      expect(none.startingLeftOut, isNull);
+    });
   });
 
   group('aerodromesVisited', () {
