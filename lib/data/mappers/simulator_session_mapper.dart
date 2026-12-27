@@ -16,38 +16,11 @@ typedef _Json = Map<String, Object?>;
 /// not generated, so renaming a Dart field cannot silently orphan stored
 /// sessions. A field added later must be read as absent from older ones.
 String encodeSimulatorSession(SimulatorSession session) {
-  final device = session.device;
-  final represents = device.represents;
   final supervisor = session.supervisor;
   final signature = session.countersignature;
   return jsonEncode({
     'date': session.date.toString(),
-    'device': {
-      'name': device.name,
-      'operator': device.operator,
-      'location': device.location,
-      'represents': {
-        'category': represents.category.name,
-        'engineType': represents.engineType.name,
-        'engineCount': represents.engineCount,
-        'operatingSurface': represents.operatingSurface.name,
-        'requiresMultiCrew': represents.requiresMultiCrew,
-        'name': represents.name,
-        'icaoTypeDesignator': represents.icaoTypeDesignator,
-        'typeRatingDesignator': represents.typeRatingDesignator,
-      },
-      'qualifications': {
-        for (final MapEntry(key: jurisdiction, value: held)
-            in device.qualifications.entries)
-          jurisdiction: {
-            'qualified': held.qualified,
-            'level': held.level?.name,
-            'identifier': held.identifier,
-            'capabilitySignature': held.capabilitySignature,
-            'approvedForLandings': held.approvedForLandings,
-          },
-      },
-    },
+    'device': _encodeDevice(session.device),
     'totalMinutes': session.totalTime.inMinutes,
     'instrumentMinutes': session.instrumentTime?.inMinutes,
     'role': session.role.name,
@@ -170,6 +143,42 @@ SimulatorSession decodeSimulatorSession(String document) {
           ),
     remarks: json['remarks']! as String,
   );
+}
+
+/// The `simulators.device` document for [device].
+String encodeFstd(Fstd device) => jsonEncode(_encodeDevice(device));
+
+Fstd decodeFstd(String document) =>
+    _decodeDevice(jsonDecode(document) as _Json);
+
+_Json _encodeDevice(Fstd device) {
+  final represents = device.represents;
+  return {
+    'name': device.name,
+    'operator': device.operator,
+    'location': device.location,
+    'represents': {
+      'category': represents.category.name,
+      'engineType': represents.engineType.name,
+      'engineCount': represents.engineCount,
+      'operatingSurface': represents.operatingSurface.name,
+      'requiresMultiCrew': represents.requiresMultiCrew,
+      'name': represents.name,
+      'icaoTypeDesignator': represents.icaoTypeDesignator,
+      'typeRatingDesignator': represents.typeRatingDesignator,
+    },
+    'qualifications': {
+      for (final MapEntry(key: jurisdiction, value: held)
+          in device.qualifications.entries)
+        jurisdiction: {
+          'qualified': held.qualified,
+          'level': held.level?.name,
+          'identifier': held.identifier,
+          'capabilitySignature': held.capabilitySignature,
+          'approvedForLandings': held.approvedForLandings,
+        },
+    },
+  };
 }
 
 Fstd _decodeDevice(_Json json) {

@@ -1,7 +1,13 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../data/repositories/simulator_repository.dart';
 import '../../domain/repository/simulator_session_repository.dart';
 import 'repository_providers.dart';
+
+/// Every saved simulator, active and archived alike.
+final simulatorsProvider = StreamProvider<List<SimulatorRecord>>(
+  (ref) => ref.watch(simulatorRepositoryProvider).watchAll(),
+);
 
 /// Every simulator session, newest first. Kept apart from the flight providers,
 /// none of which may count one.

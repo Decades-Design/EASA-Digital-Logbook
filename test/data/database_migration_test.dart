@@ -1,3 +1,4 @@
+import 'package:easa_digital_log/data/repositories/simulator_repository.dart';
 import 'package:easa_digital_log/data/repositories/simulator_session_repository_drift.dart';
 import 'package:easa_digital_log/domain/totals/starting_totals.dart';
 import 'package:easa_digital_log/domain/model/flight_duration.dart';
@@ -879,6 +880,7 @@ void main() {
     await current.customStatement(
       'ALTER TABLE starting_totals DROP COLUMN simulator_minutes',
     );
+    await current.customStatement('DROP TABLE simulators');
     await current.customStatement('DROP TABLE simulator_session_revisions');
     await current.customStatement('DROP TABLE simulator_sessions');
     await LicenceRepository(current).save(
@@ -922,6 +924,33 @@ void main() {
     await LicenceRepository(db).save(answered);
     expect(await LicenceRepository(db).findAll(), [answered]);
   });
+
+  test(
+    'v21 to v22 saves each simulator already used, as it last was',
+    () async {
+      final current = AppDatabase(NativeDatabase(dbFile));
+      final before = DriftSimulatorSessionRepository(current);
+      final moved = genericTrainer.copyWith(location: 'Milan');
+      await before.create(
+        plainSession.copyWith(
+          date: const CalendarDate(2026, 4, 1),
+          device: moved,
+        ),
+      );
+      final older = await before.create(plainSession);
+      await before.create(fullSession);
+      await current.customStatement('DROP TABLE simulators');
+      await current.customStatement('PRAGMA user_version = 21');
+      await current.close();
+
+      final db = AppDatabase(NativeDatabase(dbFile));
+      addTearDown(db.close);
+      final sessions = DriftSimulatorSessionRepository(db);
+      final saved = await SimulatorRepository(db, sessions).watchAll().first;
+      expect([for (final s in saved) s.device], [moved, fullSession.device]);
+      expect((await sessions.find(older))!.session, plainSession);
+    },
+  );
 
   test('#61: migrating a real v6 database to v7 preserves an existing aircraft '
       'and backfills archived to false', () async {

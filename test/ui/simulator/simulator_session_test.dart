@@ -3,6 +3,7 @@ import 'package:drift/native.dart';
 import 'package:easa_digital_log/data/database.dart';
 import 'package:easa_digital_log/data/mappers/simulator_session_mapper.dart';
 import 'package:easa_digital_log/data/repositories/export_record_repository_drift.dart';
+import 'package:easa_digital_log/data/repositories/simulator_repository.dart';
 import 'package:easa_digital_log/data/repositories/simulator_session_repository_drift.dart';
 import 'package:easa_digital_log/domain/model/aircraft.dart';
 import 'package:easa_digital_log/domain/model/calendar_date.dart';
@@ -13,11 +14,14 @@ import 'package:easa_digital_log/domain/model/fstd.dart';
 import 'package:easa_digital_log/domain/model/instructor_presence.dart';
 import 'package:easa_digital_log/domain/model/simulator_session.dart';
 import 'package:easa_digital_log/domain/repository/simulator_session_repository.dart';
+import 'package:easa_digital_log/ui/aircraft/aircraft_list_screen.dart';
+import 'package:easa_digital_log/ui/entry/new_flight_screen.dart';
 import 'package:easa_digital_log/ui/logbook/logbook_screen.dart';
 import 'package:easa_digital_log/ui/providers/database_provider.dart';
 import 'package:easa_digital_log/ui/providers/flight_records_providers.dart';
 import 'package:easa_digital_log/ui/providers/jurisdiction_projection_providers.dart';
 import 'package:easa_digital_log/ui/providers/jurisdiction_providers.dart';
+import 'package:easa_digital_log/ui/simulator/simulator_edit_screen.dart';
 import 'package:easa_digital_log/ui/simulator/simulator_session_screen.dart';
 import 'package:easa_digital_log/ui/theme/app_theme.dart';
 import 'package:easa_digital_log/ui/totals/totals_screen.dart';
@@ -25,6 +29,8 @@ import 'package:easa_digital_log/ui/widgets/date_field.dart';
 import 'package:easa_digital_log/ui/widgets/date_format.dart';
 import 'package:easa_digital_log/ui/widgets/neu.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -36,8 +42,12 @@ void main() {
   late AppDatabase db;
   late DriftSimulatorSessionRepository sessions;
 
-  Future<void> pump(WidgetTester tester, Widget screen) async {
-    tester.view.physicalSize = const Size(390, 4200);
+  Future<void> pump(
+    WidgetTester tester,
+    Widget screen, {
+    double width = 390,
+  }) async {
+    tester.view.physicalSize = Size(width, 6500);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final container = ProviderContainer(
@@ -114,26 +124,22 @@ void main() {
 
   Future<SimulatorSession> saved() async => (await stored()).single;
 
+  const generic = SimulatorSessionScreen(
+    start: SimulatorSessionStart(device: genericTrainer),
+  );
+
   testWidgets('cannot be saved until what decides its credit is answered, and '
       'then keeps every answer', (tester) async {
     await openDatabase();
-    await pump(tester, const SimulatorSessionScreen());
+    await pump(tester, generic);
     NeuButton save() =>
         tester.widget(find.widgetWithText(NeuButton, 'Save session'));
     expect(save().onPressed, isNull);
-    expect(find.textContaining('the engines'), findsOneWidget);
 
     final duration = find.byType(TextField);
     await tester.enterText(duration.at(1), '2');
     await tester.enterText(duration.at(2), '30');
     await tap(tester, find.text('Multi-pilot'));
-    await tester.enterText(field('Device'), 'CAE 7000XR');
-    await tester.enterText(field('Aircraft it represents'), 'Airbus A320');
-    await tester.enterText(field('Type rating'), 'a320');
-    await choose(tester, 'Engine type', 'Turbofan');
-    await choose(tester, 'Engines', '2');
-    await tap(tester, find.text('Yes').first);
-    await choose(tester, 'Level', 'FFS level D');
     expect(save().onPressed, isNull);
     expect(find.text('Still needed: who ran the session.'), findsOneWidget);
 
@@ -148,30 +154,9 @@ void main() {
     await tap(tester, find.widgetWithText(NeuButton, 'Save session'));
 
     final session = await saved();
+    expect(session.device, genericTrainer);
     expect(session.totalTime, const FlightDuration(150));
     expect(session.multiPilotOperation, isTrue);
-    expect(
-      session.device,
-      const Fstd(
-        name: 'CAE 7000XR',
-        represents: RepresentedAircraft(
-          category: AircraftCategory.aeroplane,
-          engineType: EngineType.turbofan,
-          engineCount: 2,
-          operatingSurface: OperatingSurface.land,
-          requiresMultiCrew: true,
-          name: 'Airbus A320',
-          typeRatingDesignator: 'A320',
-        ),
-        qualifications: {
-          'eu.easa.part-fcl': FstdQualification(
-            level: FstdQualificationLevel.fullFlightSimulatorLevelD,
-          ),
-          // Left at "Not sure", which must not be saved as "Not qualified".
-          'us.faa.part61': FstdQualification(),
-        },
-      ),
-    );
     expect(session.supervisor?.capacity, InstructorCapacity.flightExaminer);
     expect(session.alternativeComplianceEvents, {
       AlternativeComplianceEvent.easaClassRatingProficiencyCheck,
@@ -189,9 +174,193 @@ void main() {
     expect(session.routeSectors, isNull);
   });
 
+  group('a saved simulator', () {
+    Future<SimulatorRecord> stored() async {
+      final row = await db.select(db.simulatorsTable).getSingle();
+      return SimulatorRecord(id: row.id, device: decodeFstd(row.device));
+    }
+
+    testWidgets('is described once, and what was left at "Not sure" is not '
+        'saved as "Not qualified"', (tester) async {
+      await openDatabase();
+      await pump(tester, const SimulatorEditScreen());
+      NeuButton save() =>
+          tester.widget(find.widgetWithText(NeuButton, 'Save simulator'));
+      expect(save().onPressed, isNull);
+      await tester.enterText(field('Name'), 'CAE 7000XR');
+      await tester.enterText(field('Aircraft it represents'), 'Airbus A320');
+      await tester.enterText(field('Type rating'), 'a320');
+      await choose(tester, 'Engine type', 'Turbofan');
+      await choose(tester, 'Engines', '2');
+      await tap(tester, find.text('Yes').first);
+      await choose(tester, 'Level', 'FFS level D');
+      await tap(tester, find.widgetWithText(NeuButton, 'Save simulator'));
+      expect(
+        (await stored()).device,
+        const Fstd(
+          name: 'CAE 7000XR',
+          represents: RepresentedAircraft(
+            category: AircraftCategory.aeroplane,
+            engineType: EngineType.turbofan,
+            engineCount: 2,
+            operatingSurface: OperatingSurface.land,
+            requiresMultiCrew: true,
+            name: 'Airbus A320',
+            typeRatingDesignator: 'A320',
+          ),
+          qualifications: {
+            'eu.easa.part-fcl': FstdQualification(
+              level: FstdQualificationLevel.fullFlightSimulatorLevelD,
+            ),
+            'us.faa.part61': FstdQualification(),
+          },
+        ),
+      );
+    });
+
+    for (final (answer, corrects) in [
+      ('Change them', true),
+      ('Leave them', false),
+    ]) {
+      testWidgets('edited, "$answer" ${corrects ? 'also corrects' : 'keeps'} '
+          'earlier sessions', (tester) async {
+        await openDatabase();
+        final repository = SimulatorRepository(db, sessions);
+        await repository.create(genericTrainer);
+        final id = await sessions.create(plainSession);
+        final other = await sessions.create(fullSession);
+        final export = await DriftExportRecordRepository(db).recordExport(
+          format: 'AMC1 FCL.050',
+          from: const CalendarDate(2026, 1, 1),
+          to: const CalendarDate(2026, 12, 31),
+        );
+        await sessions.sealForExport(ids: [id], exportRecordId: export);
+        await pump(tester, SimulatorEditScreen(existing: await stored()));
+        await tester.enterText(field('Location'), 'Milan');
+        await tester.pumpAndSettle();
+        await tap(tester, find.widgetWithText(NeuButton, 'Save simulator'));
+        await tap(tester, find.text(answer));
+
+        final changed = (await stored()).device;
+        expect(changed.location, 'Milan');
+        expect(
+          (await sessions.find(id))!.session.device.location,
+          corrects ? 'Milan' : isNull,
+        );
+        expect(await sessions.revisions(id), hasLength(corrects ? 1 : 0));
+        expect((await sessions.find(other))!.session, fullSession);
+      });
+    }
+
+    testWidgets('is listed under Aircraft, and can be archived', (
+      tester,
+    ) async {
+      await openDatabase();
+      await SimulatorRepository(db, sessions).create(genericTrainer);
+      await pump(tester, const AircraftListScreen());
+      expect(find.text('ARCHIVED'), findsNothing);
+      await tap(tester, find.text('ALSIM AL250'));
+      await tap(tester, find.text('Archive this simulator'));
+      expect(find.text('ARCHIVED'), findsOneWidget);
+      expect(find.text('ALSIM AL250'), findsOneWidget);
+    });
+  });
+
+  group('in a new flight', () {
+    testWidgets('nothing mentions simulators until one is saved', (
+      tester,
+    ) async {
+      await openDatabase();
+      await pump(tester, const NewFlightScreen());
+      await tap(tester, find.byTooltip('Change aircraft'));
+      expect(
+        find.textContaining(RegExp('simulator', caseSensitive: false)),
+        findsNothing,
+      );
+    });
+
+    testWidgets('choosing one makes it a session, keeping what both record', (
+      tester,
+    ) async {
+      await openDatabase();
+      await SimulatorRepository(db, sessions).create(genericTrainer);
+      await pump(tester, const NewFlightScreen());
+      await tap(tester, find.byTooltip('Increase day landings'));
+      await tester.enterText(field('Remarks'), 'Steep turns');
+      await tap(tester, find.byTooltip('Change aircraft'));
+      expect(find.text('SIMULATOR'), findsOneWidget);
+      await tap(tester, find.text('ALSIM AL250'));
+
+      // Nothing only a flight records was entered, so no question.
+      expect(find.text('Simulator session'), findsOneWidget);
+      await tester.enterText(find.byType(TextField).at(1), '1');
+      await tap(tester, find.text('Single-pilot'));
+      await tap(tester, find.text('Nobody'));
+      await tap(tester, find.widgetWithText(NeuButton, 'Save session'));
+      final session = await saved();
+      expect(session.device, genericTrainer);
+      expect(session.landings, const CircuitCounts(dayFullStop: 1));
+      expect(session.remarks, 'Steep turns');
+      // The flight form closed with it.
+      expect(find.text('Behind'), findsOneWidget);
+    });
+
+    testWidgets('says what a session would lose, and closing the session '
+        'brings the flight back', (tester) async {
+      await openDatabase();
+      await SimulatorRepository(db, sessions).create(genericTrainer);
+      await pump(tester, const NewFlightScreen());
+      await tester.enterText(find.byType(TextField).at(2), 'LIMC');
+      await tap(tester, find.byTooltip('Change aircraft'));
+      await tap(tester, find.text('ALSIM AL250'));
+      expect(find.textContaining('once you save it: route.'), findsOneWidget);
+      await tap(tester, find.text('Keep the flight'));
+      expect(find.text('Simulator session'), findsNothing);
+
+      await tap(tester, find.byTooltip('Change aircraft'));
+      await tap(tester, find.text('ALSIM AL250'));
+      await tap(tester, find.text('Switch'));
+      expect(find.text('Simulator session'), findsOneWidget);
+      await tap(tester, find.byTooltip('Close'));
+      expect(find.text('LIMC'), findsOneWidget);
+    });
+  });
+
+  for (final (width, scale) in [(411.0, 1.0), (360.0, 1.0), (360.0, 2.0)]) {
+    testWidgets('no answer breaks inside a word, $width wide with text at '
+        '$scale', (tester) async {
+      // The font tests use by default is much wider than the app's.
+      final font = FontLoader('Manrope');
+      for (final weight in ['Regular', 'Medium', 'SemiBold', 'Bold']) {
+        font.addFont(rootBundle.load('assets/fonts/Manrope-$weight.ttf'));
+      }
+      await tester.runAsync(font.load);
+      await openDatabase();
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await pump(tester, generic, width: width);
+      for (final answer in ['Instructing', 'Examining', 'Flying']) {
+        await tap(tester, find.text(answer));
+        final text = tester.renderObject<RenderParagraph>(find.text(answer));
+        expect(
+          text.size.height,
+          lessThan(1.5 * text.getMaxIntrinsicHeight(double.infinity)),
+          reason: answer,
+        );
+      }
+      if (width == 411) {
+        expect(
+          tester.getTopLeft(find.text('Flying')).dy,
+          tester.getTopLeft(find.text('Examining')).dy,
+        );
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('a future date is refused', (tester) async {
     await openDatabase();
-    await pump(tester, const SimulatorSessionScreen());
+    await pump(tester, generic);
     await tester.enterText(
       find.descendant(
         of: find.byType(DateField).first,
@@ -201,24 +370,6 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.textContaining('a valid date'), findsOneWidget);
-  });
-
-  testWidgets('a device used before needs only choosing', (tester) async {
-    await openDatabase();
-    await sessions.create(fullSession);
-    await pump(tester, const SimulatorSessionScreen());
-    await choose(
-      tester,
-      'Fill in from an earlier session',
-      fullSession.device.name,
-    );
-    expect(field('Device'), findsNothing);
-    await tester.enterText(find.byType(TextField).at(1), '1');
-    await tap(tester, find.text('Single-pilot'));
-    await tap(tester, find.text('Nobody'));
-    await tap(tester, find.widgetWithText(NeuButton, 'Save session'));
-    final [first, second] = await stored();
-    expect(first.device, second.device);
   });
 
   testWidgets('opening a session and saving it changes nothing', (
@@ -269,8 +420,8 @@ void main() {
 
   testWidgets('leaving an unsaved session asks first', (tester) async {
     await openDatabase();
-    await pump(tester, const SimulatorSessionScreen());
-    await tester.enterText(field('Device'), 'ALSIM');
+    await pump(tester, generic);
+    await tester.enterText(field('Remarks'), 'ALSIM');
     await tester.pumpAndSettle();
     await tap(tester, find.byTooltip('Close'));
     expect(find.text('Leave without saving?'), findsOneWidget);

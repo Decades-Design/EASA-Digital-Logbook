@@ -4,6 +4,8 @@ import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 
 import 'open_with_backup.dart';
+import 'mappers/simulator_session_mapper.dart';
+import 'ulid.dart';
 import 'tables/aircraft_tables.dart';
 import 'tables/csv_mapping_profile_table.dart';
 import 'tables/custom_aerodrome_table.dart';
@@ -41,6 +43,7 @@ part 'database.g.dart';
     CsvMappingProfilesTable,
     StartingTotalsTable,
     StartingTotalFiguresTable,
+    SimulatorsTable,
     SimulatorSessionsTable,
     SimulatorSessionRevisionsTable,
   ],
@@ -49,7 +52,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 
   @override
-  int get schemaVersion => 21;
+  int get schemaVersion => 22;
 
   // SQLite does not enforce foreign keys — including this schema's
   // `onDelete: KeyAction.cascade` on the flight/aircraft child tables —
@@ -280,6 +283,30 @@ class AppDatabase extends _$AppDatabase {
       // never given for the others.
       if (from < 21) {
         await m.addColumn(aircraftsTable, aircraftsTable.airworthinessBasis);
+      }
+      if (from < 22) {
+        await m.createTable(simulatorsTable);
+      }
+      // A device used to be described in each session, so the ones already
+      // logged give the first saved simulators, each as it last was.
+      if (from >= 20 && from < 22) {
+        final sessions = [
+          for (final row in await customSelect(
+            'SELECT session FROM simulator_sessions '
+            'WHERE tombstoned_at IS NULL',
+          ).get())
+            decodeSimulatorSession(row.read<String>('session')),
+        ]..sort((a, b) => a.date.compareTo(b.date));
+        final latest = {for (final s in sessions) s.device.name: s.device};
+        for (final device in latest.values) {
+          await customInsert(
+            'INSERT INTO simulators (id, device) VALUES (?, ?)',
+            variables: [
+              Variable.withString(generateUlid()),
+              Variable.withString(encodeFstd(device)),
+            ],
+          );
+        }
       }
     },
     beforeOpen: (details) async {

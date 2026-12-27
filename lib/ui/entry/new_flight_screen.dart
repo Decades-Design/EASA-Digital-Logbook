@@ -36,6 +36,9 @@ import '../widgets/date_field.dart';
 import '../widgets/date_format.dart';
 import '../widgets/neu.dart';
 import 'entry_form_types.dart';
+import '../../data/repositories/simulator_repository.dart';
+import '../../domain/model/fstd.dart';
+import '../providers/simulator_session_providers.dart';
 import 'fleet.dart';
 import 'flight_diff.dart';
 import 'flight_draft_mapper.dart';
@@ -301,6 +304,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
   /// against to decide whether leaving needs confirming. See
   /// [_formSnapshot]'s own dartdoc for exactly what's tracked.
   late final List<Object?> _initialSnapshot;
+  late final Map<String, List<Object?>> _initialFlightOnlyFields;
 
   /// #58: id of the draft this session's own [_autosaveIfPossible] has
   /// written, for a *new* entry only (`widget.editingRecord == null`) — set
@@ -375,6 +379,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     // the "starting point" the exit-confirmation diffs against, never
     // itself counted as a change the pilot made.
     _initialSnapshot = _formSnapshot();
+    _initialFlightOnlyFields = _flightOnlyFields();
   }
 
   /// #59: reconstructs the wizard's own answers from [NewFlightScreen
@@ -823,15 +828,143 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     return changed;
   }
 
-  /// Opened over this form rather than in its place, so that nothing already
-  /// typed here is lost. Closes this one too if it was still untouched.
-  Future<void> _logSessionInstead() async {
-    final saved = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (_) => const SimulatorSessionScreen()),
-    );
-    if (saved == true && mounted && _changedFieldCount() == 0) {
-      Navigator.of(context).pop();
+  /// What only a flight records, by the name the pilot would give it. Anything
+  /// else typed here goes with them into a simulator session.
+  Map<String, List<Object?>> _flightOnlyFields() => {
+    'route': [
+      [for (final c in _legControllers) c.text],
+      _overflownController.text,
+      _prePlannedAnswer,
+    ],
+    'times': [
+      _offBlocks,
+      _onBlocks,
+      _takeoff,
+      _landing,
+      _ownPower,
+      _blockOverride,
+      _nightHoursController.text,
+      _nightMinutesController.text,
+      _ifrFlightPlanFiled,
+      _ifrHoursController.text,
+      _ifrMinutesController.text,
+      _actualInstHoursController.text,
+      _actualInstMinutesController.text,
+      _simInstHoursController.text,
+      _simInstMinutesController.text,
+    ],
+    'crew details': [
+      _soloEndorsementHeld,
+      _endorsingInstructorController.text,
+      _arrangement,
+      _studentPilot,
+      _instructingRole,
+      _examinerInPilotSeat,
+      _instructorSoleManipulator,
+      _instructorManipHoursController.text,
+      _instructorManipMinutesController.text,
+      _instructorPassengers,
+      _command,
+      _flying,
+      _otherPilotLicenceController.text,
+      _otherManipHoursController.text,
+      _otherManipMinutesController.text,
+      _otherPilotRole,
+      _picusClaimed,
+      _picInterventionNotRequired,
+      _otherPilotPassengers,
+      _ratedForAircraft,
+      _givenByFaaExaminer,
+      _safetyPilotHoursController.text,
+      _safetyPilotMinutesController.text,
+      _sign,
+    ],
+    'landing currency answers': [
+      _nightWindow,
+      _windowTakeoffs,
+      _windowLandings,
+      _routeSectors,
+    ],
+  };
+
+  /// A simulator cannot fly, so choosing one turns the entry into a session.
+  /// Opened over this form rather than in its place: closing the session
+  /// brings the flight back as it was.
+  Future<void> _pickSimulator(Fstd device) async {
+    setState(() {
+      _fleetOpen = false;
+      _fleetSearchController.clear();
+    });
+    final lost = [
+      for (final MapEntry(key: name, value: now) in _flightOnlyFields().entries)
+        if (!_snapshotValueEquals(now, _initialFlightOnlyFields[name])) name,
+    ];
+    if (lost.isNotEmpty) {
+      final go = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Switch to a simulator session?'),
+          content: Text(
+            'A session does not record these, so what you entered will be '
+            'lost once you save it: ${lost.join(', ')}. The rest carries over.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Keep the flight'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Switch'),
+            ),
+          ],
+        ),
+      );
+      if (go != true || !mounted) return;
     }
+    final supervised = _crew == CrewSelection.withInstructor;
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => SimulatorSessionScreen(
+          start: SimulatorSessionStart(
+            device: device,
+            date: _dateKnown ? _calendarDate : null,
+            takeoffsDay: _takeoffsDay,
+            takeoffsNight: _takeoffsNight,
+            landingsDay: _landingsDay,
+            landingsNight: _landingsNight,
+            touchAndGoDay: _touchAndGoDay,
+            touchAndGoNight: _touchAndGoNight,
+            approaches: [
+              for (final (i, approach) in _approaches.indexed)
+                approach.copyWith(
+                  aerodromeIcao: _approachIcaoControllers[i].text,
+                  runway: _approachRunwayControllers[i].text,
+                ),
+            ],
+            holds: _holdingProceduresCount,
+            tracking: _trackingPerformed,
+            supervised: supervised,
+            supervisorName: _instructorNameController.text,
+            supervisorNumber: _instructorLicenceController.text,
+            supervisorExpiry: _instructorCertExpiry,
+            purpose: _purpose,
+            result: _result,
+            ratingTested: _ratingAffectedController.text,
+            otherPilotName: _otherPilotNameController.text,
+            remarks: _remarksController.text,
+          ),
+        ),
+      ),
+    );
+    if (saved != true || !mounted) return;
+    // Or the flight this no longer is would stay behind as a draft.
+    if (_autosaveDraftId case final id?) {
+      _autosaveDraftId = null;
+      await ref.read(flightRepositoryProvider).deleteDraft(id);
+      if (!mounted) return;
+    }
+    Navigator.of(context).pop();
   }
 
   bool get _isEditingCommitted =>
@@ -1729,15 +1862,6 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
               child: ListView(
                 padding: const EdgeInsets.only(top: 4),
                 children: [
-                  if (completing == null &&
-                      editingRecord == null &&
-                      widget.duplicatingFrom == null)
-                    Center(
-                      child: TextButton(
-                        onPressed: _logSessionInstead,
-                        child: const Text('Log a simulator session instead'),
-                      ),
-                    ),
                   if (completing != null)
                     _MissingFactsCard(
                       missing: _stillMissing,
@@ -1768,6 +1892,16 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
                       onFocusRegistration: () =>
                           setState(() => _fleetOpen = true),
                       onPickAircraft: _pickAircraft,
+                      simulators: [
+                        // An import or a repeat is already a flight.
+                        if (completing == null &&
+                            widget.duplicatingFrom == null)
+                          for (final simulator
+                              in ref.watch(simulatorsProvider).value ??
+                                  const <SimulatorRecord>[])
+                            if (!simulator.archived) simulator.device,
+                      ],
+                      onPickSimulator: _pickSimulator,
                       searchController: _fleetSearchController,
                       dateField: dateField,
                     )

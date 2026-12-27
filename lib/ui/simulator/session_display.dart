@@ -51,6 +51,36 @@ const fstdLevelsByJurisdiction = {
 String fstdLevelLabel(FstdQualificationLevel level) =>
     _easaLevels[level] ?? _faaLevels[level] ?? level.name;
 
+/// A saved simulator in one line.
+String simulatorLabel(Fstd device) => [
+  device.name,
+  if (device.represents.name.isNotEmpty) device.represents.name,
+].join(' · ');
+
+/// How the [held] authorities have qualified it, and what that leaves open.
+String simulatorLevels(Fstd device, List<String> held) {
+  final parts = <String>[];
+  final unknown = <String>[];
+  for (final id in held) {
+    final qualification = device.qualifications[id];
+    final level = qualification?.level;
+    if (qualification?.qualified == false) {
+      parts.add('${_authority(id)}: not qualified');
+    } else if (level == null) {
+      parts.add('${_authority(id)}: level not known');
+      unknown.add(_authority(id));
+    } else {
+      parts.add('${_authority(id)}: ${fstdLevelLabel(level)}');
+    }
+  }
+  return [
+    '${parts.join(' · ')}.',
+    if (unknown.isNotEmpty)
+      'It cannot count for ${unknown.join(' or ')} currency until its level '
+          'is known.',
+  ].join(' ');
+}
+
 String sessionRoleLabel(SessionRole role) => switch (role) {
   SessionRole.pilot => 'Pilot',
   SessionRole.instructor => 'Instructor',

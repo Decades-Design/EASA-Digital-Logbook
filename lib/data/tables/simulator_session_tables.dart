@@ -2,6 +2,24 @@ import 'package:drift/drift.dart';
 
 import 'export_record_table.dart';
 
+/// The simulators the pilot uses, for a new session to choose from. Reference
+/// data like `aircraft`, except that a session keeps its own copy of the
+/// device: a requalification must not change what an earlier one was flown in.
+@DataClassName('SimulatorRow')
+class SimulatorsTable extends Table {
+  @override
+  String get tableName => 'simulators';
+
+  TextColumn get id => text()();
+
+  /// As the `device` part of [SimulatorSessionsTable.session].
+  TextColumn get device => text()();
+  BoolColumn get archived => boolean().withDefault(const Constant(false))();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
 /// Simulator sessions, current state only. Apart from `flights` so that no
 /// query for flight time can pick one up.
 ///

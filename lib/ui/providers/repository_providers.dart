@@ -13,6 +13,7 @@ import '../../data/repositories/holder_address_repository.dart';
 import '../../data/repositories/licence_repository.dart';
 import '../../data/repositories/medical_certificate_repository.dart';
 import '../../data/repositories/pilot_profile_repository.dart';
+import '../../data/repositories/simulator_repository.dart';
 import '../../data/repositories/simulator_session_repository_drift.dart';
 import '../../data/repositories/starting_totals_repository.dart';
 import '../../domain/repository/export_record_repository.dart';
@@ -35,6 +36,13 @@ final flightReadRepositoryProvider = Provider<FlightReadRepository>(
 
 final simulatorSessionRepositoryProvider = Provider<SimulatorSessionRepository>(
   (ref) => DriftSimulatorSessionRepository(ref.watch(databaseProvider)),
+);
+
+final simulatorRepositoryProvider = Provider<SimulatorRepository>(
+  (ref) => SimulatorRepository(
+    ref.watch(databaseProvider),
+    ref.watch(simulatorSessionRepositoryProvider),
+  ),
 );
 
 final aircraftRepositoryProvider = Provider<AircraftRepository>(

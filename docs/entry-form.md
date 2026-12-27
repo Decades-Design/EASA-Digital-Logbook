@@ -426,9 +426,14 @@ enters is the figure.
 (flying, instructing or examining), who ran it, and any other pilot. It does not reuse
 `PilotCapacity`; the comment on `SimulatorSession` says why.
 
-**Ask for a device once.** Choosing one from an earlier session fills in everything about it and
-shows it as one line. A level nobody has confirmed is kept as "Not sure", never as "Not
-qualified", and the session then counts for nothing until it is known.
+**A simulator is saved once, under Aircraft, and chosen as the aircraft of a new flight.** That
+turns the entry into a session: what both forms record carries over, and the pilot is warned
+before anything only a flight records would be lost. A pilot with no saved simulator sees nothing
+about them. Each session keeps its own copy of the device, so that a requalification does not
+change what an earlier session was flown in; editing a simulator asks whether to correct them too.
+
+A level nobody has confirmed is kept as "Not sure", never as "Not qualified", and the session then
+counts for nothing until it is known.
 
 **The one hard rule, regardless:** FSTD time never contributes to aircraft flight time totals,
 in any jurisdiction. That is issue #28's load-bearing test.

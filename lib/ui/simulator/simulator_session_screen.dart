@@ -3,7 +3,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../domain/model/aircraft.dart';
+import '../../data/repositories/simulator_repository.dart';
 import '../../domain/model/calendar_date.dart';
 import '../../domain/model/countersignature.dart';
 import '../../domain/model/flight.dart';
@@ -15,7 +15,6 @@ import '../../domain/model/utc_instant.dart';
 import '../../domain/pilot_record/licence.dart';
 import '../../domain/primitives/easa_aircraft_class.dart';
 import '../../domain/repository/simulator_session_repository.dart';
-import '../aircraft/aircraft_labels.dart';
 import '../entry/entry_form_types.dart';
 import '../entry/widgets/approach_row.dart';
 import '../entry/widgets/committed_edit_dialog.dart';
@@ -25,7 +24,6 @@ import '../entry/widgets/entry_section_label.dart';
 import '../entry/widgets/entry_segmented_choice.dart';
 import '../entry/widgets/entry_toggle_row.dart';
 import '../entry/widgets/entry_top_bar.dart';
-import '../jurisdiction_display.dart';
 import '../preferences/app_preferences.dart';
 import '../providers/pilot_profile_providers.dart';
 import '../providers/repository_providers.dart';
@@ -36,63 +34,13 @@ import '../widgets/licence_number_field.dart';
 import '../widgets/neu.dart';
 import '../widgets/neu_field.dart';
 import 'session_display.dart';
+import 'simulator_edit_screen.dart';
 
 const _easa = 'eu.easa.part-fcl';
 const _faa = 'us.faa.part61';
 
 /// Who ran the session, when the pilot was flying it.
 enum _RunBy { instructor, examiner, nobody }
-
-/// One authority's part of the qualification section.
-class _QualificationFields {
-  _QualificationFields(FstdQualification? held)
-    : answer = switch (held) {
-        null => _notSure,
-        FstdQualification(qualified: false) => _notQualified,
-        FstdQualification(:final level) => level ?? _notSure,
-      },
-      approvedForLandings = held?.approvedForLandings {
-    number.text = held?.identifier ?? '';
-    capabilitySignature.text = held?.capabilitySignature ?? '';
-  }
-
-  static const _notSure = 'Not sure';
-  static const _notQualified = 'Not qualified';
-
-  /// A [FstdQualificationLevel], or one of the two answers above.
-  Object answer;
-  bool? approvedForLandings;
-  final number = TextEditingController();
-  final capabilitySignature = TextEditingController();
-
-  bool get qualified => answer != _notQualified;
-
-  FstdQualificationLevel? get level => answer is FstdQualificationLevel
-      ? answer as FstdQualificationLevel
-      : null;
-
-  /// `§61.57(a)(3)` counts landings only in a simulator or training device.
-  bool get canBeApprovedForLandings =>
-      level != null &&
-      level != FstdQualificationLevel.basicAviationTrainingDevice &&
-      level != FstdQualificationLevel.advancedAviationTrainingDevice;
-
-  FstdQualification get value => qualified
-      ? FstdQualification(
-          level: level,
-          identifier: _text(number),
-          capabilitySignature: _text(capabilitySignature),
-          approvedForLandings: canBeApprovedForLandings
-              ? approvedForLandings
-              : null,
-        )
-      : const FstdQualification(qualified: false);
-
-  void dispose() {
-    number.dispose();
-    capabilitySignature.dispose();
-  }
-}
 
 class _ApproachFields {
   _ApproachFields(this.approach)
@@ -114,15 +62,70 @@ String? _text(TextEditingController controller) {
   return text.isEmpty ? null : text;
 }
 
+/// What a new session begins with: the simulator chosen as the aircraft of a
+/// new flight, and what that form had already been told that a session records
+/// too.
+class SimulatorSessionStart {
+  const SimulatorSessionStart({
+    required this.device,
+    this.date,
+    this.takeoffsDay = 0,
+    this.takeoffsNight = 0,
+    this.landingsDay = 0,
+    this.landingsNight = 0,
+    this.touchAndGoDay = 0,
+    this.touchAndGoNight = 0,
+    this.approaches = const [],
+    this.holds = 0,
+    this.tracking = false,
+    this.supervised = false,
+    this.supervisorName = '',
+    this.supervisorNumber = '',
+    this.supervisorExpiry,
+    this.purpose,
+    this.result,
+    this.ratingTested = '',
+    this.otherPilotName = '',
+    this.remarks = '',
+  });
+
+  final Fstd device;
+  final CalendarDate? date;
+
+  /// Landings include the touch-and-goes, as both forms count them.
+  final int takeoffsDay;
+  final int takeoffsNight;
+  final int landingsDay;
+  final int landingsNight;
+  final int touchAndGoDay;
+  final int touchAndGoNight;
+  final List<Approach> approaches;
+  final int holds;
+  final bool tracking;
+
+  /// Whether an instructor or examiner was there.
+  final bool supervised;
+  final String supervisorName;
+  final String supervisorNumber;
+  final CalendarDate? supervisorExpiry;
+  final String? purpose;
+  final AssessmentResult? result;
+  final String ratingTested;
+  final String otherPilotName;
+  final String remarks;
+}
+
 /// Entering or editing a simulator session (docs/entry-form.md §9).
 ///
 /// A form of its own rather than the flight form with parts switched off: a
 /// session has no route, block times or command to ask about, and its device
 /// has facts no aircraft does. Pops with true once saved.
 class SimulatorSessionScreen extends ConsumerStatefulWidget {
-  const SimulatorSessionScreen({super.key, this.existing});
+  const SimulatorSessionScreen({super.key, this.existing, this.start})
+    : assert((existing == null) != (start == null));
 
   final SimulatorSessionRecord? existing;
+  final SimulatorSessionStart? start;
 
   @override
   ConsumerState<SimulatorSessionScreen> createState() =>
@@ -138,28 +141,8 @@ class _SimulatorSessionScreenState
   bool? _multiPilot;
   final _otherPilot = TextEditingController();
 
-  final _deviceName = TextEditingController();
-  final _operator = TextEditingController();
-  final _location = TextEditingController();
-  final _aircraftName = TextEditingController();
-  final _icaoType = TextEditingController();
-  final _typeRating = TextEditingController();
-  AircraftCategory _category = AircraftCategory.aeroplane;
-  OperatingSurface _surface = OperatingSurface.land;
-
-  /// Not defaulted: they decide which rating a session counts for.
-  EngineType? _engineType;
-  int? _engineCount;
-  bool? _needsTwoPilots;
-
-  /// A device already described is one line, since most sessions are flown in
-  /// the same few.
-  late bool _deviceOpen = widget.existing == null;
-  bool _deviceDetailsOpen = false;
-
-  /// By jurisdiction. Holds those of a licence since removed too, which the
-  /// form does not show but has to keep.
-  final _qualifications = <String, _QualificationFields>{};
+  /// The copy this session keeps.
+  late Fstd _device = widget.existing?.session.device ?? widget.start!.device;
 
   _RunBy? _runBy;
   final _supervisorName = TextEditingController();
@@ -200,12 +183,6 @@ class _SimulatorSessionScreenState
     _hours,
     _minutes,
     _otherPilot,
-    _deviceName,
-    _operator,
-    _location,
-    _aircraftName,
-    _icaoType,
-    _typeRating,
     _supervisorName,
     _supervisorNumber,
     _ratingTested,
@@ -222,6 +199,7 @@ class _SimulatorSessionScreenState
   void initState() {
     super.initState();
     if (_original case final session?) _fill(session);
+    if (widget.start case final start?) _begin(start);
     for (final controller in _controllers) {
       controller.addListener(_textChanged);
     }
@@ -231,9 +209,6 @@ class _SimulatorSessionScreenState
   void dispose() {
     for (final controller in _controllers) {
       controller.dispose();
-    }
-    for (final fields in _qualifications.values) {
-      fields.dispose();
     }
     for (final fields in _approaches) {
       fields.dispose();
@@ -258,6 +233,41 @@ class _SimulatorSessionScreenState
     _changed = true;
   });
 
+  void _begin(SimulatorSessionStart start) {
+    _date = start.date ?? utcToday();
+    _takeoffsDay = start.takeoffsDay;
+    _takeoffsNight = start.takeoffsNight;
+    _landingsDay = start.landingsDay;
+    _landingsNight = start.landingsNight;
+    _touchAndGoDay = start.touchAndGoDay;
+    _touchAndGoNight = start.touchAndGoNight;
+    _approaches.addAll(start.approaches.map(_ApproachFields.new));
+    _holds = start.holds;
+    _tracking = start.tracking;
+    if (start.supervised) {
+      _runBy = purposeHasExaminer(start.purpose)
+          ? _RunBy.examiner
+          : _RunBy.instructor;
+      _supervisorName.text = start.supervisorName;
+      _supervisorNumber.text = start.supervisorNumber;
+      _supervisorExpiry = start.supervisorExpiry;
+      if (_isSessionPurpose(start.purpose)) _purpose = start.purpose;
+      _result = start.result;
+      _ratingTested.text = start.ratingTested;
+    }
+    _otherPilot.text = start.otherPilotName;
+    _remarks.text = start.remarks;
+    for (final controller in _controllers) {
+      _lastText[controller] = controller.text;
+    }
+  }
+
+  /// FCL.740.A(b)(1)(ii)(C) asks for flight time.
+  static bool _isSessionPurpose(String? purpose) =>
+      !(flightPurposes[purpose] ?? const {}).contains(
+        AlternativeComplianceEvent.easaRefresherTraining,
+      );
+
   void _fill(SimulatorSession session) {
     void duration(
       FlightDuration? value,
@@ -275,7 +285,6 @@ class _SimulatorSessionScreenState
     _role = session.role;
     _multiPilot = session.multiPilotOperation;
     _otherPilot.text = session.otherPilotName ?? '';
-    _fillDevice(session.device);
 
     final supervisor = session.supervisor;
     _runBy = switch (supervisor?.capacity) {
@@ -323,32 +332,11 @@ class _SimulatorSessionScreenState
     }
   }
 
-  void _fillDevice(Fstd device) {
-    final aircraft = device.represents;
-    _deviceName.text = device.name;
-    _operator.text = device.operator ?? '';
-    _location.text = device.location ?? '';
-    _aircraftName.text = aircraft.name;
-    _icaoType.text = aircraft.icaoTypeDesignator ?? '';
-    _typeRating.text = aircraft.typeRatingDesignator ?? '';
-    _category = aircraft.category;
-    _surface = aircraft.operatingSurface;
-    _engineType = aircraft.engineType;
-    _engineCount = aircraft.engineCount;
-    _needsTwoPilots = aircraft.requiresMultiCrew;
-    for (final fields in _qualifications.values) {
-      fields.dispose();
-    }
-    _qualifications
-      ..clear()
-      ..addAll({
-        for (final MapEntry(:key, :value) in device.qualifications.entries)
-          key: _QualificationFields(value),
-      });
-  }
-
   /// The authorities the pilot holds a licence from, primary first.
   List<String> _held = const [];
+
+  /// The simulators a session can choose from.
+  List<SimulatorRecord> _saved = const [];
 
   /// Null when empty or not a time.
   static FlightDuration? _duration(
@@ -376,34 +364,12 @@ class _SimulatorSessionScreenState
   bool get _hasCircuits =>
       _takeoffsDay + _takeoffsNight + _landingsDay + _landingsNight > 0;
 
-  RepresentedAircraft? get _represents {
-    final (engineType, engineCount, needsTwoPilots) = (
-      _engineType,
-      _engineType == EngineType.none ? 0 : _engineCount,
-      _needsTwoPilots,
-    );
-    if (engineType == null || engineCount == null || needsTwoPilots == null) {
-      return null;
-    }
-    return RepresentedAircraft(
-      category: _category,
-      engineType: engineType,
-      engineCount: engineCount,
-      operatingSurface: _surface,
-      requiresMultiCrew: needsTwoPilots,
-      name: _aircraftName.text.trim(),
-      icaoTypeDesignator: _text(_icaoType)?.toUpperCase(),
-      typeRatingDesignator: _text(_typeRating)?.toUpperCase(),
-    );
-  }
-
   /// `FCL.740.A(a)(2)(ii)`: only with an examiner, and only for a rating that
   /// route sectors revalidate.
   bool get _asksRouteSector {
-    final aircraft = _represents;
+    final aircraft = _device.represents;
     return _examined &&
         _held.contains(_easa) &&
-        aircraft != null &&
         easaCountsRouteSectors(aircraft.toAircraft());
   }
 
@@ -416,11 +382,6 @@ class _SimulatorSessionScreenState
       if (date == null || date > utcToday()) 'a valid date',
       if (total == null || total == FlightDuration.zero) 'the total time',
       if (_multiPilot == null) 'the crew',
-      if (_deviceName.text.trim().isEmpty) 'the device',
-      if (_engineType == null ||
-          (_engineCount == null && _engineType != EngineType.none))
-        'the engines',
-      if (_needsTwoPilots == null) 'how many pilots the aircraft needs',
       if (_flying && _runBy == null) 'who ran the session',
       if (_supervised && _supervisorExpiryUnfinished) 'a valid expiry date',
       if (_flying &&
@@ -490,16 +451,7 @@ class _SimulatorSessionScreenState
     final assessed = _supervised && purposeHasExaminer(_purpose);
     return SimulatorSession(
       date: _date!,
-      device: Fstd(
-        name: _deviceName.text.trim(),
-        operator: _text(_operator),
-        location: _text(_location),
-        represents: _represents!,
-        qualifications: {
-          for (final MapEntry(:key, :value) in _qualifications.entries)
-            key: value.value,
-        },
-      ),
+      device: _device,
       totalTime: _total!,
       instrumentTime: _flying ? _instrument : null,
       role: _role,
@@ -611,6 +563,11 @@ class _SimulatorSessionScreenState
           in ref.watch(licencesProvider).value ?? const <Licence>[])
         licence.jurisdictionId,
     ];
+    _saved = [
+      for (final simulator
+          in ref.watch(simulatorsProvider).value ?? const <SimulatorRecord>[])
+        if (!simulator.archived) simulator,
+    ];
     final missing = _missing;
     return PopScope(
       canPop: !_changed,
@@ -633,9 +590,7 @@ class _SimulatorSessionScreenState
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     _sessionSection(),
-                    _deviceSection(),
-                    if (_deviceOpen)
-                      for (final id in _held) _qualificationSection(id),
+                    _simulatorSection(),
                     if (_flying) ...[
                       _supervisorSection(),
                       _countersSection(),
@@ -754,230 +709,50 @@ class _SimulatorSessionScreenState
     ),
   );
 
-  Widget _deviceSection() {
-    // The latest version of each device, as a requalified one keeps its name.
-    final earlier = <String, Fstd>{};
-    for (final record
-        in ref.watch(simulatorSessionsProvider).value ??
-            const <SimulatorSessionRecord>[]) {
-      earlier.putIfAbsent(
-        record.session.device.name,
-        () => record.session.device,
-      );
-    }
+  Widget _simulatorSection() {
+    final saved = _saved.where((r) => r.device == _device).firstOrNull;
     return EntrySection(
-      label: 'Device',
+      label: 'Simulator',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (widget.existing == null && earlier.isNotEmpty) ...[
-            NeuMenuField<String>(
-              label: 'Fill in from an earlier session',
-              value: null,
-              options: {for (final name in earlier.keys) name: name},
-              onChanged: (name) => _set(() {
-                _fillDevice(earlier[name]!);
-                // Stays open for a licence added since, whose level nobody
-                // has been asked for.
-                _deviceOpen = _held.any(
-                  (id) => !_qualifications.containsKey(id),
-                );
-              }),
+          NeuMenuField<String>(
+            label: 'Simulator',
+            value: saved?.id ?? '',
+            options: {
+              // One that was changed or archived since.
+              if (saved == null) '': '${simulatorLabel(_device)} (as recorded)',
+              for (final record in _saved)
+                record.id: simulatorLabel(record.device),
+            },
+            onChanged: (id) => _set(() {
+              if (_saved.where((r) => r.id == id).firstOrNull case final r?) {
+                _device = r.device;
+              }
+            }),
+          ),
+          const SizedBox(height: 10),
+          EntryHint(simulatorLevels(_device, _held)),
+          if (saved != null)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                onPressed: () => _openSimulator(saved),
+                child: const Text('Edit simulator details'),
+              ),
             ),
-            _gap,
-          ],
-          if (!_deviceOpen) ...[
-            EntryHint(_deviceSummary),
-            const SizedBox(height: 10),
-            NeuButton(
-              label: 'Change device details',
-              onPressed: () => setState(() => _deviceOpen = true),
-            ),
-          ] else
-            ..._deviceFields(),
         ],
       ),
     );
   }
 
-  String get _deviceSummary => [
-    _deviceName.text.trim(),
-    ?_text(_aircraftName),
-    for (final id in _held)
-      '${jurisdictionShortLabels[id] ?? id}: '
-          '${switch (_qualifications[id]) {
-            null => _QualificationFields._notSure,
-            final fields when fields.level != null => fstdLevelLabel(fields.level!),
-            final fields => _text(fields.capabilitySignature) ?? '${fields.answer}',
-          }}',
-  ].join(' · ');
-
-  List<Widget> _deviceFields() => [
-    NeuTextField(
-      label: 'Device',
-      controller: _deviceName,
-      hint: 'ALSIM AL250',
-      autocorrect: false,
-    ),
-    _gap,
-    // §61.51(b)(1)(iii) wants the place, and only the pilot knows it.
-    NeuTextField(
-      label: 'Location (optional)',
-      controller: _location,
-      textCapitalization: TextCapitalization.words,
-    ),
-    _gap,
-    NeuTextField(
-      label: 'Aircraft it represents (blank if generic)',
-      controller: _aircraftName,
-      hint: 'Airbus A320',
-      autocorrect: false,
-    ),
-    _gap,
-    EntryGrid(
-      children: [
-        NeuTextField(
-          label: 'Type rating (optional)',
-          controller: _typeRating,
-          hint: 'A320',
-          mono: true,
-          autocorrect: false,
-          textCapitalization: TextCapitalization.characters,
-        ),
-        NeuMenuField<EngineType>(
-          label: 'Engine type',
-          value: _engineType,
-          options: {for (final e in EngineType.values) e: engineTypeLabel(e)},
-          onChanged: (v) => _set(() => _engineType = v),
-        ),
-        if (_engineType != EngineType.none)
-          NeuMenuField<int>(
-            label: 'Engines',
-            value: _engineCount,
-            options: {
-              for (var n = 1; n <= max(8, _engineCount ?? 0); n++) n: '$n',
-            },
-            onChanged: (v) => _set(() => _engineCount = v),
-          ),
-      ],
-    ),
-    _gap,
-    _yesNo(
-      'Does that aircraft need two pilots?',
-      _needsTwoPilots,
-      (v) => _set(() => _needsTwoPilots = v),
-    ),
-    _gap,
-    if (!_deviceDetailsOpen) ...[
-      EntryHint(
-        'Recorded as: ${aircraftCategoryLabel(_category)}, '
-        '${operatingSurfaceLabel(_surface)}.',
-      ),
-      const SizedBox(height: 10),
-      NeuButton(
-        label: 'Change that, or add the operator',
-        onPressed: () => setState(() => _deviceDetailsOpen = true),
-      ),
-    ] else
-      EntryGrid(
-        children: [
-          NeuMenuField<AircraftCategory>(
-            label: 'Category',
-            value: _category,
-            options: {
-              for (final c in AircraftCategory.values)
-                c: aircraftCategoryLabel(c),
-            },
-            onChanged: (v) => _set(() => _category = v!),
-          ),
-          NeuMenuField<OperatingSurface>(
-            label: 'Operating surface',
-            value: _surface,
-            options: {
-              for (final s in OperatingSurface.values)
-                s: operatingSurfaceLabel(s),
-            },
-            onChanged: (v) => _set(() => _surface = v!),
-          ),
-          NeuTextField(
-            label: 'Operator (optional)',
-            controller: _operator,
-            textCapitalization: TextCapitalization.words,
-          ),
-          NeuTextField(
-            label: 'ICAO type (optional)',
-            controller: _icaoType,
-            hint: 'A320',
-            mono: true,
-            autocorrect: false,
-            textCapitalization: TextCapitalization.characters,
-          ),
-        ],
-      ),
-  ];
-
-  Widget _qualificationSection(String id) {
-    final fields = _qualifications.putIfAbsent(
-      id,
-      () => _QualificationFields(null),
-    );
-    final authority = jurisdictionShortLabels[id] ?? id;
-    final levels =
-        fstdLevelsByJurisdiction[id] ??
-        {for (final l in FstdQualificationLevel.values) l: fstdLevelLabel(l)};
-    return EntrySection(
-      label: '$authority qualification',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          EntryGrid(
-            children: [
-              NeuMenuField<Object>(
-                label: 'Level',
-                value: fields.answer,
-                options: {
-                  _QualificationFields._notSure: _QualificationFields._notSure,
-                  ...levels,
-                  _QualificationFields._notQualified:
-                      _QualificationFields._notQualified,
-                },
-                onChanged: (v) => _set(() => fields.answer = v!),
-              ),
-              if (fields.qualified)
-                NeuTextField(
-                  label: 'Number on certificate',
-                  controller: fields.number,
-                  mono: true,
-                  autocorrect: false,
-                  enableSuggestions: false,
-                  textCapitalization: TextCapitalization.characters,
-                  onChanged: (_) => _set(() {}),
-                ),
-            ],
-          ),
-          // Newer certificates carry a signature and no level (CS-FSTD).
-          if (id == _easa && fields.qualified && fields.level == null) ...[
-            _gap,
-            NeuTextField(
-              label: 'Capability signature, if it has no level',
-              controller: fields.capabilitySignature,
-              mono: true,
-              autocorrect: false,
-              enableSuggestions: false,
-              textCapitalization: TextCapitalization.characters,
-              onChanged: (_) => _set(() {}),
-            ),
-          ],
-          if (fields.answer == _QualificationFields._notSure) ...[
-            const SizedBox(height: 10),
-            EntryHint(
-              'The session is saved, but cannot count for $authority currency '
-              'until the level is known.',
-            ),
-          ],
-        ],
+  Future<void> _openSimulator(SimulatorRecord existing) async {
+    final device = await Navigator.of(context).push<Fstd>(
+      MaterialPageRoute(
+        builder: (_) => SimulatorEditScreen(existing: existing),
       ),
     );
+    if (device != null && mounted) _set(() => _device = device);
   }
 
   Widget _supervisorSection() {
@@ -1024,13 +799,8 @@ class _SimulatorSessionScreenState
               label: 'Purpose',
               value: _purpose,
               options: {
-                for (final MapEntry(key: purpose, value: events)
-                    in flightPurposes.entries)
-                  // FCL.740.A(b)(1)(ii)(C) asks for flight time.
-                  if (!events.contains(
-                    AlternativeComplianceEvent.easaRefresherTraining,
-                  ))
-                    purpose: purpose,
+                for (final purpose in flightPurposes.keys)
+                  if (_isSessionPurpose(purpose)) purpose: purpose,
               },
               onChanged: (v) => _set(() => _purpose = v),
             ),
@@ -1118,15 +888,6 @@ class _SimulatorSessionScreenState
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (_qualifications[_faa] case final device?
-            when device.canBeApprovedForLandings) ...[
-          _yesNo(
-            'Has the FAA approved the device for take-offs and landings?',
-            device.approvedForLandings,
-            (v) => _set(() => device.approvedForLandings = v),
-          ),
-          _gap,
-        ],
         _yesNo(
           'Were you alone on the controls for these?',
           _soleManipulator,

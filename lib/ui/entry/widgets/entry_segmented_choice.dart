@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 
 import '../../theme/app_colors.dart';
@@ -23,8 +25,44 @@ class EntrySegmentedChoice<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Three short answers fit on one line; anything else goes two by two.
+    return LayoutBuilder(
+      builder: (context, constraints) =>
+          _build(context, _columns(context, constraints.maxWidth)),
+    );
+  }
+
+  /// Three short answers fit on one line; anything else goes two by two. One
+  /// below the other where that would break a word in the middle, as on a
+  /// narrow phone or with large text.
+  int _columns(BuildContext context, double width) {
     final columns = options.length == 3 ? 3 : 2;
+    final available =
+        (width - _gap * (columns - 1)) / columns - _Answer.widthBesideLabel;
+    final painter = TextPainter(
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    );
+    var widest = 0.0;
+    for (final (_, label) in options) {
+      for (final word in label.split(' ')) {
+        painter
+          ..text = TextSpan(
+            text: word,
+            style: DefaultTextStyle.of(
+              context,
+            ).style.merge(_Answer.labelStyle(context)),
+          )
+          ..layout();
+        widest = max(widest, painter.width);
+      }
+    }
+    painter.dispose();
+    return widest.ceil() > available ? 1 : columns;
+  }
+
+  static const _gap = 8.0;
+
+  Widget _build(BuildContext context, int columns) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -42,7 +80,7 @@ class EntrySegmentedChoice<T> extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   for (var i = row; i < row + columns; i++) ...[
-                    if (i > row) const SizedBox(width: 8),
+                    if (i > row) const SizedBox(width: _gap),
                     Expanded(
                       child: i < options.length
                           ? _Answer(
@@ -68,6 +106,18 @@ class _Answer extends StatelessWidget {
     required this.selected,
     required this.onTap,
   });
+
+  static const _padding = 4.0;
+  static const _checkSize = 14.0;
+  static const _checkGap = 3.0;
+
+  /// The border, the padding and the check mark, whether or not it is
+  /// selected, so that answering never rearranges the answers.
+  static const widthBesideLabel = 2 + _padding * 2 + _checkSize + _checkGap;
+
+  static TextStyle? labelStyle(BuildContext context) => Theme.of(
+    context,
+  ).textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700);
 
   final String label;
   final bool selected;
@@ -98,24 +148,24 @@ class _Answer extends StatelessWidget {
             borderRadius: BorderRadius.circular(16),
             child: Container(
               constraints: const BoxConstraints(minHeight: 54),
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
+              padding: const EdgeInsets.symmetric(
+                horizontal: _padding,
+                vertical: 9,
+              ),
               alignment: Alignment.center,
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   // Selection is never shown by colour alone.
                   if (selected) ...[
-                    Icon(Icons.check, size: 15, color: ink),
-                    const SizedBox(width: 4),
+                    Icon(Icons.check, size: _checkSize, color: ink),
+                    const SizedBox(width: _checkGap),
                   ],
                   Flexible(
                     child: Text(
                       label,
                       textAlign: TextAlign.center,
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        color: ink,
-                        fontWeight: FontWeight.w700,
-                      ),
+                      style: labelStyle(context)?.copyWith(color: ink),
                     ),
                   ),
                 ],
