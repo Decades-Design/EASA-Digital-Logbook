@@ -29,11 +29,11 @@ abstract class RuleResult with _$RuleResult {
     /// [satisfied] is false, or when the requirement can never lapse.
     CalendarDate? expiresOn,
 
-    /// Ids of the flights that contributed to this result, satisfied or
+    /// Ids of the flights and simulator sessions that contributed to this result, satisfied or
     /// not — a partial count still names which flights it has.
     @Default(<String>[]) List<String> contributingFlightIds,
 
-    /// Ids of flights that might count but cannot be told to, because a fact
+    /// Ids of flights and simulator sessions that might count but cannot be told to, because a fact
     /// the rule turns on was never recorded: a landing nobody said was to a
     /// full stop, say. Empty when [satisfied] — then they change nothing the
     /// pilot has to act on. Never counted, and never silently dropped either.
@@ -67,6 +67,17 @@ enum UnconfirmedFact {
 
   /// Whether approaches were flown on instruments. `§61.57(c)(1)`.
   approachConditions,
+
+  /// Whether the cruise lasted 15 minutes, so as to make a route sector.
+  /// `FCL.010`.
+  routeSectors,
+
+  /// How much of a flight with an IFR plan was flown under IFR. `FCL.010`.
+  ifrTime,
+
+  /// How a simulator is qualified or approved, or how the session was flown,
+  /// where the rule depends on it. `§61.57(a)(3)`, `(b)(2)`, `(c)(2)`.
+  simulatorDetails,
 }
 
 /// The count/hours/validity numbers a leaf [RuleResult] was decided from —

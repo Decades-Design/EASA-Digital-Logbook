@@ -64,8 +64,8 @@ enum _ExitAction { cancel, discard, save }
 /// #58/#129, direction 2a from the mockups (Flight Entry Form.dc.html): one
 /// literal scroll, sections in the exact order docs/entry-form.md §1 lists
 /// them, derivation strip pinned above the save controls. Every UI section
-/// through §7 is built; §8 (overrides) and §9 (FSTD, a different form
-/// entirely) are not — see the dartdoc on `flight_draft_mapper.dart` and
+/// through §7 is built, and §9 (FSTD) is a different form entirely,
+/// `SimulatorSessionScreen`; §8 (overrides) is not built — see the dartdoc on `flight_draft_mapper.dart` and
 /// `conditions_section.dart` for exactly which pieces are stubbed and why.
 ///
 /// #59: also the editor for an existing draft or committed flight, via

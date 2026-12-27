@@ -72,6 +72,18 @@ class RuleWindow {
     );
   }
 
+  /// This window with [change] applied to the name of the document it is
+  /// anchored to, if it is.
+  RuleWindow withAnchorKind(String Function(String) change) => RuleWindow._(
+    kind: kind,
+    days: days,
+    months: months,
+    anchor: anchor,
+    anchorHeldRecordKind: anchorHeldRecordKind == null
+        ? null
+        : change(anchorHeldRecordKind!),
+  );
+
   final WindowKind kind;
 
   /// Set when [kind] is [WindowKind.rollingDays].

@@ -290,7 +290,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, 'Restore').last);
       await tester.pumpAndSettle();
-      expect(find.text('No deleted flights.'), findsOneWidget);
+      expect(find.text('Nothing deleted.'), findsOneWidget);
       await tester.tap(find.byTooltip('Back'));
       await tester.pumpAndSettle();
       expectShown({unexportedRoute, exportedRoute, draftRoute});

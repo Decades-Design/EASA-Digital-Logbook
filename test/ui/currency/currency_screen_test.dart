@@ -1,5 +1,9 @@
 import 'package:drift/drift.dart' show DatabaseConnection;
 import 'package:easa_digital_log/data/repositories/licence_repository.dart';
+import 'package:easa_digital_log/data/repositories/simulator_session_repository_drift.dart';
+import 'package:easa_digital_log/domain/model/fstd.dart';
+import 'package:easa_digital_log/domain/model/simulator_session.dart';
+import 'package:easa_digital_log/domain/model/flight_duration.dart';
 import 'package:drift/native.dart';
 import 'package:easa_digital_log/data/database.dart';
 import 'package:easa_digital_log/data/repositories/aircraft_repository.dart';
@@ -366,10 +370,135 @@ void main() {
 
     await tester.tap(note);
     await tester.pumpAndSettle();
-    expect(find.text('Flights to confirm'), findsOneWidget);
+    expect(find.text('To confirm'), findsOneWidget);
     await tester.tap(find.text('EGKA → EGKA'));
     await tester.pumpAndSettle();
     expect(find.byType(FlightDetailScreen), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('lists the simulator sessions that counted, and says when one '
+      'might', (tester) async {
+    late CalendarDate today;
+    await pumpScreen(
+      tester,
+      seed: (db) async {
+        today = CalendarDate.fromUtcInstant(
+          UtcInstant.fromDateTime(DateTime.now().toUtc()),
+        );
+        await LicenceRepository(
+          db,
+        ).save(const Licence(jurisdictionId: 'us.faa.part61'));
+        await HeldRatingRepository(db).upsert(
+          HeldRating(
+            jurisdictionId: 'us.faa.part61',
+            kind: HeldRatingKind.classRating,
+            designator: 'ASEL',
+            issueDate: CalendarDate(2020, 1, 1),
+          ),
+        );
+        final aircraftId = await AircraftRepository(db).upsert(sampleAircraft);
+        await DriftFlightRepository(db).createDraft(
+          sampleCurrencyFlights(today).first.flight.copyWith(
+            takeoffs: const CircuitCounts(),
+            landings: const CircuitCounts(),
+          ),
+          aircraftId: aircraftId,
+        );
+        final sessions = DriftSimulatorSessionRepository(db);
+        for (final (name, landings, approved) in [
+          ('Approved simulator', 2, true),
+          ('Unknown simulator', 1, null),
+        ]) {
+          await sessions.create(
+            SimulatorSession(
+              date: today.addDays(-5),
+              device: Fstd(
+                name: name,
+                represents: const RepresentedAircraft(
+                  category: AircraftCategory.aeroplane,
+                  engineType: EngineType.piston,
+                  engineCount: 1,
+                  operatingSurface: OperatingSurface.land,
+                  requiresMultiCrew: false,
+                ),
+                qualifications: {
+                  'us.faa.part61': FstdQualification(
+                    level: FstdQualificationLevel.fullFlightSimulatorLevelD,
+                    approvedForLandings: approved,
+                  ),
+                },
+              ),
+              totalTime: const FlightDuration(60),
+              role: SessionRole.pilot,
+              multiPilotOperation: false,
+              soleManipulator: true,
+              approvedCourse: true,
+              takeoffs: CircuitCounts(dayFullStop: landings),
+              landings: CircuitCounts(dayFullStop: landings),
+            ),
+          );
+        }
+      },
+    );
+
+    expect(find.text('2 / 3'), findsWidgets);
+    final note = find.textContaining('1 simulator session not counted');
+    expect(note, findsOneWidget);
+    await tester.tap(note);
+    await tester.pumpAndSettle();
+    expect(find.text('Simulator · Unknown simulator'), findsOneWidget);
+    expect(find.text('Simulator · Approved simulator'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('gives a type and an instrument rating their own rows, and says '
+      'what the app has no rules for', (tester) async {
+    await pumpScreen(
+      tester,
+      seed: (db) async {
+        final today = CalendarDate.fromUtcInstant(
+          UtcInstant.fromDateTime(DateTime.now().toUtc()),
+        );
+        await LicenceRepository(
+          db,
+        ).save(const Licence(jurisdictionId: 'eu.easa.part-fcl'));
+        for (final (kind, designator) in [
+          (HeldRatingKind.typeRating, 'A320'),
+          (HeldRatingKind.instrumentRating, 'IR'),
+        ]) {
+          await HeldRatingRepository(db).upsert(
+            HeldRating(
+              jurisdictionId: 'eu.easa.part-fcl',
+              kind: kind,
+              designator: designator,
+              issueDate: today.addMonths(-10),
+              expiryDate: today.addMonths(2),
+            ),
+          );
+        }
+        final aircraftId = await AircraftRepository(db).upsert(
+          sampleAircraft.copyWith(
+            registration: 'G-AIRB',
+            engineCount: 2,
+            engineType: EngineType.turbofan,
+            requiresMultiCrew: true,
+            typeRatingDesignator: 'A320',
+          ),
+        );
+        for (final record in sampleCurrencyFlights(today)) {
+          await DriftFlightRepository(
+            db,
+          ).createDraft(record.flight, aircraftId: aircraftId);
+        }
+      },
+    );
+    expect(find.text('A320 revalidation'), findsWidgets);
+    expect(find.text('Instrument rating revalidation'), findsWidgets);
+    expect(find.textContaining('MEP'), findsNothing);
+    await tester.tap(find.text("What isn't covered yet"));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Helicopters, gyroplanes'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

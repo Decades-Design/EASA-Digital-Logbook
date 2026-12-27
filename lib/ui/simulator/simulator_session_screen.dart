@@ -152,6 +152,11 @@ class _SimulatorSessionScreenState
   int? _engineCount;
   bool? _needsTwoPilots;
 
+  /// A device already described is one line, since most sessions are flown in
+  /// the same few.
+  late bool _deviceOpen = widget.existing == null;
+  bool _deviceDetailsOpen = false;
+
   /// By jurisdiction. Holds those of a licence since removed too, which the
   /// form does not show but has to keep.
   final _qualifications = <String, _QualificationFields>{};
@@ -162,7 +167,6 @@ class _SimulatorSessionScreenState
   CalendarDate? _supervisorExpiry;
   bool _supervisorExpiryUnfinished = false;
   String? _purpose;
-  bool _instrumentCheckToo = false;
   AssessmentResult? _result;
   final _ratingTested = TextEditingController();
   bool _signed = false;
@@ -283,11 +287,6 @@ class _SimulatorSessionScreenState
     _supervisorNumber.text = supervisor?.credentialNumber ?? '';
     _supervisorExpiry = supervisor?.credentialExpiry;
     _purpose = purposeOfEvents(session.alternativeComplianceEvents);
-    _instrumentCheckToo =
-        session.alternativeComplianceEvents.length > 1 &&
-        session.alternativeComplianceEvents.contains(
-          AlternativeComplianceEvent.easaInstrumentProficiencyCheck,
-        );
     _result = session.assessmentResult;
     _ratingTested.text = session.assessedRating ?? '';
     _signed = session.countersignature?.status == CountersignatureStatus.signed;
@@ -408,10 +407,6 @@ class _SimulatorSessionScreenState
         easaCountsRouteSectors(aircraft.toAircraft());
   }
 
-  bool get _isRatingCheck =>
-      flightPurposes[_purpose] ==
-      AlternativeComplianceEvent.easaClassRatingProficiencyCheck;
-
   /// What still stops the session from being saved, in the order of the form.
   List<String> get _missing {
     final date = _date;
@@ -439,16 +434,10 @@ class _SimulatorSessionScreenState
   Set<AlternativeComplianceEvent> get _events {
     if (!_supervised) return const {};
     final original = _original?.alternativeComplianceEvents ?? const {};
-    final event = flightPurposes[_purpose];
     return {
-      ?event,
-      if (_isRatingCheck && _instrumentCheckToo)
-        AlternativeComplianceEvent.easaInstrumentProficiencyCheck,
-      // Any the form has no question for.
-      if (purposeOfEvents(original) == _purpose)
-        for (final kept in original)
-          if (kept != AlternativeComplianceEvent.easaInstrumentProficiencyCheck)
-            kept,
+      ...?flightPurposes[_purpose],
+      // Any the form has no question for, unless the purpose was changed.
+      if (purposeOfEvents(original) == _purpose) ...original,
     };
   }
 
@@ -645,7 +634,8 @@ class _SimulatorSessionScreenState
                   children: [
                     _sessionSection(),
                     _deviceSection(),
-                    for (final id in _held) _qualificationSection(id),
+                    if (_deviceOpen)
+                      for (final id in _held) _qualificationSection(id),
                     if (_flying) ...[
                       _supervisorSection(),
                       _countersSection(),
@@ -785,105 +775,146 @@ class _SimulatorSessionScreenState
               label: 'Fill in from an earlier session',
               value: null,
               options: {for (final name in earlier.keys) name: name},
-              onChanged: (name) => _set(() => _fillDevice(earlier[name]!)),
+              onChanged: (name) => _set(() {
+                _fillDevice(earlier[name]!);
+                // Stays open for a licence added since, whose level nobody
+                // has been asked for.
+                _deviceOpen = _held.any(
+                  (id) => !_qualifications.containsKey(id),
+                );
+              }),
             ),
             _gap,
           ],
-          NeuTextField(
-            label: 'Device',
-            controller: _deviceName,
-            hint: 'ALSIM AL250',
-            autocorrect: false,
-          ),
-          _gap,
-          EntryGrid(
-            children: [
-              NeuTextField(
-                label: 'Operator (optional)',
-                controller: _operator,
-                textCapitalization: TextCapitalization.words,
-              ),
-              NeuTextField(
-                label: 'Location (optional)',
-                controller: _location,
-                textCapitalization: TextCapitalization.words,
-              ),
-            ],
-          ),
-          _gap,
-          NeuTextField(
-            label: 'Aircraft it represents (blank if generic)',
-            controller: _aircraftName,
-            hint: 'Airbus A320',
-            autocorrect: false,
-          ),
-          _gap,
-          EntryGrid(
-            children: [
-              NeuTextField(
-                label: 'Type rating (optional)',
-                controller: _typeRating,
-                hint: 'A320',
-                mono: true,
-                autocorrect: false,
-                textCapitalization: TextCapitalization.characters,
-              ),
-              NeuTextField(
-                label: 'ICAO type (optional)',
-                controller: _icaoType,
-                hint: 'A320',
-                mono: true,
-                autocorrect: false,
-                textCapitalization: TextCapitalization.characters,
-              ),
-              NeuMenuField<AircraftCategory>(
-                label: 'Category',
-                value: _category,
-                options: {
-                  for (final c in AircraftCategory.values)
-                    c: aircraftCategoryLabel(c),
-                },
-                onChanged: (v) => _set(() => _category = v!),
-              ),
-              NeuMenuField<OperatingSurface>(
-                label: 'Operating surface',
-                value: _surface,
-                options: {
-                  for (final s in OperatingSurface.values)
-                    s: operatingSurfaceLabel(s),
-                },
-                onChanged: (v) => _set(() => _surface = v!),
-              ),
-              NeuMenuField<EngineType>(
-                label: 'Engine type',
-                value: _engineType,
-                options: {
-                  for (final e in EngineType.values) e: engineTypeLabel(e),
-                },
-                onChanged: (v) => _set(() => _engineType = v),
-              ),
-              if (_engineType != EngineType.none)
-                NeuMenuField<int>(
-                  label: 'Engines',
-                  value: _engineCount,
-                  options: {
-                    for (var n = 1; n <= max(8, _engineCount ?? 0); n++)
-                      n: '$n',
-                  },
-                  onChanged: (v) => _set(() => _engineCount = v),
-                ),
-            ],
-          ),
-          _gap,
-          _yesNo(
-            'Does that aircraft need two pilots?',
-            _needsTwoPilots,
-            (v) => _set(() => _needsTwoPilots = v),
-          ),
+          if (!_deviceOpen) ...[
+            EntryHint(_deviceSummary),
+            const SizedBox(height: 10),
+            NeuButton(
+              label: 'Change device details',
+              onPressed: () => setState(() => _deviceOpen = true),
+            ),
+          ] else
+            ..._deviceFields(),
         ],
       ),
     );
   }
+
+  String get _deviceSummary => [
+    _deviceName.text.trim(),
+    ?_text(_aircraftName),
+    for (final id in _held)
+      '${jurisdictionShortLabels[id] ?? id}: '
+          '${switch (_qualifications[id]) {
+            null => _QualificationFields._notSure,
+            final fields when fields.level != null => fstdLevelLabel(fields.level!),
+            final fields => _text(fields.capabilitySignature) ?? '${fields.answer}',
+          }}',
+  ].join(' · ');
+
+  List<Widget> _deviceFields() => [
+    NeuTextField(
+      label: 'Device',
+      controller: _deviceName,
+      hint: 'ALSIM AL250',
+      autocorrect: false,
+    ),
+    _gap,
+    // §61.51(b)(1)(iii) wants the place, and only the pilot knows it.
+    NeuTextField(
+      label: 'Location (optional)',
+      controller: _location,
+      textCapitalization: TextCapitalization.words,
+    ),
+    _gap,
+    NeuTextField(
+      label: 'Aircraft it represents (blank if generic)',
+      controller: _aircraftName,
+      hint: 'Airbus A320',
+      autocorrect: false,
+    ),
+    _gap,
+    EntryGrid(
+      children: [
+        NeuTextField(
+          label: 'Type rating (optional)',
+          controller: _typeRating,
+          hint: 'A320',
+          mono: true,
+          autocorrect: false,
+          textCapitalization: TextCapitalization.characters,
+        ),
+        NeuMenuField<EngineType>(
+          label: 'Engine type',
+          value: _engineType,
+          options: {for (final e in EngineType.values) e: engineTypeLabel(e)},
+          onChanged: (v) => _set(() => _engineType = v),
+        ),
+        if (_engineType != EngineType.none)
+          NeuMenuField<int>(
+            label: 'Engines',
+            value: _engineCount,
+            options: {
+              for (var n = 1; n <= max(8, _engineCount ?? 0); n++) n: '$n',
+            },
+            onChanged: (v) => _set(() => _engineCount = v),
+          ),
+      ],
+    ),
+    _gap,
+    _yesNo(
+      'Does that aircraft need two pilots?',
+      _needsTwoPilots,
+      (v) => _set(() => _needsTwoPilots = v),
+    ),
+    _gap,
+    if (!_deviceDetailsOpen) ...[
+      EntryHint(
+        'Recorded as: ${aircraftCategoryLabel(_category)}, '
+        '${operatingSurfaceLabel(_surface)}.',
+      ),
+      const SizedBox(height: 10),
+      NeuButton(
+        label: 'Change that, or add the operator',
+        onPressed: () => setState(() => _deviceDetailsOpen = true),
+      ),
+    ] else
+      EntryGrid(
+        children: [
+          NeuMenuField<AircraftCategory>(
+            label: 'Category',
+            value: _category,
+            options: {
+              for (final c in AircraftCategory.values)
+                c: aircraftCategoryLabel(c),
+            },
+            onChanged: (v) => _set(() => _category = v!),
+          ),
+          NeuMenuField<OperatingSurface>(
+            label: 'Operating surface',
+            value: _surface,
+            options: {
+              for (final s in OperatingSurface.values)
+                s: operatingSurfaceLabel(s),
+            },
+            onChanged: (v) => _set(() => _surface = v!),
+          ),
+          NeuTextField(
+            label: 'Operator (optional)',
+            controller: _operator,
+            textCapitalization: TextCapitalization.words,
+          ),
+          NeuTextField(
+            label: 'ICAO type (optional)',
+            controller: _icaoType,
+            hint: 'A320',
+            mono: true,
+            autocorrect: false,
+            textCapitalization: TextCapitalization.characters,
+          ),
+        ],
+      ),
+  ];
 
   Widget _qualificationSection(String id) {
     final fields = _qualifications.putIfAbsent(
@@ -935,17 +966,6 @@ class _SimulatorSessionScreenState
               enableSuggestions: false,
               textCapitalization: TextCapitalization.characters,
               onChanged: (_) => _set(() {}),
-            ),
-          ],
-          if (id == _faa &&
-              fields.canBeApprovedForLandings &&
-              _flying &&
-              _hasCircuits) ...[
-            _gap,
-            _yesNo(
-              'Has the FAA approved it for take-offs and landings?',
-              fields.approvedForLandings,
-              (v) => _set(() => fields.approvedForLandings = v),
             ),
           ],
           if (fields.answer == _QualificationFields._notSure) ...[
@@ -1004,20 +1024,16 @@ class _SimulatorSessionScreenState
               label: 'Purpose',
               value: _purpose,
               options: {
-                for (final MapEntry(key: purpose, value: event)
+                for (final MapEntry(key: purpose, value: events)
                     in flightPurposes.entries)
                   // FCL.740.A(b)(1)(ii)(C) asks for flight time.
-                  if (event != AlternativeComplianceEvent.easaRefresherTraining)
+                  if (!events.contains(
+                    AlternativeComplianceEvent.easaRefresherTraining,
+                  ))
                     purpose: purpose,
               },
               onChanged: (v) => _set(() => _purpose = v),
             ),
-            if (_isRatingCheck)
-              EntryToggleRow(
-                label: 'The instrument rating was checked too',
-                value: _instrumentCheckToo,
-                onChanged: (v) => _set(() => _instrumentCheckToo = v),
-              ),
             if (purposeHasExaminer(_purpose)) ...[
               _gap,
               EntrySegmentedChoice<AssessmentResult>(
@@ -1102,6 +1118,15 @@ class _SimulatorSessionScreenState
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (_qualifications[_faa] case final device?
+            when device.canBeApprovedForLandings) ...[
+          _yesNo(
+            'Has the FAA approved the device for take-offs and landings?',
+            device.approvedForLandings,
+            (v) => _set(() => device.approvedForLandings = v),
+          ),
+          _gap,
+        ],
         _yesNo(
           'Were you alone on the controls for these?',
           _soleManipulator,

@@ -8,7 +8,11 @@ import 'package:easa_digital_log/domain/currency/held_record.dart';
 import 'package:easa_digital_log/domain/model/aircraft.dart';
 import 'package:easa_digital_log/domain/model/calendar_date.dart';
 import 'package:easa_digital_log/domain/model/flight.dart';
+import 'package:easa_digital_log/domain/model/flight_duration.dart';
+import 'package:easa_digital_log/domain/model/fstd.dart';
+import 'package:easa_digital_log/domain/model/simulator_session.dart';
 import 'package:easa_digital_log/domain/repository/flight_read_repository.dart';
+import 'package:easa_digital_log/domain/repository/simulator_session_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../currency_test_helpers.dart';
@@ -45,11 +49,39 @@ FlightRecord _flight(
   aircraft: aircraft,
 );
 
+/// Three take-offs and landings, the last at night.
+SimulatorSessionRecord _session(
+  FstdQualificationLevel level, {
+  int engineCount = 1,
+}) => SimulatorSessionRecord(
+  id: 'session',
+  session: SimulatorSession(
+    date: _asOf.addDays(-10),
+    device: Fstd(
+      name: 'Test device',
+      represents: RepresentedAircraft(
+        category: testAircraft.category,
+        engineType: testAircraft.engineType,
+        engineCount: engineCount,
+        operatingSurface: testAircraft.operatingSurface,
+        requiresMultiCrew: false,
+      ),
+      qualifications: {'eu.easa.part-fcl': FstdQualification(level: level)},
+    ),
+    totalTime: const FlightDuration(60),
+    role: SessionRole.pilot,
+    multiPilotOperation: false,
+    takeoffs: const CircuitCounts(dayFullStop: 2, nightFullStop: 1),
+    landings: const CircuitCounts(dayFullStop: 2, nightFullStop: 1),
+  ),
+);
+
 void main() {
   bool met(
     CurrencyRule rule,
     List<FlightRecord> flights, {
     List<HeldRecord>? held,
+    List<SimulatorSessionRecord> sessions = const [],
     Aircraft aircraft = testAircraft,
   }) => const CurrencyRuleEvaluator()
       .evaluateRequirement(
@@ -57,6 +89,7 @@ void main() {
         EvaluationSubject(
           referenceAircraft: aircraft,
           flights: flights,
+          sessions: sessions,
           heldRecords: held ?? [_sepLand],
         ),
         _asOf,
@@ -215,4 +248,23 @@ void main() {
       );
     });
   });
+
+  for (final name in [
+    'fcl060_b1_passenger_recency.yaml',
+    'fcl060_b2_night_passenger_recency.yaml',
+  ]) {
+    test('$name counts a full flight simulator of the class and no other '
+        'device', () {
+      final rule = _load(name);
+      bool counts(SimulatorSessionRecord session) =>
+          met(rule, const [], sessions: [session]);
+      const ffs = FstdQualificationLevel.fullFlightSimulatorLevelD;
+      expect(counts(_session(ffs)), isTrue);
+      expect(counts(_session(ffs, engineCount: 2)), isFalse);
+      expect(
+        counts(_session(FstdQualificationLevel.flightTrainingDeviceLevel2)),
+        isFalse,
+      );
+    });
+  }
 }

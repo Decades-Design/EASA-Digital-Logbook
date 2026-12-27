@@ -1,0 +1,58 @@
+# Sec.61.55(b): to be second in command of an aircraft that needs two pilots,
+# within the previous 12 calendar months and in that type: the familiarisation
+# and training of (b)(1), (b)(2)(ii) and (iii), and three take-offs and three
+# full-stop landings as sole manipulator.
+#
+# Shown only with a second-in-command type rating on file. A pilot can fly as
+# second in command on a full type rating too, or in US airspace on none
+# (Sec.61.55(a)(3)), but the app cannot tell whether they do, and would warn
+# captains about something they do not need.
+#
+# A check taken in the month before or after it is due counts as taken in the
+# month due (Sec.61.55(c)). The app does not apply that, because it does not know
+# when the first one was due: it can show the end up to a month early, never
+# late.
+#
+# Sec.61.55(i) accepts a full flight simulator in an approved course. The one
+# take-off and landing in the aircraft that (j) adds is for a first
+# qualification, and this rule needs the rating already held.
+#
+# Not covered: the relief for airline and charter crews (f), and for ferry and
+# test flights (g).
+#
+# Checked against eCFR as of 22 December 2026. effective_from is when this
+# part 61 took effect, not the date of the current wording: older wordings have
+# not been transcribed.
+id: us.faa.61_55_b.second_in_command
+jurisdiction: us.faa.part61
+citation: "§61.55(b)"
+title: "Second in command"
+effective_from: 1997-08-04
+applies_to:
+  any_held_record:
+    - rating.us.faa.part61.secondInCommandTypeRating
+  aircraft_is: multi_crew
+requirement:
+  kind: all_of
+  of:
+    - kind: flight_event_count
+      event: faa_second_in_command_training
+      simulator: { devices: [full_flight_simulator], approved_course: true }
+      count: 1
+      window: &window { kind: calendar_months, months: 12 }
+      conditions: &same_type
+        - { kind: aircraft_match, level: same_type }
+    - kind: flight_event_count
+      event: takeoffs
+      simulator: { devices: [full_flight_simulator], approved_course: true, sole_manipulator: true }
+      count: 3
+      window: *window
+      conditions: *same_type
+    - kind: flight_event_count
+      event: landings
+      simulator: { devices: [full_flight_simulator], approved_course: true, sole_manipulator: true }
+      count: 3
+      window: *window
+      conditions:
+        - { kind: aircraft_match, level: same_type }
+        - { kind: landing_type, value: full_stop }

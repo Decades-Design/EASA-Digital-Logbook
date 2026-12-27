@@ -1,5 +1,6 @@
 import '../model/aircraft.dart';
 import '../repository/flight_read_repository.dart';
+import '../repository/simulator_session_repository.dart';
 import 'held_record.dart';
 
 /// Everything [CurrencyRuleEvaluator.evaluate] needs about one pilot to
@@ -14,6 +15,7 @@ import 'held_record.dart';
 class EvaluationSubject {
   const EvaluationSubject({
     required this.flights,
+    this.sessions = const [],
     this.referenceAircraft,
     this.heldRecords = const [],
   });
@@ -22,6 +24,10 @@ class EvaluationSubject {
   /// so [FlightCondition.aircraftMatch] can compare against
   /// [referenceAircraft].
   final List<FlightRecord> flights;
+
+  /// This pilot's simulator sessions. Counted only by a requirement with a
+  /// `Requirement.simulator`.
+  final List<SimulatorSessionRecord> sessions;
 
   /// The aircraft a recency question is being asked about, e.g. "am I
   /// current to carry passengers in this aircraft" — null when the rule
@@ -33,4 +39,12 @@ class EvaluationSubject {
   /// `held_record.dart` for why this is the minimal, decoupled shape rather
   /// than the real pilot-record model.
   final List<HeldRecord> heldRecords;
+
+  /// The same pilot, asked about [aircraft].
+  EvaluationSubject about(Aircraft? aircraft) => EvaluationSubject(
+    flights: flights,
+    sessions: sessions,
+    referenceAircraft: aircraft,
+    heldRecords: heldRecords,
+  );
 }

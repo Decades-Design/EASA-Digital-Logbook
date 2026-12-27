@@ -1,6 +1,7 @@
 import '../model/calendar_date.dart';
 import 'currency_rule.dart';
 import 'currency_rule_yaml.dart';
+import 'held_record.dart';
 
 /// Resolves a [CurrencyRule.id] plus an evaluation date to the exact
 /// version of that rule in force on that date — #41: "a flight in 2019
@@ -51,6 +52,39 @@ class CurrencyRuleLoader {
   }
 
   final Map<String, List<CurrencyRule>> _byId;
+
+  /// These rules with each one written for every document of a kind
+  /// ([RuleApplicability.forEachHeldRecord]) replaced by one copy per matching
+  /// document in [held], or by none.
+  CurrencyRuleLoader forHeldRecords(Iterable<HeldRecord> held) {
+    final kinds = {for (final record in held) record.kind};
+    return CurrencyRuleLoader([
+      for (final rule in _byId.values.expand((versions) => versions))
+        if (rule.appliesTo?.forEachHeldRecord.isEmpty ?? true)
+          rule
+        else
+          ..._copies(rule, kinds),
+    ]);
+  }
+
+  static Iterable<CurrencyRule> _copies(
+    CurrencyRule rule,
+    Set<String> kinds,
+  ) sync* {
+    for (final wanted in rule.appliesTo!.forEachHeldRecord) {
+      for (final kind in kinds) {
+        if (kind == wanted) {
+          yield rule.forHeldRecord(
+            kind,
+            kind.substring(kind.lastIndexOf('.') + 1),
+          );
+        } else if (kind.startsWith('$wanted.')) {
+          // All of the rest: a type's name can contain a dot.
+          yield rule.forHeldRecord(kind, kind.substring(wanted.length + 1));
+        }
+      }
+    }
+  }
 
   /// Every loaded version of rule [id], oldest first. Empty if [id] is
   /// unknown — superseded versions are never dropped from this list, per

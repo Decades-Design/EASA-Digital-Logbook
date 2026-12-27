@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:easa_digital_log/data/database.dart';
+import 'package:easa_digital_log/data/mappers/simulator_session_mapper.dart';
 import 'package:easa_digital_log/data/repositories/export_record_repository_drift.dart';
 import 'package:easa_digital_log/data/repositories/simulator_session_repository_drift.dart';
 import 'package:easa_digital_log/domain/model/aircraft.dart';
@@ -14,7 +15,9 @@ import 'package:easa_digital_log/domain/model/simulator_session.dart';
 import 'package:easa_digital_log/domain/repository/simulator_session_repository.dart';
 import 'package:easa_digital_log/ui/logbook/logbook_screen.dart';
 import 'package:easa_digital_log/ui/providers/database_provider.dart';
+import 'package:easa_digital_log/ui/providers/flight_records_providers.dart';
 import 'package:easa_digital_log/ui/providers/jurisdiction_projection_providers.dart';
+import 'package:easa_digital_log/ui/providers/jurisdiction_providers.dart';
 import 'package:easa_digital_log/ui/simulator/simulator_session_screen.dart';
 import 'package:easa_digital_log/ui/theme/app_theme.dart';
 import 'package:easa_digital_log/ui/totals/totals_screen.dart';
@@ -44,10 +47,14 @@ void main() {
       ],
     );
     addTearDown(container.dispose);
-    // Reads a real asset, which a widget test's fake clock never finishes.
-    await tester.runAsync(
-      () => container.read(jurisdictionProjectionsProvider.future),
-    );
+    // The projections read a real asset, which a widget test's fake clock never
+    // finishes; the flights they are applied to load along with them.
+    await tester.runAsync(() async {
+      container.listen(allFlightRecordsProvider, (_, _) {});
+      await container.read(jurisdictionProjectionsProvider.future);
+      await container.read(allFlightRecordsProvider.future);
+      await container.read(primaryJurisdictionIdProvider.future);
+    });
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
@@ -98,8 +105,14 @@ void main() {
     await tap(tester, find.text(option).last);
   }
 
-  Future<SimulatorSession> saved() async =>
-      (await sessions.watchAll().first).single.session;
+  // Read directly: a stream listened to in here is never closed by the fake
+  // clock, and closing the database then waits for it forever.
+  Future<List<SimulatorSession>> stored() async => [
+    for (final row in await db.select(db.simulatorSessionsTable).get())
+      decodeSimulatorSession(row.session),
+  ];
+
+  Future<SimulatorSession> saved() async => (await stored()).single;
 
   testWidgets('cannot be saved until what decides its credit is answered, and '
       'then keeps every answer', (tester) async {
@@ -126,8 +139,7 @@ void main() {
 
     await tap(tester, find.text('Examiner'));
     await tester.enterText(field('Examiner name'), 'E. Xaminer');
-    await choose(tester, 'Purpose', 'Class or type rating proficiency check');
-    await tap(tester, find.text('The instrument rating was checked too'));
+    await choose(tester, 'Purpose', 'Rating and instrument check together');
     await tap(tester, find.text('Pass'));
     for (final counter in ['night take-offs', 'night landings']) {
       await tap(tester, find.byTooltip('Increase $counter'));
@@ -191,6 +203,24 @@ void main() {
     expect(find.textContaining('a valid date'), findsOneWidget);
   });
 
+  testWidgets('a device used before needs only choosing', (tester) async {
+    await openDatabase();
+    await sessions.create(fullSession);
+    await pump(tester, const SimulatorSessionScreen());
+    await choose(
+      tester,
+      'Fill in from an earlier session',
+      fullSession.device.name,
+    );
+    expect(field('Device'), findsNothing);
+    await tester.enterText(find.byType(TextField).at(1), '1');
+    await tap(tester, find.text('Single-pilot'));
+    await tap(tester, find.text('Nobody'));
+    await tap(tester, find.widgetWithText(NeuButton, 'Save session'));
+    final [first, second] = await stored();
+    expect(first.device, second.device);
+  });
+
   testWidgets('opening a session and saving it changes nothing', (
     tester,
   ) async {
@@ -222,7 +252,10 @@ void main() {
     );
     await tester.enterText(field('Remarks'), 'Steep turns');
     await tester.pumpAndSettle();
-    await tap(tester, find.widgetWithText(NeuButton, 'Save changes'));
+    // Not settled: the button shows that it is busy for as long as it asks.
+    await tester.tap(find.widgetWithText(NeuButton, 'Save changes'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
     expect(find.text('Save changes to this session?'), findsOneWidget);
     expect(find.text('Steep turns', findRichText: true), findsWidgets);
     expect((await saved()).remarks, isEmpty);
@@ -243,7 +276,7 @@ void main() {
     expect(find.text('Leave without saving?'), findsOneWidget);
     await tap(tester, find.text("Don't save"));
     expect(find.text('Behind'), findsOneWidget);
-    expect(await sessions.watchAll().first, isEmpty);
+    expect(await stored(), isEmpty);
   });
 
   group('in the logbook', () {
@@ -274,7 +307,7 @@ void main() {
 
       await tap(tester, find.text('Delete this session'));
       await tap(tester, find.widgetWithText(FilledButton, 'Delete'));
-      expect(await sessions.watchAll().first, isEmpty);
+      expect(await stored(), isEmpty);
       // Back to every entry, since there are no sessions left to show.
       expect(header(tester), before);
     });
@@ -283,31 +316,25 @@ void main() {
   testWidgets('Totals gives simulator time a figure of its own and leaves the '
       'flight total alone', (tester) async {
     await openDatabase();
-    Future<(String, bool)> read() async {
-      await pump(tester, const TotalsScreen());
-      final total = tester
-          .widgetList<Text>(
-            find.descendant(
-              of: find.byType(FittedBox),
-              matching: find.byType(Text),
-            ),
-          )
-          .first
-          .data!;
-      await tap(tester, find.text('Ops'));
-      return (
-        total,
-        find.text('Simulator, not in flight time').evaluate().isNotEmpty,
-      );
-    }
+    await pump(tester, const TotalsScreen());
+    String total() => tester
+        .widgetList<Text>(
+          find.descendant(
+            of: find.byType(FittedBox),
+            matching: find.byType(Text),
+          ),
+        )
+        .first
+        .data!;
+    final tile = find.text('Simulator, not in flight time');
+    final before = total();
+    await tap(tester, find.text('Ops'));
+    expect(tile, findsNothing);
 
-    final (before, shownBefore) = await read();
-    expect(shownBefore, isFalse);
     await sessions.create(plainSession);
-    await tester.pumpWidget(const SizedBox());
-    final (after, shownAfter) = await read();
-    expect(after, before);
-    expect(shownAfter, isTrue);
+    await tester.pumpAndSettle();
+    expect(tile, findsOneWidget);
     expect(find.text('1:30'), findsOneWidget);
+    expect(total(), before);
   });
 }

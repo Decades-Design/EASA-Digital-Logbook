@@ -64,8 +64,8 @@ void main() {
   }
 
   group('every rule file loads and resolves', () {
-    test('all 20 currency rule files are present', () {
-      expect(_ruleIds, hasLength(20));
+    test('all 24 currency rule files are present', () {
+      expect(_ruleIds, hasLength(24));
       for (final id in _ruleIds) {
         expect(
           () => loader.resolve(id, _rulesAsOf),
@@ -352,6 +352,9 @@ const List<String> _ruleIds = [
   'us.faa.61_57_c.instrument_currency',
   'us.faa.61_57_c.instrument_currency_grace_period',
   'us.faa.61_56.flight_review',
+  'us.faa.61_55_b.second_in_command',
+  'us.faa.61_58_a1.pic_proficiency_check',
+  'us.faa.61_58_a2.pic_proficiency_check_in_type',
   'us.faa.61_23.first_class_medical_airline_transport',
   'us.faa.61_23.first_class_medical_commercial',
   'us.faa.61_23.first_class_medical_validity',
@@ -361,6 +364,7 @@ const List<String> _ruleIds = [
   'us.faa.61_3_c.medical_foreign_based',
   'us.faa.61_75.easa_rating',
   'eu.easa.fcl040.ratings_valid',
+  'eu.easa.fcl055.language_proficiency',
   'easa.fcl060.b1_passenger_recency',
   'eu.easa.fcl060.b3_night_passenger_recency',
   'eu.easa.fcl740a.sep_land_revalidation',

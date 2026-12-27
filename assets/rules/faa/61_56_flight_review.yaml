@@ -9,8 +9,16 @@
 # flight review on the same flight (Sec.61.56(h)) endorses it as one, and the
 # flight carries both events.
 #
+# A Sec.61.58 check is one of those. It has its own event because it answers more
+# than this rule.
+#
 # Sec.61.56(e) accepts a completed phase of an FAA pilot proficiency programme
 # (WINGS).
+#
+# Sec.61.56(i) accepts a review in a simulator or training device, in a part 142
+# centre's approved course. One not approved for landings also needs the
+# landings of Sec.61.57(a) or (b) at the time (i)(2), which cannot be checked
+# afterwards, so such a review is not counted.
 #
 # Checked against eCFR as of 22 December 2026; the section was last amended on
 # 2 December 2024. effective_from is when this part 61 took effect, not the date
@@ -29,12 +37,14 @@ requirement:
   of:
     - kind: flight_event_count
       event: faa_flight_review
+      simulator: { devices: [full_flight_simulator, flight_training_device], approved_for_landings: true, approved_course: true }
       count: 1
       window:
         kind: calendar_months
         months: 24
     - kind: flight_event_count
       event: faa_instrument_proficiency_check
+      simulator: { devices: [full_flight_simulator, flight_training_device] }
       count: 1
       window:
         kind: calendar_months
@@ -43,6 +53,14 @@ requirement:
         - kind: examiner_aboard
     - kind: flight_event_count
       event: faa_practical_test_passed
+      simulator: { devices: [full_flight_simulator, flight_training_device] }
+      count: 1
+      window:
+        kind: calendar_months
+        months: 24
+    - kind: flight_event_count
+      event: faa_pic_proficiency_check_passed
+      simulator: { devices: [full_flight_simulator], approved_for_landings: true, approved_course: true }
       count: 1
       window:
         kind: calendar_months
