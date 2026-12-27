@@ -39,6 +39,9 @@ citation so a directory listing is itself useful.
 applies_to:
   any_held_record:                       # required; at least one must be held
     - rating.us.faa.part61.classRating   # a HeldRecord kind, or a dotted prefix of one
+  also_held_record: rating.eu.easa.part-fcl.nightRating   # optional; must be held too
+  basis_must_hold:                       # optional; for a licence based on another one
+    eu.easa.part-fcl: rating.eu.easa.part-fcl.nightRating
   aircraft_requires: faaTailwheel        # optional; or aircraft_does_not_require
   reference_class:                       # optional
     category: aeroplane
@@ -48,7 +51,10 @@ applies_to:
 ```
 
 A lapsed record still counts as held: a pilot whose medical expired needs to see that, not have
-the row disappear. `aircraft_requires` and `aircraft_does_not_require` name an
+the row disappear. `also_held_record` hides a rule about a privilege the pilot does not have.
+`basis_must_hold` does the same where a licence was issued on the basis of another authority's and
+takes on its limitations (§61.75(e)(3)); it asks nothing of a licence that stands on its own.
+`aircraft_requires` and `aircraft_does_not_require` name an
 `AircraftQualification` and are checked against the aircraft the pilot is asking about.
 `reference_class` replaces that aircraft for `aircraft_match` conditions, for a rule about a
 class rather than about a particular aeroplane (a class-rating revalidation).

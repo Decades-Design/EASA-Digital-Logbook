@@ -8,8 +8,8 @@ import 'currency_rule_loader.dart';
 import 'held_record.dart';
 import 'rule_window.dart';
 
-/// The rules in force on [asOf] that concern a pilot holding [heldRecords],
-/// asking about [referenceAircraft] — each rule's own `applies_to` decides.
+/// The rules in force on [asOf] that concern a pilot holding [heldRecords]
+/// under [licences], asking about [referenceAircraft] — each rule's own `applies_to` decides.
 ///
 /// A lapsed record still selects its rules: the pilot needs to see "medical
 /// expired", not have the row vanish.
@@ -19,26 +19,37 @@ import 'rule_window.dart';
 /// and refuses rather than guessing one.
 List<CurrencyRule> applicableRules({
   required CurrencyRuleLoader loader,
+  required List<Licence> licences,
   required List<HeldRecord> heldRecords,
   required Aircraft? referenceAircraft,
   required CalendarDate asOf,
 }) => [
   for (final rule in loader.allInForce(asOf))
-    if (_applies(rule, heldRecords, referenceAircraft) &&
+    if (_applies(rule, licences, heldRecords, referenceAircraft) &&
         _anchorsResolve(rule.requirement, heldRecords))
       rule,
 ];
 
-bool _applies(CurrencyRule rule, List<HeldRecord> held, Aircraft? aircraft) {
+bool _applies(
+  CurrencyRule rule,
+  List<Licence> licences,
+  List<HeldRecord> held,
+  Aircraft? aircraft,
+) {
   final appliesTo = rule.appliesTo;
   if (appliesTo == null) return false;
 
-  final holds = held.any(
-    (record) => appliesTo.anyHeldRecord.any(
-      (kind) => record.kind == kind || record.kind.startsWith('$kind.'),
-    ),
-  );
-  if (!holds) return false;
+  bool holds(String kind) =>
+      held.any((r) => r.kind == kind || r.kind.startsWith('$kind.'));
+  if (!appliesTo.anyHeldRecord.any(holds)) return false;
+  final also = appliesTo.alsoHeldRecord;
+  if (also != null && !holds(also)) return false;
+
+  for (final licence in licences) {
+    if (licence.jurisdictionId != rule.jurisdictionId) continue;
+    final needed = appliesTo.basisMustHold[licence.basedOnJurisdictionId];
+    if (needed != null && !holds(needed)) return false;
+  }
 
   final required =
       aircraft?.requiredQualifications[rule.jurisdictionId] ?? const {};

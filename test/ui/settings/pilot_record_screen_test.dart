@@ -321,6 +321,42 @@ void main() {
     expect((await HeldRatingRepository(db).findAll()).single.designator, 'BIR');
   });
 
+  testWidgets('a night rating is added to an EASA licence with no expiry, and '
+      'is not offered on an FAA one', (tester) async {
+    final db = await pumpScreen(tester);
+    await addLicence(tester, 'EASA Part-FCL');
+    await addLicence(tester, 'FAA Part 61', basedOn: 'EASA Part-FCL');
+
+    await tester.tap(
+      inLicence('eu.easa.part-fcl', find.text('+ Add a rating')),
+    );
+    await tester.pumpAndSettle();
+    await choose(tester, 'Kind', 'Night rating');
+    expect(field('Expires'), findsNothing);
+    await tester.enterText(field('Issued'), '10012025');
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+    await tester.pumpAndSettle();
+    expect(await HeldRatingRepository(db).findAll(), const [
+      HeldRating(
+        kind: HeldRatingKind.nightRating,
+        designator: 'Night',
+        jurisdictionId: 'eu.easa.part-fcl',
+        issueDate: CalendarDate(2025, 1, 10),
+      ),
+    ]);
+
+    await tester.tap(inLicence('us.faa.part61', find.text('+ Add a rating')));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byWidgetPredicate((w) => w is NeuMenuField && w.label == 'Kind'),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Instrument rating'), findsWidgets);
+    expect(find.text('Night rating'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a medical dated in the future is refused with the reason, typed '
       'or picked, while an expiry date may be in the future', (tester) async {
     final db = await pumpScreen(tester);

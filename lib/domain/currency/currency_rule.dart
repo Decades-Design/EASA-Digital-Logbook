@@ -63,6 +63,14 @@ abstract class RuleApplicability with _$RuleApplicability {
     /// is enough.
     required List<String> anyHeldRecord,
 
+    /// Must be held as well as one of [anyHeldRecord], in the same form.
+    String? alsoHeldRecord,
+
+    /// For a licence based on another authority's: by that authority's
+    /// jurisdiction id, what the licence it is based on must have. A basis
+    /// not named here, or none at all, asks for nothing.
+    @Default(<String, String>{}) Map<String, String> basisMustHold,
+
     /// Only for an aircraft requiring this qualification under the rule's
     /// own jurisdiction (§61.57(a)(1)(ii)'s tailwheel variant).
     AircraftQualification? aircraftRequires,

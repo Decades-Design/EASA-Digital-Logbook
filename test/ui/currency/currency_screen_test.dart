@@ -12,6 +12,7 @@ import 'package:easa_digital_log/domain/model/flight.dart';
 import 'package:easa_digital_log/domain/model/incomplete_flight.dart';
 import 'package:easa_digital_log/domain/model/utc_instant.dart';
 import 'package:easa_digital_log/domain/pilot_record/held_rating.dart';
+import 'package:easa_digital_log/domain/pilot_record/licence.dart';
 import 'package:easa_digital_log/ui/currency/currency_screen.dart';
 import 'package:easa_digital_log/ui/logbook/flight_detail_screen.dart';
 import 'package:easa_digital_log/ui/providers/currency_providers.dart';
@@ -199,7 +200,10 @@ void main() {
           UtcInstant.fromDateTime(DateTime.now().toUtc()),
         );
         await PilotProfileRepository(db).save(samplePilotProfile);
-        await LicenceRepository(db).save(sampleLicences.last);
+        await LicenceRepository(db).save(
+          // Not one based on an EASA licence, which follows its night rating.
+          const Licence(jurisdictionId: 'us.faa.part61'),
+        );
         await HeldRatingRepository(db).upsert(
           HeldRating(
             jurisdictionId: 'us.faa.part61',

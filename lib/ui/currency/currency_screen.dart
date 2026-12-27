@@ -232,6 +232,7 @@ class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
         ratings: ratings,
         rules: applicableRules(
           loader: loader,
+          licences: licences,
           heldRecords: heldRecords,
           referenceAircraft: referenceAircraft,
           asOf: _today,
