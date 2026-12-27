@@ -2,6 +2,7 @@ import '../../domain/model/calendar_date.dart';
 import '../../domain/model/flight.dart';
 import '../../domain/model/incomplete_flight.dart';
 import '../../domain/model/pilot_capacity.dart';
+import '../../domain/model/simulator_session.dart';
 import '../../domain/model/utc_instant.dart';
 import '../../domain/repository/flight_read_repository.dart';
 
@@ -18,14 +19,18 @@ enum LogbookScope {
   /// repository's "draft", a complete flight that is not exported yet
   /// (CLAUDE.md rule 4): on screen that is an accepted one, tagged as not
   /// exported.
-  drafts('Drafts');
+  drafts('Drafts'),
+
+  /// Simulator sessions only. Offered once there is one.
+  simulator('Simulator');
 
   const LogbookScope(this.label);
 
   final String label;
 
-  bool get includesAccepted => this != drafts;
-  bool get includesDrafts => this != accepted;
+  bool get includesAccepted => this == all || this == accepted;
+  bool get includesDrafts => this == all || this == drafts;
+  bool get includesSessions => includesAccepted || this == simulator;
 }
 
 /// The Logbook screen's combined filter state (#64): every structured
@@ -164,6 +169,45 @@ class LogbookFilter {
     remarks: flight.remarks,
     otherPilotName: flight.otherPilotName,
   );
+
+  /// As [matches], for a simulator session. It has no registration, capacity,
+  /// flight plan or night, so a filter on one of those leaves it out.
+  bool matchesSession(SimulatorSession session) {
+    if (aircraftLabel != null ||
+        capacity != null ||
+        ifrFlightPlanFiled != null ||
+        hasNightFlying != null) {
+      return false;
+    }
+    final date = session.date;
+    if ((from != null && date < from!) || (to != null && date > to!)) {
+      return false;
+    }
+    final aerodromes = [
+      for (final approach in session.approaches)
+        approach.aerodromeIcao.toUpperCase(),
+    ];
+    if (aerodromeIdentifier != null &&
+        !aerodromes.contains(aerodromeIdentifier!.toUpperCase())) {
+      return false;
+    }
+    final device = session.device;
+    final haystack = [
+      'simulator',
+      device.name,
+      device.operator,
+      device.location,
+      device.represents.name,
+      device.represents.icaoTypeDesignator,
+      device.represents.typeRatingDesignator,
+      for (final held in device.qualifications.values) held.identifier,
+      session.supervisor?.name,
+      session.otherPilotName,
+      session.remarks,
+      ...aerodromes,
+    ].whereType<String>().join(' ').toLowerCase();
+    return haystack.contains(searchText.trim().toLowerCase());
+  }
 
   bool _matches({
     required String registration,

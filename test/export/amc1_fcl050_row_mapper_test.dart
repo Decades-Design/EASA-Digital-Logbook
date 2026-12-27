@@ -6,12 +6,16 @@ import 'package:easa_digital_log/domain/jurisdiction/jurisdiction_registry.dart'
 import 'package:easa_digital_log/domain/model/aerodrome_directory.dart';
 import 'package:easa_digital_log/domain/primitives/default_primitives.dart';
 import 'package:easa_digital_log/domain/projection/jurisdiction_projection.dart';
+import 'package:easa_digital_log/domain/model/simulator_session.dart';
+import 'package:easa_digital_log/export/amc1_fcl050_layout.dart';
+import 'package:easa_digital_log/export/amc1_fcl050_row.dart';
 import 'package:easa_digital_log/export/amc1_fcl050_row_mapper.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../fixtures/decoders/aircraft_fixture.dart';
 import '../fixtures/decoders/flight_fixture.dart';
 import '../fixtures/decoders/pilot_capacity_fixture.dart';
+import '../support/sample_sessions.dart';
 
 /// Exercises `buildAmc1Fcl050Row` against the real shipped EASA profile
 /// (`assets/jurisdictions/eu.easa.part-fcl.yaml`) and real domain fixtures
@@ -191,5 +195,44 @@ void main() {
 
     expect(row.remarks, 'Skill test, SEP(land), passed. Calm day');
     expect(row.namesPic, 'E. Xaminer');
+  });
+
+  group('a simulator session', () {
+    test('fills in only group 11 and the remarks', () {
+      final row = buildAmc1Fcl050SessionRow(fullSession);
+      expect(amc1Fcl050PageOneCellValues(row), everyElement(isEmpty));
+      final [...flown, date, type, hours, minutes, remarks] =
+          amc1Fcl050PageTwoCellValues(row);
+      expect(flown, everyElement(isEmpty));
+      expect(
+        [date, type, hours, minutes],
+        ['02/05/26', 'Airbus A320 IT-1A', '04', '00'],
+      );
+      expect(
+        remarks,
+        'Proficiency check, A320/IR, passed. '
+        'Instrument rating proficiency check, A320/IR, passed. '
+        'Engine failures after take-off\n'
+        'Countersigned by E. Xaminer (IT.FCL.9)',
+      );
+    });
+
+    test('names an FNPT by its kind, and any other device by itself', () {
+      expect(
+        buildAmc1Fcl050SessionRow(plainSession).fstdType,
+        'FNPT II IT-123',
+      );
+      expect(
+        buildAmc1Fcl050SessionRow(
+          plainSession.copyWith(
+            role: SessionRole.instructor,
+            device: genericTrainer.copyWith(qualifications: const {}),
+          ),
+        ),
+        isA<Amc1Fcl050Row>()
+            .having((r) => r.fstdType, 'type', 'ALSIM AL250')
+            .having((r) => r.remarks, 'remarks', 'As instructor'),
+      );
+    });
   });
 }

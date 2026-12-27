@@ -161,8 +161,8 @@ void main() {
     },
   );
 
-  test('page two totals values print a summed HH:MM per column, blank for '
-      'FSTD (no data model yet) and no remarks column', () {
+  test('page two totals values print a summed HH:MM per column, and no '
+      'remarks column', () {
     final totals = Amc1Fcl050Totals.fromRows([rowA, rowB]);
 
     expect(amc1Fcl050PageTwoTotalsValues(totals), [
@@ -173,7 +173,7 @@ void main() {
       '00', '00', // DUAL hh/mm
       '00', '00', // INSTRUCTOR hh/mm
       '', '', // FSTD date, type
-      '', '', // FSTD total time hh/mm
+      '00', '00', // FSTD total time hh/mm
     ]);
   });
 }

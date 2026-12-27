@@ -267,6 +267,13 @@ class AppDatabase extends _$AppDatabase {
         await m.createTable(simulatorSessionsTable);
         await m.createTable(simulatorSessionRevisionsTable);
       }
+      // And the simulator time of a paper logbook, null where never asked.
+      if (from >= 16 && from < 20) {
+        await m.addColumn(
+          startingTotalsTable,
+          startingTotalsTable.simulatorMinutes,
+        );
+      }
     },
     beforeOpen: (details) async {
       await customStatement('PRAGMA foreign_keys = ON');

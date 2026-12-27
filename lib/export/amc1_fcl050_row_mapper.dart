@@ -1,8 +1,11 @@
 import '../domain/model/aircraft.dart';
+import '../domain/model/calendar_date.dart';
 import '../domain/model/countersignature.dart';
 import '../domain/model/flight.dart';
 import '../domain/model/flight_duration.dart';
 import '../domain/model/flight_times.dart';
+import '../domain/model/fstd.dart';
+import '../domain/model/simulator_session.dart';
 import '../domain/model/utc_instant.dart';
 import '../domain/projection/projection.dart';
 import '../domain/projection/projection_result.dart';
@@ -13,11 +16,9 @@ String _twoDigits(int value) => value.toString().padLeft(2, '0');
 /// `dd/mm/yy` per the sheet's own group 1 sub-heading — not this app's
 /// usual ISO formatting, since that is a display convention the printed
 /// template itself specifies.
-String _formatDate(UtcInstant instant) {
-  final utc = instant.asUtcDateTime;
-  return '${_twoDigits(utc.day)}/${_twoDigits(utc.month)}/'
-      '${_twoDigits(utc.year % 100)}';
-}
+String _formatDate(CalendarDate date) =>
+    '${_twoDigits(date.day)}/${_twoDigits(date.month)}/'
+    '${_twoDigits(date.year % 100)}';
 
 String _formatTime(UtcInstant instant) {
   final utc = instant.asUtcDateTime;
@@ -58,18 +59,24 @@ const Map<AlternativeComplianceEvent, String> _assessmentLabels = {
 
 /// Group 12, `AMC1 FCL.050(i)(10)`: tests, checks and refresher training are
 /// always entered there, ahead of whatever the pilot wrote.
-String _remarks(Flight flight) {
-  final result = switch (flight.assessmentResult) {
+String _remarks({
+  required Set<AlternativeComplianceEvent> events,
+  required AssessmentResult? assessmentResult,
+  required String? assessedRating,
+  required String remarks,
+  String? role,
+}) {
+  final result = switch (assessmentResult) {
     AssessmentResult.passed => 'passed',
     AssessmentResult.partiallyPassed => 'partially passed',
     AssessmentResult.failed => 'failed',
     null => null,
   };
   return [
+    ?role,
     for (final MapEntry(key: event, value: label) in _assessmentLabels.entries)
-      if (flight.alternativeComplianceEvents.contains(event))
-        [label, ?flight.assessedRating, ?result].join(', '),
-    if (flight.remarks.isNotEmpty) flight.remarks,
+      if (events.contains(event)) [label, ?assessedRating, ?result].join(', '),
+    if (remarks.isNotEmpty) remarks,
   ].join('. ');
 }
 
@@ -114,7 +121,7 @@ Amc1Fcl050Row buildAmc1Fcl050Row({
   final route = flight.route;
 
   return Amc1Fcl050Row(
-    date: _formatDate(flight.offBlocks),
+    date: _formatDate(CalendarDate.fromUtcInstant(flight.offBlocks)),
     departurePlace: route.isNotEmpty ? route.first : '',
     departureTime: _formatTime(flight.offBlocks),
     arrivalPlace: route.length > 1 ? route.last : '',
@@ -141,6 +148,54 @@ Amc1Fcl050Row buildAmc1Fcl050Row({
     pilotFunctionCoPilot: _quantity(result, 'copilot'),
     pilotFunctionDual: _quantity(result, 'dual'),
     pilotFunctionInstructor: _quantity(result, 'instructor'),
-    remarks: _remarks(flight),
+    remarks: _remarks(
+      events: flight.alternativeComplianceEvents,
+      assessmentResult: flight.assessmentResult,
+      assessedRating: flight.assessedRating,
+      remarks: flight.remarks,
+    ),
+  );
+}
+
+/// The devices `AMC1 FCL.050(i)(9)(i)` enters by their own kind.
+const _namedByKind = {
+  FstdQualificationLevel.flightNavigationProceduresTrainerLevel1: 'FNPT I',
+  FstdQualificationLevel.flightNavigationProceduresTrainerLevel2: 'FNPT II',
+  FstdQualificationLevel.flightNavigationProceduresTrainerLevel2Mcc:
+      'FNPT II MCC',
+  FstdQualificationLevel.flightNavigationProceduresTrainerLevel3: 'FNPT III',
+  FstdQualificationLevel.flightNavigationProceduresTrainerLevel3Mcc:
+      'FNPT III MCC',
+};
+
+/// Maps a simulator session to its printed row. Group 11's type is the
+/// aircraft and the device's qualification number, `AMC1 FCL.050(i)(9)(i)`.
+Amc1Fcl050Row buildAmc1Fcl050SessionRow(SimulatorSession session) {
+  final Fstd(:name, :represents, :qualifications) = session.device;
+  final held = qualifications['eu.easa.part-fcl'];
+  final aircraft = [
+    represents.name,
+    represents.icaoTypeDesignator ?? '',
+    name,
+  ].firstWhere((text) => text.isNotEmpty, orElse: () => '');
+  return Amc1Fcl050Row.fstdSession(
+    fstdDate: _formatDate(session.date),
+    fstdType: [
+      _namedByKind[held?.level] ?? aircraft,
+      ?held?.identifier,
+    ].join(' '),
+    fstdTime: session.totalTime,
+    remarks: _remarks(
+      role: switch (session.role) {
+        SessionRole.pilot => null,
+        SessionRole.instructor => 'As instructor',
+        SessionRole.examiner => 'As examiner',
+      },
+      events: session.alternativeComplianceEvents,
+      assessmentResult: session.assessmentResult,
+      assessedRating: session.assessedRating,
+      remarks: session.remarks,
+    ),
+    countersignature: _countersignatureLine(session.countersignature),
   );
 }

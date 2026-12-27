@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../domain/model/flight_duration.dart';
 import '../../domain/model/flight_times.dart';
 import '../../domain/repository/flight_read_repository.dart';
+import '../../domain/repository/simulator_session_repository.dart';
 import '../entry/duplicate_flight_action.dart';
 import '../entry/fleet.dart';
 import '../entry/missing_facts_label.dart';
@@ -13,7 +14,10 @@ import '../providers/aircraft_providers.dart';
 import '../providers/flight_records_providers.dart';
 import '../providers/jurisdiction_projection_providers.dart';
 import '../providers/jurisdiction_providers.dart';
+import '../providers/simulator_session_providers.dart';
 import '../settings/pilot_record_screen.dart';
+import '../simulator/session_display.dart';
+import '../simulator/simulator_session_detail_screen.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
 import '../widgets/large_title_scaffold.dart';
@@ -140,6 +144,19 @@ class _LogbookScreenState extends ConsumerState<LogbookScreen> {
       );
     }
 
+    final allSessions =
+        ref.watch(simulatorSessionsProvider).value ??
+        const <SimulatorSessionRecord>[];
+    // The last session may have been deleted while only sessions were shown.
+    if (allSessions.isEmpty && _scope == LogbookScope.simulator) {
+      _scope = LogbookScope.all;
+    }
+    final sessions = [
+      if (_scope.includesSessions)
+        for (final record in allSessions)
+          if (_filter.matchesSession(record.session)) record,
+    ];
+
     // `committedAsync` is already SQL-narrowed by `_filter.toFlightQuery()`
     // (date range, aircraft, aerodrome, capacity); `.matches` is the single
     // source of truth (see its own dartdoc) applied uniformly on top —
@@ -161,7 +178,9 @@ class _LogbookScreenState extends ConsumerState<LogbookScreen> {
     ];
     final count = drafts.length + committed.length + incomplete.length;
 
-    if (count == 0 && _scope == LogbookScope.all && _filter.isEmpty) {
+    if (count + sessions.length == 0 &&
+        _scope == LogbookScope.all &&
+        _filter.isEmpty) {
       return const Scaffold(
         body: Column(
           children: [
@@ -183,6 +202,7 @@ class _LogbookScreenState extends ConsumerState<LogbookScreen> {
       drafts,
       committed,
       incompleteFlights: incomplete,
+      sessions: sessions,
       projections: projections,
     );
     final totalTime = FlightDuration.sum([
@@ -201,6 +221,13 @@ class _LogbookScreenState extends ConsumerState<LogbookScreen> {
             flightCount: count,
             totalTime: Duration(minutes: totalTime.inMinutes),
             filtered: !_filter.isEmpty,
+            sessionsOnly: _scope == LogbookScope.simulator,
+            sessionCount: sessions.length,
+            simulatorTime: Duration(
+              minutes: FlightDuration.sum([
+                for (final record in sessions) record.session.totalTime,
+              ]).inMinutes,
+            ),
           ),
           Expanded(
             child: CustomScrollView(
@@ -218,7 +245,9 @@ class _LogbookScreenState extends ConsumerState<LogbookScreen> {
                       value: _scope,
                       options: {
                         for (final scope in LogbookScope.values)
-                          scope: scope.label,
+                          if (scope != LogbookScope.simulator ||
+                              allSessions.isNotEmpty)
+                            scope: scope.label,
                       },
                       onChanged: (scope) => setState(() => _scope = scope),
                       expand: true,
@@ -251,7 +280,9 @@ class _LogbookScreenState extends ConsumerState<LogbookScreen> {
                         child: Text(
                           switch (_scope) {
                             _ when !_filter.isEmpty =>
-                              'No flights match these filters.',
+                              _scope == LogbookScope.simulator
+                                  ? 'No sessions match these filters.'
+                                  : 'No flights match these filters.',
                             LogbookScope.accepted => 'No accepted flights yet.',
                             _ => 'No drafts. Nothing needs information.',
                           },
@@ -290,6 +321,18 @@ class _LogbookScreenState extends ConsumerState<LogbookScreen> {
                               ],
                               child: _IncompleteRow(record: record),
                             ),
+                            SessionRowView(:final record) => _SlidingRow(
+                              key: ValueKey(record.id),
+                              id: record.id,
+                              openRow: _openRow,
+                              actions: [
+                                _deleteAction(
+                                  context,
+                                  () => deleteSession(context, record.id),
+                                ),
+                              ],
+                              child: _SessionRow(record: record),
+                            ),
                           },
                     ),
                   ),
@@ -312,7 +355,16 @@ class _LogbookHeader extends StatelessWidget {
     required this.flightCount,
     required this.totalTime,
     required this.filtered,
+    required this.sessionsOnly,
+    required this.sessionCount,
+    required this.simulatorTime,
   });
+
+  /// Whether the list holds simulator sessions alone, so that they are what
+  /// the header counts. Otherwise it counts flights alone.
+  final bool sessionsOnly;
+  final int sessionCount;
+  final Duration simulatorTime;
 
   final int flightCount;
   final Duration totalTime;
@@ -330,21 +382,28 @@ class _LogbookHeader extends StatelessWidget {
       size: 14,
       weight: FontWeight.w600,
     );
+    final count = sessionsOnly ? sessionCount : flightCount;
+    final noun = sessionsOnly ? 'session' : 'flight';
     return TabHeader(
       title: 'Logbook',
       trailing: Text.rich(
         TextSpan(
           children: [
-            TextSpan(text: '$flightCount', style: figure),
+            TextSpan(text: '$count', style: figure),
             TextSpan(
-              text: switch (flightCount) {
+              text: switch (count) {
                 _ when filtered => ' matching · ',
-                1 => ' flight · ',
-                _ => ' flights · ',
+                1 => ' $noun · ',
+                _ => ' ${noun}s · ',
               },
               style: AppMonoText.value(context.inkTiers.muted, size: 11.5),
             ),
-            TextSpan(text: formatHoursMinutes(totalTime), style: figure),
+            TextSpan(
+              text: formatHoursMinutes(
+                sessionsOnly ? simulatorTime : totalTime,
+              ),
+              style: figure,
+            ),
           ],
         ),
       ),
@@ -688,7 +747,14 @@ class _MonthHeader extends StatelessWidget {
     month.label,
     padding: const EdgeInsets.fromLTRB(24, 20, 24, 11),
     trailing: Text(
-      '${month.runningCount} · ${formatHoursMinutes(month.runningTotal)}',
+      [
+        if (month.runningCount > 0) ...[
+          '${month.runningCount}',
+          formatHoursMinutes(month.runningTotal),
+        ],
+        if (month.simulatorTotal > Duration.zero)
+          'sim ${formatHoursMinutes(month.simulatorTotal)}',
+      ].join(' · '),
       style: AppMonoText.value(context.inkTiers.muted, size: 11.5),
     ),
   );
@@ -1100,6 +1166,101 @@ class _IncompleteRow extends ConsumerWidget {
               color: ink.muted,
               height: 1.15,
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A simulator session. Its time is labelled as such, because it is not part of
+/// the flight time above it.
+class _SessionRow extends StatelessWidget {
+  const _SessionRow({required this.record});
+
+  final SimulatorSessionRecord record;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final ink = context.inkTiers;
+    final session = record.session;
+    final unsigned = isSessionUnsigned(session);
+    final (day, month) = dayAndMonth(session.date);
+    final title = sessionTitle(session);
+
+    return NeuCard(
+      radius: 18,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+      onTap: () => Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => SimulatorSessionDetailScreen(record: record),
+        ),
+      ),
+      child: Row(
+        children: [
+          _DateColumn(day: day, monthAbbrev: month),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 7,
+                  runSpacing: 5,
+                  children: [
+                    Text(
+                      title,
+                      style: AppMonoText.value(
+                        theme.colorScheme.onSurface,
+                        size: 14.5,
+                        weight: FontWeight.w600,
+                      ),
+                    ),
+                    if (record.isDraft)
+                      const _RowBadge(badge: FlightRowBadge.notExported),
+                    if (unsigned)
+                      const _RowBadge(badge: FlightRowBadge.unsigned),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  [
+                    if (title != session.device.name) session.device.name,
+                    sessionRoleLabel(session.role),
+                    if (session.remarks.isNotEmpty) session.remarks,
+                  ].join(' · '),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: ink.muted,
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                session.totalTime.text,
+                style: AppMonoText.value(
+                  ink.muted,
+                  size: 16,
+                  weight: FontWeight.w600,
+                ),
+              ),
+              Text(
+                'SIMULATOR',
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: ink.muted,
+                  height: 1.15,
+                ),
+              ),
+            ],
           ),
         ],
       ),

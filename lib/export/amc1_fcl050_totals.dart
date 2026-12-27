@@ -23,6 +23,7 @@ class Amc1Fcl050Totals {
     required this.pilotFunctionCoPilot,
     required this.pilotFunctionDual,
     required this.pilotFunctionInstructor,
+    required this.fstdTime,
   });
 
   static const zero = Amc1Fcl050Totals(
@@ -38,6 +39,7 @@ class Amc1Fcl050Totals {
     pilotFunctionCoPilot: FlightDuration.zero,
     pilotFunctionDual: FlightDuration.zero,
     pilotFunctionInstructor: FlightDuration.zero,
+    fstdTime: FlightDuration.zero,
   );
 
   /// Sums every summable field across [rows]. [zero] for an empty list.
@@ -72,6 +74,7 @@ class Amc1Fcl050Totals {
     pilotFunctionInstructor: FlightDuration.sum(
       rows.map((row) => row.pilotFunctionInstructor),
     ),
+    fstdTime: FlightDuration.sum(rows.map((row) => row.fstdTime)),
   );
 
   final FlightDuration singlePilotSingleEngine;
@@ -86,6 +89,9 @@ class Amc1Fcl050Totals {
   final FlightDuration pilotFunctionCoPilot;
   final FlightDuration pilotFunctionDual;
   final FlightDuration pilotFunctionInstructor;
+
+  /// Group 11. Never part of [totalTimeOfFlight].
+  final FlightDuration fstdTime;
 
   /// Combines two totals field by field — used to accumulate a running
   /// "brought forward" figure across spreads (#77) without re-summing
@@ -106,6 +112,7 @@ class Amc1Fcl050Totals {
     pilotFunctionDual: pilotFunctionDual + other.pilotFunctionDual,
     pilotFunctionInstructor:
         pilotFunctionInstructor + other.pilotFunctionInstructor,
+    fstdTime: fstdTime + other.fstdTime,
   );
 }
 
@@ -147,8 +154,7 @@ List<String> amc1Fcl050PageOneTotalsValues(Amc1Fcl050Totals totals) => [
   totals.landingsNight.toString(),
 ];
 
-/// Groups 9–12's totals — see [amc1Fcl050PageOneTotalsValues]. FSTD
-/// session is always blank (no FSTD data model exists yet — #28); this
+/// Groups 9–12's totals — see [amc1Fcl050PageOneTotalsValues]. This
 /// list has no remarks entry, since the totals band's remarks column
 /// carries the certification block instead of a sixteenth total.
 List<String> amc1Fcl050PageTwoTotalsValues(Amc1Fcl050Totals totals) => [
@@ -159,7 +165,7 @@ List<String> amc1Fcl050PageTwoTotalsValues(Amc1Fcl050Totals totals) => [
   ..._totalDurationParts(totals.pilotFunctionDual),
   ..._totalDurationParts(totals.pilotFunctionInstructor),
   '', '', // FSTD date, type
-  '', '', // FSTD total time of session, hours/minutes
+  ..._totalDurationParts(totals.fstdTime),
 ];
 
 const _easa = 'eu.easa.part-fcl';
@@ -183,11 +189,17 @@ Amc1Fcl050Totals amc1Fcl050StartingTotals(StartingTotals starting) {
     pilotFunctionCoPilot: figure('copilot'),
     pilotFunctionDual: figure('dual'),
     pilotFunctionInstructor: figure('instructor'),
+    fstdTime: starting.simulatorTime ?? FlightDuration.zero,
   );
 }
 
 /// The sheet's columns that [starting] has no figure for, in printed order.
-List<String> amc1Fcl050MissingStartingFigures(StartingTotals starting) {
+/// Simulator time is named only when the app [hasSessions]: most pilots have
+/// none, and would be warned about a column they never use.
+List<String> amc1Fcl050MissingStartingFigures(
+  StartingTotals starting, {
+  bool hasSessions = false,
+}) {
   bool missing(String quantity) => starting.figure(_easa, quantity) == null;
   return [
     if (missing('singlePilotSingleEngine')) 'single-engine',
@@ -201,6 +213,7 @@ List<String> amc1Fcl050MissingStartingFigures(StartingTotals starting) {
     if (missing('copilot')) 'co-pilot',
     if (missing('dual')) 'dual',
     if (missing('instructor')) 'instructor',
+    if (hasSessions && starting.simulatorTime == null) 'simulator time',
   ];
 }
 

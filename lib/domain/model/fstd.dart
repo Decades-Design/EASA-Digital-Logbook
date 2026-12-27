@@ -32,7 +32,8 @@ abstract class Fstd with _$Fstd {
 
     /// How each authority has qualified the device, keyed by jurisdiction
     /// profile id like `Aircraft.requiredQualifications`. A missing key means
-    /// it is not qualified there, and gives no credit under that authority.
+    /// nobody was asked, as for a licence added after the session, and is as
+    /// unconfirmed as an entry with every field null.
     ///
     /// Per authority because one device is often qualified by two, at levels
     /// from different ladders: an EASA FNPT II may be an FAA AATD.
@@ -54,6 +55,10 @@ abstract class Fstd with _$Fstd {
 @freezed
 abstract class FstdQualification with _$FstdQualification {
   const factory FstdQualification({
+    /// False when the pilot said the authority has not qualified the device,
+    /// which then gives no credit under it.
+    @Default(true) bool qualified,
+
     /// Null where unknown, and for a device certified under CS-FSTD Issue 1,
     /// which has a [capabilitySignature] and no level.
     FstdQualificationLevel? level,

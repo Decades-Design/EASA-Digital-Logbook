@@ -18,12 +18,14 @@ Future<String?> showCommittedEditDialog(
   BuildContext context, {
   required List<FlightFieldChange> changes,
   required bool showFirstTimeExplanation,
+  String entry = 'flight',
 }) {
   return showDialog<String>(
     context: context,
     builder: (context) => _CommittedEditDialog(
       changes: changes,
       showFirstTimeExplanation: showFirstTimeExplanation,
+      entry: entry,
     ),
   );
 }
@@ -32,10 +34,14 @@ class _CommittedEditDialog extends StatefulWidget {
   const _CommittedEditDialog({
     required this.changes,
     required this.showFirstTimeExplanation,
+    required this.entry,
   });
 
   final List<FlightFieldChange> changes;
   final bool showFirstTimeExplanation;
+
+  /// What the pilot calls it: "flight" or "session".
+  final String entry;
 
   @override
   State<_CommittedEditDialog> createState() => _CommittedEditDialogState();
@@ -56,7 +62,7 @@ class _CommittedEditDialogState extends State<_CommittedEditDialog> {
     final ink = context.inkTiers;
 
     return AlertDialog(
-      title: const Text('Save changes to this flight?'),
+      title: Text('Save changes to this ${widget.entry}?'),
       content: SingleChildScrollView(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -64,7 +70,7 @@ class _CommittedEditDialogState extends State<_CommittedEditDialog> {
           children: [
             if (widget.showFirstTimeExplanation) ...[
               NeuNote(
-                'This flight has already been exported, so — unlike one '
+                'This ${widget.entry} has already been exported, so — unlike one '
                 'that has not — the previous version is kept rather than '
                 'overwritten: editing it appends a dated revision to its '
                 'history instead.',
@@ -82,7 +88,8 @@ class _CommittedEditDialogState extends State<_CommittedEditDialog> {
                 style: theme.textTheme.bodyMedium?.copyWith(color: ink.muted),
               )
             else
-              for (final change in widget.changes) _ChangeRow(change: change),
+              for (final change in widget.changes)
+                FieldChangeRow(change: change),
             const SizedBox(height: 16),
             NeuTextField(
               label: 'Reason (optional)',
@@ -108,8 +115,9 @@ class _CommittedEditDialogState extends State<_CommittedEditDialog> {
   }
 }
 
-class _ChangeRow extends StatelessWidget {
-  const _ChangeRow({required this.change});
+/// One changed field: its old value struck through, then the new one.
+class FieldChangeRow extends StatelessWidget {
+  const FieldChangeRow({super.key, required this.change});
 
   final FlightFieldChange change;
 

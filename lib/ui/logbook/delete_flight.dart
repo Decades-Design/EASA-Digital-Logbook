@@ -4,7 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../domain/repository/flight_read_repository.dart';
 import '../providers/flight_records_providers.dart';
 import '../providers/repository_providers.dart';
+import '../providers/simulator_session_providers.dart';
+import '../simulator/session_display.dart';
 import '../widgets/date_format.dart';
+import '../widgets/duration_text.dart';
 import 'incomplete_flights.dart';
 
 /// Asks, then deletes [record]. One never exported is removed for good; an
@@ -81,6 +84,43 @@ Future<bool> restoreFlight(BuildContext context, String flightId) async {
   return true;
 }
 
+/// As [deleteFlight], for a simulator session.
+Future<bool> deleteSession(BuildContext context, String id) async {
+  final container = ProviderScope.containerOf(context, listen: false);
+  final repository = container.read(simulatorSessionRepositoryProvider);
+  final record = await repository.find(id);
+  if (record == null || !context.mounted) return false;
+  final session = record.session;
+  final reason = await showDialog<String>(
+    context: context,
+    builder: (_) => _DeleteFlightDialog(
+      entry: 'session',
+      summary:
+          '${context.dateFormat.format(session.date)} · '
+          '${sessionTitle(session)} · ${session.totalTime.text}',
+      exported: !record.isDraft,
+    ),
+  );
+  if (reason == null) return false;
+  await repository.remove(id, reason: reason.isEmpty ? null : reason);
+  container.invalidate(sessionRevisionsProvider(id));
+  return true;
+}
+
+/// Asks, then restores a deleted session.
+Future<void> restoreSession(BuildContext context, String id) async {
+  final container = ProviderScope.containerOf(context, listen: false);
+  final confirmed = await _confirm(
+    context,
+    title: 'Restore this session?',
+    message: 'It reappears in the logbook and in your simulator time.',
+    action: 'Restore',
+  );
+  if (!confirmed) return;
+  await container.read(simulatorSessionRepositoryProvider).restore(id);
+  container.invalidate(sessionRevisionsProvider(id));
+}
+
 Future<bool> _confirm(
   BuildContext context, {
   required String title,
@@ -108,10 +148,17 @@ Future<bool> _confirm(
 
 /// Pops with the reason given, which may be empty, or null when cancelled.
 class _DeleteFlightDialog extends StatefulWidget {
-  const _DeleteFlightDialog({required this.summary, required this.exported});
+  const _DeleteFlightDialog({
+    required this.summary,
+    required this.exported,
+    this.entry = 'flight',
+  });
 
   final String summary;
   final bool exported;
+
+  /// What the pilot calls it.
+  final String entry;
 
   @override
   State<_DeleteFlightDialog> createState() => _DeleteFlightDialogState();
@@ -131,7 +178,7 @@ class _DeleteFlightDialogState extends State<_DeleteFlightDialog> {
     final scheme = Theme.of(context).colorScheme;
     return AlertDialog(
       scrollable: true,
-      title: const Text('Delete this flight?'),
+      title: Text('Delete this ${widget.entry}?'),
       content: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -141,7 +188,7 @@ class _DeleteFlightDialogState extends State<_DeleteFlightDialog> {
             widget.exported
                 ? 'It leaves your logbook and every total. Because it has been '
                       'exported, a record of it is kept, and you can restore '
-                      'it from Deleted flights at the bottom of the Logbook. '
+                      'it from the deleted ones at the bottom of the Logbook. '
                       'PDFs you have already made still show it.'
                 : 'It has never been exported, so it is removed for good. '
                       'This cannot be undone.',

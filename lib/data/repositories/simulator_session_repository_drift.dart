@@ -25,6 +25,14 @@ class DriftSimulatorSessionRepository implements SimulatorSessionRepository {
       );
 
   @override
+  Stream<List<SimulatorSessionRecord>> watchRemoved() =>
+      (_db.select(_db.simulatorSessionsTable)
+            ..where((t) => t.tombstonedAt.isNotNull())
+            ..orderBy([(t) => OrderingTerm.desc(t.tombstonedAt)]))
+          .watch()
+          .map((rows) => [for (final row in rows) _fromRow(row)]);
+
+  @override
   Future<SimulatorSessionRecord?> find(String id) async {
     final row = await _select(id).getSingleOrNull();
     return row == null ? null : _fromRow(row);

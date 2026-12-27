@@ -28,6 +28,7 @@ import '../providers/aircraft_providers.dart';
 import '../providers/flight_records_providers.dart';
 import '../providers/jurisdiction_projection_providers.dart';
 import '../providers/repository_providers.dart';
+import '../simulator/simulator_session_screen.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
 import '../widgets/neu_field.dart';
@@ -817,6 +818,17 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
       if (!_snapshotValueEquals(current[i], _initialSnapshot[i])) changed++;
     }
     return changed;
+  }
+
+  /// Opened over this form rather than in its place, so that nothing already
+  /// typed here is lost. Closes this one too if it was still untouched.
+  Future<void> _logSessionInstead() async {
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => const SimulatorSessionScreen()),
+    );
+    if (saved == true && mounted && _changedFieldCount() == 0) {
+      Navigator.of(context).pop();
+    }
   }
 
   bool get _isEditingCommitted =>
@@ -1723,6 +1735,15 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
               child: ListView(
                 padding: const EdgeInsets.only(top: 4),
                 children: [
+                  if (completing == null &&
+                      editingRecord == null &&
+                      widget.duplicatingFrom == null)
+                    Center(
+                      child: TextButton(
+                        onPressed: _logSessionInstead,
+                        child: const Text('Log a simulator session instead'),
+                      ),
+                    ),
                   if (completing != null)
                     _MissingFactsCard(
                       missing: _stillMissing,

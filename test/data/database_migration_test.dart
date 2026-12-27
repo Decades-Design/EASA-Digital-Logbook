@@ -1,3 +1,6 @@
+import 'package:easa_digital_log/data/repositories/simulator_session_repository_drift.dart';
+import 'package:easa_digital_log/domain/totals/starting_totals.dart';
+import 'package:easa_digital_log/domain/model/flight_duration.dart';
 import 'dart:io';
 import 'package:easa_digital_log/domain/pilot_record/licence.dart';
 import 'package:easa_digital_log/data/repositories/holder_address_repository.dart';
@@ -17,6 +20,7 @@ import 'package:easa_digital_log/domain/pilot_record/pilot_profile.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart' as sqlite3;
+import '../support/sample_sessions.dart';
 
 /// The `medical_certificates` table's shape from v2, which created it, through
 /// v11. Every seed from v2 on needs it: the v12 step alters it.
@@ -823,9 +827,19 @@ void main() {
     );
   });
 
-  test('v16 to v18 adds the type of licence, left unanswered, and the night '
-      'time column of v17', () async {
+  test('v16 to v20 adds the type of licence, left unanswered, the night time '
+      'column of v17, and simulator sessions', () async {
     final current = AppDatabase(NativeDatabase(dbFile));
+    const paper = StartingTotals(
+      upTo: CalendarDate(2025, 1, 1),
+      totalTime: FlightDuration(6000),
+    );
+    await StartingTotalsRepository(current).save(paper);
+    await current.customStatement(
+      'ALTER TABLE starting_totals DROP COLUMN simulator_minutes',
+    );
+    await current.customStatement('DROP TABLE simulator_session_revisions');
+    await current.customStatement('DROP TABLE simulator_sessions');
     await LicenceRepository(current).save(
       const Licence(jurisdictionId: 'eu.easa.part-fcl', number: 'IT.FCL.1'),
     );
@@ -852,6 +866,13 @@ void main() {
     expect(await LicenceRepository(db).findAll(), const [migrated]);
     // Throws if the v17 step was skipped.
     await db.customSelect('SELECT recorded_night_minutes FROM flights').get();
+
+    // Nobody was asked for the simulator time on paper.
+    final totals = await StartingTotalsRepository(db).history();
+    expect(totals.single.totals, paper);
+    final sessions = DriftSimulatorSessionRepository(db);
+    final id = await sessions.create(plainSession);
+    expect((await sessions.find(id))!.session, plainSession);
 
     final answered = migrated.copyWith(level: LicenceLevel.ppl);
     await LicenceRepository(db).save(answered);

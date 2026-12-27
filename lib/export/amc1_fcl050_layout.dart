@@ -656,9 +656,7 @@ List<String> amc1Fcl050PageOneCellValues(Amc1Fcl050Row row) => [
 ];
 
 /// Groups 9–12's seventeen physical columns for one flight [row], as
-/// plain strings — see [amc1Fcl050PageOneCellValues]. Group 11 (FSTD
-/// session) is always blank, since [row] never carries FSTD data
-/// (`Amc1Fcl050Row`'s own dartdoc: no data model exists yet for #28).
+/// plain strings — see [amc1Fcl050PageOneCellValues].
 List<String> amc1Fcl050PageTwoCellValues(Amc1Fcl050Row row) => [
   ..._durationParts(row.operationalNight),
   ..._durationParts(row.operationalIfr),
@@ -666,9 +664,9 @@ List<String> amc1Fcl050PageTwoCellValues(Amc1Fcl050Row row) => [
   ..._durationParts(row.pilotFunctionCoPilot),
   ..._durationParts(row.pilotFunctionDual),
   ..._durationParts(row.pilotFunctionInstructor),
-  '', // FSTD date — no session data yet (#28).
-  '', // FSTD type.
-  '', '', // FSTD total time of session, hours/minutes.
+  row.fstdDate,
+  row.fstdType,
+  ..._durationParts(row.fstdTime),
   _remarksCellText(row),
 ];
 

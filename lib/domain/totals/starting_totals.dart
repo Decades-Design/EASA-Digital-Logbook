@@ -33,6 +33,9 @@ abstract class StartingTotals with _$StartingTotals {
     int? landingsNight,
     int? approaches,
 
+    /// Never part of [totalTime]: a simulator session is not a flight.
+    FlightDuration? simulatorTime,
+
     /// Jurisdiction id, then the name its projection gives the quantity. Kept
     /// apart per authority because the same career has, for example, one
     /// cross-country total under EASA rules and another under FAA rules.
@@ -47,5 +50,8 @@ abstract class StartingTotals with _$StartingTotals {
   /// Whether [flight] is one of those already added up here. Counting it again
   /// is what importing older flights later would otherwise do.
   bool covers(Flight flight) =>
-      CalendarDate.fromUtcInstant(flight.offBlocks) <= upTo;
+      coversDate(CalendarDate.fromUtcInstant(flight.offBlocks));
+
+  /// As [covers], for a simulator session, which has a date and no times.
+  bool coversDate(CalendarDate date) => date <= upTo;
 }

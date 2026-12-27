@@ -7,7 +7,7 @@ import 'counter_stepper.dart';
 import 'entry_section_label.dart';
 import 'entry_segmented_choice.dart';
 
-const _approachTypeLabels = {
+const approachTypeLabels = {
   ApproachType.ils: 'ILS',
   ApproachType.rnav: 'RNAV',
   ApproachType.gps: 'GPS',
@@ -66,7 +66,7 @@ class ApproachRow extends StatelessWidget {
             label: 'Approach',
             mono: true,
             value: approach.type,
-            options: _approachTypeLabels,
+            options: approachTypeLabels,
             onChanged: (type) {
               if (type != null) onTypeChanged(type);
             },

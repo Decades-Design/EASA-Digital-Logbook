@@ -58,4 +58,11 @@ List<Amc1Fcl050Row> amc1Fcl050GoldenRows() => [
     remarks: 'PICUS sector, multi-crew.',
     countersignature: 'Countersigned by K. Almqvist (SWE.ATPL.90233)',
   ),
+  const Amc1Fcl050Row.fstdSession(
+    fstdDate: '03/01/25',
+    fstdType: 'Airbus A320 EU-IT0123',
+    fstdTime: FlightDuration(240),
+    remarks: 'Proficiency check, A320/IR, passed.',
+    countersignature: 'Countersigned by E. Xaminer (IT.FCL.9)',
+  ),
 ];
