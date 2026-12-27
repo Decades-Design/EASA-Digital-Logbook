@@ -14,7 +14,7 @@ extension FlightTimes on Flight {
   /// departure to finally coming to rest. Always available —
   /// [Flight.offBlocks] and [Flight.onBlocks] are both required fields.
   FlightDuration get blockTime =>
-      FlightDuration(onBlocks.difference(offBlocks).inMinutes);
+      FlightDuration(onBlocks.minutesSince(offBlocks));
 
   /// Time actually airborne, from [Flight.takeoff] to [Flight.landing].
   ///
@@ -31,6 +31,6 @@ extension FlightTimes on Flight {
     if (start == null || end == null) {
       return null;
     }
-    return FlightDuration(end.difference(start).inMinutes);
+    return FlightDuration(end.minutesSince(start));
   }
 }

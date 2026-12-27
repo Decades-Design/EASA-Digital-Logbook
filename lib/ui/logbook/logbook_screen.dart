@@ -10,6 +10,7 @@ import '../entry/duplicate_flight_action.dart';
 import '../entry/fleet.dart';
 import '../entry/missing_facts_label.dart';
 import '../entry/new_flight_screen.dart';
+import '../io/export_choice_sheet.dart';
 import '../providers/aircraft_providers.dart';
 import '../providers/flight_records_providers.dart';
 import '../providers/jurisdiction_projection_providers.dart';
@@ -57,8 +58,10 @@ class LogbookScreen extends ConsumerStatefulWidget {
 
 class _LogbookScreenState extends ConsumerState<LogbookScreen> {
   LogbookScope _scope = LogbookScope.all;
-  LogbookFilter _filter = const LogbookFilter();
-  final _searchController = TextEditingController();
+  LogbookFilter get _filter => ref.read(logbookFilterProvider);
+  late final _searchController = TextEditingController(
+    text: _filter.searchText,
+  );
   bool _attentionHidden = false;
 
   /// See [_SlidingRow.openRow].
@@ -68,9 +71,7 @@ class _LogbookScreenState extends ConsumerState<LogbookScreen> {
   void initState() {
     super.initState();
     _searchController.addListener(() {
-      setState(
-        () => _filter = _filter.copyWith(searchText: _searchController.text),
-      );
+      _setFilter(_filter.copyWith(searchText: _searchController.text));
     });
   }
 
@@ -81,22 +82,24 @@ class _LogbookScreenState extends ConsumerState<LogbookScreen> {
     super.dispose();
   }
 
+  void _setFilter(LogbookFilter filter) =>
+      ref.read(logbookFilterProvider.notifier).set(filter);
+
   Future<void> _openFilters() async {
     final updated = await Navigator.of(context).push<LogbookFilter>(
       MaterialPageRoute(builder: (_) => LogbookFiltersScreen(initial: _filter)),
     );
-    if (updated != null) {
-      setState(() => _filter = updated);
-    }
+    if (updated != null) _setFilter(updated);
   }
 
   void _clearAll() {
     _searchController.clear();
-    setState(() => _filter = const LogbookFilter());
+    _setFilter(const LogbookFilter());
   }
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(logbookFilterProvider);
     final projectionsAsync = ref.watch(jurisdictionProjectionsProvider);
     if (projectionsAsync.isLoading) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
@@ -259,7 +262,7 @@ class _LogbookScreenState extends ConsumerState<LogbookScreen> {
                   SliverToBoxAdapter(
                     child: _ActiveFiltersRow(
                       filter: _filter,
-                      onChanged: (updated) => setState(() => _filter = updated),
+                      onChanged: _setFilter,
                       onClearAll: _clearAll,
                     ),
                   ),
@@ -572,17 +575,27 @@ class _ActiveFiltersRow extends StatelessWidget {
                 ),
               ),
             ),
-          InkWell(
-            onTap: onClearAll,
-            child: Text(
-              'Clear all',
-              style: theme.textTheme.labelMedium?.copyWith(
-                color: ink.muted,
-                fontSize: 11,
-                decoration: TextDecoration.underline,
+          for (final (label, onTap) in [
+            ('Clear all', onClearAll),
+            // An export prints every flight in its dates, so the other filters
+            // give it nothing to start from.
+            if (filter.from != null || filter.to != null)
+              ('Export these dates', () => showExportChoice(context)),
+          ])
+            InkWell(
+              onTap: onTap,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Text(
+                  label,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: ink.muted,
+                    fontSize: 11,
+                    decoration: TextDecoration.underline,
+                  ),
+                ),
               ),
             ),
-          ),
         ],
       ),
     );

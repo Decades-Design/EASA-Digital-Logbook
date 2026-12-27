@@ -1,3 +1,4 @@
+import 'package:easa_digital_log/ui/logbook/logbook_filter.dart';
 import 'package:drift/drift.dart' hide isNull;
 import 'package:drift/native.dart';
 import 'package:easa_digital_log/data/database.dart';
@@ -100,6 +101,26 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('a date filter offers to export its dates, and other filters do '
+      'not', (tester) async {
+    await pumpScreen(tester, seed: seedSampleData);
+    final filter = ProviderScope.containerOf(
+      tester.element(find.byType(LogbookScreen)),
+    ).read(logbookFilterProvider.notifier);
+    final export = find.text('Export these dates');
+
+    filter.set(const LogbookFilter(hasNightFlying: false));
+    await tester.pumpAndSettle();
+    expect(find.text('Clear all'), findsOneWidget);
+    expect(export, findsNothing);
+
+    filter.set(const LogbookFilter(from: CalendarDate(2020, 1, 1)));
+    await tester.pumpAndSettle();
+    await tester.tap(export);
+    await tester.pumpAndSettle();
+    expect(find.text('Export for which authority?'), findsOneWidget);
+  });
 
   testWidgets('a row slides left to offer Repeat, which opens a new entry '
       'on the same route', (tester) async {

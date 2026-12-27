@@ -101,7 +101,7 @@ abstract class IncompleteFlight with _$IncompleteFlight {
   bool get wheelTimesDisagreeWithTotal {
     final (off, on, total) = (takeoff, landing, sourceTotal);
     if (off == null || on == null || total == null) return false;
-    return (on.difference(off).inMinutes - total.inMinutes).abs() > 3;
+    return (on.minutesSince(off) - total.inMinutes).abs() > 3;
   }
 
   /// The [Flight] this describes, or null while a fact is [missing] other than

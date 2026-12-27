@@ -1,3 +1,6 @@
+import 'dart:isolate';
+import 'dart:typed_data';
+
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -372,11 +375,10 @@ pw.Border _rowCellBorder(
 /// [pw.Font.courier] (a standard, freely-available PDF font with the
 /// same monospaced character) stands in for it.
 class _Fonts {
-  const _Fonts({
-    required this.openSansRegular,
-    required this.openSansBold,
-    required this.ubuntuRegular,
-  });
+  _Fonts(_FontFiles files)
+    : openSansRegular = pw.Font.ttf(files.openSansRegular),
+      openSansBold = pw.Font.ttf(files.openSansBold),
+      ubuntuRegular = pw.Font.ttf(files.ubuntuRegular);
 
   final pw.Font openSansRegular;
   final pw.Font openSansBold;
@@ -385,15 +387,20 @@ class _Fonts {
   pw.Font get monospace => pw.Font.courier();
 }
 
-Future<pw.Font> _loadFont(String assetPath) async {
-  final data = await rootBundle.load(assetPath);
-  return pw.Font.ttf(data);
-}
+/// The files behind [_Fonts]. Loaded apart from it because only the UI isolate
+/// can read assets, while the document may be built in another.
+typedef _FontFiles = ({
+  ByteData openSansRegular,
+  ByteData openSansBold,
+  ByteData ubuntuRegular,
+});
 
-Future<_Fonts> _loadFonts() async => _Fonts(
-  openSansRegular: await _loadFont('assets/fonts/pdf/OpenSans-Regular.ttf'),
-  openSansBold: await _loadFont('assets/fonts/pdf/OpenSans-Bold.ttf'),
-  ubuntuRegular: await _loadFont('assets/fonts/pdf/Ubuntu-Regular.ttf'),
+Future<_FontFiles> _loadFontFiles() async => (
+  openSansRegular: await rootBundle.load(
+    'assets/fonts/pdf/OpenSans-Regular.ttf',
+  ),
+  openSansBold: await rootBundle.load('assets/fonts/pdf/OpenSans-Bold.ttf'),
+  ubuntuRegular: await rootBundle.load('assets/fonts/pdf/Ubuntu-Regular.ttf'),
 );
 
 pw.Widget _numberCell(_Fonts fonts, String text, double width) => pw.Container(
@@ -946,7 +953,7 @@ Future<List<Amc1Fcl050SpreadTotals>> amc1Fcl050SpreadTotals(
   List<Amc1Fcl050Row> rows, {
   Amc1Fcl050Totals openingBalance = Amc1Fcl050Totals.zero,
 }) async {
-  final spreads = _packEntrySpreads(rows, await _loadFonts());
+  final spreads = _packEntrySpreads(rows, _Fonts(await _loadFontFiles()));
   return _spreadTotals(spreads, openingBalance: openingBalance);
 }
 
@@ -1662,7 +1669,7 @@ pw.Page _buildEntryPageTwo({
 /// [addresses], oldest first, fills the address page; empty leaves it blank to
 /// write on.
 ///
-/// Async: loads and embeds [_Fonts] once per call (see its own dartdoc).
+/// Async only to load the fonts.
 Future<pw.Document> buildAmc1Fcl050Logbook({
   required String holderName,
   required String holderLicenceNumber,
@@ -1672,8 +1679,58 @@ Future<pw.Document> buildAmc1Fcl050Logbook({
   List<HolderAddress> addresses = const [],
   PilotSignature? signature,
   bool isDraftPreview = false,
+}) async => _buildLogbook(
+  await _loadFontFiles(),
+  holderName: holderName,
+  holderLicenceNumber: holderLicenceNumber,
+  rows: rows,
+  openingBalance: openingBalance,
+  openingBalanceNote: openingBalanceNote,
+  addresses: addresses,
+  signature: signature,
+  isDraftPreview: isDraftPreview,
+);
+
+/// As [buildAmc1Fcl050Logbook], but returns the finished file, laid out and
+/// written off the UI thread: a career of flights takes seconds.
+Future<Uint8List> amc1Fcl050LogbookPdf({
+  required String holderName,
+  required String holderLicenceNumber,
+  required List<Amc1Fcl050Row> rows,
+  Amc1Fcl050Totals openingBalance = Amc1Fcl050Totals.zero,
+  String? openingBalanceNote,
+  List<HolderAddress> addresses = const [],
+  PilotSignature? signature,
+  bool isDraftPreview = false,
 }) async {
-  final fonts = await _loadFonts();
+  final fontFiles = await _loadFontFiles();
+  return Isolate.run(
+    () => _buildLogbook(
+      fontFiles,
+      holderName: holderName,
+      holderLicenceNumber: holderLicenceNumber,
+      rows: rows,
+      openingBalance: openingBalance,
+      openingBalanceNote: openingBalanceNote,
+      addresses: addresses,
+      signature: signature,
+      isDraftPreview: isDraftPreview,
+    ).save(),
+  );
+}
+
+pw.Document _buildLogbook(
+  _FontFiles fontFiles, {
+  required String holderName,
+  required String holderLicenceNumber,
+  required List<Amc1Fcl050Row> rows,
+  required Amc1Fcl050Totals openingBalance,
+  required String? openingBalanceNote,
+  required List<HolderAddress> addresses,
+  required PilotSignature? signature,
+  required bool isDraftPreview,
+}) {
+  final fonts = _Fonts(fontFiles);
   final document = pw.Document();
   var pageNumber = 1;
 

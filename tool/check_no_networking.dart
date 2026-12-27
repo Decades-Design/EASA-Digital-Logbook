@@ -186,6 +186,13 @@ const Set<String> allowedPackages = {
   'posix',
   'qr',
 
+  // ---- printing (#84's print window and share sheet) and its helper. Its
+  // own networking is all behind `http`, and only runs for `PdfGoogleFonts`
+  // (downloads a font) and the web build, neither of which this app uses:
+  // the logbook's fonts are bundled. Its Android and iOS code opens no socket.
+  'pdf_widget_wrapper',
+  'printing',
+
   // ---- Genuinely networking-capable packages, present but dead code on
   // this app's targets.
   //

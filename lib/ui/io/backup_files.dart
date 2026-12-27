@@ -3,6 +3,8 @@ import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 
+import 'pdf_output.dart';
+
 /// Asks the pilot for a backup file. Null means they cancelled.
 ///
 /// Offers every file: Android filters by type, not by name, and gives a backup
@@ -37,6 +39,10 @@ Future<bool> saveDataExportFile(String fileName, Uint8List bytes) async =>
     ) !=
     null;
 
-/// Deletes the copies the file dialog leaves in the app's cache of every
-/// backup and logbook the pilot chose.
-Future<void> clearChosenFiles() => FilePicker.clearTemporaryFiles();
+/// Deletes the copies left in the app's cache: by the file dialog, of every
+/// backup and logbook the pilot chose, and by the share sheet, of every logbook
+/// PDF they shared.
+Future<void> clearChosenAndSharedFiles() async {
+  await FilePicker.clearTemporaryFiles();
+  await clearSharedPdfs();
+}

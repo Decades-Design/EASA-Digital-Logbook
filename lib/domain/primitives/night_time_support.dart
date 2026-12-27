@@ -106,14 +106,14 @@ FlightDuration _nightPortion({
   required UtcInstant end,
   required GeoCoordinate Function(double fraction) positionAtFraction,
 }) {
-  final totalMinutes = end.difference(start).inMinutes;
+  final totalMinutes = end.minutesSince(start);
   if (totalMinutes <= 0) {
     return FlightDuration.zero;
   }
 
   var nightMinutes = 0;
   for (var minute = 0; minute < totalMinutes; minute++) {
-    final midpoint = start.add(Duration(minutes: minute, seconds: 30));
+    final midpoint = start.toMinute.add(Duration(minutes: minute, seconds: 30));
     final fraction = (minute + 0.5) / totalMinutes;
     if (isNight(midpoint, positionAtFraction(fraction))) {
       nightMinutes++;

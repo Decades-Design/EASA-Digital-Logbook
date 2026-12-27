@@ -37,7 +37,7 @@ class CountedEntry {
       ),
       special = record.flight.special,
       blockTime = FlightDuration(
-        record.flight.onBlocks.difference(record.flight.offBlocks).inMinutes,
+        record.flight.onBlocks.minutesSince(record.flight.offBlocks),
       ),
       takeoffs = record.flight.takeoffs,
       landings = record.flight.landings,

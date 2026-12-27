@@ -5,6 +5,7 @@ import 'package:easa_digital_log/domain/model/flight_duration.dart';
 import 'package:easa_digital_log/domain/model/flight_times.dart';
 import 'package:easa_digital_log/domain/model/pilot_capacity.dart';
 import 'package:easa_digital_log/domain/model/utc_instant.dart';
+import 'package:easa_digital_log/domain/primitives/faa_flight_time.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 PilotCapacity _capacity() => const PilotCapacity(
@@ -47,6 +48,23 @@ void main() {
 
       expect(flight.blockTime, const FlightDuration(90));
     });
+  });
+
+  test('durations are those between the printed times, whatever seconds an '
+      'import left on them', () {
+    // 52:20 apart, but printed as 06:34 and 07:27.
+    final flight = _flight(
+      takeoff: UtcInstant.utc(2026, 7, 31, 6, 34, 50),
+      landing: UtcInstant.utc(2026, 7, 31, 7, 27, 10),
+    );
+    final whole = flight.copyWith(
+      offBlocks: flight.takeoff!,
+      onBlocks: flight.landing!,
+    );
+
+    expect(whole.blockTime, const FlightDuration(53));
+    expect(whole.airborneTime, const FlightDuration(53));
+    expect(whole.faaFlightTime, const FlightDuration(53));
   });
 
   group('FlightTimes.airborneTime', () {

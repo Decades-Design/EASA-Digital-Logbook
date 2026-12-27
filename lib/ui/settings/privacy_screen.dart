@@ -23,7 +23,7 @@ class PrivacyScreen extends ConsumerStatefulWidget {
   const PrivacyScreen({
     super.key,
     this.saveFile = saveDataExportFile,
-    this.clearFiles = clearChosenFiles,
+    this.clearFiles = clearChosenAndSharedFiles,
   });
 
   /// Replaced in tests, which have no file dialogs.

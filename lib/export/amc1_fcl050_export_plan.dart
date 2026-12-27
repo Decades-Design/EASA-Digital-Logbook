@@ -74,6 +74,17 @@ Future<({CalendarDate from, CalendarDate to})?> flightDateSpan({
   return days.isEmpty ? null : (from: days.first, to: days.last);
 }
 
+/// The PDF's file name: the dates it covers and the day it was made, so that
+/// two exports of the same dates can be told apart.
+String amc1Fcl050FileName({
+  required CalendarDate from,
+  required CalendarDate to,
+  required CalendarDate madeOn,
+  bool isPreview = false,
+}) =>
+    'amc1_fcl050_${isPreview ? 'preview_' : ''}${from}_to_$to'
+    '_made_$madeOn.pdf';
+
 typedef _DatedRow = ({
   String id,
   Amc1Fcl050Row row,

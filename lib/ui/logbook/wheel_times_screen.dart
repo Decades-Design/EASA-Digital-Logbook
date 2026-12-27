@@ -248,7 +248,7 @@ class _WheelTimesTile extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   '${_time(off)}–${_time(on)} · '
-                  '${FlightDuration(on.difference(off).inMinutes).toHoursMinutes()}',
+                  '${FlightDuration(on.minutesSince(off)).toHoursMinutes()}',
                   style: small?.copyWith(color: context.inkTiers.muted),
                 ),
                 if (total != null && flight.wheelTimesDisagreeWithTotal)

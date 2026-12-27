@@ -53,12 +53,14 @@ void main() {
   test('matches the committed golden PDF, aside from the file-identity tag — '
       'regenerate deliberately with '
       'dart run tool/regenerate_amc1_fcl050_golden_pdf.dart', () async {
-    final document = await buildAmc1Fcl050Logbook(
-      holderName: amc1Fcl050GoldenHolderName,
-      holderLicenceNumber: amc1Fcl050GoldenHolderLicenceNumber,
-      rows: amc1Fcl050GoldenRows(),
+    // The function the app exports with, which builds it in another isolate.
+    final fresh = normalizeNonDeterministicBytes(
+      await amc1Fcl050LogbookPdf(
+        holderName: amc1Fcl050GoldenHolderName,
+        holderLicenceNumber: amc1Fcl050GoldenHolderLicenceNumber,
+        rows: amc1Fcl050GoldenRows(),
+      ),
     );
-    final fresh = normalizeNonDeterministicBytes(await document.save());
 
     final goldenFile = File('test/fixtures/pdf/amc1_fcl050_golden.pdf');
     final golden = normalizeNonDeterministicBytes(
