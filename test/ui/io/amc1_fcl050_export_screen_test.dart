@@ -41,6 +41,9 @@ class _FakeFlightReadRepository implements FlightReadRepository {
   }) => Stream.value(const []);
 
   @override
+  Stream<List<FlightRecord>> watchDeleted() => throw UnimplementedError();
+
+  @override
   Stream<List<FlightRecord>> watchDrafts() => Stream.value(const []);
 
   @override

@@ -3,8 +3,6 @@ import 'package:flutter/material.dart';
 import '../../../domain/model/flight.dart';
 import '../../theme/app_colors.dart';
 import '../../widgets/neu.dart';
-import '../../widgets/neu_field.dart';
-import '../entry_form_types.dart';
 import 'approach_row.dart';
 import 'duration_field.dart';
 import 'entry_section_label.dart';
@@ -49,8 +47,6 @@ class ConditionsSection extends StatelessWidget {
     required this.onApproachAdded,
     required this.trackingPerformed,
     required this.onToggleTracking,
-    required this.airworthinessBasis,
-    required this.onAirworthinessChanged,
   });
 
   /// Feeds each field's "fill from block time" shortcut — see
@@ -88,9 +84,6 @@ class ConditionsSection extends StatelessWidget {
 
   final bool trackingPerformed;
   final VoidCallback onToggleTracking;
-
-  final AirworthinessBasis? airworthinessBasis;
-  final ValueChanged<AirworthinessBasis?> onAirworthinessChanged;
 
   String? get _blockTimeText {
     final block = blockTime;
@@ -226,26 +219,6 @@ class ConditionsSection extends StatelessWidget {
                   label: 'Intercepted and tracked a course',
                   value: trackingPerformed,
                   onChanged: (_) => onToggleTracking(),
-                ),
-              ],
-            ),
-          ),
-        if (hasFaaLicence)
-          EntrySection(
-            label: 'Aircraft certificate (FAA)',
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                NeuMenuField<AirworthinessBasis>(
-                  label: 'Airworthiness',
-                  value: airworthinessBasis,
-                  options: airworthinessLabels,
-                  onChanged: onAirworthinessChanged,
-                ),
-                const SizedBox(height: 8),
-                const EntryHint(
-                  'Only matters for an aircraft with no ordinary certificate, '
-                  'such as some microlights: the FAA does not let you log it.',
                 ),
               ],
             ),

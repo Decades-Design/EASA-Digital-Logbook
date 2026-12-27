@@ -2,17 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/model/incomplete_flight.dart';
-import '../../domain/repository/flight_read_repository.dart';
 import '../entry/fleet.dart';
 import '../entry/missing_facts_label.dart';
 import '../entry/new_flight_screen.dart';
 import '../preferences/app_preferences.dart';
 import '../providers/aircraft_providers.dart';
 import '../providers/flight_records_providers.dart';
-import '../providers/repository_providers.dart';
 import '../theme/app_colors.dart';
 import '../widgets/date_format.dart';
 import '../widgets/neu.dart';
+import 'delete_flight.dart';
 import 'wheel_times_screen.dart';
 
 /// One line identifying [flight] from whatever it does have.
@@ -115,35 +114,6 @@ class IncompleteFlightsNotice extends ConsumerWidget {
 class IncompleteFlightsScreen extends ConsumerWidget {
   const IncompleteFlightsScreen({super.key});
 
-  Future<void> _delete(
-    BuildContext context,
-    WidgetRef ref,
-    IncompleteFlightRecord record,
-  ) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Delete this entry?'),
-        content: Text(
-          '${incompleteFlightTitle(context, record.flight)}\n\n'
-          'It will be removed from this app. Your import file is not changed.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true) return;
-    await ref.read(flightRepositoryProvider).deleteIncomplete(record.id);
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
@@ -194,7 +164,8 @@ class IncompleteFlightsScreen extends ConsumerWidget {
                                   ) !=
                                   null,
                             ),
-                            onDelete: () => _delete(context, ref, record),
+                            onDelete: () =>
+                                deleteIncompleteFlight(context, record),
                             onTap: () => Navigator.of(context).push<void>(
                               MaterialPageRoute(
                                 builder: (_) =>

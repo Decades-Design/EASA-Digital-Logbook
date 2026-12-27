@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../domain/model/flight_duration.dart';
 import '../../domain/model/flight_times.dart';
 import '../../domain/repository/flight_read_repository.dart';
+import '../../domain/repository/simulator_session_repository.dart';
 import '../entry/duplicate_flight_action.dart';
 import '../entry/fleet.dart';
 import '../entry/missing_facts_label.dart';
@@ -13,11 +14,16 @@ import '../providers/aircraft_providers.dart';
 import '../providers/flight_records_providers.dart';
 import '../providers/jurisdiction_projection_providers.dart';
 import '../providers/jurisdiction_providers.dart';
+import '../providers/simulator_session_providers.dart';
 import '../settings/pilot_record_screen.dart';
+import '../simulator/session_display.dart';
+import '../simulator/simulator_session_detail_screen.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
 import '../widgets/large_title_scaffold.dart';
 import '../widgets/neu.dart';
+import 'delete_flight.dart';
+import 'deleted_flights_screen.dart';
 import 'flight_detail_screen.dart';
 import 'incomplete_flights.dart';
 import 'logbook_filter.dart';
@@ -54,7 +60,7 @@ class _LogbookScreenState extends ConsumerState<LogbookScreen> {
   final _searchController = TextEditingController();
   bool _attentionHidden = false;
 
-  /// See [_RepeatableRow.openRow].
+  /// See [_SlidingRow.openRow].
   final _openRow = ValueNotifier<String?>(null);
 
   @override
@@ -138,6 +144,19 @@ class _LogbookScreenState extends ConsumerState<LogbookScreen> {
       );
     }
 
+    final allSessions =
+        ref.watch(simulatorSessionsProvider).value ??
+        const <SimulatorSessionRecord>[];
+    // The last session may have been deleted while only sessions were shown.
+    if (allSessions.isEmpty && _scope == LogbookScope.simulator) {
+      _scope = LogbookScope.all;
+    }
+    final sessions = [
+      if (_scope.includesSessions)
+        for (final record in allSessions)
+          if (_filter.matchesSession(record.session)) record,
+    ];
+
     // `committedAsync` is already SQL-narrowed by `_filter.toFlightQuery()`
     // (date range, aircraft, aerodrome, capacity); `.matches` is the single
     // source of truth (see its own dartdoc) applied uniformly on top —
@@ -159,7 +178,9 @@ class _LogbookScreenState extends ConsumerState<LogbookScreen> {
     ];
     final count = drafts.length + committed.length + incomplete.length;
 
-    if (count == 0 && _scope == LogbookScope.all && _filter.isEmpty) {
+    if (count + sessions.length == 0 &&
+        _scope == LogbookScope.all &&
+        _filter.isEmpty) {
       return const Scaffold(
         body: Column(
           children: [
@@ -169,6 +190,7 @@ class _LogbookScreenState extends ConsumerState<LogbookScreen> {
                 icon: Icons.menu_book_outlined,
                 headline: 'No flights logged yet',
                 caption: 'Flights you log will appear here, newest first.',
+                action: DeletedFlightsLink(),
               ),
             ),
           ],
@@ -180,6 +202,7 @@ class _LogbookScreenState extends ConsumerState<LogbookScreen> {
       drafts,
       committed,
       incompleteFlights: incomplete,
+      sessions: sessions,
       projections: projections,
     );
     final totalTime = FlightDuration.sum([
@@ -198,6 +221,13 @@ class _LogbookScreenState extends ConsumerState<LogbookScreen> {
             flightCount: count,
             totalTime: Duration(minutes: totalTime.inMinutes),
             filtered: !_filter.isEmpty,
+            sessionsOnly: _scope == LogbookScope.simulator,
+            sessionCount: sessions.length,
+            simulatorTime: Duration(
+              minutes: FlightDuration.sum([
+                for (final record in sessions) record.session.totalTime,
+              ]).inMinutes,
+            ),
           ),
           Expanded(
             child: CustomScrollView(
@@ -215,7 +245,9 @@ class _LogbookScreenState extends ConsumerState<LogbookScreen> {
                       value: _scope,
                       options: {
                         for (final scope in LogbookScope.values)
-                          scope: scope.label,
+                          if (scope != LogbookScope.simulator ||
+                              allSessions.isNotEmpty)
+                            scope: scope.label,
                       },
                       onChanged: (scope) => setState(() => _scope = scope),
                       expand: true,
@@ -248,7 +280,9 @@ class _LogbookScreenState extends ConsumerState<LogbookScreen> {
                         child: Text(
                           switch (_scope) {
                             _ when !_filter.isEmpty =>
-                              'No flights match these filters.',
+                              _scope == LogbookScope.simulator
+                                  ? 'No sessions match these filters.'
+                                  : 'No flights match these filters.',
                             LogbookScope.accepted => 'No accepted flights yet.',
                             _ => 'No drafts. Nothing needs information.',
                           },
@@ -268,20 +302,45 @@ class _LogbookScreenState extends ConsumerState<LogbookScreen> {
                       separatorBuilder: (_, _) => const SizedBox(height: 11),
                       itemBuilder: (context, index) =>
                           switch (month.flights[index]) {
-                            final FlightRowView flight => _RepeatableRow(
+                            final FlightRowView flight => _SlidingRow(
                               key: ValueKey(flight.id),
-                              flight: flight,
+                              id: flight.id,
                               openRow: _openRow,
+                              actions: _flightActions(context, flight.record),
+                              child: _FlightRow(flight: flight),
                             ),
-                            IncompleteRowView(:final record) => _IncompleteRow(
+                            IncompleteRowView(:final record) => _SlidingRow(
                               key: ValueKey(record.id),
-                              record: record,
+                              id: record.id,
+                              openRow: _openRow,
+                              actions: [
+                                _deleteAction(
+                                  context,
+                                  () => deleteIncompleteFlight(context, record),
+                                ),
+                              ],
+                              child: _IncompleteRow(record: record),
+                            ),
+                            SessionRowView(:final record) => _SlidingRow(
+                              key: ValueKey(record.id),
+                              id: record.id,
+                              openRow: _openRow,
+                              actions: [
+                                _deleteAction(
+                                  context,
+                                  () => deleteSession(context, record.id),
+                                ),
+                              ],
+                              child: _SessionRow(record: record),
                             ),
                           },
                     ),
                   ),
                 ],
-                const SliverPadding(padding: EdgeInsets.only(bottom: 56)),
+                const SliverPadding(
+                  padding: EdgeInsets.only(top: 20, bottom: 56),
+                  sliver: SliverToBoxAdapter(child: DeletedFlightsLink()),
+                ),
               ],
             ),
           ),
@@ -296,7 +355,16 @@ class _LogbookHeader extends StatelessWidget {
     required this.flightCount,
     required this.totalTime,
     required this.filtered,
+    required this.sessionsOnly,
+    required this.sessionCount,
+    required this.simulatorTime,
   });
+
+  /// Whether the list holds simulator sessions alone, so that they are what
+  /// the header counts. Otherwise it counts flights alone.
+  final bool sessionsOnly;
+  final int sessionCount;
+  final Duration simulatorTime;
 
   final int flightCount;
   final Duration totalTime;
@@ -314,21 +382,28 @@ class _LogbookHeader extends StatelessWidget {
       size: 14,
       weight: FontWeight.w600,
     );
+    final count = sessionsOnly ? sessionCount : flightCount;
+    final noun = sessionsOnly ? 'session' : 'flight';
     return TabHeader(
       title: 'Logbook',
       trailing: Text.rich(
         TextSpan(
           children: [
-            TextSpan(text: '$flightCount', style: figure),
+            TextSpan(text: '$count', style: figure),
             TextSpan(
-              text: switch (flightCount) {
+              text: switch (count) {
                 _ when filtered => ' matching · ',
-                1 => ' flight · ',
-                _ => ' flights · ',
+                1 => ' $noun · ',
+                _ => ' ${noun}s · ',
               },
               style: AppMonoText.value(context.inkTiers.muted, size: 11.5),
             ),
-            TextSpan(text: formatHoursMinutes(totalTime), style: figure),
+            TextSpan(
+              text: formatHoursMinutes(
+                sessionsOnly ? simulatorTime : totalTime,
+              ),
+              style: figure,
+            ),
           ],
         ),
       ),
@@ -672,33 +747,87 @@ class _MonthHeader extends StatelessWidget {
     month.label,
     padding: const EdgeInsets.fromLTRB(24, 20, 24, 11),
     trailing: Text(
-      '${month.runningCount} · ${formatHoursMinutes(month.runningTotal)}',
+      [
+        if (month.runningCount > 0) ...[
+          '${month.runningCount}',
+          formatHoursMinutes(month.runningTotal),
+        ],
+        if (month.simulatorTotal > Duration.zero)
+          'sim ${formatHoursMinutes(month.simulatorTotal)}',
+      ].join(' · '),
       style: AppMonoText.value(context.inkTiers.muted, size: 11.5),
     ),
   );
 }
 
-/// A flight row that slides left to offer "Repeat" and "Repeat reversed"
-/// (design 1i). The same choices stay on a long press, and are announced as
+/// One choice behind a [_SlidingRow].
+typedef _RowAction = ({
+  String label,
+  IconData icon,
+  Gradient background,
+  Color ink,
+  VoidCallback onTap,
+});
+
+/// "Repeat" and "Repeat reversed" (design 1i), then "Delete".
+List<_RowAction> _flightActions(BuildContext context, FlightRecord record) {
+  final surfaces = context.surfaces;
+  return [
+    (
+      label: 'Repeat',
+      icon: Icons.add,
+      background: surfaces.accentGradient,
+      ink: surfaces.onAccent,
+      onTap: () => openRepeatedFlight(context, record),
+    ),
+    if (reversingChangesRoute(record))
+      (
+        label: 'Repeat reversed',
+        icon: Icons.swap_horiz,
+        background: LinearGradient(colors: [surfaces.link, surfaces.link]),
+        ink: surfaces.onAccent,
+        onTap: () => openRepeatedFlight(context, record, reversed: true),
+      ),
+    _deleteAction(context, () => deleteFlight(context, record)),
+  ];
+}
+
+_RowAction _deleteAction(BuildContext context, VoidCallback onTap) {
+  final scheme = Theme.of(context).colorScheme;
+  return (
+    label: 'Delete',
+    icon: Icons.delete_outline,
+    background: LinearGradient(colors: [scheme.error, scheme.error]),
+    ink: scheme.onError,
+    onTap: onTap,
+  );
+}
+
+/// A row that slides left to offer [actions]. They are also announced as
 /// actions, since a swipe alone cannot be found by a screen reader.
-class _RepeatableRow extends StatefulWidget {
-  const _RepeatableRow({
+class _SlidingRow extends StatefulWidget {
+  const _SlidingRow({
     super.key,
-    required this.flight,
+    required this.id,
     required this.openRow,
+    required this.actions,
+    required this.child,
   });
 
-  final FlightRowView flight;
+  final String id;
 
   /// Id of the row currently slid open, shared by the list so that opening one
   /// closes the last.
   final ValueNotifier<String?> openRow;
 
+  final List<_RowAction> actions;
+  final Widget child;
+
   @override
-  State<_RepeatableRow> createState() => _RepeatableRowState();
+  State<_SlidingRow> createState() => _SlidingRowState();
 }
 
-class _RepeatableRowState extends State<_RepeatableRow>
+class _SlidingRowState extends State<_SlidingRow>
     with SingleTickerProviderStateMixin {
   static const _actionWidth = 88.0;
 
@@ -707,9 +836,7 @@ class _RepeatableRowState extends State<_RepeatableRow>
     duration: const Duration(milliseconds: 180),
   );
 
-  bool get _canReverse => reversingChangesRoute(widget.flight.record);
-
-  double get _actionsWidth => _actionWidth * (_canReverse ? 2 : 1);
+  double get _actionsWidth => _actionWidth * widget.actions.length;
 
   @override
   void initState() {
@@ -725,35 +852,31 @@ class _RepeatableRowState extends State<_RepeatableRow>
   }
 
   void _closeIfAnotherOpened() {
-    if (widget.openRow.value != widget.flight.id) _slide.reverse();
+    if (widget.openRow.value != widget.id) _slide.reverse();
   }
 
   void _onDragEnd(DragEndDetails details) {
     final velocity = details.primaryVelocity ?? 0;
     final open = velocity < -200 || (velocity < 200 && _slide.value > 0.4);
     if (open) {
-      widget.openRow.value = widget.flight.id;
+      widget.openRow.value = widget.id;
       _slide.forward();
     } else {
       _slide.reverse();
     }
   }
 
-  void _repeat({required bool reversed}) {
+  void _choose(_RowAction action) {
     _slide.reverse();
-    openRepeatedFlight(context, widget.flight.record, reversed: reversed);
+    action.onTap();
   }
 
   @override
   Widget build(BuildContext context) {
-    final surfaces = context.surfaces;
     return Semantics(
       customSemanticsActions: {
-        const CustomSemanticsAction(label: 'Repeat'): () =>
-            _repeat(reversed: false),
-        if (_canReverse)
-          const CustomSemanticsAction(label: 'Repeat reversed'): () =>
-              _repeat(reversed: true),
+        for (final action in widget.actions)
+          CustomSemanticsAction(label: action.label): () => _choose(action),
       },
       child: GestureDetector(
         onHorizontalDragUpdate: (details) =>
@@ -761,7 +884,7 @@ class _RepeatableRowState extends State<_RepeatableRow>
         onHorizontalDragEnd: _onDragEnd,
         child: AnimatedBuilder(
           animation: _slide,
-          child: _FlightRow(flight: widget.flight),
+          child: widget.child,
           builder: (context, row) => Stack(
             children: [
               // Only built while showing, so its colour never fringes the
@@ -769,28 +892,17 @@ class _RepeatableRowState extends State<_RepeatableRow>
               if (_slide.value > 0)
                 Positioned.fill(
                   child: Material(
-                    color: surfaces.accentStart,
+                    color: widget.actions.first.background.colors.first,
                     borderRadius: BorderRadius.circular(18),
                     clipBehavior: Clip.antiAlias,
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.end,
                       children: [
-                        _RowAction(
-                          label: 'Repeat',
-                          icon: Icons.add,
-                          width: _actionWidth,
-                          background: surfaces.accentGradient,
-                          onTap: () => _repeat(reversed: false),
-                        ),
-                        if (_canReverse)
-                          _RowAction(
-                            label: 'Repeat reversed',
-                            icon: Icons.swap_horiz,
+                        for (final action in widget.actions)
+                          _RowActionButton(
+                            action: action,
                             width: _actionWidth,
-                            background: LinearGradient(
-                              colors: [surfaces.link, surfaces.link],
-                            ),
-                            onTap: () => _repeat(reversed: true),
+                            onTap: () => _choose(action),
                           ),
                       ],
                     ),
@@ -808,39 +920,34 @@ class _RepeatableRowState extends State<_RepeatableRow>
   }
 }
 
-class _RowAction extends StatelessWidget {
-  const _RowAction({
-    required this.label,
-    required this.icon,
+class _RowActionButton extends StatelessWidget {
+  const _RowActionButton({
+    required this.action,
     required this.width,
-    required this.background,
     required this.onTap,
   });
 
-  final String label;
-  final IconData icon;
+  final _RowAction action;
   final double width;
-  final Gradient background;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final ink = context.surfaces.onAccent;
     return Ink(
       width: width,
-      decoration: BoxDecoration(gradient: background),
+      decoration: BoxDecoration(gradient: action.background),
       child: InkWell(
         onTap: onTap,
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(icon, size: 20, color: ink),
+            Icon(action.icon, size: 20, color: action.ink),
             Flexible(
               child: Text(
-                label,
+                action.label,
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: ink,
+                  color: action.ink,
                   fontWeight: FontWeight.w700,
                   letterSpacing: 0,
                   height: 1.15,
@@ -974,7 +1081,7 @@ class _DateColumn extends StatelessWidget {
 /// An imported entry waiting for information. Opens the entry form filled in
 /// with what it does have, and shows no time because it counts towards none.
 class _IncompleteRow extends ConsumerWidget {
-  const _IncompleteRow({super.key, required this.record});
+  const _IncompleteRow({required this.record});
 
   final IncompleteFlightRecord record;
 
@@ -1059,6 +1166,101 @@ class _IncompleteRow extends ConsumerWidget {
               color: ink.muted,
               height: 1.15,
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A simulator session. Its time is labelled as such, because it is not part of
+/// the flight time above it.
+class _SessionRow extends StatelessWidget {
+  const _SessionRow({required this.record});
+
+  final SimulatorSessionRecord record;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final ink = context.inkTiers;
+    final session = record.session;
+    final unsigned = isSessionUnsigned(session);
+    final (day, month) = dayAndMonth(session.date);
+    final title = sessionTitle(session);
+
+    return NeuCard(
+      radius: 18,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+      onTap: () => Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => SimulatorSessionDetailScreen(record: record),
+        ),
+      ),
+      child: Row(
+        children: [
+          _DateColumn(day: day, monthAbbrev: month),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 7,
+                  runSpacing: 5,
+                  children: [
+                    Text(
+                      title,
+                      style: AppMonoText.value(
+                        theme.colorScheme.onSurface,
+                        size: 14.5,
+                        weight: FontWeight.w600,
+                      ),
+                    ),
+                    if (record.isDraft)
+                      const _RowBadge(badge: FlightRowBadge.notExported),
+                    if (unsigned)
+                      const _RowBadge(badge: FlightRowBadge.unsigned),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  [
+                    if (title != session.device.name) session.device.name,
+                    sessionRoleLabel(session.role),
+                    if (session.remarks.isNotEmpty) session.remarks,
+                  ].join(' · '),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: ink.muted,
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                session.totalTime.text,
+                style: AppMonoText.value(
+                  ink.muted,
+                  size: 16,
+                  weight: FontWeight.w600,
+                ),
+              ),
+              Text(
+                'SIMULATOR',
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: ink.muted,
+                  height: 1.15,
+                ),
+              ),
+            ],
           ),
         ],
       ),

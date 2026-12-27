@@ -44,6 +44,9 @@ applies_to:
     eu.easa.part-fcl: rating.eu.easa.part-fcl.nightRating
   licence_basis: eu.easa.part-fcl        # optional; or none, for a licence that stands alone
   aircraft_requires: faaTailwheel        # optional; or aircraft_does_not_require
+  aircraft_is: multi_crew                # optional; or faa_multi_crew_or_turbojet (§61.58(a))
+  for_each_held_record:                  # instead of any_held_record; one row per record held
+    - rating.eu.easa.part-fcl.typeRating
   reference_class:                       # optional
     category: aeroplane
     engine_type: piston
@@ -53,7 +56,10 @@ applies_to:
 
 A lapsed record still counts as held: a pilot whose medical expired needs to see that, not have
 the row disappear. `also_held_record` hides a rule about a privilege the pilot does not have.
-`basis_must_hold` does the same where a licence was issued on the basis of another authority's and
+`for_each_held_record` makes the file a template, filled in once per matching record, for a rule
+that asks the same of each type rating. `{held_record}` stands for the record's full kind, in the
+`requirement`, and `{name}` for the rating's own name, in `title`.
+`basis_must_hold` does the same as `also_held_record` where a licence was issued on the basis of another authority's and
 takes on its limitations (§61.75(e)(3)); it asks nothing of a licence that stands on its own.
 `licence_basis` picks a rule for one of the two cases: `none` hides it from every based licence, so
 a new authority that certificates can be based on needs its own versions of the FAA's
@@ -94,12 +100,17 @@ not something a rule author invents inline:
 
 `landings`, `takeoffs`, `approaches`, `holding_procedures`, `tracking_performed`, `flights`,
 `faa_flight_review`, `faa_instrument_proficiency_check`, `faa_practical_test_passed`,
-`faa_proficiency_program_phase`, `easa_class_rating_proficiency_check`, `easa_skill_test`,
-`easa_assessment_of_competence`.
+`faa_proficiency_program_phase`, `faa_pic_proficiency_check_passed`,
+`faa_second_in_command_training`, `easa_class_rating_proficiency_check`, `easa_skill_test`,
+`easa_assessment_of_competence`, `easa_instrument_proficiency_check`, `route_sectors`, `ifr_time`
+(`flight_event_hours` only).
 
 `flights` counts every flight, or its hours, with or without a landing by this pilot.
 
-The last seven are "alternative means of compliance" — a flight tagged as *being* a flight
+`route_sectors` is the pilot's own answer about the cruise (`FCL.010`), and `ifr_time` the part of a
+flight under IFR. A flight that does not say is listed as unconfirmed and not counted.
+
+The `faa_` and `easa_` ones are "alternative means of compliance" — a flight tagged as *being* a flight
 review, an IPC, a check, a test or an assessment (`Flight.alternativeComplianceEvents`),
 rather than an ordinary count of landings or hours.
 
@@ -140,6 +151,26 @@ class or type rating that aircraft needs.
 kind: aircraft_rating_currently_valid
 held_record_prefix: rating.eu.easa.part-fcl
 ```
+
+### `simulator`
+
+Optional on `flight_event_count`: counts simulator sessions as well as flights. Without it, only
+flights count.
+
+```yaml
+simulator:
+  devices: [full_flight_simulator, flight_training_device]   # required
+  approved_for_landings: true   # optional; the device, by this authority
+  approved_course: true         # optional; the session was in one
+  sole_manipulator: true        # optional
+  only: true                    # optional; counts sessions and no flights
+```
+
+A device is one of `full_flight_simulator`, `flight_training_device`,
+`flight_navigation_procedures_trainer` or `aviation_training_device`, each meaning any level, or one
+level by its `FstdQualificationLevel` name. It counts by what the rule's own authority qualified it
+as. Where the session does not record a fact the rule needs, it is listed as unconfirmed and not
+counted. Conditions apply to the aircraft the device represents.
 
 ### `held_records_all_valid`
 
@@ -208,7 +239,8 @@ once the anchoring record's expiry is known. Leave `anchor` off (or write
 ## Conditions
 
 Narrow *which flights* count (`aircraft_match`, `capacity`, `instructor_aboard`, `aircraft_class`,
-`aircraft_category`, `signed_instruction`, `assessment_passed`) or *which part*
+`aircraft_category`, `aircraft_rating`, `instrument_flight`, `combined_with_rating_check`,
+`minimum_length`, `signed_instruction`, `assessment_passed`, `aircraft_is`) or *which part*
 of a qualifying flight counts (`day_night`, `landing_type`). Optional; omit `conditions`
 entirely for "every flight of the right event type, unnarrowed."
 
@@ -225,8 +257,13 @@ entirely for "every flight of the right event type, unnarrowed."
 | `instrument_conditions` | — | — | Counts approaches recorded as flown on instruments, and holding or tracking from a flight with instrument time. `§61.57(c)(1)`. |
 | `aircraft_class` | `values` | EASA class names, e.g. `["SEP(land)", TMG]` | Gates on the class of the aircraft flown, whatever aircraft is being asked about. |
 | `aircraft_category` | `values` | `AircraftCategory` names, e.g. `[aeroplane, touringMotorGlider]` | As above, by category. |
+| `aircraft_rating` | `value` | A rating's full `HeldRecord` kind | Gates on the aircraft being flown on that rating. |
+| `instrument_flight` | — | — | Gates on some of the flight being under IFR or by reference to instruments. |
+| `combined_with_rating_check` | — | — | Gates on the check being a class or type rating check too. `FCL.625.A(a)`. |
+| `minimum_length` | `minutes` | integer | Gates on the block time of the one flight. `FCL.835(g)(2)(ii)`. |
 | `signed_instruction` | — | — | Gates on an instructor who gave instruction and signed for it. |
 | `assessment_passed` | — | — | Gates on the recorded result of a test or check being a pass. A missing result does not count. |
+| `aircraft_is` | `value` | `multi_crew`, `faa_multi_crew_or_turbojet` | Gates on what the flown aircraft is, whatever the pilot is asking about. |
 
 A rule needing a new condition kind or a new `aircraft_match`/`capacity` value is a schema
 change (`lib/domain/currency/flight_condition.dart`, the YAML parser, and the JSON Schema, in

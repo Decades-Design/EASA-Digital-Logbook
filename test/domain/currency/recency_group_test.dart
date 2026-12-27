@@ -165,9 +165,12 @@ void main() {
     expect(asking, {
       'easa.fcl060.b1_passenger_recency',
       'eu.easa.fcl060.b3_night_passenger_recency',
+      'us.faa.61_55_b.second_in_command',
       'us.faa.61_57_a.takeoff_landing_currency',
       'us.faa.61_57_a2.tailwheel_takeoff_landing_currency',
       'us.faa.61_57_b.night_takeoff_landing_currency',
+      'us.faa.61_58_a1.pic_proficiency_check',
+      'us.faa.61_58_a2.pic_proficiency_check_in_type',
       'us.faa.61_75.easa_rating',
     });
   });

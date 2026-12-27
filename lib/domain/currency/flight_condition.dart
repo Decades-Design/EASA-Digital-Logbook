@@ -1,6 +1,7 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
 
 import '../model/aircraft.dart';
+import '../primitives/faa_aircraft_class.dart';
 
 part 'flight_condition.freezed.dart';
 
@@ -25,8 +26,11 @@ abstract class FlightCondition with _$FlightCondition {
     AircraftMatch? aircraftMatch,
     CapacityRequirement? capacity,
     AircraftQualification? aircraftQualification,
+    AircraftTrait? aircraftTrait,
     @Default(<String>{}) Set<String> aircraftClasses,
     @Default(<AircraftCategory>{}) Set<AircraftCategory> aircraftCategories,
+    String? ratingKind,
+    int? minimumMinutes,
   }) = _FlightCondition;
 
   factory FlightCondition.dayNight(DayNight value) =>
@@ -72,6 +76,11 @@ abstract class FlightCondition with _$FlightCondition {
   factory FlightCondition.instrumentConditions() =>
       const FlightCondition(kind: ConditionKind.instrumentConditions);
 
+  /// The flown aircraft is of the kind [value] describes, whatever the
+  /// reference aircraft is.
+  factory FlightCondition.aircraftIs(AircraftTrait value) =>
+      FlightCondition(kind: ConditionKind.aircraftIs, aircraftTrait: value);
+
   /// Flown in one of these Part-FCL classes, e.g. `SEP(land)` — named
   /// outright rather than compared with a reference aircraft, because
   /// `FCL.740.A(b)(2)` and (b)(4) combine two specific classes.
@@ -85,6 +94,26 @@ abstract class FlightCondition with _$FlightCondition {
         kind: ConditionKind.aircraftCategory,
         aircraftCategories: values,
       );
+
+  /// The aircraft is flown on this rating, by its full `HeldRecord.kind`.
+  factory FlightCondition.aircraftRating(String kind) =>
+      FlightCondition(kind: ConditionKind.aircraftRating, ratingKind: kind);
+
+  /// Under IFR or by reference to instruments for any part of it.
+  factory FlightCondition.instrumentFlight() =>
+      const FlightCondition(kind: ConditionKind.instrumentFlight);
+
+  /// The check was one for a class or type rating as well, which
+  /// `FCL.625.A(a)` treats differently from an instrument check of its own.
+  factory FlightCondition.combinedWithRatingCheck() =>
+      const FlightCondition(kind: ConditionKind.combinedWithRatingCheck);
+
+  /// One flight at least this long, where `FCL.835(g)(2)(ii)` asks for "a
+  /// training flight of at least 1 hour" and two short ones will not do.
+  factory FlightCondition.minimumLength(int minutes) => FlightCondition(
+    kind: ConditionKind.minimumLength,
+    minimumMinutes: minutes,
+  );
 
   /// Instruction from a flight or class rating instructor, signed for.
   /// Narrower than [FlightCondition.instructorAboard]: an instructor riding
@@ -109,8 +138,13 @@ enum ConditionKind {
   instrumentConditions,
   aircraftClass,
   aircraftCategory,
+  aircraftRating,
+  instrumentFlight,
+  combinedWithRatingCheck,
+  minimumLength,
   signedInstruction,
   assessmentPassed,
+  aircraftIs,
 }
 
 /// A raw fact on `PilotCapacity` a [FlightCondition.capacity] condition can
@@ -118,6 +152,22 @@ enum ConditionKind {
 /// FCL.740.A needs ("6 hours as PIC") — grown when another rule needs
 /// another one.
 enum CapacityRequirement { commandAuthority }
+
+/// A kind of aircraft a rule is about that is not a class, type or category.
+enum AircraftTrait {
+  /// Its certification requires more than one pilot.
+  multiCrew,
+
+  /// `§61.58(a)`'s: requires more than one pilot, or is turbojet-powered.
+  faaMultiCrewOrTurbojet;
+
+  bool describes(Aircraft aircraft) => switch (this) {
+    AircraftTrait.multiCrew => aircraft.requiresMultiCrew,
+    AircraftTrait.faaMultiCrewOrTurbojet => faaNeedsPicProficiencyCheck(
+      aircraft,
+    ),
+  };
+}
 
 enum DayNight { day, night }
 

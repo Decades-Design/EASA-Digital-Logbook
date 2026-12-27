@@ -49,6 +49,9 @@ class FlightsTable extends Table {
   /// [Flight.recordedNight].
   IntColumn get recordedNightMinutes => integer().nullable()();
 
+  /// Null where nobody said -- see [Flight.routeSectors].
+  IntColumn get routeSectors => integer().nullable()();
+
   BoolColumn get ifrFlightPlanFiled => boolean()();
 
   /// Null where nobody recorded it, never backfilled -- see [Flight.ifrTime].

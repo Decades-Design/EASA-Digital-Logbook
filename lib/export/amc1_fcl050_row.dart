@@ -8,10 +8,8 @@ import '../domain/model/flight_duration.dart';
 /// hours — see that class's own dartdoc), so formatting to `HH:MM` stays a
 /// render-time concern, not something baked in here.
 ///
-/// Represents a flight entry only. Group 11 (FSTD session) has no data
-/// model yet — issue #28 — so there is no FSTD-shaped row here; the layout
-/// still prints group 11's column heading with an empty body until one
-/// exists.
+/// A flight, or a simulator session ([Amc1Fcl050Row.fstdSession]): the sheet
+/// gives a session a row of its own, filled in only under groups 11 and 12.
 class Amc1Fcl050Row {
   const Amc1Fcl050Row({
     required this.date,
@@ -36,7 +34,38 @@ class Amc1Fcl050Row {
     required this.pilotFunctionDual,
     required this.pilotFunctionInstructor,
     required this.remarks,
-  });
+  }) : fstdDate = '',
+       fstdType = '',
+       fstdTime = FlightDuration.zero;
+
+  /// Leaves every flight column empty, so that the session adds nothing to any
+  /// flight total.
+  const Amc1Fcl050Row.fstdSession({
+    required this.fstdDate,
+    required this.fstdType,
+    required this.fstdTime,
+    required this.remarks,
+    this.countersignature,
+  }) : date = '',
+       departurePlace = '',
+       departureTime = '',
+       arrivalPlace = '',
+       arrivalTime = '',
+       aircraftMakeModelVariant = '',
+       aircraftRegistration = '',
+       singlePilotSingleEngine = FlightDuration.zero,
+       singlePilotMultiEngine = FlightDuration.zero,
+       multiPilotTime = FlightDuration.zero,
+       totalTimeOfFlight = FlightDuration.zero,
+       namesPic = '',
+       landingsDay = 0,
+       landingsNight = 0,
+       operationalNight = FlightDuration.zero,
+       operationalIfr = FlightDuration.zero,
+       pilotFunctionPic = FlightDuration.zero,
+       pilotFunctionCoPilot = FlightDuration.zero,
+       pilotFunctionDual = FlightDuration.zero,
+       pilotFunctionInstructor = FlightDuration.zero;
 
   /// Group 1, formatted `dd/mm/yy` per the sheet's own sub-heading — the one
   /// column not left as a raw value, since there is nothing to total or
@@ -89,6 +118,12 @@ class Amc1Fcl050Row {
   final FlightDuration pilotFunctionCoPilot;
   final FlightDuration pilotFunctionDual;
   final FlightDuration pilotFunctionInstructor;
+
+  /// Group 11, which has a date of its own instead of using group 1. Empty on
+  /// a flight.
+  final String fstdDate;
+  final String fstdType;
+  final FlightDuration fstdTime;
 
   /// Group 12. Mandatory remarks (skill tests, proficiency checks,
   /// SPIC/PICUS countersignatures, instrument training) share this one

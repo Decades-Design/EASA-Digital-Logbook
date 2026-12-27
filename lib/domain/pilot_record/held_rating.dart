@@ -59,6 +59,11 @@ abstract class HeldRating with _$HeldRating {
 enum HeldRatingKind {
   classRating,
   typeRating,
+
+  /// The FAA's "SIC privileges only" type rating (`§61.55(d)`). A kind of its
+  /// own because it gives none of the privileges a type rating does as pilot
+  /// in command.
+  secondInCommandTypeRating,
   instrumentRating,
 
   /// EASA's (`FCL.810`). The FAA has no such rating: its certificates include

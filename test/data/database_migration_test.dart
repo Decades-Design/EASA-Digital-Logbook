@@ -1,3 +1,7 @@
+import 'package:easa_digital_log/data/repositories/simulator_repository.dart';
+import 'package:easa_digital_log/data/repositories/simulator_session_repository_drift.dart';
+import 'package:easa_digital_log/domain/totals/starting_totals.dart';
+import 'package:easa_digital_log/domain/model/flight_duration.dart';
 import 'dart:io';
 import 'package:easa_digital_log/domain/pilot_record/licence.dart';
 import 'package:easa_digital_log/data/repositories/holder_address_repository.dart';
@@ -17,6 +21,7 @@ import 'package:easa_digital_log/domain/pilot_record/pilot_profile.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart' as sqlite3;
+import '../support/sample_sessions.dart';
 
 /// The `medical_certificates` table's shape from v2, which created it, through
 /// v11. Every seed from v2 on needs it: the v12 step alters it.
@@ -208,6 +213,29 @@ const String _createAircraftTableV1ThroughV6 = '''
   )
 ''';
 
+const _createFlightRevisionsTable = '''
+  CREATE TABLE flight_revisions (
+    id TEXT NOT NULL,
+    flight_id TEXT NOT NULL REFERENCES flights (id),
+    recorded_at INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    reason TEXT NULL,
+    changed_fields TEXT NOT NULL,
+    PRIMARY KEY (id)
+  )
+''';
+
+const _createExportRecordsTableV8 = '''
+  CREATE TABLE export_records (
+    id TEXT NOT NULL,
+    format TEXT NOT NULL,
+    range_from TEXT NOT NULL,
+    range_to TEXT NOT NULL,
+    exported_at INTEGER NOT NULL,
+    PRIMARY KEY (id)
+  )
+''';
+
 /// Creates a v1-shaped database file directly with sqlite3, seeded with one
 /// aircraft row — the only way to get a real "v1 database" to migrate from,
 /// since `AircraftsTable` only ever represents the *current* schema. Column
@@ -239,6 +267,7 @@ void _seedV1Database(String path) {
     );
     db.execute(_createFlightsTableV1ThroughV3);
     db.execute(_createFlightApproachesTableV1ThroughV12);
+    db.execute(_createFlightRevisionsTable);
     db.execute('PRAGMA user_version = 1');
   } finally {
     db.close();
@@ -274,6 +303,7 @@ void _seedV2Database(String path) {
     db.execute(_createAircraftTableV1ThroughV6);
     db.execute(_createMedicalCertificatesTableV2ThroughV11);
     db.execute(_createFlightApproachesTableV1ThroughV12);
+    db.execute(_createFlightRevisionsTable);
     db.execute('PRAGMA user_version = 2');
   } finally {
     db.close();
@@ -376,6 +406,7 @@ void _seedV3Database(String path) {
     db.execute(_createMedicalCertificatesTableV2ThroughV11);
     db.execute(_createHeldRatingsTableV3);
     db.execute(_createFlightApproachesTableV1ThroughV12);
+    db.execute(_createFlightRevisionsTable);
     db.execute('PRAGMA user_version = 3');
   } finally {
     db.close();
@@ -411,6 +442,7 @@ void _seedV5Database(String path) {
     db.execute(_createMedicalCertificatesTableV2ThroughV11);
     db.execute(_createHeldRatingsTableV3);
     db.execute(_createFlightApproachesTableV1ThroughV12);
+    db.execute(_createFlightRevisionsTable);
     db.execute('PRAGMA user_version = 5');
   } finally {
     db.close();
@@ -460,6 +492,7 @@ void _seedV6Database(String path) {
     db.execute(_createMedicalCertificatesTableV2ThroughV11);
     db.execute(_createHeldRatingsTableV3);
     db.execute(_createFlightApproachesTableV1ThroughV12);
+    db.execute(_createFlightRevisionsTable);
     db.execute('PRAGMA user_version = 6');
   } finally {
     db.close();
@@ -490,6 +523,10 @@ void _seedV9Database(String path) {
       'INSERT INTO pilot_profile (id, date_of_birth, primary_jurisdiction_id) '
       'VALUES (?, ?, ?)',
       ['singleton', '1990-01-01', 'eu.easa.part-fcl'],
+    );
+    db.execute(_createAircraftTableV1ThroughV6);
+    db.execute(
+      'ALTER TABLE aircraft ADD COLUMN archived INTEGER NOT NULL DEFAULT 0',
     );
     db.execute('''
       CREATE TABLE flights (
@@ -608,6 +645,12 @@ void _seedV9Database(String path) {
       ['medical-1', 'easaClass1', 'eu.easa.part-fcl', '2024-01-15'],
     );
     db.execute(_createFlightApproachesTableV1ThroughV12);
+    db.execute(_createFlightRevisionsTable);
+    db.execute(_createExportRecordsTableV8);
+    db.execute(
+      "INSERT INTO export_records VALUES ('export-1', 'AMC1 FCL.050', "
+      "'1970-01-01', '1970-01-01', 6000)",
+    );
     db.execute('PRAGMA user_version = 9');
   } finally {
     db.close();
@@ -742,6 +785,12 @@ void main() {
       await current.customStatement(
         'ALTER TABLE flights DROP COLUMN recorded_night_minutes',
       );
+      await current.customStatement(
+        'ALTER TABLE flights DROP COLUMN route_sectors',
+      );
+      await current.customStatement(
+        'ALTER TABLE aircraft DROP COLUMN airworthiness_basis',
+      );
       for (final sql in inserts) {
         await current.customStatement(sql);
       }
@@ -820,15 +869,32 @@ void main() {
     );
   });
 
-  test('v16 to v18 adds the type of licence, left unanswered, and the night '
-      'time column of v17', () async {
+  test('v16 to v20 adds the type of licence, left unanswered, the night time '
+      'column of v17, and simulator sessions', () async {
     final current = AppDatabase(NativeDatabase(dbFile));
+    const paper = StartingTotals(
+      upTo: CalendarDate(2025, 1, 1),
+      totalTime: FlightDuration(6000),
+    );
+    await StartingTotalsRepository(current).save(paper);
+    await current.customStatement(
+      'ALTER TABLE starting_totals DROP COLUMN simulator_minutes',
+    );
+    await current.customStatement('DROP TABLE simulators');
+    await current.customStatement('DROP TABLE simulator_session_revisions');
+    await current.customStatement('DROP TABLE simulator_sessions');
     await LicenceRepository(current).save(
       const Licence(jurisdictionId: 'eu.easa.part-fcl', number: 'IT.FCL.1'),
     );
     await current.customStatement('ALTER TABLE licences DROP COLUMN level');
     await current.customStatement(
       'ALTER TABLE flights DROP COLUMN recorded_night_minutes',
+    );
+    await current.customStatement(
+      'ALTER TABLE flights DROP COLUMN route_sectors',
+    );
+    await current.customStatement(
+      'ALTER TABLE aircraft DROP COLUMN airworthiness_basis',
     );
     await current.customStatement('PRAGMA user_version = 16');
     await current.close();
@@ -847,10 +913,44 @@ void main() {
     // Throws if the v17 step was skipped.
     await db.customSelect('SELECT recorded_night_minutes FROM flights').get();
 
+    // Nobody was asked for the simulator time on paper.
+    final totals = await StartingTotalsRepository(db).history();
+    expect(totals.single.totals, paper);
+    final sessions = DriftSimulatorSessionRepository(db);
+    final id = await sessions.create(plainSession);
+    expect((await sessions.find(id))!.session, plainSession);
+
     final answered = migrated.copyWith(level: LicenceLevel.ppl);
     await LicenceRepository(db).save(answered);
     expect(await LicenceRepository(db).findAll(), [answered]);
   });
+
+  test(
+    'v21 to v22 saves each simulator already used, as it last was',
+    () async {
+      final current = AppDatabase(NativeDatabase(dbFile));
+      final before = DriftSimulatorSessionRepository(current);
+      final moved = genericTrainer.copyWith(location: 'Milan');
+      await before.create(
+        plainSession.copyWith(
+          date: const CalendarDate(2026, 4, 1),
+          device: moved,
+        ),
+      );
+      final older = await before.create(plainSession);
+      await before.create(fullSession);
+      await current.customStatement('DROP TABLE simulators');
+      await current.customStatement('PRAGMA user_version = 21');
+      await current.close();
+
+      final db = AppDatabase(NativeDatabase(dbFile));
+      addTearDown(db.close);
+      final sessions = DriftSimulatorSessionRepository(db);
+      final saved = await SimulatorRepository(db, sessions).watchAll().first;
+      expect([for (final s in saved) s.device], [moved, fullSession.device]);
+      expect((await sessions.find(older))!.session, plainSession);
+    },
+  );
 
   test('#61: migrating a real v6 database to v7 preserves an existing aircraft '
       'and backfills archived to false', () async {
@@ -867,6 +967,8 @@ void main() {
     expect(aircraftRows, hasLength(1));
     expect(aircraftRows.single.registration, 'G-ABCD');
     expect(aircraftRows.single.archived, isFalse);
+    // v21's: a question nobody was asked about the aircraft.
+    expect(aircraftRows.single.airworthinessBasis, isNull);
   });
 
   test('#83: migrating a real v9 database to v10 preserves an existing '
@@ -906,6 +1008,9 @@ void main() {
 
     // And v17's: the form used to discard a typed night time.
     expect(flightRows.single.recordedNightMinutes, isNull);
+
+    // And v19's: nobody said how long the cruise was.
+    expect(flightRows.single.routeSectors, isNull);
 
     final pilotProfiles = PilotProfileRepository(db);
     final profile = await pilotProfiles.find();

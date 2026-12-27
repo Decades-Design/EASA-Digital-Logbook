@@ -29,9 +29,13 @@ class AircraftRepository {
     final resolvedId = id ?? generateUlid();
 
     return _db.transaction(() async {
+      // toCompanion(false): a row given as it is leaves out its nulls, and an
+      // answer the pilot cleared would stay stored.
       await _db
           .into(_db.aircraftsTable)
-          .insertOnConflictUpdate(aircraftToRow(aircraft, id: resolvedId));
+          .insertOnConflictUpdate(
+            aircraftToRow(aircraft, id: resolvedId).toCompanion(false),
+          );
 
       await (_db.delete(
         _db.aircraftQualificationJurisdictionsTable,

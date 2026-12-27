@@ -4,6 +4,8 @@
 # (b)(1) applies as well, so its requirements are repeated here: there is no
 # cross-rule reference mechanism.
 #
+# A full flight simulator representing the type or class counts too.
+#
 # "Holds an IR" means the IR designator exactly. A basic instrument rating
 # (BIR) is a separate rating (FCL.835) and (b)(2)(ii) does not name it.
 #
@@ -30,12 +32,14 @@ requirement:
     - kind: flight_event_count
       event: takeoffs
       count: 3
+      simulator: &ffs { devices: [full_flight_simulator] }
       window: &window { kind: rolling_days, days: 90 }
       conditions:
         - &same_type_or_class { kind: aircraft_match, level: same_type_or_class }
     - kind: flight_event_count
       event: landings
       count: 3
+      simulator: *ffs
       window: *window
       conditions:
         - *same_type_or_class
@@ -46,6 +50,7 @@ requirement:
             - kind: flight_event_count
               event: takeoffs
               count: 1
+              simulator: *ffs
               window: *window
               conditions: &at_night
                 - *same_type_or_class
@@ -53,6 +58,7 @@ requirement:
             - kind: flight_event_count
               event: landings
               count: 1
+              simulator: *ffs
               window: *window
               conditions: *at_night
         - kind: held_record_currently_valid

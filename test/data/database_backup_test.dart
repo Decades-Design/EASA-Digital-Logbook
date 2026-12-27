@@ -13,6 +13,8 @@ import 'package:easa_digital_log/domain/model/utc_instant.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
+import '../support/export_flight.dart';
+
 const _capacity = PilotCapacity(
   commandAuthority: true,
   soleManipulator: true,
@@ -100,7 +102,7 @@ void main() {
       _flight(remarks: 'original'),
       aircraftId: aircraftId,
     );
-    await flights.commit(committedId);
+    await exportFlight(db, committedId);
     await flights.updateCommitted(
       committedId,
       _flight(remarks: 'corrected'),
@@ -111,7 +113,7 @@ void main() {
       _flight(remarks: 'to be voided'),
       aircraftId: aircraftId,
     );
-    await flights.commit(tombstonedId);
+    await exportFlight(db, tombstonedId);
     await flights.tombstone(tombstonedId, reason: 'test void');
 
     final before = await _snapshot(db);

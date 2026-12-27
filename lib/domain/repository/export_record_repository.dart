@@ -1,6 +1,10 @@
 import '../model/calendar_date.dart';
 import '../model/utc_instant.dart';
 
+/// The [ExportRecord.format] of the printed EASA logbook, the one export that
+/// seals flights.
+const amc1Fcl050ExportFormatLabel = 'AMC1 FCL.050';
+
 /// One completed export — folded into #73 from #70's own leftover
 /// acceptance criterion: "a record of what has previously been exported,
 /// to warn about overlap." [from]/[to] are the requested export range, not

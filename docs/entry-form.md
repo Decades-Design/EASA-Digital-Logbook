@@ -321,6 +321,9 @@ concern and belongs in §6, gated accordingly.
 - With an FAA licence and night take-offs or full stops, the form asks how many were between 1 hour
   after sunset and 1 hour before sunrise: All, None or Some with counts. That window is narrower
   than night time, so it cannot be read from the night count (§61.57(b)(1)).
+- With an EASA licence and a multi-engine or type-rated aeroplane, the form asks whether the cruise
+  was 15 minutes or longer, or on how many legs. Those are the route sectors that revalidate the
+  rating (FCL.740.A(a)(2)). Nothing else recorded can answer it. Any other aircraft is not asked.
 - When the pilot edits a pre-filled value, store both the inferred and the entered value. The
   divergence is diagnostic information, not an error.
 
@@ -341,7 +344,6 @@ licences held.
 | Approaches flown | FAA IR held, or FAA IR training in progress | One row per distinct procedure: type (picker — ILS, RNAV, GPS, VOR, LOC, NDB, back course, LDA, SDF, TACAN, PAR, ASR, MLS, roughly most to least common), aerodrome ICAO identifier (pre-filled from the flight's destination, editable), runway (`01`-`36`, plus `L`/`C`/`R` for parallel runways), and a repeat count. §61.51(g)(3) requires type and location per approach for §61.57(c) currency. Not shown to an EASA-only pilot |
 | Holding procedures | FAA IR held, or FAA IR training in progress | Count, not a toggle — holding is repeatable within one flight |
 | On instruments, per approach | With each approach row | Yes / No, no default. §61.57(c)(1) counts only approaches in actual or simulated instrument conditions |
-| Aircraft certificate (FAA) | FAA licence held | Optional. US registered, foreign, military, public aircraft or none of these. Time in an aircraft with none of these cannot be logged (§61.51(j)) |
 | Course tracking | FAA IR held, or FAA IR training in progress | A single toggle, independent of the holding count — intercepting and tracking a course via a nav system either happened or didn't |
 
 **Approaches, holding and tracking are FAA-only fields**, and belong together as an **IR Currency
@@ -402,10 +404,9 @@ separate from column 1, and its total sits outside total time of flight (column 
 `docs/amc1-fcl050-layout.md`. Under `§61.51(b)(1)(iii)` the FAA records the *location of the
 lesson* where a flight would carry departure and arrival.
 
-**Fields that do not appear:** route, aircraft registration, off/on blocks, landings, night
-time, cross-country. A session has no take-offs and no landings in any logbook sense, and
-`FCL.060` recency generally cannot be satisfied in a device below the level that represents the
-class or type.
+**Fields that do not appear:** route, aircraft registration, off/on blocks, night time,
+cross-country. Take-offs and landings do appear: `FCL.060(b)` and `§61.57(a)(3)` count them
+towards recency in a device qualified for it.
 
 **Fields the flight form does not have:**
 
@@ -421,12 +422,18 @@ class or type.
 equivalent of block time derived from off and on blocks, and no air time. Whatever the pilot
 enters is the figure.
 
-**Instructor presence is near-universal**, so the four-way crew selector in §4 does not apply.
-A session has an instructor or examiner and, in a multi-crew device, another pilot occupying
-the other seat. Whether that reuses `PilotCapacity` or needs its own type is open — some fields
-carry over (instructor aboard, dual versus PIC-equivalent), and others are meaningless in a box
-that never leaves the ground (sole occupant, sole manipulator). Settle it when issue #28 lands,
-not before: guessing produces either a model that lies or a duplicate one.
+**The four-way crew selector in §4 does not apply.** A session records what the pilot was doing
+(flying, instructing or examining), who ran it, and any other pilot. It does not reuse
+`PilotCapacity`; the comment on `SimulatorSession` says why.
+
+**A simulator is saved once, under Aircraft, and chosen as the aircraft of a new flight.** That
+turns the entry into a session: what both forms record carries over, and the pilot is warned
+before anything only a flight records would be lost. A pilot with no saved simulator sees nothing
+about them. Each session keeps its own copy of the device, so that a requalification does not
+change what an earlier session was flown in; editing a simulator asks whether to correct them too.
+
+A level nobody has confirmed is kept as "Not sure", never as "Not qualified", and the session then
+counts for nothing until it is known.
 
 **The one hard rule, regardless:** FSTD time never contributes to aircraft flight time totals,
 in any jurisdiction. That is issue #28's load-bearing test.

@@ -160,6 +160,15 @@ abstract class Flight with _$Flight {
     /// currency window of `§61.57(b)(1)` is a different one, above.
     FlightDuration? recordedNight,
 
+    /// How many route sectors this entry holds. `FCL.010`: "a flight
+    /// comprising take-off, departure, cruise of not less than 15 minutes,
+    /// arrival, approach and landing phases". `FCL.740.A(a)(2)` counts them
+    /// to revalidate a multi-engine or type rating.
+    ///
+    /// Null when nobody said. How long the cruise lasted is recorded nowhere
+    /// else, so it cannot be worked out from the times and route.
+    int? routeSectors,
+
     // ---- IFR / instrument facts.
     /// Whether an IFR flight plan was filed. Independent of the actual
     /// meteorological conditions, of [actualInstrumentTime], and of how much
@@ -256,6 +265,10 @@ abstract class Flight with _$Flight {
     /// when not recorded — irrelevant to an EASA-only pilot, and the
     /// overwhelming majority of FAA-relevant GA flying falls under
     /// [AirworthinessBasis.usRegistryStandardOrSpecial] regardless.
+    ///
+    /// No longer asked per flight: `Aircraft.airworthinessBasis` answers for
+    /// every flight without one. An answer already stored here stays, and
+    /// comes first, since it is about this flight.
     AirworthinessBasis? airworthinessBasis,
 
     // ---- Free text.
@@ -361,12 +374,9 @@ enum ApproachType {
 }
 
 /// Which of `§61.51(j)`'s four categories an aircraft's registry and
-/// airworthiness basis fall under, on the date of the flight. A per-flight
-/// fact rather than one carried on `Aircraft` (#12): airworthiness basis can
-/// change over an aircraft's life (re-categorisation, a lapsed foreign
-/// certificate), and `Aircraft` is a current, editable reference record — if
-/// this lived there instead, editing it could silently change whether a
-/// historical flight's FAA time was ever loggable in the first place.
+/// airworthiness basis fall under. Asked on the aircraft, because it is the
+/// same for practically every flight in it. Changing it there in a way that
+/// alters what past flights log asks the pilot first.
 enum AirworthinessBasis {
   /// `§61.51(j)(1)`: U.S. registry, standard or special airworthiness
   /// certificate. Covers ordinary FAA GA flying, including amateur-built
@@ -413,6 +423,17 @@ enum AlternativeComplianceEvent {
   /// `§61.56(e)`: the flight that completed a phase of an FAA-sponsored pilot
   /// proficiency programme (WINGS). Stands in for [faaFlightReview].
   faaProficiencyProgramPhase,
+
+  /// `§61.58(d)`: a pilot-in-command proficiency check, or the practical test
+  /// for a type rating, which stands in for one. Kept apart from
+  /// [faaPracticalTest], which can be a test for something else flown in the
+  /// same aeroplane. Counts once passed.
+  faaPicProficiencyCheck,
+
+  /// `§61.55(b)`: second-in-command familiarisation in one type, with the
+  /// engine-out work and crew resource management training. The take-offs and
+  /// landings it also asks for are counted from the flights.
+  faaSecondInCommandTraining,
 
   /// `FCL.740.A`: a class or type rating proficiency check. The alternative
   /// to the hours route for SEP and TMG, and the only route for the rest.

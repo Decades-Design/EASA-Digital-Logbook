@@ -16,9 +16,10 @@
 # gives approaches a number and holding none. Tracking is
 # Flight.trackingPerformed, a presence fact.
 #
-# Scope: Sec.61.57(c)(2) also accepts these tasks in a simulator or training
-# device. Simulator sessions (fstd.dart) cannot be entered in the app yet, so
-# there is nothing here to count.
+# Sec.61.57(c)(2) accepts the same tasks in a full flight simulator, a flight
+# training device or an aviation training device representing the category, in
+# any mix with flights. The check itself cannot be in an aviation training
+# device (Sec.61.57(d)(2)(ii)).
 #
 # Checked against eCFR as of 22 December 2026; the section was last amended on
 # 21 January 2025. effective_from is when this part 61 took effect, not the date
@@ -31,6 +32,8 @@ effective_from: 1997-08-04
 applies_to:
   any_held_record:
     - rating.us.faa.part61.instrumentRating
+    # Sec.61.3(e)(2): includes instrument privileges, with no rating to list.
+    - licence.us.faa.part61.atpl
 requirement:
   kind: any_of
   of:
@@ -38,6 +41,7 @@ requirement:
       of:
         - kind: flight_event_count
           event: approaches
+          simulator: { devices: [full_flight_simulator, flight_training_device, aviation_training_device] }
           count: 6
           window:
             kind: calendar_months
@@ -48,6 +52,7 @@ requirement:
               level: same_category
         - kind: flight_event_count
           event: holding_procedures
+          simulator: { devices: [full_flight_simulator, flight_training_device, aviation_training_device] }
           count: 1
           window:
             kind: calendar_months
@@ -58,6 +63,7 @@ requirement:
               level: same_category
         - kind: flight_event_count
           event: tracking_performed
+          simulator: { devices: [full_flight_simulator, flight_training_device, aviation_training_device] }
           count: 1
           window:
             kind: calendar_months
@@ -68,6 +74,7 @@ requirement:
               level: same_category
     - kind: flight_event_count
       event: faa_instrument_proficiency_check
+      simulator: { devices: [full_flight_simulator, flight_training_device] }
       count: 1
       window:
         kind: calendar_months

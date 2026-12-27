@@ -13,11 +13,14 @@ import '../../data/repositories/holder_address_repository.dart';
 import '../../data/repositories/licence_repository.dart';
 import '../../data/repositories/medical_certificate_repository.dart';
 import '../../data/repositories/pilot_profile_repository.dart';
+import '../../data/repositories/simulator_repository.dart';
+import '../../data/repositories/simulator_session_repository_drift.dart';
 import '../../data/repositories/starting_totals_repository.dart';
 import '../../domain/repository/export_record_repository.dart';
 import '../../domain/repository/export_sealing_coordinator.dart';
 import '../../domain/repository/flight_read_repository.dart';
 import '../../domain/repository/flight_repository.dart';
+import '../../domain/repository/simulator_session_repository.dart';
 import 'database_provider.dart';
 
 /// Repository providers (#56) — each just closes over [databaseProvider];
@@ -29,6 +32,17 @@ final flightRepositoryProvider = Provider<FlightRepository>(
 
 final flightReadRepositoryProvider = Provider<FlightReadRepository>(
   (ref) => DriftFlightReadRepository(ref.watch(databaseProvider)),
+);
+
+final simulatorSessionRepositoryProvider = Provider<SimulatorSessionRepository>(
+  (ref) => DriftSimulatorSessionRepository(ref.watch(databaseProvider)),
+);
+
+final simulatorRepositoryProvider = Provider<SimulatorRepository>(
+  (ref) => SimulatorRepository(
+    ref.watch(databaseProvider),
+    ref.watch(simulatorSessionRepositoryProvider),
+  ),
 );
 
 final aircraftRepositoryProvider = Provider<AircraftRepository>(
@@ -78,6 +92,7 @@ final exportSealingCoordinatorProvider = Provider<ExportSealingCoordinator>(
     ref.watch(databaseProvider),
     ref.watch(exportRecordRepositoryProvider),
     ref.watch(flightRepositoryProvider),
+    ref.watch(simulatorSessionRepositoryProvider),
   ),
 );
 

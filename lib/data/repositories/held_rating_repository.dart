@@ -15,7 +15,9 @@ class HeldRatingRepository {
     final resolvedId = id ?? generateUlid();
     await _db
         .into(_db.heldRatingsTable)
-        .insertOnConflictUpdate(heldRatingToRow(held, id: resolvedId));
+        .insertOnConflictUpdate(
+          heldRatingToRow(held, id: resolvedId).toCompanion(false),
+        );
     return resolvedId;
   }
 

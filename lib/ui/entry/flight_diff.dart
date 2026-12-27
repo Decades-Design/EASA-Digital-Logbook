@@ -175,6 +175,11 @@ List<FlightFieldChange> diffFlightsForDisplay(
     _yesNo(after.prePlannedNavigation),
   );
   add(
+    'Route sectors',
+    '${before.routeSectors ?? '—'}',
+    '${after.routeSectors ?? '—'}',
+  );
+  add(
     'Night time recorded',
     before.recordedNight?.toHoursMinutes() ?? '—',
     after.recordedNight?.toHoursMinutes() ?? '—',

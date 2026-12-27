@@ -155,6 +155,7 @@ void main() {
         landingTypesRecorded: false,
         nightCurrencyTakeoffs: 0,
         nightCurrencyLandings: 1,
+        routeSectors: 2,
         ownPowerMovement: UtcInstant.utc(2026, 6, 1, 10, 3),
         overflownPoints: const ['LAM', 'a, b'],
         ifrFlightPlanFiled: true,

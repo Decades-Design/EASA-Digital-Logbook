@@ -4,6 +4,8 @@ import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 
 import 'open_with_backup.dart';
+import 'mappers/simulator_session_mapper.dart';
+import 'ulid.dart';
 import 'tables/aircraft_tables.dart';
 import 'tables/csv_mapping_profile_table.dart';
 import 'tables/custom_aerodrome_table.dart';
@@ -13,7 +15,9 @@ import 'tables/held_qualification_tables.dart';
 import 'tables/import_batch_table.dart';
 import 'tables/incomplete_flight_table.dart';
 import 'tables/pilot_record_tables.dart';
+import 'tables/simulator_session_tables.dart';
 import 'tables/starting_totals_tables.dart';
+import 'unexported_flights.dart';
 
 part 'database.g.dart';
 
@@ -39,13 +43,16 @@ part 'database.g.dart';
     CsvMappingProfilesTable,
     StartingTotalsTable,
     StartingTotalFiguresTable,
+    SimulatorsTable,
+    SimulatorSessionsTable,
+    SimulatorSessionRevisionsTable,
   ],
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 
   @override
-  int get schemaVersion => 18;
+  int get schemaVersion => 22;
 
   // SQLite does not enforce foreign keys — including this schema's
   // `onDelete: KeyAction.cascade` on the flight/aircraft child tables —
@@ -253,6 +260,54 @@ class AppDatabase extends _$AppDatabase {
       if (from >= 14 && from < 18) {
         await m.addColumn(licencesTable, licencesTable.level);
       }
+      // Adds route sectors, null on existing flights: only the pilot knows
+      // whether the cruise lasted 15 minutes.
+      if (from < 19) {
+        await m.addColumn(flightsTable, flightsTable.routeSectors);
+      }
+      // #28: adds simulator sessions. References only export_records, which
+      // exists by v8 on every path here.
+      if (from < 20) {
+        await m.createTable(simulatorSessionsTable);
+        await m.createTable(simulatorSessionRevisionsTable);
+      }
+      // And the simulator time of a paper logbook, null where never asked.
+      if (from >= 16 && from < 20) {
+        await m.addColumn(
+          startingTotalsTable,
+          startingTotalsTable.simulatorMinutes,
+        );
+      }
+      // Moves the §61.51(j) question to the aircraft. Left null even where its
+      // flights have an answer: they keep theirs, and one flight's answer was
+      // never given for the others.
+      if (from < 21) {
+        await m.addColumn(aircraftsTable, aircraftsTable.airworthinessBasis);
+      }
+      if (from < 22) {
+        await m.createTable(simulatorsTable);
+      }
+      // A device used to be described in each session, so the ones already
+      // logged give the first saved simulators, each as it last was.
+      if (from >= 20 && from < 22) {
+        final sessions = [
+          for (final row in await customSelect(
+            'SELECT session FROM simulator_sessions '
+            'WHERE tombstoned_at IS NULL',
+          ).get())
+            decodeSimulatorSession(row.read<String>('session')),
+        ]..sort((a, b) => a.date.compareTo(b.date));
+        final latest = {for (final s in sessions) s.device.name: s.device};
+        for (final device in latest.values) {
+          await customInsert(
+            'INSERT INTO simulators (id, device) VALUES (?, ?)',
+            variables: [
+              Variable.withString(generateUlid()),
+              Variable.withString(encodeFstd(device)),
+            ],
+          );
+        }
+      }
     },
     beforeOpen: (details) async {
       await customStatement('PRAGMA foreign_keys = ON');
@@ -269,6 +324,7 @@ class AppDatabase extends _$AppDatabase {
       // past version left behind.
       await customStatement('PRAGMA journal_mode = WAL');
       await customStatement('PRAGMA synchronous = FULL');
+      await reopenUnexportedFlights(this);
     },
   );
 }

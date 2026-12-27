@@ -5,6 +5,8 @@ import '../../theme/app_colors.dart';
 import '../../theme/app_typography.dart';
 import '../../widgets/neu.dart';
 import '../../widgets/neu_field.dart';
+import '../../../domain/model/fstd.dart';
+import '../../simulator/session_display.dart';
 import '../fleet.dart';
 import 'entry_section_label.dart';
 
@@ -28,6 +30,8 @@ class AircraftSection extends StatelessWidget {
     required this.onToggleFleet,
     required this.onFocusRegistration,
     required this.onPickAircraft,
+    this.simulators = const [],
+    this.onPickSimulator,
     required this.searchController,
     required this.dateField,
   });
@@ -51,6 +55,11 @@ class AircraftSection extends StatelessWidget {
   final VoidCallback onFocusRegistration;
   final ValueChanged<Aircraft> onPickAircraft;
 
+  /// The pilot's own active simulators. Empty where the entry has to be a
+  /// flight, and for a pilot who saved none, who then sees nothing of them.
+  final List<Fstd> simulators;
+  final ValueChanged<Fstd>? onPickSimulator;
+
   /// Filters the fleet list by registration or type — docs/entry-form.md
   /// §10: recent/matching aircraft should be quick to find, not a long
   /// scroll. Owned by the parent screen like every other text field here,
@@ -70,12 +79,21 @@ class AircraftSection extends StatelessWidget {
     return matches.take(_maxFleetResults).toList();
   }
 
+  List<Fstd> get _simulatorMatches {
+    final query = searchController.text.trim().toLowerCase();
+    return [
+      for (final device in simulators)
+        if (simulatorLabel(device).toLowerCase().contains(query)) device,
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final muted = context.inkTiers.muted;
     final resolved = this.resolved;
     final matches = _fleetMatches;
+    final simulatorMatches = _simulatorMatches;
 
     return EntrySection(
       label: 'Aircraft',
@@ -133,7 +151,7 @@ class AircraftSection extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 6),
-            if (matches.isEmpty)
+            if (matches.isEmpty && simulatorMatches.isEmpty)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 12),
                 child: EntryHint(
@@ -155,6 +173,14 @@ class AircraftSection extends StatelessWidget {
                 if (entry != matches.last)
                   Divider(height: 1, color: context.surfaces.hairline),
               ],
+            for (final device in simulatorMatches) ...[
+              if (matches.isNotEmpty || device != simulatorMatches.first)
+                Divider(height: 1, color: context.surfaces.hairline),
+              _SimulatorRow(
+                device: device,
+                onTap: () => onPickSimulator?.call(device),
+              ),
+            ],
             const SizedBox(height: 8),
             NeuButton(label: '+ Add an aircraft', onPressed: onAddAircraft),
           ],
@@ -231,4 +257,35 @@ class _FleetRow extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Tagged, because choosing one makes the entry a session and not a flight.
+class _SimulatorRow extends StatelessWidget {
+  const _SimulatorRow({required this.device, required this.onTap});
+
+  final Fstd device;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+    onTap: onTap,
+    borderRadius: BorderRadius.circular(10),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 13),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              simulatorLabel(device),
+              style: Theme.of(
+                context,
+              ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+            ),
+          ),
+          const SizedBox(width: 10),
+          const NeuTag('SIMULATOR'),
+        ],
+      ),
+    ),
+  );
 }

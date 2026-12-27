@@ -4,6 +4,7 @@ import 'package:easa_digital_log/data/repositories/aircraft_repository.dart';
 import 'package:easa_digital_log/data/repositories/export_record_repository_drift.dart';
 import 'package:easa_digital_log/data/repositories/export_sealing_coordinator_drift.dart';
 import 'package:easa_digital_log/data/repositories/flight_repository_drift.dart';
+import 'package:easa_digital_log/data/repositories/simulator_session_repository_drift.dart';
 import 'package:easa_digital_log/domain/model/aircraft.dart';
 import 'package:easa_digital_log/domain/model/calendar_date.dart';
 import 'package:easa_digital_log/domain/model/flight.dart';
@@ -11,6 +12,8 @@ import 'package:easa_digital_log/domain/model/flight_duration.dart';
 import 'package:easa_digital_log/domain/model/pilot_capacity.dart';
 import 'package:easa_digital_log/domain/model/utc_instant.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../../support/sample_sessions.dart';
 
 const _capacity = PilotCapacity(
   commandAuthority: true,
@@ -54,7 +57,12 @@ void main() {
     db = AppDatabase(NativeDatabase.memory());
     flights = DriftFlightRepository(db);
     exportRecords = DriftExportRecordRepository(db);
-    coordinator = DriftExportSealingCoordinator(db, exportRecords, flights);
+    coordinator = DriftExportSealingCoordinator(
+      db,
+      exportRecords,
+      flights,
+      DriftSimulatorSessionRepository(db),
+    );
     aircraftId = await AircraftRepository(db).upsert(
       const Aircraft(
         registration: 'G-ABCD',
@@ -101,6 +109,33 @@ void main() {
       expect(flightRow.sealedByExportId, exportRecordId);
     },
   );
+
+  test('seals the simulator sessions with the flights, or neither', () async {
+    final sessions = DriftSimulatorSessionRepository(db);
+    final sessionId = await sessions.create(plainSession);
+    final flightId = await flights.createDraft(
+      _flightOn(DateTime.utc(2026, 1, 15, 9)),
+      aircraftId: aircraftId,
+    );
+    Future<void> seal(List<String> sessionIds) =>
+        coordinator.recordExportAndSeal(
+          format: 'AMC1 FCL.050',
+          from: const CalendarDate(2026, 1, 1),
+          to: const CalendarDate(2026, 3, 31),
+          draftFlightIds: [flightId],
+          draftSessionIds: sessionIds,
+        );
+    Future<bool> flightIsDraft() async =>
+        (await db.select(db.flightsTable).getSingle()).committedAt == null;
+
+    await expectLater(seal([sessionId, 'no-such-session']), throwsStateError);
+    expect((await sessions.find(sessionId))!.isDraft, isTrue);
+    expect(await flightIsDraft(), isTrue);
+
+    await seal([sessionId]);
+    expect((await sessions.find(sessionId))!.isDraft, isFalse);
+    expect(await flightIsDraft(), isFalse);
+  });
 
   test(
     'a sealing failure rolls back the export record too — no stray ledger '

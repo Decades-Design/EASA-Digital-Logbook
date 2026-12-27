@@ -1,0 +1,77 @@
+# FCL.740.A(a): revalidating a multi-engine class rating or a type rating on
+# aeroplanes. The rating must still be valid, and both of these must be done
+# before it expires:
+#
+# 1. (a)(1) a proficiency check passed in the last 3 months.
+# 2. (a)(2) during the period of validity, 10 route sectors as pilot in the
+#    class or type, or 1 flown with an examiner, which can be the check.
+#
+# Each rating held is a question of its own, so this file is filled in once
+# per rating.
+#
+# The period of validity is read as the 12 months before the expiry, from
+# FCL.740(a)(1). Appendix 9 puts it the same way: "within the previous 12
+# months". Operational suitability data can set another period for a type,
+# which the app does not know.
+#
+# A route sector needs 15 minutes in the cruise (FCL.010). Only the pilot can
+# say, so a flight nobody was asked about is reported and not counted.
+#
+# The check can be in a simulator or training device representing the class or
+# type. The sector with an examiner can be in a full flight simulator, and the
+# 10 sectors only in an aeroplane.
+#
+# Not covered: (a)(3), which lets a commercial air transport operator's own
+# check stand in for the sectors, and EBT practical assessments. Helicopter
+# type ratings follow FCL.740.H, which is not in the app.
+id: eu.easa.fcl740a.multi_engine_and_type_revalidation
+jurisdiction: eu.easa.part-fcl
+citation: "FCL.740.A(a)"
+title: "{name} revalidation"
+effective_from: 2024-08-14
+applies_to:
+  for_each_held_record:
+    - rating.eu.easa.part-fcl.classRating.MEP(land)
+    - rating.eu.easa.part-fcl.classRating.MEP(sea)
+    - rating.eu.easa.part-fcl.typeRating
+requirement:
+  kind: all_of
+  of:
+    - kind: held_record_currently_valid
+      held_record_kind: "{held_record}"
+    - kind: flight_event_count
+      event: easa_class_rating_proficiency_check
+      count: 1
+      simulator:
+        devices: [full_flight_simulator, flight_training_device, flight_navigation_procedures_trainer]
+      window:
+        kind: calendar_months
+        months: 3
+        anchor: held_record_expiry
+        anchor_held_record_kind: "{held_record}"
+      conditions:
+        - &on_this_rating { kind: aircraft_rating, value: "{held_record}" }
+        - &aeroplane { kind: aircraft_category, values: [aeroplane] }
+        - { kind: assessment_passed }
+    - kind: any_of
+      of:
+        - kind: flight_event_count
+          event: route_sectors
+          count: 10
+          window: &period_of_validity
+            kind: calendar_months
+            months: 12
+            anchor: held_record_expiry
+            anchor_held_record_kind: "{held_record}"
+          conditions:
+            - *on_this_rating
+            - *aeroplane
+        - kind: flight_event_count
+          event: route_sectors
+          count: 1
+          simulator: { devices: [full_flight_simulator] }
+          window: *period_of_validity
+          conditions:
+            - *on_this_rating
+            - *aeroplane
+            - { kind: examiner_aboard }

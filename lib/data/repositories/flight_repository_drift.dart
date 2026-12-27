@@ -10,6 +10,7 @@ import '../database.dart';
 import '../mappers/flight_mapper.dart';
 import '../mappers/incomplete_flight_mapper.dart';
 import '../ulid.dart';
+import '../unexported_flights.dart';
 
 class DriftFlightRepository implements FlightRepository {
   DriftFlightRepository(this._db);
@@ -318,6 +319,7 @@ class DriftFlightRepository implements FlightRepository {
           );
       await (_db.update(_db.flightsTable)..where((t) => t.id.equals(flightId)))
           .write(const FlightsTableCompanion(tombstonedAt: Value(null)));
+      await reopenUnexportedFlights(_db);
     });
   }
 

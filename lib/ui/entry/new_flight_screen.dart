@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:math' show min;
+import 'dart:math' show max, min;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
@@ -16,6 +16,7 @@ import '../../domain/model/flight_duration.dart';
 import '../../domain/model/incomplete_flight.dart';
 import '../../domain/model/pilot_capacity.dart';
 import '../../domain/model/utc_instant.dart';
+import '../../domain/primitives/easa_aircraft_class.dart';
 import '../../domain/primitives/default_primitives.dart';
 import '../../domain/projection/jurisdiction_projection.dart';
 import '../../domain/projection/projection_result.dart';
@@ -27,6 +28,7 @@ import '../providers/aircraft_providers.dart';
 import '../providers/flight_records_providers.dart';
 import '../providers/jurisdiction_projection_providers.dart';
 import '../providers/repository_providers.dart';
+import '../simulator/simulator_session_screen.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
 import '../widgets/neu_field.dart';
@@ -34,6 +36,9 @@ import '../widgets/date_field.dart';
 import '../widgets/date_format.dart';
 import '../widgets/neu.dart';
 import 'entry_form_types.dart';
+import '../../data/repositories/simulator_repository.dart';
+import '../../domain/model/fstd.dart';
+import '../providers/simulator_session_providers.dart';
 import 'fleet.dart';
 import 'flight_diff.dart';
 import 'flight_draft_mapper.dart';
@@ -62,8 +67,8 @@ enum _ExitAction { cancel, discard, save }
 /// #58/#129, direction 2a from the mockups (Flight Entry Form.dc.html): one
 /// literal scroll, sections in the exact order docs/entry-form.md §1 lists
 /// them, derivation strip pinned above the save controls. Every UI section
-/// through §7 is built; §8 (overrides) and §9 (FSTD, a different form
-/// entirely) are not — see the dartdoc on `flight_draft_mapper.dart` and
+/// through §7 is built, and §9 (FSTD) is a different form entirely,
+/// `SimulatorSessionScreen`; §8 (overrides) is not built — see the dartdoc on `flight_draft_mapper.dart` and
 /// `conditions_section.dart` for exactly which pieces are stubbed and why.
 ///
 /// #59: also the editor for an existing draft or committed flight, via
@@ -255,9 +260,14 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
   bool _landingTypesConfirmed = true;
   bool _asksLandingTypes = false;
   NightWindowAnswer? _nightWindow;
+  int? _routeSectors;
   int _windowTakeoffs = 0;
   int _windowLandings = 0;
+
+  /// `§61.51(j)`, carried over from a flight saved when the form still asked.
+  /// It is now asked once, on the aircraft.
   AirworthinessBasis? _airworthinessBasis;
+  String? _airworthinessRegistration;
 
   // ---- §6 Conditions.
   final _nightHoursController = TextEditingController();
@@ -294,6 +304,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
   /// against to decide whether leaving needs confirming. See
   /// [_formSnapshot]'s own dartdoc for exactly what's tracked.
   late final List<Object?> _initialSnapshot;
+  late final Map<String, List<Object?>> _initialFlightOnlyFields;
 
   /// #58: id of the draft this session's own [_autosaveIfPossible] has
   /// written, for a *new* entry only (`widget.editingRecord == null`) — set
@@ -368,6 +379,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     // the "starting point" the exit-confirmation diffs against, never
     // itself counted as a change the pilot made.
     _initialSnapshot = _formSnapshot();
+    _initialFlightOnlyFields = _flightOnlyFields();
   }
 
   /// #59: reconstructs the wizard's own answers from [NewFlightScreen
@@ -518,6 +530,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     _touchAndGoNight = state.touchAndGoNight;
     _applyLandingTypes(state);
     _applyNightWindow(state);
+    _routeSectors = state.routeSectors;
     _airworthinessBasis = state.airworthinessBasis;
 
     _remarksController.text = state.remarks;
@@ -605,7 +618,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     _applyLandingTypes(state);
     _overflownController.text = state.overflownPoints.join(' ');
     _ratedForAircraft = state.ratedForAircraft;
-    _airworthinessBasis = state.airworthinessBasis;
+    _copyAirworthiness(record);
   }
 
   void _applyLandingTypes(EditFormState state) {
@@ -639,6 +652,19 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
         min(_windowLandings, fullStops),
       ),
     };
+  }
+
+  /// How many route sectors the entry could hold, or null when they do not
+  /// matter: [held] has no EASA licence, or the aircraft's rating is not
+  /// revalidated by them.
+  int? _maxRouteSectors(List<String> held) {
+    final aircraft = _resolvedAircraft;
+    if (!held.contains('eu.easa.part-fcl') ||
+        aircraft == null ||
+        !easaCountsRouteSectors(aircraft)) {
+      return null;
+    }
+    return max(max(1, _route.length - 1), _routeSectors ?? 0);
   }
 
   /// [_ownPower] as an instant, or null when it is blank or cannot be right.
@@ -721,7 +747,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     _nightWindow,
     _windowTakeoffs,
     _windowLandings,
-    _airworthinessBasis,
+    _routeSectors,
     _prePlannedAnswer,
     _nightHoursController.text,
     _nightMinutesController.text,
@@ -802,6 +828,145 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     return changed;
   }
 
+  /// What only a flight records, by the name the pilot would give it. Anything
+  /// else typed here goes with them into a simulator session.
+  Map<String, List<Object?>> _flightOnlyFields() => {
+    'route': [
+      [for (final c in _legControllers) c.text],
+      _overflownController.text,
+      _prePlannedAnswer,
+    ],
+    'times': [
+      _offBlocks,
+      _onBlocks,
+      _takeoff,
+      _landing,
+      _ownPower,
+      _blockOverride,
+      _nightHoursController.text,
+      _nightMinutesController.text,
+      _ifrFlightPlanFiled,
+      _ifrHoursController.text,
+      _ifrMinutesController.text,
+      _actualInstHoursController.text,
+      _actualInstMinutesController.text,
+      _simInstHoursController.text,
+      _simInstMinutesController.text,
+    ],
+    'crew details': [
+      _soloEndorsementHeld,
+      _endorsingInstructorController.text,
+      _arrangement,
+      _studentPilot,
+      _instructingRole,
+      _examinerInPilotSeat,
+      _instructorSoleManipulator,
+      _instructorManipHoursController.text,
+      _instructorManipMinutesController.text,
+      _instructorPassengers,
+      _command,
+      _flying,
+      _otherPilotLicenceController.text,
+      _otherManipHoursController.text,
+      _otherManipMinutesController.text,
+      _otherPilotRole,
+      _picusClaimed,
+      _picInterventionNotRequired,
+      _otherPilotPassengers,
+      _ratedForAircraft,
+      _givenByFaaExaminer,
+      _safetyPilotHoursController.text,
+      _safetyPilotMinutesController.text,
+      _sign,
+    ],
+    'landing currency answers': [
+      _nightWindow,
+      _windowTakeoffs,
+      _windowLandings,
+      _routeSectors,
+    ],
+  };
+
+  /// A simulator cannot fly, so choosing one turns the entry into a session.
+  /// Opened over this form rather than in its place: closing the session
+  /// brings the flight back as it was.
+  Future<void> _pickSimulator(Fstd device) async {
+    setState(() {
+      _fleetOpen = false;
+      _fleetSearchController.clear();
+    });
+    final lost = [
+      for (final MapEntry(key: name, value: now) in _flightOnlyFields().entries)
+        if (!_snapshotValueEquals(now, _initialFlightOnlyFields[name])) name,
+    ];
+    if (lost.isNotEmpty) {
+      final go = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Switch to a simulator session?'),
+          content: Text(
+            'A session does not record these, so what you entered will be '
+            'lost once you save it: ${lost.join(', ')}. The rest carries over.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Keep the flight'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Switch'),
+            ),
+          ],
+        ),
+      );
+      if (go != true || !mounted) return;
+    }
+    final supervised = _crew == CrewSelection.withInstructor;
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => SimulatorSessionScreen(
+          start: SimulatorSessionStart(
+            device: device,
+            date: _dateKnown ? _calendarDate : null,
+            takeoffsDay: _takeoffsDay,
+            takeoffsNight: _takeoffsNight,
+            landingsDay: _landingsDay,
+            landingsNight: _landingsNight,
+            touchAndGoDay: _touchAndGoDay,
+            touchAndGoNight: _touchAndGoNight,
+            approaches: [
+              for (final (i, approach) in _approaches.indexed)
+                approach.copyWith(
+                  aerodromeIcao: _approachIcaoControllers[i].text,
+                  runway: _approachRunwayControllers[i].text,
+                ),
+            ],
+            holds: _holdingProceduresCount,
+            tracking: _trackingPerformed,
+            supervised: supervised,
+            supervisorName: _instructorNameController.text,
+            supervisorNumber: _instructorLicenceController.text,
+            supervisorExpiry: _instructorCertExpiry,
+            purpose: _purpose,
+            result: _result,
+            ratingTested: _ratingAffectedController.text,
+            otherPilotName: _otherPilotNameController.text,
+            remarks: _remarksController.text,
+          ),
+        ),
+      ),
+    );
+    if (saved != true || !mounted) return;
+    // Or the flight this no longer is would stay behind as a draft.
+    if (_autosaveDraftId case final id?) {
+      _autosaveDraftId = null;
+      await ref.read(flightRepositoryProvider).deleteDraft(id);
+      if (!mounted) return;
+    }
+    Navigator.of(context).pop();
+  }
+
   bool get _isEditingCommitted =>
       widget.editingRecord != null && !widget.editingIsDraft;
 
@@ -813,7 +978,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
   /// to the same diff/reason flow the footer's own "Save" already uses.
   Future<void> _saveFromExitConfirmation() {
     if (widget.completing != null) return _ifDateValid(_saveCompleted);
-    if (widget.editingRecord == null) return _ifDateValid(_saveNewDraft);
+    if (widget.editingRecord == null) return _ifDateValid(_saveNewFlight);
     if (_isEditingCommitted) return _ifDateValid(_saveEditedCommitted);
     return _ifDateValid(_saveEditedDraft);
   }
@@ -979,6 +1144,22 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
   /// from callbacks. [build] does the watching.
   List<AircraftRecord> get _storedAircraft =>
       ref.read(aircraftRecordsProvider).value ?? const [];
+
+  /// A repeat of a flight with its own `§61.51(j)` answer keeps it only while
+  /// the aircraft has none, so that time ruled out before is not counted now.
+  void _copyAirworthiness(FlightRecord record) {
+    if (record.aircraft.airworthinessBasis != null) return;
+    _airworthinessBasis = record.flight.airworthinessBasis;
+    _airworthinessRegistration = record.aircraft.registration;
+  }
+
+  /// The answer belongs to the aircraft it was given for, not to another one
+  /// picked since.
+  AirworthinessBasis? _airworthinessFor(Aircraft aircraft) =>
+      _airworthinessRegistration == null ||
+          _airworthinessRegistration == aircraft.registration
+      ? _airworthinessBasis
+      : null;
 
   /// Archived aircraft still resolve when typed or duplicated from an old
   /// flight; they are only left out of the list the picker offers.
@@ -1221,6 +1402,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
         landingTypesRecorded: _landingTypesConfirmed,
         nightCurrencyTakeoffs: _nightCurrencyCounts?.$1,
         nightCurrencyLandings: _nightCurrencyCounts?.$2,
+        routeSectors: _routeSectors,
         ownPowerMovement: _ownPowerWithin(off, on),
         overflownPoints: [
           for (final point in _overflownController.text.split(
@@ -1234,7 +1416,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
           _safetyPilotHoursController,
           _safetyPilotMinutesController,
         ),
-        airworthinessBasis: _airworthinessBasis,
+        airworthinessBasis: _airworthinessFor(_effectiveAircraft),
         remarks: _remarksController.text,
       ),
     );
@@ -1390,8 +1572,8 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
 
   /// Writes [flight] as [_autosaveDraftId] if #58's background autosave
   /// already created one this session, otherwise creates a fresh draft and
-  /// remembers its id — shared by [_saveNewDraft], [_saveNewFlight] and
-  /// [_autosaveIfPossible] so none of the three ever leaves a duplicate
+  /// remembers its id — shared by [_saveNewFlight] and
+  /// [_autosaveIfPossible] so neither ever leaves a duplicate
   /// draft row behind for the same in-progress entry.
   Future<String> _upsertAutosaveDraft(Flight flight) async {
     final existingId = _autosaveDraftId;
@@ -1415,7 +1597,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
   /// existing draft stays unremarkable, without this kind of background
   /// side effect. Silent and best-effort: no snackbar, no navigation, and
   /// nothing happens at all until there's a real aircraft and a valid
-  /// [Flight] to save (the same bar [_saveNewDraft] itself uses) — a form
+  /// [Flight] to save (the same bar [_saveNewFlight] itself uses) — a form
   /// with only a few characters typed in has nothing worth persisting.
   Future<void> _autosaveIfPossible() async {
     if (widget.editingRecord != null || widget.completing != null) return;
@@ -1427,34 +1609,10 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     await _upsertAutosaveDraft(flight);
   }
 
-  /// #58: creating a fresh entry as a draft — `createDraft` only, left
-  /// uncommitted. Requires an aircraft actually resolved from the fleet
+  /// #58: saves a fresh entry, uncommitted: only an export may commit a
+  /// flight (CLAUDE.md rule 4). Requires an aircraft actually resolved from the fleet
   /// list; the empty-registration `_fallbackAircraft` used for the
   /// derivation-strip preview is never a real aircraft to save against.
-  Future<void> _saveNewDraft() async {
-    final flight = _draftFlight;
-    if (flight == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Fill in the route, times and crew first.'),
-        ),
-      );
-      return;
-    }
-    if (_resolvedAircraft == null) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Pick an aircraft first.')));
-      return;
-    }
-    await _upsertAutosaveDraft(flight);
-    if (mounted) Navigator.of(context).pop();
-  }
-
-  /// #58: creating a fresh entry and committing it immediately — the
-  /// ordinary "logged this after the flight" path. Same validation as
-  /// [_saveNewDraft], then `createDraft` (or reusing this session's own
-  /// autosaved draft) followed straight by `commit`.
   Future<void> _saveNewFlight() async {
     final flight = _draftFlight;
     if (flight == null) {
@@ -1471,8 +1629,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
       ).showSnackBar(const SnackBar(content: Text('Pick an aircraft first.')));
       return;
     }
-    final flightId = await _upsertAutosaveDraft(flight);
-    await ref.read(flightRepositoryProvider).commit(flightId);
+    await _upsertAutosaveDraft(flight);
     if (mounted) Navigator.of(context).pop();
   }
 
@@ -1690,7 +1847,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
               onSaveDraft: completing != null
                   ? () => _ifDateValid(_saveCompleted)
                   : editingRecord == null
-                  ? () => _ifDateValid(_saveNewDraft)
+                  ? () => _ifDateValid(_saveNewFlight)
                   : (isEditingCommitted
                         ? null
                         : () => _ifDateValid(_saveEditedDraft)),
@@ -1735,6 +1892,16 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
                       onFocusRegistration: () =>
                           setState(() => _fleetOpen = true),
                       onPickAircraft: _pickAircraft,
+                      simulators: [
+                        // An import or a repeat is already a flight.
+                        if (completing == null &&
+                            widget.duplicatingFrom == null)
+                          for (final simulator
+                              in ref.watch(simulatorsProvider).value ??
+                                  const <SimulatorRecord>[])
+                            if (!simulator.archived) simulator.device,
+                      ],
+                      onPickSimulator: _pickSimulator,
                       searchController: _fleetSearchController,
                       dateField: dateField,
                     )
@@ -1883,6 +2050,10 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
                         setState(() => _windowTakeoffs = v),
                     onChangeWindowLandings: (v) =>
                         setState(() => _windowLandings = v),
+                    maxRouteSectors: _maxRouteSectors(held),
+                    routeSectors: _routeSectors,
+                    onRouteSectorsChanged: (v) =>
+                        setState(() => _routeSectors = v),
                     holdingProceduresCount: _holdingProceduresCount,
                     onChangeHoldingProcedures: (v) =>
                         setState(() => _holdingProceduresCount = v),
@@ -1935,9 +2106,6 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
                     onToggleTracking: () => setState(
                       () => _trackingPerformed = !_trackingPerformed,
                     ),
-                    airworthinessBasis: _airworthinessBasis,
-                    onAirworthinessChanged: (v) =>
-                        setState(() => _airworthinessBasis = v),
                   ),
                   RemarksSection(
                     controller: _remarksController,

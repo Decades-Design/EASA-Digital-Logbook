@@ -137,6 +137,17 @@ class DriftFlightReadRepository implements FlightReadRepository {
   ).millisecondsSinceEpoch;
 
   @override
+  Stream<List<FlightRecord>> watchDeleted() {
+    final statement = _db.select(_db.flightsTable)
+      ..where((t) => t.tombstonedAt.isNotNull())
+      ..orderBy([(t) => OrderingTerm.desc(t.tombstonedAt)]);
+
+    return statement.watch().asyncMap(
+      (rows) async => [for (final row in rows) await _recordFromRow(row)],
+    );
+  }
+
+  @override
   Stream<List<FlightRecord>> watchDrafts() {
     final statement = _db.select(_db.flightsTable)
       ..where((t) => t.committedAt.isNull());

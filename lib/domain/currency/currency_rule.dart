@@ -5,6 +5,7 @@ import '../model/calendar_date.dart';
 import '../model/flight_duration.dart';
 import 'flight_condition.dart';
 import 'rule_window.dart';
+import 'simulator_credit.dart';
 
 part 'currency_rule.freezed.dart';
 
@@ -52,6 +53,24 @@ abstract class CurrencyRule with _$CurrencyRule {
     /// `applicable_rules.dart`.
     RuleApplicability? appliesTo,
   }) = _CurrencyRule;
+
+  const CurrencyRule._();
+
+  /// This rule, written for one of [RuleApplicability.forEachHeldRecord], as
+  /// it reads for the document [kind] whose own name is [name].
+  CurrencyRule forHeldRecord(String kind, String name) {
+    String fill(String text) =>
+        text.replaceAll('{held_record}', kind).replaceAll('{name}', name);
+    return copyWith(
+      id: '$id:$name',
+      title: fill(title),
+      requirement: requirement._filled(fill),
+      appliesTo: appliesTo?.copyWith(
+        anyHeldRecord: [kind],
+        forEachHeldRecord: const [],
+      ),
+    );
+  }
 }
 
 /// Whether a rule concerns a pilot at all, as opposed to whether they meet
@@ -60,8 +79,16 @@ abstract class CurrencyRule with _$CurrencyRule {
 abstract class RuleApplicability with _$RuleApplicability {
   const factory RuleApplicability({
     /// `HeldRecord.kind` values, or dotted prefixes of them. Holding any one
-    /// is enough.
+    /// is enough. Empty for a rule written [forEachHeldRecord], which concerns
+    /// nobody until it is filled in.
     required List<String> anyHeldRecord,
+
+    /// Kinds, or dotted prefixes of them, each document of which gets its own
+    /// copy of the rule: `FCL.740.A(a)` applies to every type rating
+    /// separately, and a licence can hold any number. The rule names the
+    /// document as `{held_record}`, and `{name}` in its title. See
+    /// `CurrencyRuleLoader.forHeldRecords`.
+    @Default(<String>[]) List<String> forEachHeldRecord,
 
     /// Which licence under the rule's own jurisdiction this is for: one based
     /// on the licence of this authority, by jurisdiction id, or
@@ -82,6 +109,9 @@ abstract class RuleApplicability with _$RuleApplicability {
 
     /// The complement of [aircraftRequires].
     AircraftQualification? aircraftDoesNotRequire,
+
+    /// Only when the chosen aircraft is of this kind.
+    AircraftTrait? aircraftIs,
 
     /// Stands in for the pilot's chosen aircraft when evaluating
     /// `aircraftMatch` conditions. For a rule about a class rather than an
@@ -116,6 +146,9 @@ abstract class Requirement with _$Requirement {
     RuleWindow? window,
     @Default(<FlightCondition>[]) List<FlightCondition> conditions,
 
+    // ---- flightEventCount only.
+    SimulatorCredit? simulator,
+
     // ---- heldRecordCurrentlyValid. Also the "prerequisite on the pilot"
     // case (#40) -- "holds an instrument rating" and "the medical
     // certificate is valid" are the same check: is there a currently-valid
@@ -142,12 +175,14 @@ abstract class Requirement with _$Requirement {
     required int count,
     required RuleWindow window,
     List<FlightCondition> conditions = const [],
+    SimulatorCredit? simulator,
   }) => Requirement(
     kind: RequirementKind.flightEventCount,
     event: event,
     count: count,
     window: window,
     conditions: conditions,
+    simulator: simulator,
   );
 
   factory Requirement.flightEventHours({
@@ -197,6 +232,24 @@ abstract class Requirement with _$Requirement {
     heldRecordKinds: kinds,
   );
 
+  const Requirement._();
+
+  /// With [fill] applied to everything that can name a held document.
+  Requirement _filled(String Function(String) fill) => copyWith(
+    heldRecordKind: heldRecordKind == null ? null : fill(heldRecordKind!),
+    heldRecordKinds: [for (final kind in heldRecordKinds) fill(kind)],
+    window: window?.withAnchorKind(fill),
+    conditions: [
+      for (final condition in conditions)
+        condition.copyWith(
+          ratingKind: condition.ratingKind == null
+              ? null
+              : fill(condition.ratingKind!),
+        ),
+    ],
+    of: [for (final requirement in of) requirement._filled(fill)],
+  );
+
   factory Requirement.allOf(List<Requirement> of) =>
       Requirement(kind: RequirementKind.allOf, of: of);
 
@@ -232,6 +285,8 @@ enum RequirementKind {
 /// [Flight.trackingPerformed] as a presence fact (0 or 1, not a count);
 /// `flights` counts the flight itself, so hours can be totalled without
 /// asking for a landing on each one;
+/// `routeSectors` reads [Flight.routeSectors], and `ifrTime` totals
+/// [Flight.ifrTime] rather than the length of the flight;
 /// the alt-compliance values (#121) read
 /// [Flight.alternativeComplianceEvents] the same way — each is a growth of
 /// this enum with one more `_eventCount` dispatch case, the kind of
@@ -244,11 +299,18 @@ enum CountableFlightEvent {
   holdingProcedures,
   trackingPerformed,
   flights,
+  routeSectors,
+  ifrTime,
   faaFlightReview,
   faaInstrumentProficiencyCheck,
   faaPracticalTestPassed,
   faaProficiencyProgramPhase,
+
+  /// Passed ones only, like [faaPracticalTestPassed].
+  faaPicProficiencyCheckPassed,
+  faaSecondInCommandTraining,
   easaClassRatingProficiencyCheck,
+  easaInstrumentProficiencyCheck,
   easaSkillTest,
   easaAssessmentOfCompetence,
 }

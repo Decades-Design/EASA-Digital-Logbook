@@ -34,7 +34,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../../support/sample_currency_data.dart' show samplePilotProfile;
+import '../../support/sample_currency_data.dart'
+    show sampleAircraft, samplePilotProfile;
 import '../../support/sample_fleet.dart';
 import '../../support/preferences.dart';
 
@@ -437,6 +438,31 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('saves a combined check as both checks', (tester) async {
+      final db = await pumpScreen(tester);
+      await fillEnoughToBuildAFlight(tester);
+      await tester.tap(find.text('With an instructor'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.widgetWithText(NeuMenuField<String>, 'Purpose of flight'),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Rating and instrument check together').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Pass'));
+      await tester.pumpAndSettle();
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pumpAndSettle();
+
+      final flight = (await currentDrafts(tester, db)).single.flight;
+      expect(flight.alternativeComplianceEvents, {
+        AlternativeComplianceEvent.easaClassRatingProficiencyCheck,
+        AlternativeComplianceEvent.easaInstrumentProficiencyCheck,
+      });
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('asks which night landings were in the FAA window, and saves '
         'the answer', (tester) async {
       final db = await pumpScreen(
@@ -462,6 +488,35 @@ void main() {
       expect(flight.landingTypesRecorded, isTrue);
       // The touch-and-go is not one of them.
       expect(flight.nightCurrencyLandings, 2);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('asks how long the cruise was in a twin only, and saves the '
+        'answer', (tester) async {
+      final db = await pumpScreen(
+        tester,
+        seed: (db) async {
+          await LicenceRepository(
+            db,
+          ).save(const Licence(jurisdictionId: 'eu.easa.part-fcl'));
+          await AircraftRepository(db).upsert(
+            sampleAircraft.copyWith(registration: 'G-TWIN', engineCount: 2),
+          );
+        },
+      );
+      await fillEnoughToBuildAFlight(tester);
+      expect(find.textContaining('cruise 15 minutes'), findsNothing);
+
+      await tester.enterText(find.byType(TextField).first, 'G-TWIN');
+      await tester.pumpAndSettle();
+      expect(find.textContaining('cruise 15 minutes'), findsOneWidget);
+      await tester.tap(find.text('Yes'));
+      await tester.pumpAndSettle();
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pumpAndSettle();
+      final flight = (await currentDrafts(tester, db)).single.flight;
+      expect(flight.routeSectors, 1);
       expect(tester.takeException(), isNull);
     });
 
@@ -1052,7 +1107,7 @@ void main() {
   });
 
   group('#65 duplicate', () {
-    Future<void> pumpDuplicate(
+    Future<AppDatabase> pumpDuplicate(
       WidgetTester tester, {
       bool reverseRouteOnDuplicate = false,
     }) async {
@@ -1068,6 +1123,7 @@ void main() {
         ),
       );
       addTearDown(db.close);
+      await AircraftRepository(db).upsert(_duplicateAircraft);
 
       await tester.pumpWidget(
         ProviderScope(
@@ -1085,7 +1141,20 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      return db;
     }
+
+    testWidgets('a saved flight is not marked exported', (tester) async {
+      final db = await pumpDuplicate(tester);
+      await setTime(tester, '09', '00');
+      await setTime(tester, '10', '00');
+      await tester.tap(find.text('Save flight'));
+      await tester.pumpAndSettle();
+
+      final saved = await db.select(db.flightsTable).getSingle();
+      expect(saved.committedAt, isNull);
+      expect(tester.takeException(), isNull);
+    });
 
     testWidgets(
       'carries aircraft, route, crew and landings, but clears times and '
@@ -1400,5 +1469,93 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text(refusal), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+
+  group('the §61.51(j) answer, now asked on the aircraft', () {
+    FlightRecord record({AirworthinessBasis? aircraft}) {
+      final source = _duplicateSourceRecord();
+      return FlightRecord(
+        id: source.id,
+        aircraft: source.aircraft.copyWith(airworthinessBasis: aircraft),
+        flight: source.flight.copyWith(
+          airworthinessBasis: AirworthinessBasis.notQualifying,
+        ),
+      );
+    }
+
+    Future<AppDatabase> open(
+      WidgetTester tester,
+      FlightRecord source,
+      NewFlightScreen Function(FlightRecord stored) screen,
+    ) async {
+      tester.view.physicalSize = const Size(390, 9000);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      final db = AppDatabase(
+        DatabaseConnection(
+          NativeDatabase.memory(),
+          closeStreamsSynchronously: true,
+        ),
+      );
+      addTearDown(db.close);
+      await LicenceRepository(
+        db,
+      ).save(const Licence(jurisdictionId: 'us.faa.part61'));
+      final id = await DriftFlightRepository(db).createDraft(
+        source.flight,
+        aircraftId: await AircraftRepository(db).upsert(source.aircraft),
+      );
+      final stored = (await DriftFlightReadRepository(db).findDraft(id))!;
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            databaseProvider.overrideWithValue(db),
+            await preferencesOverride(),
+          ],
+          child: MaterialApp(theme: AppTheme.light(), home: screen(stored)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      return db;
+    }
+
+    // Read as stored, in the order saved.
+    Future<List<String?>> saved(AppDatabase db) async => [
+      for (final row in await db.select(db.flightsTable).get())
+        row.airworthinessBasis,
+    ];
+
+    testWidgets('is not on the form, and survives editing the flight', (
+      tester,
+    ) async {
+      final db = await open(
+        tester,
+        record(aircraft: AirworthinessBasis.usRegistryStandardOrSpecial),
+        (stored) => NewFlightScreen.edit(record: stored, isDraft: true),
+      );
+      expect(find.text('Airworthiness'), findsNothing);
+      await tester.tap(find.text('Save').last);
+      await tester.pumpAndSettle();
+      expect(await saved(db), ['notQualifying']);
+    });
+
+    for (final (aircraft, repeated) in [
+      (null, 'notQualifying'),
+      (AirworthinessBasis.usRegistryStandardOrSpecial, null),
+    ]) {
+      testWidgets('a repeat takes it only while the aircraft has none: '
+          '$aircraft', (tester) async {
+        final db = await open(
+          tester,
+          record(aircraft: aircraft),
+          (stored) => NewFlightScreen.duplicate(record: stored),
+        );
+        await setTime(tester, '09', '00');
+        await setTime(tester, '10', '00');
+        await tester.tap(find.text('Save flight'));
+        await tester.pumpAndSettle();
+        expect(await saved(db), ['notQualifying', repeated]);
+      });
+    }
   });
 }

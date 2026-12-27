@@ -126,10 +126,8 @@ CurrencyDashboard buildCurrencyDashboard({
 }) {
   final groups = <CurrencyLicenceGroup>[];
   for (final licence in licences) {
-    final licenceSubject = EvaluationSubject(
-      flights: subject.flights,
-      referenceAircraft: licence.referenceAircraft ?? subject.referenceAircraft,
-      heldRecords: subject.heldRecords,
+    final licenceSubject = subject.about(
+      licence.referenceAircraft ?? subject.referenceAircraft,
     );
     final rows = <CurrencyDashboardRow>[
       for (final ruleId in licence.ruleIds)
@@ -166,13 +164,7 @@ CurrencyDashboardRow _evaluateRow(
   final referenceClass = rule.appliesTo?.referenceClass;
   final evaluation = evaluator.evaluateRule(
     rule,
-    referenceClass == null
-        ? subject
-        : EvaluationSubject(
-            flights: subject.flights,
-            referenceAircraft: referenceClass,
-            heldRecords: subject.heldRecords,
-          ),
+    referenceClass == null ? subject : subject.about(referenceClass),
     asOf,
   );
   final expiresOn = evaluation.result.expiresOn;

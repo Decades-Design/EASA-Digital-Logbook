@@ -101,8 +101,9 @@ omits the block where a signature would go is not a compliant printout.
   aircraft record at print time. Both halves are printed side by side.
 - **Group 11 confirms FSTD sessions are entries, not flights.** Its own date column means a
   session need not correspond to any flight, and its total is deliberately outside
-  `TOTAL TIME OF FLIGHT` (group 6). Issue #28 covers the model; nothing yet designs the entry
-  screen for one — see `docs/entry-form.md`, which assumes an aircraft throughout.
+  `TOTAL TIME OF FLIGHT` (group 6). The TYPE cell holds the type of
+  aircraft and the qualification number, or FNPT I or II (AMC1 FCL.050(i)(9)). The entry
+  screen is `docs/entry-form.md` §9.
 - **Group 12 is a single free-text cell** carrying both the mandatory remarks and the
   certification block. AMC1 FCL.050(i)(10) always wants these: instrument time flown as
   training; skill tests and proficiency checks; the PIC's name and signature for SPIC or PICUS;

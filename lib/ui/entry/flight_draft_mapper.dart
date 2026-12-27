@@ -76,6 +76,7 @@ class DraftFlightInputs {
     this.landingTypesRecorded = true,
     this.nightCurrencyTakeoffs,
     this.nightCurrencyLandings,
+    this.routeSectors,
     this.ownPowerMovement,
     this.overflownPoints = const [],
     this.givenByFaaExaminer = false,
@@ -148,6 +149,7 @@ class DraftFlightInputs {
   final bool landingTypesRecorded;
   final int? nightCurrencyTakeoffs;
   final int? nightCurrencyLandings;
+  final int? routeSectors;
   final UtcInstant? ownPowerMovement;
   final List<String> overflownPoints;
   final bool givenByFaaExaminer;
@@ -174,7 +176,7 @@ Flight? buildDraftFlight(DraftFlightInputs input) {
   final purpose = input.crew == CrewSelection.withInstructor
       ? input.purpose
       : null;
-  final event = flightPurposes[purpose];
+  final events = flightPurposes[purpose] ?? const {};
   final assessed = purposeHasExaminer(purpose);
 
   return Flight(
@@ -211,6 +213,7 @@ Flight? buildDraftFlight(DraftFlightInputs input) {
     landingTypesRecorded: input.landingTypesRecorded,
     nightCurrencyTakeoffs: input.nightCurrencyTakeoffs,
     nightCurrencyLandings: input.nightCurrencyLandings,
+    routeSectors: input.routeSectors,
     ownPowerMovement: input.ownPowerMovement,
     overflownPoints: input.overflownPoints,
     airworthinessBasis: input.airworthinessBasis,
@@ -222,7 +225,7 @@ Flight? buildDraftFlight(DraftFlightInputs input) {
     approaches: input.approaches,
     holdingProceduresCount: input.holdingProceduresCount,
     trackingPerformed: input.trackingPerformed,
-    alternativeComplianceEvents: {?event},
+    alternativeComplianceEvents: events,
     assessmentResult: assessed ? input.assessmentResult : null,
     assessedRating: assessed ? _orNull(input.assessedRating.trim()) : null,
     remarks: input.remarks,

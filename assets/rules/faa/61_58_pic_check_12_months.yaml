@@ -1,0 +1,36 @@
+# Sec.61.58(a)(1): to be pilot in command of an aircraft that needs more than one
+# pilot or is turbojet-powered, a proficiency check in any such aircraft within
+# the preceding 12 calendar months. 61_58_pic_check_in_type.yaml is the other
+# half, (a)(2).
+#
+# A check taken in the month before or after it is due counts as taken in the
+# month due (Sec.61.58(i)). The app does not apply that, because it does not know
+# when the first one was due: it can show the end up to a month early, never
+# late.
+#
+# Sec.61.58(g) accepts a full flight simulator under part 142. One not approved for
+# landings has conditions of its own (g)(3), so a check there is not counted.
+#
+# Not covered: the relief for airline, charter and fractional operators (b), and
+# experimental jets (d)(5), (e), (f).
+#
+# Checked against eCFR as of 22 December 2026. effective_from is when this
+# part 61 took effect, not the date of the current wording: older wordings have
+# not been transcribed.
+id: us.faa.61_58_a1.pic_proficiency_check
+jurisdiction: us.faa.part61
+citation: "§61.58(a)(1)"
+title: "PIC check, jet or two-pilot aircraft"
+effective_from: 1997-08-04
+applies_to:
+  any_held_record:
+    - rating.us.faa.part61.typeRating
+  aircraft_is: faa_multi_crew_or_turbojet
+requirement:
+  kind: flight_event_count
+  event: faa_pic_proficiency_check_passed
+  simulator: { devices: [full_flight_simulator], approved_for_landings: true, approved_course: true }
+  count: 1
+  window: { kind: calendar_months, months: 12 }
+  conditions:
+    - { kind: aircraft_is, value: faa_multi_crew_or_turbojet }

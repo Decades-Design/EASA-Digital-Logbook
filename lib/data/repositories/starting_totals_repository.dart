@@ -55,6 +55,9 @@ class StartingTotalsRepository {
       landingsDay: row.landingsDay,
       landingsNight: row.landingsNight,
       approaches: row.approaches,
+      simulatorTime: row.simulatorMinutes == null
+          ? null
+          : FlightDuration(row.simulatorMinutes!),
       byJurisdiction: figures,
     );
   }
@@ -77,6 +80,7 @@ class StartingTotalsRepository {
             landingsDay: totals?.landingsDay,
             landingsNight: totals?.landingsNight,
             approaches: totals?.approaches,
+            simulatorMinutes: totals?.simulatorTime?.inMinutes,
           ),
         );
     await _db.batch((batch) {

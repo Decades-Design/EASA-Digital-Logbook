@@ -14,12 +14,15 @@ import '../../domain/model/utc_instant.dart';
 import '../../domain/pilot_record/held_qualification_records.dart';
 import '../../domain/pilot_record/medical_certificate_validity.dart';
 import '../../domain/repository/flight_read_repository.dart';
+import '../../domain/repository/simulator_session_repository.dart';
 import '../aircraft/aircraft_qualification_display.dart';
 import '../jurisdiction_display.dart';
 import '../logbook/incomplete_flights.dart';
 import '../providers/currency_providers.dart';
 import '../providers/flight_records_providers.dart';
 import '../providers/pilot_profile_providers.dart';
+import '../providers/simulator_session_providers.dart';
+import '../simulator/simulator_session_detail_screen.dart';
 import '../settings/pilot_record_screen.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
@@ -28,6 +31,7 @@ import '../widgets/large_title_scaffold.dart';
 import '../widgets/neu.dart';
 import '../widgets/neu_dropdown.dart';
 import '../widgets/paged_tabs.dart';
+import 'not_covered.dart';
 import 'widgets/currency_hero_card.dart';
 import 'widgets/currency_rule_card.dart';
 
@@ -47,6 +51,7 @@ class CurrencyScreen extends ConsumerStatefulWidget {
 
 class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
   List<FlightRecord> _flights = const [];
+  List<SimulatorSessionRecord> _sessions = const [];
   late final CalendarDate _today;
 
   /// One page per licence.
@@ -73,13 +78,13 @@ class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
 
   void _showContributingFlights(CurrencyDashboardRow row) => _showFlights(
     row,
-    title: 'Which flights counted',
+    title: 'What counted',
     flightIds: row.evaluation.result.contributingFlightIds,
   );
 
   void _showUnconfirmedFlights(CurrencyDashboardRow row) => _showFlights(
     row,
-    title: 'Flights to confirm',
+    title: 'To confirm',
     flightIds: row.evaluation.result.unconfirmedFlightIds,
     opensFlight: true,
   );
@@ -94,32 +99,43 @@ class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
       for (final record in _flights)
         if (flightIds.contains(record.id)) record,
     ]..sort((a, b) => b.flight.offBlocks.compareTo(a.flight.offBlocks));
+    final sessions = [
+      for (final record in _sessions)
+        if (flightIds.contains(record.id)) record,
+    ];
+
+    // Closed first: the list is out of date once one is confirmed.
+    void open(Widget screen) {
+      Navigator.of(context).pop();
+      Navigator.of(
+        context,
+      ).push<void>(MaterialPageRoute(builder: (_) => screen));
+    }
 
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
-      builder: (context) => _FlightsSheet(
+      builder: (_) => _FlightsSheet(
         row: row,
         title: title,
         flights: matching,
+        sessions: sessions,
         onOpen: !opensFlight
             ? null
-            : (record) {
-                final isDraft =
-                    ref
-                        .read(draftFlightRecordsProvider)
-                        .value
-                        ?.any((draft) => draft.id == record.id) ??
-                    false;
-                // Closed first: the list is out of date once one is confirmed.
-                Navigator.of(context).pop();
-                Navigator.of(this.context).push<void>(
-                  MaterialPageRoute(
-                    builder: (_) =>
-                        FlightDetailScreen(record: record, isDraft: isDraft),
-                  ),
-                );
-              },
+            : (record) => open(
+                FlightDetailScreen(
+                  record: record,
+                  isDraft:
+                      ref
+                          .read(draftFlightRecordsProvider)
+                          .value
+                          ?.any((draft) => draft.id == record.id) ??
+                      false,
+                ),
+              ),
+        onOpenSession: !opensFlight
+            ? null
+            : (record) => open(SimulatorSessionDetailScreen(record: record)),
       ),
     );
   }
@@ -128,6 +144,7 @@ class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
   Widget build(BuildContext context) {
     final loaderAsync = ref.watch(currencyRuleLoaderProvider);
     final flightsAsync = ref.watch(allFlightRecordsProvider);
+    final sessionsAsync = ref.watch(simulatorSessionsProvider);
     final ratingsAsync = ref.watch(heldRatingsProvider);
     final medicalsAsync = ref.watch(medicalCertificatesProvider);
     final profileAsync = ref.watch(pilotProfileProvider);
@@ -135,6 +152,7 @@ class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
     final all = [
       loaderAsync,
       flightsAsync,
+      sessionsAsync,
       ratingsAsync,
       medicalsAsync,
       profileAsync,
@@ -174,6 +192,7 @@ class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
       );
     }
 
+    _sessions = sessionsAsync.requireValue;
     _flights = [...flightsAsync.requireValue]
       ..sort((a, b) => b.flight.offBlocks.compareTo(a.flight.offBlocks));
 
@@ -219,7 +238,6 @@ class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
       );
     }
 
-    final loader = loaderAsync.requireValue;
     final heldRecords = [
       for (final rating in ratings) heldRatingHeldRecord(rating),
       if (profile != null) ...[
@@ -230,6 +248,7 @@ class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
         for (final licence in licences) ?licenceHeldRecord(licence),
       ],
     ];
+    final loader = loaderAsync.requireValue.forHeldRecords(heldRecords);
     final rulesInForce = loader.allInForce(_today);
     final recency = {
       for (final licence in licences)
@@ -270,6 +289,7 @@ class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
       loader: loader,
       subject: EvaluationSubject(
         flights: _flights,
+        sessions: _sessions,
         referenceAircraft: latestAircraft,
         heldRecords: heldRecords,
       ),
@@ -341,6 +361,10 @@ class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
                               ?.copyWith(color: context.inkTiers.muted),
                         ),
                       ),
+                    NotCoveredButton(
+                      jurisdictionId: group.jurisdictionId,
+                      label: group.label,
+                    ),
                   ],
               ],
             ),
@@ -648,16 +672,20 @@ class _FlightsSheet extends StatelessWidget {
     required this.row,
     required this.title,
     required this.flights,
+    required this.sessions,
     this.onOpen,
+    this.onOpenSession,
   });
 
   final String title;
 
   /// Null when the flights are only there to read.
   final ValueChanged<FlightRecord>? onOpen;
+  final ValueChanged<SimulatorSessionRecord>? onOpenSession;
 
   final CurrencyDashboardRow row;
   final List<FlightRecord> flights;
+  final List<SimulatorSessionRecord> sessions;
 
   @override
   Widget build(BuildContext context) {
@@ -703,44 +731,68 @@ class _FlightsSheet extends StatelessWidget {
                 shrinkWrap: true,
                 children: [
                   for (final record in flights)
-                    InkWell(
-                      onTap: onOpen == null ? null : () => onOpen!(record),
-                      child: Padding(
-                        padding: EdgeInsets.symmetric(
-                          vertical: onOpen == null ? 6 : 13,
-                        ),
-                        child: Row(
-                          children: [
-                            Text(
-                              context.dateFormat.formatInstant(
-                                record.flight.offBlocks,
-                              ),
-                              style: AppMonoText.value(ink.medium),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Text(
-                                record.flight.route.join(' → '),
-                                style: theme.textTheme.bodyMedium,
-                              ),
-                            ),
-                            Text(
-                              record.aircraft.registration,
-                              style: AppMonoText.value(ink.muted, size: 12.5),
-                            ),
-                            if (onOpen != null)
-                              Icon(
-                                Icons.chevron_right,
-                                size: 18,
-                                color: ink.muted,
-                              ),
-                          ],
-                        ),
+                    _SheetRow(
+                      date: context.dateFormat.formatInstant(
+                        record.flight.offBlocks,
                       ),
+                      title: record.flight.route.join(' → '),
+                      registration: record.aircraft.registration,
+                      onTap: onOpen == null ? null : () => onOpen!(record),
+                    ),
+                  for (final record in sessions)
+                    _SheetRow(
+                      date: context.dateFormat.format(record.session.date),
+                      title: 'Simulator · ${record.session.device.name}',
+                      onTap: onOpenSession == null
+                          ? null
+                          : () => onOpenSession!(record),
                     ),
                 ],
               ),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// One flight or simulator session in a [_FlightsSheet]. A null [onTap] leaves
+/// it only to read.
+class _SheetRow extends StatelessWidget {
+  const _SheetRow({
+    required this.date,
+    required this.title,
+    this.registration,
+    this.onTap,
+  });
+
+  final String date;
+  final String title;
+  final String? registration;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = context.inkTiers;
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: EdgeInsets.symmetric(vertical: onTap == null ? 6 : 13),
+        child: Row(
+          children: [
+            Text(date, style: AppMonoText.value(ink.medium)),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(title, style: Theme.of(context).textTheme.bodyMedium),
+            ),
+            if (registration case final registration?)
+              Text(
+                registration,
+                style: AppMonoText.value(ink.muted, size: 12.5),
+              ),
+            if (onTap != null)
+              Icon(Icons.chevron_right, size: 18, color: ink.muted),
           ],
         ),
       ),

@@ -3,6 +3,11 @@ import 'package:easa_digital_log/data/database.dart';
 import 'package:easa_digital_log/data/repositories/aircraft_repository.dart';
 import 'package:easa_digital_log/data/repositories/flight_read_repository_drift.dart';
 import 'package:easa_digital_log/data/repositories/flight_repository_drift.dart';
+import 'package:easa_digital_log/data/repositories/simulator_session_repository_drift.dart';
+import 'package:easa_digital_log/data/repositories/export_record_repository_drift.dart';
+import 'package:easa_digital_log/data/repositories/export_sealing_coordinator_drift.dart';
+import 'package:easa_digital_log/data/unexported_flights.dart';
+import 'package:easa_digital_log/domain/repository/export_record_repository.dart';
 import 'package:easa_digital_log/domain/jurisdiction/jurisdiction_profile.dart';
 import 'package:easa_digital_log/domain/jurisdiction/jurisdiction_registry.dart';
 import 'package:easa_digital_log/domain/model/aerodrome_directory.dart';
@@ -17,8 +22,11 @@ import 'package:easa_digital_log/domain/projection/jurisdiction_projection.dart'
 import 'package:easa_digital_log/domain/totals/starting_totals.dart';
 import 'package:easa_digital_log/export/amc1_fcl050_export_plan.dart';
 import 'package:easa_digital_log/export/amc1_fcl050_totals.dart';
+import 'package:easa_digital_log/domain/repository/simulator_session_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'dart:io';
+
+import '../support/sample_sessions.dart';
 
 const _capacity = PilotCapacity(
   commandAuthority: true,
@@ -264,5 +272,174 @@ void main() {
         '30/06/2020',
       );
     });
+  });
+
+  group('simulator sessions', () {
+    SimulatorSessionRecord record(
+      String id,
+      CalendarDate date, {
+      bool draft = true,
+    }) => SimulatorSessionRecord(
+      id: id,
+      session: plainSession.copyWith(date: date),
+      committedAt: draft ? null : UtcInstant.utc(2026, 1, 1),
+    );
+
+    test('print in group 11 after the flights of their day, and add nothing '
+        'to any flight total', () async {
+      for (final day in [10, 11]) {
+        await flights.createDraft(
+          _flightOn(DateTime.utc(2026, 1, day, 9)),
+          aircraftId: aircraftId,
+        );
+      }
+      Future<Amc1Fcl050ExportPlan> plan(
+        List<SimulatorSessionRecord> sessions,
+      ) => buildAmc1Fcl050ExportPlan(
+        flightReadRepository: flightReads,
+        easaProjection: easaProjection,
+        from: const CalendarDate(2026, 1, 1),
+        to: const CalendarDate(2026, 1, 31),
+        sessions: sessions,
+      );
+
+      final without = await plan(const []);
+      final withSessions = await plan([
+        record('before', const CalendarDate(2025, 12, 1), draft: false),
+        record('draft-before', const CalendarDate(2025, 12, 2)),
+        record('new', const CalendarDate(2026, 1, 10)),
+        record('sealed', const CalendarDate(2026, 1, 12), draft: false),
+        record('after', const CalendarDate(2026, 2, 1)),
+      ]);
+
+      expect(withSessions.draftSessionIds, ['new']);
+      expect((withSessions.flightCount, withSessions.sessionCount), (2, 2));
+      expect(
+        [
+          for (final row in withSessions.contentRows)
+            row.date.isEmpty ? 'sim ${row.fstdDate}' : row.date,
+        ],
+        ['10/01/26', 'sim 10/01/26', '11/01/26', 'sim 12/01/26'],
+      );
+
+      final flown = Amc1Fcl050Totals.fromRows(without.contentRows);
+      final both = Amc1Fcl050Totals.fromRows(withSessions.contentRows);
+      expect(
+        amc1Fcl050PageOneTotalsValues(both),
+        amc1Fcl050PageOneTotalsValues(flown),
+      );
+      expect(both.totalTimeOfFlight.inMinutes, 120);
+      expect(both.pilotFunctionPic, flown.pilotFunctionPic);
+      expect(both.fstdTime.inMinutes, 180);
+      expect(flown.fstdTime.inMinutes, 0);
+      // Only the exported one before the range is brought forward.
+      expect(withSessions.openingBalance.fstdTime.inMinutes, 90);
+      expect(withSessions.openingBalance.totalTimeOfFlight.inMinutes, 0);
+    });
+
+    test('set the "all dates" range, but not when paper covers them', () async {
+      final sessions = [
+        record('old', const CalendarDate(2020, 5, 5)),
+        record('new', const CalendarDate(2026, 5, 5)),
+      ];
+      Future<Object?> span([StartingTotals? starting]) => flightDateSpan(
+        flightReadRepository: flightReads,
+        projection: easaProjection,
+        sessions: sessions,
+        startingTotals: starting,
+      );
+      expect(await span(), (
+        from: const CalendarDate(2020, 5, 5),
+        to: const CalendarDate(2026, 5, 5),
+      ));
+
+      const starting = StartingTotals(
+        upTo: CalendarDate(2020, 5, 5),
+        totalTime: FlightDuration(600),
+        simulatorTime: FlightDuration(300),
+      );
+      expect(await span(starting), (
+        from: const CalendarDate(2026, 5, 5),
+        to: const CalendarDate(2026, 5, 5),
+      ));
+      final plan = await buildAmc1Fcl050ExportPlan(
+        flightReadRepository: flightReads,
+        easaProjection: easaProjection,
+        from: const CalendarDate(2020, 1, 1),
+        to: const CalendarDate(2026, 12, 31),
+        sessions: sessions,
+        startingTotals: starting,
+      );
+      expect(plan.draftSessionIds, ['new']);
+      expect(plan.openingBalance.fstdTime.inMinutes, 300);
+      expect(plan.openingBalance.totalTimeOfFlight.inMinutes, 600);
+    });
+  });
+
+  test('correcting flights saved as committed keeps every one that was on an '
+      'exported PDF, whatever dates it covered', () async {
+    // Each side of midnight UTC around every edge of the ranges below, plus a
+    // leap day and a year's end.
+    final times = [
+      for (final day in [
+        DateTime.utc(2023, 12, 31),
+        DateTime.utc(2024, 1, 1),
+        DateTime.utc(2024, 2, 28),
+        DateTime.utc(2024, 2, 29),
+        DateTime.utc(2024, 3, 1),
+        DateTime.utc(2026, 6, 15),
+        DateTime.utc(2026, 6, 16),
+      ]) ...[
+        day,
+        day.add(const Duration(hours: 12)),
+        day.add(const Duration(hours: 23, minutes: 59)),
+      ],
+    ];
+    const ranges = [
+      (CalendarDate(2024, 1, 1), CalendarDate(2024, 2, 28)),
+      (CalendarDate(2024, 2, 29), CalendarDate(2024, 2, 29)),
+      (CalendarDate(2023, 12, 31), CalendarDate(2026, 6, 16)),
+      (CalendarDate(2026, 6, 16), CalendarDate(2027, 1, 1)),
+      (CalendarDate(2025, 1, 1), CalendarDate(2025, 12, 31)),
+    ];
+
+    for (final (from, to) in ranges) {
+      await db.delete(db.flightsTable).go();
+      await db.delete(db.exportRecordsTable).go();
+      final ids = [
+        for (final time in times)
+          await flights.createDraft(_flightOn(time), aircraftId: aircraftId),
+      ];
+      // While nothing is committed, the plan names every flight it prints.
+      final printed = (await buildAmc1Fcl050ExportPlan(
+        flightReadRepository: flightReads,
+        easaProjection: easaProjection,
+        from: from,
+        to: to,
+      )).draftFlightIds;
+
+      // What the entry form did before the fix, then the export itself, which
+      // had nothing left to seal.
+      for (final id in ids) {
+        await flights.commit(id);
+      }
+      await DriftExportSealingCoordinator(
+        db,
+        DriftExportRecordRepository(db),
+        flights,
+        DriftSimulatorSessionRepository(db),
+      ).recordExportAndSeal(
+        format: amc1Fcl050ExportFormatLabel,
+        from: from,
+        to: to,
+        draftFlightIds: const [],
+      );
+      await reopenUnexportedFlights(db);
+
+      final kept = await (db.select(
+        db.flightsTable,
+      )..where((t) => t.committedAt.isNotNull())).get();
+      expect({for (final row in kept) row.id}, printed.toSet());
+    }
   });
 }

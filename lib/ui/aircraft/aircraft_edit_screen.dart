@@ -3,12 +3,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/repositories/aircraft_repository.dart';
 import '../../domain/model/aircraft.dart';
+import '../../domain/model/flight.dart';
 import '../../domain/pilot_record/licence.dart';
+import '../entry/entry_form_types.dart';
 import '../entry/widgets/entry_section_label.dart';
 import '../entry/widgets/entry_top_bar.dart';
 import '../providers/pilot_profile_providers.dart';
 import '../providers/repository_providers.dart';
 import '../theme/app_colors.dart';
+import 'aircraft_labels.dart';
 import 'aircraft_qualification_display.dart';
 import '../entry/widgets/counter_stepper.dart';
 import '../entry/widgets/entry_toggle_row.dart';
@@ -42,6 +45,7 @@ class _AircraftEditScreenState extends ConsumerState<AircraftEditScreen> {
   late OperatingSurface _operatingSurface;
   late bool _requiresMultiCrew;
   late Map<String, Set<AircraftQualification>> _requiredQualifications;
+  AirworthinessBasis? _airworthinessBasis;
   late bool _archived;
 
   String? _error;
@@ -73,6 +77,7 @@ class _AircraftEditScreenState extends ConsumerState<AircraftEditScreen> {
           in (aircraft?.requiredQualifications ?? const {}).entries)
         entry.key: Set.of(entry.value),
     };
+    _airworthinessBasis = aircraft?.airworthinessBasis;
     _archived = aircraft?.archived ?? false;
   }
 
@@ -134,6 +139,13 @@ class _AircraftEditScreenState extends ConsumerState<AircraftEditScreen> {
       if (confirmed != true) return;
     }
 
+    if (existingId != null &&
+        _ruledOut(_airworthinessBasis) !=
+            _ruledOut(widget.existing!.aircraft.airworthinessBasis)) {
+      final confirmed = await _confirmAirworthinessChange();
+      if (confirmed != true) return;
+    }
+
     final aircraft = Aircraft(
       registration: registration,
       manufacturer: _manufacturerController.text.trim(),
@@ -150,6 +162,7 @@ class _AircraftEditScreenState extends ConsumerState<AircraftEditScreen> {
           ? null
           : _typeRatingController.text.trim(),
       requiredQualifications: requirements,
+      airworthinessBasis: _airworthinessBasis,
       archived: _archived,
     );
 
@@ -218,6 +231,42 @@ class _AircraftEditScreenState extends ConsumerState<AircraftEditScreen> {
           'applies retroactively: past flights on this registration will be '
           're-checked against the new list next time a qualification gap is '
           'shown.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Continue'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// `§61.51(j)`: the one answer that changes what is logged.
+  static bool _ruledOut(AirworthinessBasis? basis) =>
+      basis == AirworthinessBasis.notQualifying;
+
+  Future<bool?> _confirmAirworthinessChange() {
+    final ruledOut = _ruledOut(_airworthinessBasis);
+    return showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(
+          ruledOut
+              ? 'Take this aircraft out of your FAA times?'
+              : 'Count this aircraft in your FAA times?',
+        ),
+        content: Text(
+          ruledOut
+              ? 'Past flights in it will no longer count towards your FAA '
+                    'times either. Times for other licences stay as they are.'
+              : 'Past flights in it will count towards your FAA times too, '
+                    'except any with their own answer saved. Times for other '
+                    'licences stay as they are.',
         ),
         actions: [
           TextButton(
@@ -325,7 +374,7 @@ class _AircraftEditScreenState extends ConsumerState<AircraftEditScreen> {
                               value: _category,
                               options: {
                                 for (final c in AircraftCategory.values)
-                                  c: _categoryLabel(c),
+                                  c: aircraftCategoryLabel(c),
                               },
                               onChanged: (v) => setState(() => _category = v!),
                             ),
@@ -334,7 +383,7 @@ class _AircraftEditScreenState extends ConsumerState<AircraftEditScreen> {
                               value: _operatingSurface,
                               options: {
                                 for (final s in OperatingSurface.values)
-                                  s: _surfaceLabel(s),
+                                  s: operatingSurfaceLabel(s),
                               },
                               onChanged: (v) =>
                                   setState(() => _operatingSurface = v!),
@@ -344,7 +393,7 @@ class _AircraftEditScreenState extends ConsumerState<AircraftEditScreen> {
                               value: _engineType,
                               options: {
                                 for (final e in EngineType.values)
-                                  e: _engineTypeLabel(e),
+                                  e: engineTypeLabel(e),
                               },
                               onChanged: (v) =>
                                   setState(() => _engineType = v!),
@@ -389,6 +438,31 @@ class _AircraftEditScreenState extends ConsumerState<AircraftEditScreen> {
                         () => _toggle(jurisdictionId, qualification, required),
                       ),
                     ),
+                  if (_heldAuthorities(licences.value).contains(_faa))
+                    EntrySection(
+                      label: 'Logging time (FAA)',
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          NeuMenuField<AirworthinessBasis?>(
+                            label: 'Airworthiness certificate (optional)',
+                            value: _airworthinessBasis,
+                            options: const {
+                              null: 'Not recorded',
+                              ...airworthinessLabels,
+                            },
+                            onChanged: (v) =>
+                                setState(() => _airworthinessBasis = v),
+                          ),
+                          const SizedBox(height: 8),
+                          const EntryHint(
+                            'Only matters for an aircraft with no ordinary '
+                            'certificate, such as some microlights: the FAA '
+                            'does not let you log time in it.',
+                          ),
+                        ],
+                      ),
+                    ),
                   if (isEditing) ...[
                     const SizedBox(height: 22),
                     Padding(
@@ -426,31 +500,7 @@ class _AircraftEditScreenState extends ConsumerState<AircraftEditScreen> {
   }
 }
 
-String _categoryLabel(AircraftCategory category) => switch (category) {
-  AircraftCategory.aeroplane => 'Aeroplane',
-  AircraftCategory.helicopter => 'Helicopter',
-  AircraftCategory.poweredLift => 'Powered lift',
-  AircraftCategory.glider => 'Glider',
-  AircraftCategory.touringMotorGlider => 'Touring motor glider',
-  AircraftCategory.airship => 'Airship',
-  AircraftCategory.balloon => 'Balloon',
-  AircraftCategory.poweredParachute => 'Powered parachute',
-};
-
-String _engineTypeLabel(EngineType type) => switch (type) {
-  EngineType.none => 'None',
-  EngineType.piston => 'Piston',
-  EngineType.turboprop => 'Turboprop',
-  EngineType.turbojet => 'Turbojet',
-  EngineType.turbofan => 'Turbofan',
-  EngineType.electric => 'Electric',
-};
-
-String _surfaceLabel(OperatingSurface surface) => switch (surface) {
-  OperatingSurface.land => 'Land',
-  OperatingSurface.sea => 'Sea',
-  OperatingSurface.amphibian => 'Amphibian',
-};
+const _faa = 'us.faa.part61';
 
 class _QualificationSection extends StatelessWidget {
   const _QualificationSection({

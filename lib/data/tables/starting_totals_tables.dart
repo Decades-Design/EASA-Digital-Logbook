@@ -19,6 +19,7 @@ class StartingTotalsTable extends Table {
   IntColumn get landingsDay => integer().nullable()();
   IntColumn get landingsNight => integer().nullable()();
   IntColumn get approaches => integer().nullable()();
+  IntColumn get simulatorMinutes => integer().nullable()();
 
   @override
   Set<Column> get primaryKey => {id};

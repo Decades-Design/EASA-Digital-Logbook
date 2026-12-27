@@ -25,6 +25,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
 import '../widgets/detail_row.dart';
 import '../widgets/neu.dart';
+import 'delete_flight.dart';
 import 'logbook_view_model.dart';
 import 'revision_history_screen.dart';
 import '../widgets/date_format.dart';
@@ -70,6 +71,12 @@ class FlightDetailScreen extends ConsumerWidget {
     );
   }
 
+  Future<void> _handleDelete(BuildContext context, FlightRecord record) async {
+    if (await deleteFlight(context, record) && context.mounted) {
+      Navigator.of(context).pop();
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     // `record` is a snapshot from whenever this screen was navigated to —
@@ -112,7 +119,20 @@ class FlightDetailScreen extends ConsumerWidget {
                       ],
                     ),
                   ),
-                  if (!isDraft) _CommittedNote(flightId: record.id),
+                  if (!isDraft) ...[
+                    _CommittedNote(flightId: record.id),
+                    const SizedBox(height: 16),
+                  ],
+                  Center(
+                    child: TextButton.icon(
+                      style: TextButton.styleFrom(
+                        foregroundColor: Theme.of(context).colorScheme.error,
+                      ),
+                      onPressed: () => _handleDelete(context, liveRecord),
+                      icon: const Icon(Icons.delete_outline, size: 20),
+                      label: const Text('Delete this flight'),
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -718,6 +738,8 @@ class _CircuitsSection extends StatelessWidget {
             flight.nightCurrencyTakeoffs ?? 0,
             flight.nightCurrencyLandings ?? 0,
           ),
+        if (flight.routeSectors case final sectors?)
+          DetailRow(label: 'Route sectors', value: '$sectors'),
       ],
     );
   }

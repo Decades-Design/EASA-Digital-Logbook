@@ -66,3 +66,7 @@ later includes it — `FlightsTable.sealedByExportId`, separate from `committedA
 paper-logbook analogy argues *for* retaining history rather than against it: once an entry is
 committed, correcting it must behave like crossing out and re-entering in ink, not like erasing,
 which is exactly what rule 4's delta-revision behaviour after commit implements.
+
+**Amended 2026-12-27.** #58's commit-on-save is gone: it marked flights as exported that never were.
+Only an export commits a flight now, and `lib/data/unexported_flights.dart` reopens those saved the
+old way that no logbook PDF has included since.

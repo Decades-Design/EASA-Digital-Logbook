@@ -130,7 +130,10 @@ List<QualificationGap> qualificationGaps({
   if (typeRating != null) {
     final held = heldRatings.any(
       (h) =>
-          h.kind == HeldRatingKind.typeRating &&
+          // §61.55(d): enough to fly as second in command. Which seat the pilot
+          // is in is not known here, so no warning rather than a false one.
+          (h.kind == HeldRatingKind.typeRating ||
+              h.kind == HeldRatingKind.secondInCommandTypeRating) &&
           h.designator == typeRating &&
           h.jurisdictionId == jurisdictionId &&
           heldRatingHeldRecord(h).coversDate(asOf),

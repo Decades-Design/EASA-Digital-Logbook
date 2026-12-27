@@ -181,6 +181,19 @@ different `picTime` under each profile.
 - The refresher training flight cannot be conducted in a microlight of any configuration, per
   CAA guidance, despite microlight hours counting toward the 12.
 
+### FAA: jets, two-pilot aircraft and simulators
+
+- Pilot in command of an aircraft that needs two pilots or is turbojet-powered: a proficiency check in
+  any such aircraft within 12 calendar months, and in the type within 24 (§61.58(a)).
+- Second in command: training plus three take-offs and three full-stop landings in type within 12
+  calendar months (§61.55(b)).
+- An airline transport certificate includes instrument privileges, so instrument recency applies
+  without an instrument rating (§61.3(e)(2)).
+- Simulator credit depends on the device. Day landings: full flight simulator or flight training
+  device. Night landings: full flight simulator only. Both need FAA approval for landings and a part
+  142 course (§61.57(a)(3), (b)(2)). Instrument tasks: either of those or an aviation training device
+  (§61.57(c)(2)).
+
 ### An FAA certificate based on an EASA licence
 
 It is a private certificate (§61.75(a)) that may be used only while the EASA licence is effective
@@ -259,6 +272,7 @@ any of these makes a jurisdiction's numbers unrecoverable for historical flights
 | Take-offs and landings, split full-stop / touch-and-go **and** day / night | FAA night currency, EASA column 8 | Four counts, not one |
 | Timestamps precise enough to resolve civil twilight and sunset±1h | Both night definitions | Two windows |
 | Night time as the pilot recorded it | Both | Null means worked out. Needed where an aerodrome's position is unknown |
+| Route sectors: legs with a cruise of 15 minutes or more (count) | EASA multi-engine and type ratings | FCL.740.A(a)(2). Null when not asked: no other fact says how long the cruise was |
 | IFR flight plan filed (bool) | Distinct from the time under IFR | Filing a plan does not say how much of the flight was flown under IFR |
 | Time operated under IFR | EASA column 9 | FCL.010 counts only the part flown under IFR. Unknown until the pilot enters it |
 | Navigated a pre-planned route (bool) | EASA cross-country | FCL.010 needs it, and a landing elsewhere does not prove it |
@@ -279,7 +293,7 @@ any of these makes a jurisdiction's numbers unrecoverable for historical flights
 | FSTD identity and qualification level | Both | Column 11; FFS vs FTD vs ATD matters to FAA |
 | Countersignature: signatory, credential no., expiry, timestamp | EASA SPIC/PICUS, FAA instruction | Uncountersigned PICUS is not creditable |
 | Series-of-flights grouping key | EASA | 30-minute rule |
-| Aircraft registry state and airworthiness basis | FAA | §61.51(j) restricts which aircraft time may be logged in |
+| Aircraft registry state and airworthiness basis | FAA | §61.51(j) restricts which aircraft time may be logged in. Recorded once on the aircraft; a flight with an answer of its own keeps it |
 
 ---
 

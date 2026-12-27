@@ -1,5 +1,7 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
 
+import 'flight.dart';
+
 part 'aircraft.freezed.dart';
 
 /// An aircraft the logbook holder has flown.
@@ -91,6 +93,13 @@ abstract class Aircraft with _$Aircraft {
     /// reverse.
     @Default(<String, Set<AircraftQualification>>{})
     Map<String, Set<AircraftQualification>> requiredQualifications,
+
+    /// `§61.51(j)`: which kind of aircraft this is for FAA logging. Null when
+    /// not recorded.
+    ///
+    /// Asked here, once, rather than on every flight. A flight carrying its own
+    /// [Flight.airworthinessBasis] keeps it, whatever is recorded here.
+    AirworthinessBasis? airworthinessBasis,
 
     /// #61: hidden from the entry-form picker once true, but never deleted
     /// — a past flight against this registration still needs to resolve it.

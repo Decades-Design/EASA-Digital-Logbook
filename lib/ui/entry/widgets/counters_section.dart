@@ -39,6 +39,9 @@ class CountersSection extends StatelessWidget {
     required this.windowLandings,
     required this.onChangeWindowTakeoffs,
     required this.onChangeWindowLandings,
+    required this.maxRouteSectors,
+    required this.routeSectors,
+    required this.onRouteSectorsChanged,
     required this.holdingProceduresCount,
     required this.onChangeHoldingProcedures,
   });
@@ -82,6 +85,14 @@ class CountersSection extends StatelessWidget {
       hasFaaLicence &&
       takeoffsNight + _fullStopsNight > 0 &&
       (landingTypesConfirmed || landingsNight == 0);
+
+  /// The most sectors the route can hold, or null where the question does not
+  /// arise for this aircraft or pilot.
+  final int? maxRouteSectors;
+
+  /// Null until answered.
+  final int? routeSectors;
+  final ValueChanged<int> onRouteSectorsChanged;
 
   final int holdingProceduresCount;
   final ValueChanged<int> onChangeHoldingProcedures;
@@ -192,6 +203,28 @@ class CountersSection extends StatelessWidget {
           const EntryHint(
             'Only these count for FAA night currency. That window starts '
             'later than night does.',
+          ),
+        ],
+        if (maxRouteSectors case final most?) ...[
+          const SizedBox(height: 14),
+          EntrySegmentedChoice<int>(
+            question: most == 1
+                ? 'Was the cruise 15 minutes or longer?'
+                : 'How many legs had a cruise of 15 minutes or longer?',
+            options: [
+              if (most == 1) ...[
+                (1, 'Yes'),
+                (0, 'No'),
+              ] else
+                for (var n = 0; n <= most; n++) (n, '$n'),
+            ],
+            selected: routeSectors,
+            onChanged: onRouteSectorsChanged,
+          ),
+          const SizedBox(height: 10),
+          const EntryHint(
+            'EASA counts these route sectors towards revalidating a '
+            'multi-engine or type rating.',
           ),
         ],
       ],

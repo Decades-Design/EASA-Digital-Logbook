@@ -74,7 +74,8 @@ enum NightWindowAnswer {
   };
 }
 
-/// `§61.51(j)`'s four qualifying kinds of aircraft, and "none of these".
+/// `§61.51(j)`'s four qualifying kinds of aircraft, and "none of these". Asked
+/// on the aircraft page.
 const airworthinessLabels = {
   AirworthinessBasis.usRegistryStandardOrSpecial: 'US registered, certificated',
   AirworthinessBasis.foreignRegistryIcaoMemberApproved:
@@ -87,28 +88,40 @@ const airworthinessLabels = {
 const _skillTest = 'Skill test';
 const _ratingCheck = 'Class or type rating proficiency check';
 const _instrumentCheck = 'Instrument rating proficiency check';
+const _combinedCheck = 'Rating and instrument check together';
 const _competence = 'Assessment of competence';
 const _refresher = 'SEP/TMG revalidation refresher';
 const _faaPracticalTest = 'FAA practical test or proficiency check (§61.56(d))';
+const _faaPicCheck = 'FAA PIC check or type rating test (§61.58)';
 const _faaIpc = 'FAA IPC (§61.57(d))';
 const _instrumentTraining = 'Instrument training toward a rating';
 
 /// §4B purpose-of-flight options, in the order docs/entry-form.md lists them,
-/// each with what it records on the flight. Null for the two that are only a
+/// each with what it records on the flight. Empty for the two that are only a
 /// prompt for remarks: neither changes what the flight counts toward.
-const Map<String, AlternativeComplianceEvent?> flightPurposes = {
-  'Training — general': null,
-  _skillTest: AlternativeComplianceEvent.easaSkillTest,
-  _ratingCheck: AlternativeComplianceEvent.easaClassRatingProficiencyCheck,
-  _instrumentCheck: AlternativeComplianceEvent.easaInstrumentProficiencyCheck,
-  _competence: AlternativeComplianceEvent.easaAssessmentOfCompetence,
-  _refresher: AlternativeComplianceEvent.easaRefresherTraining,
-  'FAA flight review (§61.56)': AlternativeComplianceEvent.faaFlightReview,
-  _faaIpc: AlternativeComplianceEvent.faaInstrumentProficiencyCheck,
-  _faaPracticalTest: AlternativeComplianceEvent.faaPracticalTest,
-  'FAA WINGS phase completed (§61.56(e))':
-      AlternativeComplianceEvent.faaProficiencyProgramPhase,
-  _instrumentTraining: null,
+const Map<String, Set<AlternativeComplianceEvent>> flightPurposes = {
+  'Training — general': {},
+  _skillTest: {AlternativeComplianceEvent.easaSkillTest},
+  _ratingCheck: {AlternativeComplianceEvent.easaClassRatingProficiencyCheck},
+  _instrumentCheck: {AlternativeComplianceEvent.easaInstrumentProficiencyCheck},
+  // FCL.740.A(a)(4), (b)(5): one flight can revalidate both.
+  _combinedCheck: {
+    AlternativeComplianceEvent.easaClassRatingProficiencyCheck,
+    AlternativeComplianceEvent.easaInstrumentProficiencyCheck,
+  },
+  _competence: {AlternativeComplianceEvent.easaAssessmentOfCompetence},
+  _refresher: {AlternativeComplianceEvent.easaRefresherTraining},
+  'FAA flight review (§61.56)': {AlternativeComplianceEvent.faaFlightReview},
+  _faaIpc: {AlternativeComplianceEvent.faaInstrumentProficiencyCheck},
+  _faaPracticalTest: {AlternativeComplianceEvent.faaPracticalTest},
+  _faaPicCheck: {AlternativeComplianceEvent.faaPicProficiencyCheck},
+  'FAA second-in-command training (§61.55)': {
+    AlternativeComplianceEvent.faaSecondInCommandTraining,
+  },
+  'FAA WINGS phase completed (§61.56(e))': {
+    AlternativeComplianceEvent.faaProficiencyProgramPhase,
+  },
+  _instrumentTraining: {},
 };
 
 /// The purpose [events] stand for, or null when they stand for none. The form
@@ -117,10 +130,23 @@ String? purposeOfEvents(Set<AlternativeComplianceEvent> events) =>
     purposesOfEvents(events).firstOrNull;
 
 /// Every purpose [events] stand for, in the picker's order.
-List<String> purposesOfEvents(Set<AlternativeComplianceEvent> events) => [
-  for (final MapEntry(key: purpose, value: event) in flightPurposes.entries)
-    if (events.contains(event)) purpose,
-];
+List<String> purposesOfEvents(Set<AlternativeComplianceEvent> events) {
+  final standing = [
+    for (final MapEntry(key: purpose, value: recorded)
+        in flightPurposes.entries)
+      if (recorded.isNotEmpty && events.containsAll(recorded))
+        (purpose, recorded),
+  ];
+  return [
+    for (final (purpose, recorded) in standing)
+      // The combined check says it all, so not its two halves as well.
+      if (!standing.any(
+        (other) =>
+            other.$2.length > recorded.length && other.$2.containsAll(recorded),
+      ))
+        purpose,
+  ];
+}
 
 const _testNote =
     'Name the examiner, give the result and rating, and sign. A passed test '
@@ -135,11 +161,16 @@ const Map<String, String> flightPurposeNotes = {
       'counts toward your SEP revalidation once signed.',
   _skillTest: _testNote,
   _ratingCheck: _testNote,
-  _instrumentCheck: _testNote,
+  _instrumentCheck: '$_testNote Use this for a basic instrument rating too.',
+  _combinedCheck: _testNote,
   _competence: _testNote,
   _faaPracticalTest:
       'Name the examiner and give the result and rating. A pass counts as '
       'your FAA flight review.',
+  _faaPicCheck:
+      'Name the examiner and give the result and rating. A pass counts toward '
+      'the check that jets and two-pilot aircraft need, and as your FAA flight '
+      'review.',
   _instrumentTraining: 'A remarks entry is mandatory under AMC1 FCL.050.',
 };
 
@@ -149,8 +180,10 @@ bool purposeHasExaminer(String? purpose) => const {
   _skillTest,
   _ratingCheck,
   _instrumentCheck,
+  _combinedCheck,
   _competence,
   _faaPracticalTest,
+  _faaPicCheck,
 }.contains(purpose);
 
 /// `§61.56(d)(1)`: an IPC also counts as the flight review, but only when an

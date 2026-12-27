@@ -5,11 +5,11 @@ import '../../domain/model/utc_instant.dart';
 import '../../domain/repository/flight_read_repository.dart';
 import '../entry/flight_diff.dart';
 import '../providers/flight_records_providers.dart';
-import '../providers/repository_providers.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
 import '../widgets/date_format.dart';
 import '../widgets/neu.dart';
+import 'delete_flight.dart';
 
 /// #60: the full revision chain for a committed flight — CLAUDE.md rule 4
 /// exists so a pilot can show this to an inspector, not just so the data is
@@ -24,32 +24,10 @@ class RevisionHistoryScreen extends ConsumerWidget {
 
   final String flightId;
 
-  Future<void> _restore(BuildContext context, WidgetRef ref) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Restore this flight?'),
-        content: const Text(
-          'It reappears in the logbook and in every total it used to count '
-          'toward.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Restore'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true) return;
-
-    await ref.read(flightRepositoryProvider).restore(flightId);
-    ref.invalidate(flightHistoryProvider(flightId));
-    if (context.mounted) Navigator.of(context).pop();
+  Future<void> _restore(BuildContext context) async {
+    if (await restoreFlight(context, flightId) && context.mounted) {
+      Navigator.of(context).pop();
+    }
   }
 
   @override
@@ -80,9 +58,7 @@ class RevisionHistoryScreen extends ConsumerWidget {
                     padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
                     children: [
                       if (history.isTombstoned) ...[
-                        _TombstonedBanner(
-                          onRestore: () => _restore(context, ref),
-                        ),
+                        _TombstonedBanner(onRestore: () => _restore(context)),
                         const SizedBox(height: 16),
                       ],
                       for (final entry in history.entries)
@@ -157,8 +133,12 @@ class _RevisionCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              Text(_kindLabel(entry.kind), style: theme.textTheme.titleSmall),
-              const Spacer(),
+              Expanded(
+                child: Text(
+                  _kindLabel(entry.kind),
+                  style: theme.textTheme.titleSmall,
+                ),
+              ),
               Text(
                 _formatUtcDateTime(context, entry.recordedAt),
                 style: AppMonoText.value(ink.muted, size: 11.5),

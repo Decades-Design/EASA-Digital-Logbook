@@ -35,6 +35,11 @@ class JurisdictionProjection implements Projection {
 
   @override
   ProjectionResult project(Flight flight, Aircraft aircraft) {
+    // What the pilot recorded for the aircraft stands for each flight with no
+    // answer of its own.
+    if (flight.airworthinessBasis == null) {
+      flight = flight.copyWith(airworthinessBasis: aircraft.airworthinessBasis);
+    }
     final profile = registry.resolve(jurisdictionId);
     final quantities = <String, DerivedQuantity>{
       ..._pilotFunctionTime(profile, flight, aircraft),

@@ -15,7 +15,7 @@ class CustomAerodromeRepository {
     await _db
         .into(_db.customAerodromesTable)
         .insertOnConflictUpdate(
-          customAerodromeToRow(aerodrome, id: resolvedId),
+          customAerodromeToRow(aerodrome, id: resolvedId).toCompanion(false),
         );
     return resolvedId;
   }
