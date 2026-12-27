@@ -1109,7 +1109,7 @@ void main() {
   });
 
   group('#65 duplicate', () {
-    Future<void> pumpDuplicate(
+    Future<AppDatabase> pumpDuplicate(
       WidgetTester tester, {
       bool reverseRouteOnDuplicate = false,
     }) async {
@@ -1125,6 +1125,7 @@ void main() {
         ),
       );
       addTearDown(db.close);
+      await AircraftRepository(db).upsert(_duplicateAircraft);
 
       await tester.pumpWidget(
         ProviderScope(
@@ -1142,7 +1143,20 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      return db;
     }
+
+    testWidgets('a saved flight is not marked exported', (tester) async {
+      final db = await pumpDuplicate(tester);
+      await setTime(tester, '09', '00');
+      await setTime(tester, '10', '00');
+      await tester.tap(find.text('Save flight'));
+      await tester.pumpAndSettle();
+
+      final saved = await db.select(db.flightsTable).getSingle();
+      expect(saved.committedAt, isNull);
+      expect(tester.takeException(), isNull);
+    });
 
     testWidgets(
       'carries aircraft, route, crew and landings, but clears times and '

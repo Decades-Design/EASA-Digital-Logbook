@@ -93,7 +93,8 @@ abstract class FlightRepository {
   /// committed flight is tombstoned, never deleted.
   Future<void> deleteDraft(String flightId);
 
-  /// Commits a draft, setting `committedAt` to now. Throws [StateError] if
+  /// Commits a draft, setting `committedAt` to now. Nothing in the app calls
+  /// this: only [sealForExport] may commit a pilot's flight. Throws [StateError] if
   /// [flightId] is already committed.
   Future<void> commit(String flightId);
 
@@ -110,7 +111,8 @@ abstract class FlightRepository {
   /// Throws [StateError] if [flightId] is a draft or already tombstoned.
   Future<void> tombstone(String flightId, {String? reason});
 
-  /// Reverses [tombstone], recording a `restore` revision. Throws
+  /// Reverses [tombstone], recording a `restore` revision. One that was never
+  /// exported comes back uncommitted, without history. Throws
   /// [StateError] if [flightId] is not currently tombstoned.
   Future<void> restore(String flightId, {String? reason});
 

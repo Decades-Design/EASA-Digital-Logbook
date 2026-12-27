@@ -845,7 +845,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
   /// to the same diff/reason flow the footer's own "Save" already uses.
   Future<void> _saveFromExitConfirmation() {
     if (widget.completing != null) return _ifDateValid(_saveCompleted);
-    if (widget.editingRecord == null) return _ifDateValid(_saveNewDraft);
+    if (widget.editingRecord == null) return _ifDateValid(_saveNewFlight);
     if (_isEditingCommitted) return _ifDateValid(_saveEditedCommitted);
     return _ifDateValid(_saveEditedDraft);
   }
@@ -1439,8 +1439,8 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
 
   /// Writes [flight] as [_autosaveDraftId] if #58's background autosave
   /// already created one this session, otherwise creates a fresh draft and
-  /// remembers its id — shared by [_saveNewDraft], [_saveNewFlight] and
-  /// [_autosaveIfPossible] so none of the three ever leaves a duplicate
+  /// remembers its id — shared by [_saveNewFlight] and
+  /// [_autosaveIfPossible] so neither ever leaves a duplicate
   /// draft row behind for the same in-progress entry.
   Future<String> _upsertAutosaveDraft(Flight flight) async {
     final existingId = _autosaveDraftId;
@@ -1464,7 +1464,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
   /// existing draft stays unremarkable, without this kind of background
   /// side effect. Silent and best-effort: no snackbar, no navigation, and
   /// nothing happens at all until there's a real aircraft and a valid
-  /// [Flight] to save (the same bar [_saveNewDraft] itself uses) — a form
+  /// [Flight] to save (the same bar [_saveNewFlight] itself uses) — a form
   /// with only a few characters typed in has nothing worth persisting.
   Future<void> _autosaveIfPossible() async {
     if (widget.editingRecord != null || widget.completing != null) return;
@@ -1476,34 +1476,10 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     await _upsertAutosaveDraft(flight);
   }
 
-  /// #58: creating a fresh entry as a draft — `createDraft` only, left
-  /// uncommitted. Requires an aircraft actually resolved from the fleet
+  /// #58: saves a fresh entry, uncommitted: only an export may commit a
+  /// flight (CLAUDE.md rule 4). Requires an aircraft actually resolved from the fleet
   /// list; the empty-registration `_fallbackAircraft` used for the
   /// derivation-strip preview is never a real aircraft to save against.
-  Future<void> _saveNewDraft() async {
-    final flight = _draftFlight;
-    if (flight == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Fill in the route, times and crew first.'),
-        ),
-      );
-      return;
-    }
-    if (_resolvedAircraft == null) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Pick an aircraft first.')));
-      return;
-    }
-    await _upsertAutosaveDraft(flight);
-    if (mounted) Navigator.of(context).pop();
-  }
-
-  /// #58: creating a fresh entry and committing it immediately — the
-  /// ordinary "logged this after the flight" path. Same validation as
-  /// [_saveNewDraft], then `createDraft` (or reusing this session's own
-  /// autosaved draft) followed straight by `commit`.
   Future<void> _saveNewFlight() async {
     final flight = _draftFlight;
     if (flight == null) {
@@ -1520,8 +1496,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
       ).showSnackBar(const SnackBar(content: Text('Pick an aircraft first.')));
       return;
     }
-    final flightId = await _upsertAutosaveDraft(flight);
-    await ref.read(flightRepositoryProvider).commit(flightId);
+    await _upsertAutosaveDraft(flight);
     if (mounted) Navigator.of(context).pop();
   }
 
@@ -1739,7 +1714,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
               onSaveDraft: completing != null
                   ? () => _ifDateValid(_saveCompleted)
                   : editingRecord == null
-                  ? () => _ifDateValid(_saveNewDraft)
+                  ? () => _ifDateValid(_saveNewFlight)
                   : (isEditingCommitted
                         ? null
                         : () => _ifDateValid(_saveEditedDraft)),

@@ -31,8 +31,6 @@ final easaProjectionProvider = FutureProvider<JurisdictionProjection>((
   );
 });
 
-const amc1Fcl050ExportFormatLabel = 'AMC1 FCL.050';
-
 /// The dates "all dates" covers. Read afresh each time the export screen opens.
 final flightDateSpanProvider =
     FutureProvider.autoDispose<({CalendarDate from, CalendarDate to})?>(

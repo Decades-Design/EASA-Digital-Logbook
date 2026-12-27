@@ -33,7 +33,6 @@ Fstd _device(
   bool? approvedForLandings = true,
   int engineCount = 2,
   String authority = _faa,
-  bool qualified = true,
 }) => Fstd(
   name: 'Test device',
   represents: RepresentedAircraft(
@@ -45,7 +44,6 @@ Fstd _device(
   ),
   qualifications: {
     authority: FstdQualification(
-      qualified: qualified,
       level: level,
       approvedForLandings: approvedForLandings,
     ),
@@ -199,11 +197,6 @@ void main() {
           full.copyWith(soleManipulator: null),
         ),
         (_circuits(_device(_atd)), _circuits(_device(null))),
-        // Said not to be qualified, against no level given.
-        (
-          _circuits(_device(null, qualified: false, approvedForLandings: null)),
-          _circuits(_device(null)),
-        ),
       ]) {
         final no = _evaluate(_landings, [ruledOut]);
         expect(no.satisfied, isFalse);

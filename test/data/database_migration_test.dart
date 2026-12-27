@@ -212,6 +212,29 @@ const String _createAircraftTableV1ThroughV6 = '''
   )
 ''';
 
+const _createFlightRevisionsTable = '''
+  CREATE TABLE flight_revisions (
+    id TEXT NOT NULL,
+    flight_id TEXT NOT NULL REFERENCES flights (id),
+    recorded_at INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    reason TEXT NULL,
+    changed_fields TEXT NOT NULL,
+    PRIMARY KEY (id)
+  )
+''';
+
+const _createExportRecordsTableV8 = '''
+  CREATE TABLE export_records (
+    id TEXT NOT NULL,
+    format TEXT NOT NULL,
+    range_from TEXT NOT NULL,
+    range_to TEXT NOT NULL,
+    exported_at INTEGER NOT NULL,
+    PRIMARY KEY (id)
+  )
+''';
+
 /// Creates a v1-shaped database file directly with sqlite3, seeded with one
 /// aircraft row — the only way to get a real "v1 database" to migrate from,
 /// since `AircraftsTable` only ever represents the *current* schema. Column
@@ -243,6 +266,7 @@ void _seedV1Database(String path) {
     );
     db.execute(_createFlightsTableV1ThroughV3);
     db.execute(_createFlightApproachesTableV1ThroughV12);
+    db.execute(_createFlightRevisionsTable);
     db.execute('PRAGMA user_version = 1');
   } finally {
     db.close();
@@ -278,6 +302,7 @@ void _seedV2Database(String path) {
     db.execute(_createAircraftTableV1ThroughV6);
     db.execute(_createMedicalCertificatesTableV2ThroughV11);
     db.execute(_createFlightApproachesTableV1ThroughV12);
+    db.execute(_createFlightRevisionsTable);
     db.execute('PRAGMA user_version = 2');
   } finally {
     db.close();
@@ -380,6 +405,7 @@ void _seedV3Database(String path) {
     db.execute(_createMedicalCertificatesTableV2ThroughV11);
     db.execute(_createHeldRatingsTableV3);
     db.execute(_createFlightApproachesTableV1ThroughV12);
+    db.execute(_createFlightRevisionsTable);
     db.execute('PRAGMA user_version = 3');
   } finally {
     db.close();
@@ -415,6 +441,7 @@ void _seedV5Database(String path) {
     db.execute(_createMedicalCertificatesTableV2ThroughV11);
     db.execute(_createHeldRatingsTableV3);
     db.execute(_createFlightApproachesTableV1ThroughV12);
+    db.execute(_createFlightRevisionsTable);
     db.execute('PRAGMA user_version = 5');
   } finally {
     db.close();
@@ -464,6 +491,7 @@ void _seedV6Database(String path) {
     db.execute(_createMedicalCertificatesTableV2ThroughV11);
     db.execute(_createHeldRatingsTableV3);
     db.execute(_createFlightApproachesTableV1ThroughV12);
+    db.execute(_createFlightRevisionsTable);
     db.execute('PRAGMA user_version = 6');
   } finally {
     db.close();
@@ -616,6 +644,12 @@ void _seedV9Database(String path) {
       ['medical-1', 'easaClass1', 'eu.easa.part-fcl', '2024-01-15'],
     );
     db.execute(_createFlightApproachesTableV1ThroughV12);
+    db.execute(_createFlightRevisionsTable);
+    db.execute(_createExportRecordsTableV8);
+    db.execute(
+      "INSERT INTO export_records VALUES ('export-1', 'AMC1 FCL.050', "
+      "'1970-01-01', '1970-01-01', 6000)",
+    );
     db.execute('PRAGMA user_version = 9');
   } finally {
     db.close();

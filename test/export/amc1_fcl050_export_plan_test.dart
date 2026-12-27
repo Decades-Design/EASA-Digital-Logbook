@@ -3,6 +3,11 @@ import 'package:easa_digital_log/data/database.dart';
 import 'package:easa_digital_log/data/repositories/aircraft_repository.dart';
 import 'package:easa_digital_log/data/repositories/flight_read_repository_drift.dart';
 import 'package:easa_digital_log/data/repositories/flight_repository_drift.dart';
+import 'package:easa_digital_log/data/repositories/simulator_session_repository_drift.dart';
+import 'package:easa_digital_log/data/repositories/export_record_repository_drift.dart';
+import 'package:easa_digital_log/data/repositories/export_sealing_coordinator_drift.dart';
+import 'package:easa_digital_log/data/unexported_flights.dart';
+import 'package:easa_digital_log/domain/repository/export_record_repository.dart';
 import 'package:easa_digital_log/domain/jurisdiction/jurisdiction_profile.dart';
 import 'package:easa_digital_log/domain/jurisdiction/jurisdiction_registry.dart';
 import 'package:easa_digital_log/domain/model/aerodrome_directory.dart';
@@ -369,5 +374,72 @@ void main() {
       expect(plan.openingBalance.fstdTime.inMinutes, 300);
       expect(plan.openingBalance.totalTimeOfFlight.inMinutes, 600);
     });
+  });
+
+  test('correcting flights saved as committed keeps every one that was on an '
+      'exported PDF, whatever dates it covered', () async {
+    // Each side of midnight UTC around every edge of the ranges below, plus a
+    // leap day and a year's end.
+    final times = [
+      for (final day in [
+        DateTime.utc(2023, 12, 31),
+        DateTime.utc(2024, 1, 1),
+        DateTime.utc(2024, 2, 28),
+        DateTime.utc(2024, 2, 29),
+        DateTime.utc(2024, 3, 1),
+        DateTime.utc(2026, 6, 15),
+        DateTime.utc(2026, 6, 16),
+      ]) ...[
+        day,
+        day.add(const Duration(hours: 12)),
+        day.add(const Duration(hours: 23, minutes: 59)),
+      ],
+    ];
+    const ranges = [
+      (CalendarDate(2024, 1, 1), CalendarDate(2024, 2, 28)),
+      (CalendarDate(2024, 2, 29), CalendarDate(2024, 2, 29)),
+      (CalendarDate(2023, 12, 31), CalendarDate(2026, 6, 16)),
+      (CalendarDate(2026, 6, 16), CalendarDate(2027, 1, 1)),
+      (CalendarDate(2025, 1, 1), CalendarDate(2025, 12, 31)),
+    ];
+
+    for (final (from, to) in ranges) {
+      await db.delete(db.flightsTable).go();
+      await db.delete(db.exportRecordsTable).go();
+      final ids = [
+        for (final time in times)
+          await flights.createDraft(_flightOn(time), aircraftId: aircraftId),
+      ];
+      // While nothing is committed, the plan names every flight it prints.
+      final printed = (await buildAmc1Fcl050ExportPlan(
+        flightReadRepository: flightReads,
+        easaProjection: easaProjection,
+        from: from,
+        to: to,
+      )).draftFlightIds;
+
+      // What the entry form did before the fix, then the export itself, which
+      // had nothing left to seal.
+      for (final id in ids) {
+        await flights.commit(id);
+      }
+      await DriftExportSealingCoordinator(
+        db,
+        DriftExportRecordRepository(db),
+        flights,
+        DriftSimulatorSessionRepository(db),
+      ).recordExportAndSeal(
+        format: amc1Fcl050ExportFormatLabel,
+        from: from,
+        to: to,
+        draftFlightIds: const [],
+      );
+      await reopenUnexportedFlights(db);
+
+      final kept = await (db.select(
+        db.flightsTable,
+      )..where((t) => t.committedAt.isNotNull())).get();
+      expect({for (final row in kept) row.id}, printed.toSet());
+    }
   });
 }
