@@ -256,6 +256,11 @@ class AppDatabase extends _$AppDatabase {
       if (from >= 14 && from < 18) {
         await m.addColumn(licencesTable, licencesTable.level);
       }
+      // Adds route sectors, null on existing flights: only the pilot knows
+      // whether the cruise lasted 15 minutes.
+      if (from < 19) {
+        await m.addColumn(flightsTable, flightsTable.routeSectors);
+      }
       // #28: adds simulator sessions. References only export_records, which
       // exists by v8 on every path here.
       if (from < 20) {

@@ -34,7 +34,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../../support/sample_currency_data.dart' show samplePilotProfile;
+import '../../support/sample_currency_data.dart'
+    show sampleAircraft, samplePilotProfile;
 import '../../support/sample_fleet.dart';
 import '../../support/preferences.dart';
 
@@ -462,6 +463,35 @@ void main() {
       expect(flight.landingTypesRecorded, isTrue);
       // The touch-and-go is not one of them.
       expect(flight.nightCurrencyLandings, 2);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('asks how long the cruise was in a twin only, and saves the '
+        'answer', (tester) async {
+      final db = await pumpScreen(
+        tester,
+        seed: (db) async {
+          await LicenceRepository(
+            db,
+          ).save(const Licence(jurisdictionId: 'eu.easa.part-fcl'));
+          await AircraftRepository(db).upsert(
+            sampleAircraft.copyWith(registration: 'G-TWIN', engineCount: 2),
+          );
+        },
+      );
+      await fillEnoughToBuildAFlight(tester);
+      expect(find.textContaining('cruise 15 minutes'), findsNothing);
+
+      await tester.enterText(find.byType(TextField).first, 'G-TWIN');
+      await tester.pumpAndSettle();
+      expect(find.textContaining('cruise 15 minutes'), findsOneWidget);
+      await tester.tap(find.text('Yes'));
+      await tester.pumpAndSettle();
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pumpAndSettle();
+      final flight = (await currentDrafts(tester, db)).single.flight;
+      expect(flight.routeSectors, 1);
       expect(tester.takeException(), isNull);
     });
 

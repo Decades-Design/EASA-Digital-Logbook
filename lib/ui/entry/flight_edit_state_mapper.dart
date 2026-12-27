@@ -82,6 +82,7 @@ class EditFormState {
     required this.landingTypesRecorded,
     this.nightCurrencyTakeoffs,
     this.nightCurrencyLandings,
+    this.routeSectors,
     this.ownPowerMovement,
     this.overflownPoints = const [],
     this.givenByFaaExaminer = false,
@@ -153,6 +154,7 @@ class EditFormState {
   final bool landingTypesRecorded;
   final int? nightCurrencyTakeoffs;
   final int? nightCurrencyLandings;
+  final int? routeSectors;
   final DateTimeComponents? ownPowerMovement;
   final List<String> overflownPoints;
   final bool givenByFaaExaminer;
@@ -359,6 +361,7 @@ EditFormResolution resolveEditFormState(Flight flight, Aircraft aircraft) {
       landingTypesRecorded: flight.landingTypesRecorded,
       nightCurrencyTakeoffs: flight.nightCurrencyTakeoffs,
       nightCurrencyLandings: flight.nightCurrencyLandings,
+      routeSectors: flight.routeSectors,
       ownPowerMovement: flight.ownPowerMovement == null
           ? null
           : _components(flight.ownPowerMovement!),
