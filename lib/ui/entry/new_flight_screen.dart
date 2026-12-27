@@ -32,6 +32,7 @@ import '../theme/app_typography.dart';
 import '../widgets/neu_field.dart';
 import '../widgets/date_field.dart';
 import '../widgets/date_format.dart';
+import '../widgets/neu.dart';
 import 'entry_form_types.dart';
 import 'fleet.dart';
 import 'flight_diff.dart';
@@ -1065,6 +1066,29 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
         : null;
   }
 
+  bool get _canUseWheelTimes =>
+      _offBlocks == null &&
+      _onBlocks == null &&
+      _takeoff != null &&
+      _landing != null;
+
+  /// For an entry whose block times were logged under the wrong heading, see
+  /// [IncompleteFlight.wheelTimesAsBlockTimes].
+  void _useWheelTimes() {
+    // The form's one date is that of off blocks, which the source may have
+    // filed under the day before.
+    final imported = widget.completing?.flight.takeoff;
+    if (imported != null &&
+        TimeOfDay.fromDateTime(imported.asUtcDateTime) == _takeoff) {
+      _date = _utcMidnight(CalendarDate.fromUtcInstant(imported));
+      _dateKnown = true;
+    }
+    _offBlocks = _takeoff;
+    _onBlocks = _landing;
+    _takeoff = null;
+    _landing = null;
+  }
+
   /// What still has to be filled in before an imported entry can be saved.
   List<RequiredFact> get _stillMissing => [
     if (_resolvedAircraft == null) RequiredFact.aircraft,
@@ -1662,6 +1686,9 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
                         ...completing.flight.notes,
                       ],
                       keepsImportedCrew: _crew == null && _keptImport != null,
+                      onUseWheelTimes: _canUseWheelTimes
+                          ? () => setState(_useWheelTimes)
+                          : null,
                     ),
                   if (editingRecord == null)
                     AircraftSection(
@@ -1923,6 +1950,7 @@ class _MissingFactsCard extends StatelessWidget {
     required this.missing,
     required this.notes,
     required this.keepsImportedCrew,
+    required this.onUseWheelTimes,
   });
 
   final List<RequiredFact> missing;
@@ -1930,6 +1958,9 @@ class _MissingFactsCard extends StatelessWidget {
 
   /// The imported crew arrangement is one the crew section has no answer for.
   final bool keepsImportedCrew;
+
+  /// Null when there are no wheel times to use, or block times already.
+  final VoidCallback? onUseWheelTimes;
 
   @override
   Widget build(BuildContext context) {
@@ -1969,6 +2000,15 @@ class _MissingFactsCard extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: Text(note, style: small),
+            ),
+          if (onUseWheelTimes != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: NeuButton(
+                label: 'Use wheel times as block times',
+                compact: true,
+                onPressed: onUseWheelTimes,
+              ),
             ),
         ],
       ),

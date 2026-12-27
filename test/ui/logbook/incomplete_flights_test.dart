@@ -7,8 +7,10 @@ import 'package:easa_digital_log/data/mappers/incomplete_flight_mapper.dart';
 import 'package:easa_digital_log/data/repositories/aircraft_repository.dart';
 import 'package:easa_digital_log/data/repositories/flight_read_repository_drift.dart';
 import 'package:easa_digital_log/data/repositories/flight_repository_drift.dart';
+import 'package:easa_digital_log/domain/model/flight.dart';
 import 'package:easa_digital_log/domain/model/incomplete_flight.dart';
 import 'package:easa_digital_log/domain/repository/flight_read_repository.dart';
+import 'package:easa_digital_log/io/canonical_import_row.dart';
 import 'package:easa_digital_log/io/import_adapter.dart';
 import 'package:easa_digital_log/io/import_formats.dart';
 import 'package:easa_digital_log/io/import_pipeline.dart';
@@ -299,6 +301,164 @@ void main() {
     await tester.enterText(date, '12-01');
     await tester.pumpAndSettle();
     expect(find.text('Missing: date, off blocks, on blocks'), findsOneWidget);
+  });
+
+  /// The wheels-only entry, with a total that says its wheel times are what
+  /// the pilot flew block to block.
+  IncompleteImportRow mislogged() {
+    final row = parse().incomplete.firstWhere(
+      (r) => r.sourceRowNumber == wheelsOnlyRow,
+    );
+    return IncompleteImportRow(
+      sourceRowNumber: row.sourceRowNumber,
+      aircraft: row.aircraft,
+      flight: row.flight.copyWith(
+        notes: const ['Total duration in Garmin: 0.85 h.'],
+      ),
+    );
+  }
+
+  ImportParseResult only(List<IncompleteImportRow> incomplete) =>
+      ImportParseResult(
+        rows: const [],
+        incomplete: incomplete,
+        errors: const [],
+      );
+
+  void expectSwitched(Flight flight) {
+    expect(flight.offBlocks.toIso8601String(), '2026-01-11T10:07:00.000Z');
+    expect(flight.onBlocks.toIso8601String(), '2026-01-11T10:58:00.000Z');
+    expect(flight.takeoff, isNull);
+    expect(flight.landing, isNull);
+    expect(flight.remarks, 'Wheels times only');
+  }
+
+  testWidgets('waiting entries can switch wheel times to block times, and '
+      'back', (tester) async {
+    await importAll(only([mislogged()]));
+    final before = (await waiting()).single;
+    await pump(tester, const IncompleteFlightsScreen());
+
+    await tester.tap(find.text('Use wheel times as block times'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Switch 1 flight(s)'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('1 flight(s) completed.'), findsOneWidget);
+    expect(await waiting(), isEmpty);
+    expectSwitched((await drafts()).single.flight);
+
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(await drafts(), isEmpty);
+    expect((await waiting()).single.id, before.id);
+    expect((await waiting()).single.flight, before.flight);
+  });
+
+  testWidgets('an entry whose total contradicts its wheel times is left '
+      'unticked', (tester) async {
+    await importAll(parse());
+    await pump(tester, const IncompleteFlightsScreen());
+    await tester.tap(find.text('Use wheel times as block times'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Imported total: 01:06'), findsOneWidget);
+    expect(tester.widget<Checkbox>(find.byType(Checkbox)).value, isFalse);
+    expect(find.text('Switch 0 flight(s)'), findsOneWidget);
+  });
+
+  test('switching keeps an entry waiting while other facts are missing, and '
+      'undo refuses once a flight was changed', () async {
+    final row = mislogged();
+    await importAll(
+      only([
+        row,
+        IncompleteImportRow(
+          sourceRowNumber: 99,
+          aircraft: row.aircraft,
+          flight: row.flight.copyWith(capacity: null),
+        ),
+      ]),
+    );
+    final aircraftId = await AircraftRepository(
+      db,
+    ).findIdByRegistration('N100AB');
+    final applied = await flights.updateIncomplete([
+      for (final record in await waiting())
+        (
+          id: record.id,
+          flight: record.flight.wheelTimesAsBlockTimes!,
+          aircraftId: aircraftId,
+        ),
+    ]);
+
+    final left = (await waiting()).single.flight;
+    expect(left.missing(aircraftKnown: true), [RequiredFact.crew]);
+    expect(left.offBlocks, row.flight.takeoff);
+
+    // The same file again still finds both.
+    final preview = buildImportPreview(
+      parseResult: only([
+        row,
+        IncompleteImportRow(
+          sourceRowNumber: 99,
+          aircraft: row.aircraft,
+          flight: row.flight.copyWith(capacity: null),
+        ),
+      ]),
+      existingFlights: await drafts(),
+      existingIncomplete: await waiting(),
+    );
+    expect(
+      preview.incomplete.map((row) => row.duplicate),
+      everyElement(isNotNull),
+    );
+
+    final draft = (await drafts()).single;
+    await flights.updateDraft(draft.id, draft.flight.copyWith(remarks: 'New'));
+    await expectLater(flights.undoIncompleteUpdates(applied), throwsStateError);
+    expect(await waiting(), hasLength(1));
+    expect((await drafts()).single.flight.remarks, 'New');
+  });
+
+  testWidgets('the import preview can switch them before importing', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      ImportPreviewScreen(
+        parseResult: only([mislogged()]),
+        sourceLabel: 'Test',
+      ),
+    );
+    expect(find.text('Missing: off blocks, on blocks'), findsOneWidget);
+
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+    expect(find.text('Missing: off blocks, on blocks'), findsNothing);
+    await tester.tap(find.text('Import 1 flight(s)'));
+    await tester.pumpAndSettle();
+
+    expect(await waiting(), isEmpty);
+    expectSwitched((await drafts()).single.flight);
+  });
+
+  testWidgets('the entry form can switch one flight', (tester) async {
+    await importAll(only([mislogged()]));
+    await pump(
+      tester,
+      NewFlightScreen.complete(record: (await waiting()).single),
+    );
+    await tester.tap(find.text('Use wheel times as block times'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Nothing missing. Check the details, then save.'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Save').last);
+    await tester.pumpAndSettle();
+
+    expectSwitched((await drafts()).single.flight);
   });
 
   testWidgets('the notice counts waiting entries, and the list can delete '
