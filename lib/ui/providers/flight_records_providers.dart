@@ -12,6 +12,11 @@ final draftFlightRecordsProvider = StreamProvider<List<FlightRecord>>((ref) {
   return ref.watch(flightReadRepositoryProvider).watchDrafts();
 });
 
+/// Exported flights that were deleted, which nothing else may count.
+final deletedFlightsProvider = StreamProvider<List<FlightRecord>>((ref) {
+  return ref.watch(flightReadRepositoryProvider).watchDeleted();
+});
+
 /// Imported entries still missing a required fact. Kept apart from every
 /// provider below, none of which may count them.
 final incompleteFlightsProvider = StreamProvider<List<IncompleteFlightRecord>>((

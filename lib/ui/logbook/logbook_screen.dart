@@ -18,6 +18,8 @@ import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
 import '../widgets/large_title_scaffold.dart';
 import '../widgets/neu.dart';
+import 'delete_flight.dart';
+import 'deleted_flights_screen.dart';
 import 'flight_detail_screen.dart';
 import 'incomplete_flights.dart';
 import 'logbook_filter.dart';
@@ -54,7 +56,7 @@ class _LogbookScreenState extends ConsumerState<LogbookScreen> {
   final _searchController = TextEditingController();
   bool _attentionHidden = false;
 
-  /// See [_RepeatableRow.openRow].
+  /// See [_SlidingRow.openRow].
   final _openRow = ValueNotifier<String?>(null);
 
   @override
@@ -169,6 +171,7 @@ class _LogbookScreenState extends ConsumerState<LogbookScreen> {
                 icon: Icons.menu_book_outlined,
                 headline: 'No flights logged yet',
                 caption: 'Flights you log will appear here, newest first.',
+                action: DeletedFlightsLink(),
               ),
             ),
           ],
@@ -268,20 +271,33 @@ class _LogbookScreenState extends ConsumerState<LogbookScreen> {
                       separatorBuilder: (_, _) => const SizedBox(height: 11),
                       itemBuilder: (context, index) =>
                           switch (month.flights[index]) {
-                            final FlightRowView flight => _RepeatableRow(
+                            final FlightRowView flight => _SlidingRow(
                               key: ValueKey(flight.id),
-                              flight: flight,
+                              id: flight.id,
                               openRow: _openRow,
+                              actions: _flightActions(context, flight.record),
+                              child: _FlightRow(flight: flight),
                             ),
-                            IncompleteRowView(:final record) => _IncompleteRow(
+                            IncompleteRowView(:final record) => _SlidingRow(
                               key: ValueKey(record.id),
-                              record: record,
+                              id: record.id,
+                              openRow: _openRow,
+                              actions: [
+                                _deleteAction(
+                                  context,
+                                  () => deleteIncompleteFlight(context, record),
+                                ),
+                              ],
+                              child: _IncompleteRow(record: record),
                             ),
                           },
                     ),
                   ),
                 ],
-                const SliverPadding(padding: EdgeInsets.only(bottom: 56)),
+                const SliverPadding(
+                  padding: EdgeInsets.only(top: 20, bottom: 56),
+                  sliver: SliverToBoxAdapter(child: DeletedFlightsLink()),
+                ),
               ],
             ),
           ),
@@ -678,27 +694,74 @@ class _MonthHeader extends StatelessWidget {
   );
 }
 
-/// A flight row that slides left to offer "Repeat" and "Repeat reversed"
-/// (design 1i). The same choices stay on a long press, and are announced as
+/// One choice behind a [_SlidingRow].
+typedef _RowAction = ({
+  String label,
+  IconData icon,
+  Gradient background,
+  Color ink,
+  VoidCallback onTap,
+});
+
+/// "Repeat" and "Repeat reversed" (design 1i), then "Delete".
+List<_RowAction> _flightActions(BuildContext context, FlightRecord record) {
+  final surfaces = context.surfaces;
+  return [
+    (
+      label: 'Repeat',
+      icon: Icons.add,
+      background: surfaces.accentGradient,
+      ink: surfaces.onAccent,
+      onTap: () => openRepeatedFlight(context, record),
+    ),
+    if (reversingChangesRoute(record))
+      (
+        label: 'Repeat reversed',
+        icon: Icons.swap_horiz,
+        background: LinearGradient(colors: [surfaces.link, surfaces.link]),
+        ink: surfaces.onAccent,
+        onTap: () => openRepeatedFlight(context, record, reversed: true),
+      ),
+    _deleteAction(context, () => deleteFlight(context, record)),
+  ];
+}
+
+_RowAction _deleteAction(BuildContext context, VoidCallback onTap) {
+  final scheme = Theme.of(context).colorScheme;
+  return (
+    label: 'Delete',
+    icon: Icons.delete_outline,
+    background: LinearGradient(colors: [scheme.error, scheme.error]),
+    ink: scheme.onError,
+    onTap: onTap,
+  );
+}
+
+/// A row that slides left to offer [actions]. They are also announced as
 /// actions, since a swipe alone cannot be found by a screen reader.
-class _RepeatableRow extends StatefulWidget {
-  const _RepeatableRow({
+class _SlidingRow extends StatefulWidget {
+  const _SlidingRow({
     super.key,
-    required this.flight,
+    required this.id,
     required this.openRow,
+    required this.actions,
+    required this.child,
   });
 
-  final FlightRowView flight;
+  final String id;
 
   /// Id of the row currently slid open, shared by the list so that opening one
   /// closes the last.
   final ValueNotifier<String?> openRow;
 
+  final List<_RowAction> actions;
+  final Widget child;
+
   @override
-  State<_RepeatableRow> createState() => _RepeatableRowState();
+  State<_SlidingRow> createState() => _SlidingRowState();
 }
 
-class _RepeatableRowState extends State<_RepeatableRow>
+class _SlidingRowState extends State<_SlidingRow>
     with SingleTickerProviderStateMixin {
   static const _actionWidth = 88.0;
 
@@ -707,9 +770,7 @@ class _RepeatableRowState extends State<_RepeatableRow>
     duration: const Duration(milliseconds: 180),
   );
 
-  bool get _canReverse => reversingChangesRoute(widget.flight.record);
-
-  double get _actionsWidth => _actionWidth * (_canReverse ? 2 : 1);
+  double get _actionsWidth => _actionWidth * widget.actions.length;
 
   @override
   void initState() {
@@ -725,35 +786,31 @@ class _RepeatableRowState extends State<_RepeatableRow>
   }
 
   void _closeIfAnotherOpened() {
-    if (widget.openRow.value != widget.flight.id) _slide.reverse();
+    if (widget.openRow.value != widget.id) _slide.reverse();
   }
 
   void _onDragEnd(DragEndDetails details) {
     final velocity = details.primaryVelocity ?? 0;
     final open = velocity < -200 || (velocity < 200 && _slide.value > 0.4);
     if (open) {
-      widget.openRow.value = widget.flight.id;
+      widget.openRow.value = widget.id;
       _slide.forward();
     } else {
       _slide.reverse();
     }
   }
 
-  void _repeat({required bool reversed}) {
+  void _choose(_RowAction action) {
     _slide.reverse();
-    openRepeatedFlight(context, widget.flight.record, reversed: reversed);
+    action.onTap();
   }
 
   @override
   Widget build(BuildContext context) {
-    final surfaces = context.surfaces;
     return Semantics(
       customSemanticsActions: {
-        const CustomSemanticsAction(label: 'Repeat'): () =>
-            _repeat(reversed: false),
-        if (_canReverse)
-          const CustomSemanticsAction(label: 'Repeat reversed'): () =>
-              _repeat(reversed: true),
+        for (final action in widget.actions)
+          CustomSemanticsAction(label: action.label): () => _choose(action),
       },
       child: GestureDetector(
         onHorizontalDragUpdate: (details) =>
@@ -761,7 +818,7 @@ class _RepeatableRowState extends State<_RepeatableRow>
         onHorizontalDragEnd: _onDragEnd,
         child: AnimatedBuilder(
           animation: _slide,
-          child: _FlightRow(flight: widget.flight),
+          child: widget.child,
           builder: (context, row) => Stack(
             children: [
               // Only built while showing, so its colour never fringes the
@@ -769,28 +826,17 @@ class _RepeatableRowState extends State<_RepeatableRow>
               if (_slide.value > 0)
                 Positioned.fill(
                   child: Material(
-                    color: surfaces.accentStart,
+                    color: widget.actions.first.background.colors.first,
                     borderRadius: BorderRadius.circular(18),
                     clipBehavior: Clip.antiAlias,
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.end,
                       children: [
-                        _RowAction(
-                          label: 'Repeat',
-                          icon: Icons.add,
-                          width: _actionWidth,
-                          background: surfaces.accentGradient,
-                          onTap: () => _repeat(reversed: false),
-                        ),
-                        if (_canReverse)
-                          _RowAction(
-                            label: 'Repeat reversed',
-                            icon: Icons.swap_horiz,
+                        for (final action in widget.actions)
+                          _RowActionButton(
+                            action: action,
                             width: _actionWidth,
-                            background: LinearGradient(
-                              colors: [surfaces.link, surfaces.link],
-                            ),
-                            onTap: () => _repeat(reversed: true),
+                            onTap: () => _choose(action),
                           ),
                       ],
                     ),
@@ -808,39 +854,34 @@ class _RepeatableRowState extends State<_RepeatableRow>
   }
 }
 
-class _RowAction extends StatelessWidget {
-  const _RowAction({
-    required this.label,
-    required this.icon,
+class _RowActionButton extends StatelessWidget {
+  const _RowActionButton({
+    required this.action,
     required this.width,
-    required this.background,
     required this.onTap,
   });
 
-  final String label;
-  final IconData icon;
+  final _RowAction action;
   final double width;
-  final Gradient background;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final ink = context.surfaces.onAccent;
     return Ink(
       width: width,
-      decoration: BoxDecoration(gradient: background),
+      decoration: BoxDecoration(gradient: action.background),
       child: InkWell(
         onTap: onTap,
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(icon, size: 20, color: ink),
+            Icon(action.icon, size: 20, color: action.ink),
             Flexible(
               child: Text(
-                label,
+                action.label,
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: ink,
+                  color: action.ink,
                   fontWeight: FontWeight.w700,
                   letterSpacing: 0,
                   height: 1.15,
@@ -974,7 +1015,7 @@ class _DateColumn extends StatelessWidget {
 /// An imported entry waiting for information. Opens the entry form filled in
 /// with what it does have, and shows no time because it counts towards none.
 class _IncompleteRow extends ConsumerWidget {
-  const _IncompleteRow({super.key, required this.record});
+  const _IncompleteRow({required this.record});
 
   final IncompleteFlightRecord record;
 
