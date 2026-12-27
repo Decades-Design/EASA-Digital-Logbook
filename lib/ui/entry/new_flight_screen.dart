@@ -306,6 +306,10 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
   late final List<Object?> _initialSnapshot;
   late final Map<String, List<Object?>> _initialFlightOnlyFields;
 
+  /// What the form made of [NewFlightScreen.editingRecord] when it opened. See
+  /// [preserveWizardBlindSpots].
+  Flight? _untouchedFlight;
+
   /// #58: id of the draft this session's own [_autosaveIfPossible] has
   /// written, for a *new* entry only (`widget.editingRecord == null`) — set
   /// on the first background-triggered autosave, then reused so a second
@@ -380,6 +384,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     // itself counted as a change the pilot made.
     _initialSnapshot = _formSnapshot();
     _initialFlightOnlyFields = _flightOnlyFields();
+    if (widget.editingRecord != null) _untouchedFlight = _draftFlight;
   }
 
   /// #59: reconstructs the wizard's own answers from [NewFlightScreen
@@ -1661,7 +1666,11 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     final flight = _draftFlight;
     final record = widget.editingRecord;
     if (flight == null || record == null) return;
-    final finalFlight = preserveWizardBlindSpots(flight, record.flight);
+    final finalFlight = preserveWizardBlindSpots(
+      flight,
+      record.flight,
+      untouched: _untouchedFlight,
+    );
     await ref
         .read(flightRepositoryProvider)
         .updateDraft(record.id, finalFlight);
@@ -1677,7 +1686,11 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     final flight = _draftFlight;
     final record = widget.editingRecord;
     if (flight == null || record == null) return;
-    final finalFlight = preserveWizardBlindSpots(flight, record.flight);
+    final finalFlight = preserveWizardBlindSpots(
+      flight,
+      record.flight,
+      untouched: _untouchedFlight,
+    );
     final changes = diffFlightsForDisplay(
       record.flight,
       finalFlight,

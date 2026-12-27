@@ -9,6 +9,8 @@ import 'package:easa_digital_log/data/repositories/held_rating_repository.dart';
 import 'package:easa_digital_log/data/repositories/pilot_profile_repository.dart';
 import 'package:easa_digital_log/domain/model/aircraft.dart';
 import 'package:easa_digital_log/domain/model/calendar_date.dart';
+import 'package:easa_digital_log/domain/model/countersignature.dart';
+import 'package:easa_digital_log/domain/model/instructor_presence.dart';
 import 'package:easa_digital_log/domain/model/flight.dart';
 import 'package:easa_digital_log/domain/model/flight_duration.dart';
 import 'package:easa_digital_log/domain/model/pilot_capacity.dart';
@@ -1557,5 +1559,132 @@ void main() {
         expect(await saved(db), ['notQualifying', repeated]);
       });
     }
+  });
+
+  group('editing changes only what the pilot changed', () {
+    final off = UtcInstant.utc(2026, 6, 1, 9);
+    final base = _duplicateSourceRecord().flight.copyWith(
+      takeoff: off.add(const Duration(minutes: 5)),
+      landing: off.add(const Duration(minutes: 55)),
+      recordedNight: FlightDuration.zero,
+    );
+
+    /// Opens [flight] to edit, runs [edit], saves, and returns what is stored.
+    Future<Flight> editAndSave(
+      WidgetTester tester,
+      Flight flight, [
+      Future<void> Function()? edit,
+    ]) async {
+      tester.view.physicalSize = const Size(390, 9000);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      final db = AppDatabase(
+        DatabaseConnection(
+          NativeDatabase.memory(),
+          closeStreamsSynchronously: true,
+        ),
+      );
+      addTearDown(db.close);
+      final reader = DriftFlightReadRepository(db);
+      final id = await DriftFlightRepository(db).createDraft(
+        flight,
+        aircraftId: await AircraftRepository(db).upsert(_duplicateAircraft),
+      );
+      final record = (await reader.findDraft(id))!;
+      expect(record.flight, flight);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            databaseProvider.overrideWithValue(db),
+            await preferencesOverride(),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.light(),
+            home: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(
+                    builder: (_) =>
+                        NewFlightScreen.edit(record: record, isDraft: true),
+                  ),
+                ),
+                child: const Text('Open'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      await edit?.call();
+      await tester.tap(find.text('Save').last);
+      await tester.pumpAndSettle();
+      expect(find.byType(NewFlightScreen), findsNothing);
+      expect(tester.takeException(), isNull);
+      return (await reader.findDraft(id))!.flight;
+    }
+
+    final withPilot = _picCapacity.copyWith(soleOccupant: false);
+    const pending = Countersignature(
+      status: CountersignatureStatus.pending,
+      signatoryName: 'I. Structor',
+      signatoryCredentialExpiry: CalendarDate(2027, 1, 1),
+    );
+    for (final (name, flight) in [
+      ('alone', base),
+      (
+        'with facts the form has no place for',
+        base.copyWith(
+          ownPowerMovement: off.add(const Duration(hours: -2)),
+          assessmentResult: AssessmentResult.passed,
+          assessedRating: 'SEP(land)',
+        ),
+      ),
+      (
+        'with an instructor whose certificate expiry is only on the signature',
+        base.copyWith(
+          capacity: withPilot.copyWith(
+            commandAuthority: false,
+            manipulationTime: const FlightDuration(20),
+            instructor: const InstructorPresence(
+              capacity: InstructorCapacity.flightInstructor,
+              influencedFlight: true,
+              name: 'I. Structor',
+            ),
+            countersignature: pending,
+          ),
+        ),
+      ),
+      (
+        'with another pilot, a signature and safety pilot time while flying',
+        base.copyWith(
+          otherPilotName: 'O. Ther',
+          capacity: withPilot.copyWith(
+            otherPilotRole: OtherPilotRole.values.first,
+            safetyPilotTime: const FlightDuration(20),
+            studentPilot: false,
+            countersignature: pending,
+          ),
+        ),
+      ),
+    ]) {
+      testWidgets('nothing, on a flight $name', (tester) async {
+        expect(await editAndSave(tester, flight), flight);
+      });
+    }
+
+    testWidgets('a cleared night time is cleared', (tester) async {
+      final saved = await editAndSave(
+        tester,
+        base.copyWith(recordedNight: const FlightDuration(75)),
+        () async {
+          for (final part in ['1', '15']) {
+            await tester.enterText(find.widgetWithText(TextField, part), '');
+          }
+          await tester.pumpAndSettle();
+        },
+      );
+      expect(saved, base.copyWith(recordedNight: null));
+    });
   });
 }

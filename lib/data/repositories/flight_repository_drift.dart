@@ -51,16 +51,8 @@ class DriftFlightRepository implements FlightRepository {
         );
       }
 
-      await (_db.update(
-        _db.flightsTable,
-      )..where((t) => t.id.equals(flightId))).write(
-        flightToRow(
-          flight,
-          id: flightId,
-          aircraftId: current.aircraftId,
-          importBatchId: current.importBatchId,
-        ),
-      );
+      await (_db.update(_db.flightsTable)..where((t) => t.id.equals(flightId)))
+          .write(_editedRow(current, flight).toCompanion(false));
       await _replaceChildren(flightId, flight);
     });
   }
@@ -167,14 +159,7 @@ class DriftFlightRepository implements FlightRepository {
         );
       }
 
-      final newRow = flightToRow(
-        flight,
-        id: flightId,
-        aircraftId: current.aircraftId,
-        committedAt: current.committedAt,
-        tombstonedAt: current.tombstonedAt,
-        importBatchId: current.importBatchId,
-      );
+      final newRow = _editedRow(current, flight);
       final changed = _diffRows(current, newRow);
       changed.addAll(await _diffChildren(flightId, flight));
 
@@ -198,10 +183,24 @@ class DriftFlightRepository implements FlightRepository {
 
       await (_db.update(
         _db.flightsTable,
-      )..where((t) => t.id.equals(flightId))).write(newRow);
+      )..where((t) => t.id.equals(flightId))).write(newRow.toCompanion(false));
       await _replaceChildren(flightId, flight);
     });
   }
+
+  /// [current] with its facts replaced by [flight]'s, and everything that is
+  /// not a fact about the flight kept.
+  ///
+  /// Written as `toCompanion(false)`: `write` leaves a column alone when a row
+  /// has null there, so a fact the pilot cleared would otherwise stay.
+  FlightRow _editedRow(FlightRow current, Flight flight) => flightToRow(
+    flight,
+    id: current.id,
+    aircraftId: current.aircraftId,
+    committedAt: current.committedAt,
+    tombstonedAt: current.tombstonedAt,
+    importBatchId: current.importBatchId,
+  ).copyWith(sealedByExportId: Value(current.sealedByExportId));
 
   /// Route legs and approaches live in child tables, not on [FlightRow]
   /// itself, so `_diffRows` (which only compares [FlightsTable] columns)
