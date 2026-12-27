@@ -9,8 +9,10 @@ import '../../domain/pilot_record/holder_address.dart';
 import '../../domain/pilot_record/licence.dart';
 import '../../domain/pilot_record/pilot_profile.dart';
 import '../../domain/repository/export_record_repository.dart';
+import '../../domain/totals/starting_totals.dart';
 import '../../export/amc1_fcl050_export_plan.dart';
 import '../../export/amc1_fcl050_layout.dart';
+import '../../export/amc1_fcl050_totals.dart';
 import '../logbook/incomplete_flights.dart';
 import '../providers/easa_export_providers.dart';
 import '../providers/pilot_profile_providers.dart';
@@ -97,10 +99,17 @@ class _Amc1Fcl050ExportScreenState
   _DateRange? get _range {
     if (_allDates) return ref.read(flightDateSpanProvider).value;
     final (from, to) = (_from, _to);
-    return from != null && to != null && from <= to
-        ? (from: from, to: to)
-        : null;
+    if (from == null || to == null || from > to) return null;
+    // Earlier flights are in the logbook the starting totals came from, and
+    // the export record must not claim to have printed them.
+    final startsAt = _firstDay(ref.read(startingTotalsProvider).value);
+    if (startsAt == null || from >= startsAt) return (from: from, to: to);
+    return startsAt <= to ? (from: startsAt, to: to) : null;
   }
+
+  /// The first day this logbook covers, when an earlier one came before it.
+  static CalendarDate? _firstDay(StartingTotals? starting) =>
+      starting?.upTo.addDays(1);
 
   /// Starts a chosen range from the whole logbook, so that narrowing it means
   /// changing one date rather than typing both.
@@ -127,7 +136,13 @@ class _Amc1Fcl050ExportScreenState
       easaProjection: easaProjection,
       from: from,
       to: to,
+      startingTotals: await ref.read(startingTotalsProvider.future),
     );
+  }
+
+  Future<String?> _openingBalanceNote() async {
+    final starting = await ref.read(startingTotalsProvider.future);
+    return starting == null ? null : amc1Fcl050StartingTotalsNote(starting);
   }
 
   Future<void> _preview() async {
@@ -143,6 +158,7 @@ class _Amc1Fcl050ExportScreenState
         holderLicenceNumber: _licenceNumberController.text.trim(),
         rows: plan.contentRows,
         openingBalance: plan.openingBalance,
+        openingBalanceNote: await _openingBalanceNote(),
         addresses: await _addresses(),
         isDraftPreview: true,
       );
@@ -205,6 +221,7 @@ class _Amc1Fcl050ExportScreenState
         holderLicenceNumber: _licenceNumberController.text.trim(),
         rows: plan.contentRows,
         openingBalance: plan.openingBalance,
+        openingBalanceNote: await _openingBalanceNote(),
         addresses: await _addresses(),
       );
       final bytes = await document.save();
@@ -271,7 +288,10 @@ class _Amc1Fcl050ExportScreenState
     final to = _to;
     final span = ref.watch(flightDateSpanProvider);
     final range = _range;
-    final rangeValid = range != null;
+    final startingAsync = ref.watch(startingTotalsProvider);
+    final starting = startingAsync.value;
+    // Never print without starting totals that exist but could not be read.
+    final rangeValid = range != null && startingAsync.hasValue;
     final overlapping = range == null
         ? const <ExportRecord>[]
         : ref.watch(overlappingExportsProvider(range)).value ?? const [];
@@ -354,6 +374,20 @@ class _Amc1Fcl050ExportScreenState
                         ),
                       ),
                     ),
+                  if (starting != null) ...[
+                    const SizedBox(height: 16),
+                    _StartingTotalsNote(starting),
+                    if (!_allDates && to != null && to <= starting.upTo)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Text(
+                          'Choose a "To" date after your starting totals end.',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.error,
+                          ),
+                        ),
+                      ),
+                  ],
                   if (overlapping.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(top: 16),
@@ -387,6 +421,40 @@ class _Amc1Fcl050ExportScreenState
           ),
         ],
       ),
+    );
+  }
+}
+
+/// What the starting totals do to this export, and which of the sheet's columns
+/// they leave short.
+class _StartingTotalsNote extends StatelessWidget {
+  const _StartingTotalsNote(this.starting);
+
+  final StartingTotals starting;
+
+  @override
+  Widget build(BuildContext context) {
+    final upTo = context.dateFormat.format(starting.upTo);
+    final missing = amc1Fcl050MissingStartingFigures(starting);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          'Your starting totals up to $upTo are brought forward onto the first '
+          'page. Flights up to that date are left out: your earlier logbook '
+          'has them.',
+          style: Theme.of(
+            context,
+          ).textTheme.bodyMedium?.copyWith(color: context.inkTiers.muted),
+        ),
+        if (missing.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          NeuNote(
+            'Your starting totals have no figure for ${missing.join(', ')}. '
+            'The printed totals will count only the flights in the app there.',
+          ),
+        ],
+      ],
     );
   }
 }

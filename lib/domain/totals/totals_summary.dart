@@ -7,6 +7,7 @@ import '../model/flight_duration.dart';
 import '../model/flight_times.dart';
 import '../projection/projection.dart';
 import '../repository/flight_read_repository.dart';
+import 'starting_totals.dart';
 
 /// Pure aggregation over a flight set for the Totals screen — mirrors
 /// `currency_dashboard.dart`'s shape (no Flutter import, unit-tested,
@@ -15,6 +16,17 @@ import '../repository/flight_read_repository.dart';
 /// 5) or a raw-fact sum straight off [Flight]/[PilotCapacity]; anything
 /// genuinely jurisdiction-dependent (PIC/dual/night/instrument/...) goes
 /// through the existing [Projection.projectAggregate] instead, unchanged.
+
+/// The flights to add on top of [starting]: those it does not already include.
+List<FlightRecord> flightsToAdd(
+  List<FlightRecord> flights,
+  StartingTotals? starting,
+) => starting == null
+    ? flights
+    : [
+        for (final record in flights)
+          if (!starting.covers(record.flight)) record,
+      ];
 
 // ---- Time tab.
 

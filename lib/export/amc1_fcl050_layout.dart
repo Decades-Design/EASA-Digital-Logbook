@@ -893,9 +893,8 @@ List<_EntrySpread> _packEntrySpreads(List<Amc1Fcl050Row> rows, _Fonts fonts) {
 /// One two-page entry spread's own running totals (#77): [thisPage] sums
 /// only [rows] — the flights printed on this spread — [broughtForward] is
 /// the running total accumulated over every *prior* spread ([zero
-/// Amc1Fcl050Totals] on the first, since an opening balance from a prior
-/// paper logbook is issue #81's job, not this one's), and [totalToDate]
-/// is their sum. Public so a test can assert reconciliation directly
+/// Amc1Fcl050Totals] on the first, unless an opening balance is given), and
+/// [totalToDate] is their sum. Public so a test can assert reconciliation directly
 /// against plain Dart values, without parsing rendered PDF content back
 /// out.
 class Amc1Fcl050SpreadTotals {
@@ -1267,6 +1266,8 @@ pw.Widget _pageNumberFooter(int pageNumber, int totalPages) => pw.Align(
 /// published template's own front matter exactly, rather than sharing a
 /// page with the entry table.
 pw.Page _buildFrontMatterPage({
+  required _Fonts fonts,
+  required String? openingBalanceNote,
   required String holderName,
   required String holderLicenceNumber,
   required int pageNumber,
@@ -1300,6 +1301,17 @@ pw.Page _buildFrontMatterPage({
                   "Holder's licence number          $holderLicenceNumber",
                   style: const pw.TextStyle(fontSize: 12),
                 ),
+                if (openingBalanceNote != null) ...[
+                  pw.SizedBox(height: 60),
+                  pw.Text(
+                    openingBalanceNote,
+                    textAlign: pw.TextAlign.center,
+                    style: pw.TextStyle(
+                      font: fonts.openSansRegular,
+                      fontSize: 10,
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -1597,8 +1609,9 @@ pw.Page _buildEntryPageTwo({
 ///
 /// Running totals (`TOTAL THIS PAGE` / `FROM PREVIOUS PAGES` / `TOTAL
 /// TIME`, #77) print real, reconciling figures — see
-/// [Amc1Fcl050SpreadTotals] — computed from an opening balance of zero,
-/// since carrying one in from a prior paper logbook is issue #81's job.
+/// [Amc1Fcl050SpreadTotals] — starting from [openingBalance], which covers
+/// flights before [rows] and any earlier logbook (#81). [openingBalanceNote]
+/// says on the front page where that part came from.
 /// The certification block's wording (#78) is rendered now because the
 /// AMC itself requires it on every page regardless of layout concerns;
 /// an interactive signature is still out of scope.
@@ -1616,6 +1629,7 @@ Future<pw.Document> buildAmc1Fcl050Logbook({
   required String holderLicenceNumber,
   required List<Amc1Fcl050Row> rows,
   Amc1Fcl050Totals openingBalance = Amc1Fcl050Totals.zero,
+  String? openingBalanceNote,
   List<HolderAddress> addresses = const [],
   bool isDraftPreview = false,
 }) async {
@@ -1636,6 +1650,8 @@ Future<pw.Document> buildAmc1Fcl050Logbook({
 
   document.addPage(
     _buildFrontMatterPage(
+      fonts: fonts,
+      openingBalanceNote: openingBalanceNote,
       holderName: holderName,
       holderLicenceNumber: holderLicenceNumber,
       pageNumber: pageNumber++,

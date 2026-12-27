@@ -7,6 +7,7 @@ import '../../domain/repository/export_record_repository.dart';
 import '../../export/amc1_fcl050_export_plan.dart';
 import 'aerodrome_providers.dart';
 import 'jurisdiction_providers.dart';
+import 'pilot_profile_providers.dart';
 import 'repository_providers.dart';
 
 /// The EASA projection, unconditionally — mirrors
@@ -37,6 +38,7 @@ final flightDateSpanProvider =
       (ref) async => flightDateSpan(
         flightReadRepository: ref.watch(flightReadRepositoryProvider),
         projection: await ref.watch(easaProjectionProvider.future),
+        startingTotals: await ref.watch(startingTotalsProvider.future),
       ),
     );
 

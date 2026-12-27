@@ -11,6 +11,9 @@ import 'package:easa_digital_log/domain/primitives/default_primitives.dart';
 import 'package:easa_digital_log/domain/projection/jurisdiction_projection.dart';
 import 'package:easa_digital_log/domain/projection/projection.dart';
 import 'package:easa_digital_log/domain/repository/flight_read_repository.dart';
+import 'package:easa_digital_log/domain/model/flight_duration.dart';
+import 'package:easa_digital_log/data/repositories/starting_totals_repository.dart';
+import 'package:easa_digital_log/domain/totals/starting_totals.dart';
 import 'package:easa_digital_log/ui/io/amc1_fcl050_export_screen.dart';
 import 'package:easa_digital_log/ui/providers/database_provider.dart';
 import 'package:easa_digital_log/ui/providers/easa_export_providers.dart';
@@ -75,6 +78,7 @@ void main() {
     WidgetTester tester, {
     List<Licence>? licences,
     ({CalendarDate from, CalendarDate to})? flown = span,
+    StartingTotals? starting,
   }) async {
     tester.view.physicalSize = const Size(390, 2000);
     tester.view.devicePixelRatio = 1.0;
@@ -86,6 +90,7 @@ void main() {
     for (final licence in licences ?? const <Licence>[]) {
       await LicenceRepository(db).save(licence);
     }
+    await StartingTotalsRepository(db).save(starting);
 
     final container = ProviderContainer(
       overrides: [
@@ -227,5 +232,34 @@ void main() {
 
     expect(find.text('DE.FCL.12345'), findsOneWidget);
     expect(find.text('1234567'), findsNothing);
+  });
+
+  testWidgets('starting totals say which columns they leave short, and a range '
+      'they cover entirely has nothing to print', (tester) async {
+    await pumpScreen(
+      tester,
+      starting: const StartingTotals(
+        upTo: CalendarDate(2022, 12, 31),
+        totalTime: FlightDuration(60000),
+        byJurisdiction: {
+          'eu.easa.part-fcl': {'pic': FlightDuration(50000)},
+        },
+      ),
+    );
+    expect(find.textContaining('up to 31-12-2022 are brought'), findsOneWidget);
+    final short = tester.widget<NeuNote>(find.byType(NeuNote)).text;
+    expect(short, contains('night landings, night, IFR, co-pilot'));
+    expect(short, isNot(contains('PIC')));
+
+    await tester.tap(find.text('Choose dates'));
+    await tester.pumpAndSettle();
+    expect(canExport(tester), isTrue);
+    await tester.enterText(field('To'), '31122022');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('after your starting totals'), findsOneWidget);
+    expect(canExport(tester), isFalse);
+    await tester.enterText(field('To'), '01012023');
+    await tester.pumpAndSettle();
+    expect(canExport(tester), isTrue);
   });
 }

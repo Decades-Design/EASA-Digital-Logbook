@@ -5,6 +5,7 @@ import '../../domain/pilot_record/held_rating.dart';
 import '../../domain/pilot_record/licence.dart';
 import '../../domain/pilot_record/medical_certificate.dart';
 import '../../domain/pilot_record/pilot_profile.dart';
+import '../../domain/totals/starting_totals.dart';
 import 'repository_providers.dart';
 
 /// The single pilot profile this installation holds — `null` until one has
@@ -57,4 +58,17 @@ final medicalCertificateRowsProvider = FutureProvider(
 /// Where the pilot has lived, oldest first, with row ids for editing.
 final holderAddressRowsProvider = FutureProvider(
   (ref) => ref.watch(holderAddressRepositoryProvider).findAllWithIds(),
+);
+
+/// Every saved version of the totals carried over from a paper logbook, newest
+/// first. Invalidate this one after a save.
+final startingTotalsHistoryProvider = FutureProvider(
+  (ref) => ref.watch(startingTotalsRepositoryProvider).history(),
+);
+
+/// The starting totals in force, or null when the pilot has none.
+final startingTotalsProvider = FutureProvider<StartingTotals?>(
+  (ref) async => (await ref.watch(
+    startingTotalsHistoryProvider.future,
+  )).firstOrNull?.totals,
 );

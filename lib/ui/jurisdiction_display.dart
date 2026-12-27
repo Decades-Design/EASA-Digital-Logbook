@@ -60,3 +60,33 @@ const conditionRowsByJurisdiction = {
     ('crossCountry', 'Cross-country'),
   ],
 };
+
+/// How the sheet's group 5 splits flight time (`docs/amc1-fcl050-layout.md`),
+/// for an authority whose logbook has such a split.
+const aircraftRowsByJurisdiction = {
+  'eu.easa.part-fcl': [
+    ('singlePilotSingleEngine', 'Single-pilot, single-engine'),
+    ('singlePilotMultiEngine', 'Single-pilot, multi-engine'),
+    ('multiPilot', 'Multi-pilot'),
+  ],
+};
+
+/// Not a quantity any projection names: Totals works it out from two others, so
+/// starting totals need it entered as a figure of its own.
+const crossCountryPicQuantity = 'crossCountryPic';
+
+/// Every figure starting totals can hold for [jurisdictionId]: the ones Totals
+/// and the printed logbook show for it.
+List<(String, String)> startingTotalRows(String jurisdictionId) => [
+  ...?aircraftRowsByJurisdiction[jurisdictionId],
+  ...?functionRowsByJurisdiction[jurisdictionId],
+  ...?conditionRowsByJurisdiction[jurisdictionId],
+  (crossCountryPicQuantity, 'Cross-country, of which PIC'),
+];
+
+/// How an authority's own logbook adds up, where a pilot copying figures from
+/// another kind of logbook could get it wrong.
+const startingTotalNotes = {
+  // AMC1 FCL.050(i)(8)(i) enters SPIC and PICUS as PIC.
+  'eu.easa.part-fcl': 'PIC includes any PICUS and SPIC time.',
+};

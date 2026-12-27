@@ -28,7 +28,9 @@ import '../providers/repository_providers.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
 import 'pilot_record_screen.dart';
+import 'starting_totals_screen.dart';
 import '../widgets/date_format.dart';
+import '../widgets/duration_text.dart';
 import '../widgets/neu.dart';
 import '../widgets/neu_dropdown.dart';
 
@@ -161,6 +163,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   const _TimeDisplayRow(),
                   const _DateFormatRow(),
                   const _Section('DATA'),
+                  _Row(
+                    title: 'Starting totals',
+                    subtitle: switch (ref.watch(startingTotalsProvider)) {
+                      AsyncData(value: final starting?) =>
+                        '${starting.totalTime.text} up to '
+                            '${context.dateFormat.format(starting.upTo)}',
+                      AsyncData() => 'Carry over hours from a paper logbook',
+                      AsyncError() => 'Could not load',
+                      _ => 'Loading…',
+                    },
+                    onTap: () => open(const StartingTotalsScreen()),
+                  ),
                   _Row(
                     title: 'Aircraft',
                     subtitle: _aircraftLabel(

@@ -9,6 +9,7 @@ import '../../domain/model/flight_times.dart';
 import '../../domain/model/utc_instant.dart';
 import '../../domain/projection/jurisdiction_projection.dart';
 import '../../domain/repository/flight_read_repository.dart';
+import '../../domain/totals/starting_totals.dart';
 import '../../domain/totals/totals_summary.dart';
 import '../aerodromes/aerodromes_screen.dart';
 import '../io/export_choice_sheet.dart';
@@ -22,6 +23,7 @@ import '../providers/pilot_profile_providers.dart';
 import '../settings/pilot_record_screen.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
+import '../widgets/date_format.dart';
 import '../widgets/large_title_scaffold.dart';
 import '../widgets/neu.dart';
 import '../widgets/neu_dropdown.dart';
@@ -43,6 +45,11 @@ import '../widgets/duration_text.dart';
 /// come from whatever `HeldRating` rows exist (see
 /// `pilot_profile_providers.dart`), so an empty database genuinely shows
 /// zero, not stale sample numbers.
+///
+/// Totals carried over from a paper logbook (#81) are added to every career
+/// figure, and each one says how much of it came from there, or that the
+/// paper figure was never entered. The Time page is by date, which they do not
+/// have, so it shows flights only.
 class TotalsScreen extends ConsumerStatefulWidget {
   const TotalsScreen({super.key});
 
@@ -81,13 +88,17 @@ class _TotalsScreenState extends ConsumerState<TotalsScreen> {
     final projectionsAsync = ref.watch(jurisdictionProjectionsProvider);
     final aerodromesAsync = ref.watch(aerodromeDirectoryProvider);
     final primaryIdAsync = ref.watch(primaryJurisdictionIdProvider);
+    final startingAsync = ref.watch(startingTotalsProvider);
 
-    if (projectionsAsync.isLoading ||
+    if (startingAsync.isLoading ||
+        projectionsAsync.isLoading ||
         aerodromesAsync.isLoading ||
         primaryIdAsync.isLoading) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
-    if (projectionsAsync.hasError ||
+    // Totals without them would be too low and look right.
+    if (startingAsync.hasError ||
+        projectionsAsync.hasError ||
         aerodromesAsync.hasError ||
         primaryIdAsync.hasError) {
       return const Scaffold(
@@ -119,6 +130,7 @@ class _TotalsScreenState extends ConsumerState<TotalsScreen> {
         (projections.containsKey(primaryId) ? primaryId : null) ??
         projections.keys.first;
     final projection = projections[selectedId]!;
+    final starting = startingAsync.requireValue;
 
     final flightsAsync = ref.watch(allFlightRecordsProvider);
     return flightsAsync.when(
@@ -132,6 +144,7 @@ class _TotalsScreenState extends ConsumerState<TotalsScreen> {
         ),
       ),
       data: (flights) {
+        final added = flightsToAdd(flights, starting);
         final licence = NeuDropdown<String>(
           value: selectedId,
           label: jurisdictionLabels[selectedId] ?? selectedId,
@@ -163,14 +176,32 @@ class _TotalsScreenState extends ConsumerState<TotalsScreen> {
                     ),
                   ],
                 ),
-                below: _Headline(flights: flights),
+                below: _Headline(
+                  flights: flights,
+                  added: added,
+                  starting: starting,
+                ),
               ),
               Expanded(
                 child: PagedTabs(
                   controller: _pages,
-                  header: const IncompleteFlightsNotice(
-                    consequence: 'Not counted in these totals.',
-                    margin: EdgeInsets.fromLTRB(16, 8, 16, 6),
+                  header: Column(
+                    children: [
+                      const IncompleteFlightsNotice(
+                        consequence: 'Not counted in these totals.',
+                        margin: EdgeInsets.fromLTRB(16, 8, 16, 6),
+                      ),
+                      if (starting != null && added.length < flights.length)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
+                          child: NeuNote(
+                            _notAddedAgain(
+                              flights.length - added.length,
+                              context.dateFormat.format(starting.upTo),
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                   tabFlex: const [9, 12, 13, 16, 8],
                   tabs: const [
@@ -181,11 +212,17 @@ class _TotalsScreenState extends ConsumerState<TotalsScreen> {
                     _TabLabel('Ops'),
                   ],
                   pages: [
-                    _timePage(flights),
-                    _aircraftPage(context, flights),
-                    _functionPage(context, flights, projection, licence),
-                    _conditionsPage(context, flights, projection, licence),
-                    _opsPage(context, flights, aerodromes),
+                    _timePage(context, flights, starting),
+                    _aircraftPage(context, added, starting),
+                    _functionPage(added, projection, licence, starting),
+                    _conditionsPage(
+                      flights,
+                      added,
+                      projection,
+                      licence,
+                      starting,
+                    ),
+                    _opsPage(context, flights, added, aerodromes, starting),
                   ],
                 ),
               ),
@@ -200,7 +237,30 @@ class _TotalsScreenState extends ConsumerState<TotalsScreen> {
     context,
   ).push<void>(MaterialPageRoute(builder: (_) => const AerodromesScreen()));
 
-  List<Widget> _timePage(List<FlightRecord> flights) {
+  static String _notAddedAgain(int count, String upTo) => count == 1
+      ? '1 flight up to $upTo is already in your starting totals, so it is '
+            'not added again.'
+      : '$count flights up to $upTo are already in your starting totals, so '
+            'they are not added again.';
+
+  /// A career figure: [fromFlights] plus [paper], with a line saying which
+  /// part is which. Without starting totals, just the flights.
+  static Widget _careerTile(
+    String label,
+    FlightDuration fromFlights,
+    StartingTotals? starting,
+    FlightDuration? paper,
+  ) => _Tile(
+    label,
+    (fromFlights + (paper ?? FlightDuration.zero)).text,
+    source: starting == null ? null : _PaperPart(paper?.text),
+  );
+
+  List<Widget> _timePage(
+    BuildContext context,
+    List<FlightRecord> flights,
+    StartingTotals? starting,
+  ) {
     String since(CalendarDate from) =>
         sumBlockTimeInRange(flights, from, _today).text;
     return [
@@ -225,10 +285,25 @@ class _TotalsScreenState extends ConsumerState<TotalsScreen> {
         _Tile('Last 90 days', since(_today.addDays(-90))),
         _Tile('Last 28 days', since(_today.addDays(-28))),
       ]),
+      if (starting != null)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+          child: Text(
+            'This page counts only flights in the app. Your starting totals '
+            'have no dates to place them by.',
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(color: context.inkTiers.muted),
+          ),
+        ),
     ];
   }
 
-  List<Widget> _aircraftPage(BuildContext context, List<FlightRecord> flights) {
+  List<Widget> _aircraftPage(
+    BuildContext context,
+    List<FlightRecord> flights,
+    StartingTotals? starting,
+  ) {
     final groups = groupByAircraft(flights);
     final types = {
       for (final record in flights) aircraftTypeLabel(record.aircraft),
@@ -251,14 +326,19 @@ class _TotalsScreenState extends ConsumerState<TotalsScreen> {
             child: _ClassCard(total: classTotal),
           ),
       ],
+      if (starting != null)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+          child: _PaperCard(starting: starting),
+        ),
     ];
   }
 
   List<Widget> _functionPage(
-    BuildContext context,
     List<FlightRecord> flights,
     JurisdictionProjection projection,
     Widget licence,
+    StartingTotals? starting,
   ) {
     final result = projection.projectAggregate([
       for (final record in flights) (record.flight, record.aircraft),
@@ -272,9 +352,15 @@ class _TotalsScreenState extends ConsumerState<TotalsScreen> {
       _PageNote(null, leading: licence),
       _TileGrid([
         for (final (name, label) in rows)
-          if (result[name] case final quantity?)
-            _Tile(label, quantity.value.text),
-        _Tile('Solo', soloTime(flights).text),
+          // With no flights yet there is no quantity, but there may be paper.
+          if (result[name] != null || starting != null)
+            _careerTile(
+              label,
+              result[name]?.value ?? FlightDuration.zero,
+              starting,
+              starting?.figure(projection.jurisdictionId, name),
+            ),
+        _careerTile('Solo', soloTime(flights), starting, starting?.solo),
         if (unsigned != FlightDuration.zero)
           _Tile('Unsigned', unsigned.text, color: context.surfaces.warn),
       ]),
@@ -282,13 +368,14 @@ class _TotalsScreenState extends ConsumerState<TotalsScreen> {
   }
 
   List<Widget> _conditionsPage(
-    BuildContext context,
     List<FlightRecord> flights,
+    List<FlightRecord> added,
     JurisdictionProjection projection,
     Widget licence,
+    StartingTotals? starting,
   ) {
     final result = projection.projectAggregate([
-      for (final record in flights) (record.flight, record.aircraft),
+      for (final record in added) (record.flight, record.aircraft),
     ]);
     final rows =
         conditionRowsByJurisdiction[projection.jurisdictionId] ?? const [];
@@ -296,12 +383,22 @@ class _TotalsScreenState extends ConsumerState<TotalsScreen> {
       _PageNote('longest ${longestFlight(flights).text}', leading: licence),
       _TileGrid([
         for (final (name, label) in rows)
-          if (result[name] case final quantity?) ...[
-            _Tile(label, quantity.value.text),
+          if (result[name] != null || starting != null) ...[
+            _careerTile(
+              label,
+              result[name]?.value ?? FlightDuration.zero,
+              starting,
+              starting?.figure(projection.jurisdictionId, name),
+            ),
             if (name == 'crossCountry')
-              _Tile(
+              _careerTile(
                 'Cross-country, of which PIC',
-                crossCountryOfWhichPic(flights, projection).text,
+                crossCountryOfWhichPic(added, projection),
+                starting,
+                starting?.figure(
+                  projection.jurisdictionId,
+                  crossCountryPicQuantity,
+                ),
               ),
           ],
       ]),
@@ -311,9 +408,11 @@ class _TotalsScreenState extends ConsumerState<TotalsScreen> {
   List<Widget> _opsPage(
     BuildContext context,
     List<FlightRecord> flights,
+    List<FlightRecord> added,
     AerodromeDirectory aerodromes,
+    StartingTotals? starting,
   ) {
-    final counts = opsCounts(flights);
+    final counts = opsCounts(added);
     final visited = aerodromesVisited(flights, aerodromes);
     final homeBase = ref.watch(pilotProfileProvider).value?.homeBaseIcao;
     final furthest = homeBase == null
@@ -327,6 +426,8 @@ class _TotalsScreenState extends ConsumerState<TotalsScreen> {
         title: 'Day',
         takeoffs: (counts.dayFullStopTakeoffs, counts.dayTouchAndGoTakeoffs),
         landings: (counts.dayFullStopLandings, counts.dayTouchAndGoLandings),
+        starting: starting,
+        paperLandings: starting?.landingsDay,
       ),
       _CircuitsCard(
         title: 'Night',
@@ -338,12 +439,20 @@ class _TotalsScreenState extends ConsumerState<TotalsScreen> {
           counts.nightFullStopLandings,
           counts.nightTouchAndGoLandings,
         ),
+        starting: starting,
+        paperLandings: starting?.landingsNight,
       ),
       // FSTD sessions have no persistence or read path yet (#28), so there is
       // no tile for them rather than a zero that would read as a fact.
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-        child: _Tile('Approaches', '${counts.instrumentApproaches}'),
+        child: _Tile(
+          'Approaches',
+          '${counts.instrumentApproaches + (starting?.approaches ?? 0)}',
+          source: starting == null
+              ? null
+              : _PaperPart(starting.approaches?.toString()),
+        ),
       ),
       NeuCard(
         margin: const EdgeInsets.symmetric(horizontal: 16),
@@ -388,16 +497,26 @@ class _TotalsScreenState extends ConsumerState<TotalsScreen> {
 }
 
 class _Headline extends StatelessWidget {
-  const _Headline({required this.flights});
+  const _Headline({
+    required this.flights,
+    required this.added,
+    required this.starting,
+  });
 
   final List<FlightRecord> flights;
+
+  /// The part of [flights] that [starting] does not already include.
+  final List<FlightRecord> added;
+  final StartingTotals? starting;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final muted = context.inkTiers.muted;
+    final starting = this.starting;
     final total = FlightDuration.sum([
-      for (final record in flights) record.flight.blockTime,
+      ?starting?.totalTime,
+      for (final record in added) record.flight.blockTime,
     ]);
     return Padding(
       padding: const EdgeInsets.only(top: 12),
@@ -425,6 +544,12 @@ class _Headline extends StatelessWidget {
                     ).copyWith(height: 1.15, letterSpacing: -1),
                   ),
                 ),
+                if (starting != null)
+                  Text(
+                    'includes ${starting.totalTime.text} carried over, up to '
+                    '${context.dateFormat.format(starting.upTo)}',
+                    style: theme.textTheme.bodySmall?.copyWith(color: muted),
+                  ),
               ],
             ),
           ),
@@ -498,11 +623,14 @@ class _PageNote extends StatelessWidget {
 }
 
 class _Tile extends StatelessWidget {
-  const _Tile(this.label, this.value, {this.color});
+  const _Tile(this.label, this.value, {this.color, this.source});
 
   final String label;
   final String value;
   final Color? color;
+
+  /// A line under the value saying where it comes from.
+  final Widget? source;
 
   @override
   Widget build(BuildContext context) {
@@ -531,10 +659,51 @@ class _Tile extends StatelessWidget {
               ),
             ),
           ),
+          if (source case final source?) ...[const SizedBox(height: 3), source],
         ],
       ),
     );
   }
+}
+
+/// How much of a figure came from the starting totals. A null [part] was never
+/// entered, so the figure above it is too low and has to say so.
+class _PaperPart extends StatelessWidget {
+  const _PaperPart(this.part);
+
+  final String? part;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    part == null ? 'flights in the app only' : '$part carried over',
+    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+      color: part == null ? context.surfaces.warn : context.inkTiers.muted,
+    ),
+  );
+}
+
+/// The starting totals on the Aircraft page, which they cannot be split over.
+class _PaperCard extends StatelessWidget {
+  const _PaperCard({required this.starting});
+
+  final StartingTotals starting;
+
+  @override
+  Widget build(BuildContext context) => NeuCard(
+    padding: const EdgeInsets.fromLTRB(18, 16, 18, 17),
+    child: NeuRowContent(
+      title: 'Carried over',
+      subtitle: 'Your starting totals, not split by aircraft',
+      trailing: Text(
+        starting.totalTime.text,
+        style: AppMonoText.value(
+          Theme.of(context).colorScheme.onSurface,
+          size: 22,
+          weight: FontWeight.w600,
+        ),
+      ),
+    ),
+  );
 }
 
 /// Two tiles a row, each row as tall as its taller one. An odd last tile takes
@@ -765,11 +934,18 @@ class _CircuitsCard extends StatelessWidget {
     required this.title,
     required this.takeoffs,
     required this.landings,
+    required this.starting,
+    required this.paperLandings,
   });
 
   final String title;
   final (int, int) takeoffs;
   final (int, int) landings;
+
+  /// Printed logbooks count landings without saying which were full stops, so
+  /// [paperLandings] can only join a total of both.
+  final StartingTotals? starting;
+  final int? paperLandings;
 
   @override
   Widget build(BuildContext context) {
@@ -822,6 +998,17 @@ class _CircuitsCard extends StatelessWidget {
               figure('LANDINGS', landings),
             ],
           ),
+          if (starting != null) ...[
+            const SizedBox(height: 10),
+            if (paperLandings case final paper?)
+              Text(
+                '${landings.$1 + landings.$2 + paper} landings in all, '
+                '$paper carried over',
+                style: theme.textTheme.bodySmall?.copyWith(color: muted),
+              )
+            else
+              const _PaperPart(null),
+          ],
         ],
       ),
     );

@@ -6,11 +6,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
 void main() {
-  test('opens an in-memory database with all eighteen tables', () async {
+  test('opens an in-memory database with all twenty tables', () async {
     final db = AppDatabase(NativeDatabase.memory());
     addTearDown(db.close);
 
-    expect(db.allTables, hasLength(18));
+    expect(db.allTables, hasLength(20));
   });
 
   group('#90 crash-safety PRAGMA configuration', () {

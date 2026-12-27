@@ -1,6 +1,13 @@
 import 'package:drift/drift.dart' hide isNull;
 import 'package:drift/native.dart';
 import 'package:easa_digital_log/data/database.dart';
+import 'package:easa_digital_log/data/repositories/licence_repository.dart';
+import 'package:easa_digital_log/data/repositories/starting_totals_repository.dart';
+import 'package:easa_digital_log/domain/model/calendar_date.dart';
+import 'package:easa_digital_log/domain/model/flight_duration.dart';
+import 'package:easa_digital_log/domain/model/utc_instant.dart';
+import 'package:easa_digital_log/domain/totals/starting_totals.dart';
+import '../../support/sample_currency_data.dart' show sampleLicences;
 import '../../support/seed_sample_data.dart';
 import 'package:easa_digital_log/ui/providers/database_provider.dart';
 import 'package:easa_digital_log/ui/providers/flight_records_providers.dart';
@@ -118,5 +125,68 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('RECENT'), findsNothing);
     expect(find.text('SINGLE-PILOT'), findsOneWidget);
+  });
+
+  group('with starting totals', () {
+    const paper = StartingTotals(
+      upTo: CalendarDate(1990, 1, 1),
+      totalTime: FlightDuration(2000 * 60),
+      landingsDay: 1500,
+      byJurisdiction: {
+        'eu.easa.part-fcl': {'pic': FlightDuration(1800 * 60)},
+      },
+    );
+
+    testWidgets('every career figure adds them, says so, and says when one was '
+        'never entered', (tester) async {
+      await pumpScreen(
+        tester,
+        seed: (db) async {
+          await LicenceRepository(db).save(sampleLicences.first);
+          await StartingTotalsRepository(db).save(paper);
+        },
+      );
+      expect(find.text('2000:00'), findsOneWidget);
+      expect(
+        find.text('includes 2000:00 carried over, up to 01-01-1990'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('Function'));
+      await tester.pumpAndSettle();
+      expect(find.text('1800:00'), findsOneWidget);
+      expect(find.text('1800:00 carried over'), findsOneWidget);
+      // PICUS, SPIC, co-pilot, dual, instructor and solo.
+      expect(find.text('flights in the app only'), findsNWidgets(6));
+
+      await tester.tap(find.text('Ops'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('1500 landings in all, 1500 carried over'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('flights they already include are not added again', (
+      tester,
+    ) async {
+      final today = CalendarDate.fromUtcInstant(
+        UtcInstant.fromDateTime(DateTime.now().toUtc()),
+      );
+      await pumpScreen(
+        tester,
+        seed: (db) async {
+          await seedSampleData(db);
+          await StartingTotalsRepository(db).save(paper.copyWith(upTo: today));
+        },
+      );
+      expect(find.text('2000:00'), findsOneWidget);
+      expect(
+        find.textContaining('are already in your starting totals'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    });
   });
 }

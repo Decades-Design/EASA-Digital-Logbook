@@ -16,6 +16,9 @@ class DurationField extends StatelessWidget {
     required this.minutesController,
     this.blockTimeText,
     this.onFillFromBlock,
+    this.career = false,
+    this.onChanged,
+    this.below,
   });
 
   final String label;
@@ -34,18 +37,33 @@ class DurationField extends StatelessWidget {
   /// isn't known yet.
   final VoidCallback? onFillFromBlock;
 
+  /// For a figure built up over years rather than on one flight: room for
+  /// thousands of hours, dashes instead of zeros while empty because blank
+  /// means unknown, and decimal hours can be typed in the hours box. The
+  /// caller turns those into hours and minutes.
+  final bool career;
+  final ValueChanged<String>? onChanged;
+  final Widget? below;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final ink = context.inkTiers;
 
-    Widget box(TextEditingController controller, String hint) => IntrinsicWidth(
+    Widget box(
+      TextEditingController controller,
+      String hint, {
+      bool decimal = false,
+    }) => IntrinsicWidth(
       child: TextField(
         controller: controller,
-        keyboardType: TextInputType.number,
+        onChanged: onChanged,
+        keyboardType: TextInputType.numberWithOptions(decimal: decimal),
         inputFormatters: [
-          FilteringTextInputFormatter.digitsOnly,
-          LengthLimitingTextInputFormatter(2),
+          decimal
+              ? FilteringTextInputFormatter.allow(RegExp('[0-9.,]'))
+              : FilteringTextInputFormatter.digitsOnly,
+          LengthLimitingTextInputFormatter(decimal ? 8 : 2),
         ],
         style: AppMonoText.value(
           theme.colorScheme.onSurface,
@@ -68,6 +86,7 @@ class DurationField extends StatelessWidget {
 
     return NeuField(
       label: label,
+      below: below,
       padding: const EdgeInsets.only(left: 12, right: 5),
       child: Row(
         children: [
@@ -79,9 +98,9 @@ class DurationField extends StatelessWidget {
               alignment: Alignment.centerLeft,
               child: Row(
                 children: [
-                  box(hoursController, '0'),
+                  box(hoursController, career ? '–' : '0', decimal: career),
                   unit('h'),
-                  box(minutesController, '00'),
+                  box(minutesController, career ? '–' : '00'),
                   unit('m'),
                 ],
               ),

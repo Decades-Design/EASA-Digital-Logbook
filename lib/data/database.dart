@@ -13,6 +13,7 @@ import 'tables/held_qualification_tables.dart';
 import 'tables/import_batch_table.dart';
 import 'tables/incomplete_flight_table.dart';
 import 'tables/pilot_record_tables.dart';
+import 'tables/starting_totals_tables.dart';
 
 part 'database.g.dart';
 
@@ -36,13 +37,15 @@ part 'database.g.dart';
     IncompleteFlightsTable,
     ExportRecordsTable,
     CsvMappingProfilesTable,
+    StartingTotalsTable,
+    StartingTotalFiguresTable,
   ],
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 
   @override
-  int get schemaVersion => 15;
+  int get schemaVersion => 16;
 
   // SQLite does not enforce foreign keys — including this schema's
   // `onDelete: KeyAction.cascade` on the flight/aircraft child tables —
@@ -232,6 +235,12 @@ class AppDatabase extends _$AppDatabase {
       // Empty until the pilot chooses to fill it in.
       if (from < 15) {
         await m.createTable(holderAddressesTable);
+      }
+      // #81: adds the totals carried over from a paper logbook. Empty until
+      // the pilot enters them.
+      if (from < 16) {
+        await m.createTable(startingTotalsTable);
+        await m.createTable(startingTotalFiguresTable);
       }
     },
     beforeOpen: (details) async {

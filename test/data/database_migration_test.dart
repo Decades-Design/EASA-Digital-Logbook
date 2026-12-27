@@ -9,6 +9,7 @@ import 'package:easa_digital_log/data/open_with_backup.dart';
 import 'package:easa_digital_log/data/repositories/held_rating_repository.dart';
 import 'package:easa_digital_log/data/repositories/medical_certificate_repository.dart';
 import 'package:easa_digital_log/data/repositories/pilot_profile_repository.dart';
+import 'package:easa_digital_log/data/repositories/starting_totals_repository.dart';
 import 'package:easa_digital_log/domain/model/calendar_date.dart';
 import 'package:easa_digital_log/domain/pilot_record/held_rating.dart';
 import 'package:easa_digital_log/domain/pilot_record/medical_certificate.dart';
@@ -731,11 +732,13 @@ void main() {
   });
 
   group('v13 to v14 turns what was entered into licences', () {
-    /// v13 is today's schema without the licences and addresses tables.
+    /// v13 is today's schema without the tables added since.
     Future<AppDatabase> migrate(List<String> inserts) async {
       final current = AppDatabase(NativeDatabase(dbFile));
       await current.customStatement('DROP TABLE licences');
       await current.customStatement('DROP TABLE holder_addresses');
+      await current.customStatement('DROP TABLE starting_total_figures');
+      await current.customStatement('DROP TABLE starting_totals');
       for (final sql in inserts) {
         await current.customStatement(sql);
       }
@@ -803,11 +806,15 @@ void main() {
       ]);
     });
 
-    test('an empty logbook gets no licence, and no address', () async {
-      final db = await migrate([]);
-      expect(await HolderAddressRepository(db).findAllWithIds(), isEmpty);
-      expect(await LicenceRepository(db).findAll(), isEmpty);
-    });
+    test(
+      'an empty logbook gets no licence, address or starting totals',
+      () async {
+        final db = await migrate([]);
+        expect(await StartingTotalsRepository(db).history(), isEmpty);
+        expect(await HolderAddressRepository(db).findAllWithIds(), isEmpty);
+        expect(await LicenceRepository(db).findAll(), isEmpty);
+      },
+    );
   });
 
   test('#61: migrating a real v6 database to v7 preserves an existing aircraft '
