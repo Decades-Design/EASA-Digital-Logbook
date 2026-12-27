@@ -247,6 +247,60 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('saves the type of an EASA licence, and never asks it of an FAA '
+      'one', (tester) async {
+    final db = await pumpScreen(tester);
+    await tester.tap(find.text('+ Add a licence'));
+    await tester.pumpAndSettle();
+    await choose(tester, 'Authority', 'FAA Part 61');
+    expect(find.text('Type of licence'), findsNothing);
+    await choose(tester, 'Authority', 'EASA Part-FCL');
+    await choose(tester, 'Type of licence', 'Private (PPL)');
+    await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+    await tester.pumpAndSettle();
+
+    expect(await LicenceRepository(db).findAll(), const [
+      Licence(jurisdictionId: 'eu.easa.part-fcl', level: LicenceLevel.ppl),
+    ]);
+    expect(find.textContaining('Private (PPL)'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a language needs a level, and an expiry unless it is level 6', (
+    tester,
+  ) async {
+    final db = await pumpScreen(tester);
+    await addLicence(tester, 'EASA Part-FCL');
+    await tester.tap(find.text('+ Add a rating'));
+    await tester.pumpAndSettle();
+    await choose(tester, 'Kind', 'Language proficiency');
+    await tester.enterText(field('Language, e.g. English'), 'English');
+    await tester.enterText(field('Issued or last revalidated'), '10012025');
+    await tester.pumpAndSettle();
+    VoidCallback? add() => tester
+        .widget<FilledButton>(find.widgetWithText(FilledButton, 'Add'))
+        .onPressed;
+    expect(add(), isNull);
+    await choose(tester, 'Level', 'Level 4, operational');
+    expect(add(), isNull);
+    await choose(tester, 'Level', 'Level 6, expert');
+    expect(find.text('Expires'), findsNothing);
+    await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+    await tester.pumpAndSettle();
+
+    expect(await HeldRatingRepository(db).findAll(), const [
+      HeldRating(
+        kind: HeldRatingKind.languageProficiency,
+        designator: 'English',
+        jurisdictionId: 'eu.easa.part-fcl',
+        issueDate: CalendarDate(2025, 1, 10),
+        languageProficiencyLevel: 6,
+      ),
+    ]);
+    expect(find.textContaining('Language proficiency level 6'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('adds an FAA medical', (tester) async {
     final db = await pumpScreen(tester);
     await saveProfile(tester);

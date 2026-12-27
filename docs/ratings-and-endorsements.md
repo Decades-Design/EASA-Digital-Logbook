@@ -225,6 +225,8 @@ carries both a `Complex` and an `SP HPA / MP` column for this reason.
 | Mountain rating | Does not expire, but using it needs 6 landings on such surfaces, or a passed check, in the last 2 years (FCL.815(d)) | n/a |
 | Variant within a class or type rating | Lapses after 2 years without flying it (FCL.710(d)). SEP variants with the same type of engine, and TMG variants, are exempt (da) | n/a |
 | Medical certificate | Depends on class and age (MED.A.045). Runs from the examination, or from the previous expiry when revalidated in its last 45 days | See 14 CFR §61.23 |
+| Medical each licence needs | PPL: Class 2 or better. CPL, MPL, ATPL: Class 1 (MED.A.030(c)) | See 14 CFR §61.23 |
+| Language proficiency | Level 4: 4 years. Level 5: 6 years. Level 6 does not expire (FCL.055(c)) | n/a |
 | §61.31 endorsements | n/a | Never expire |
 | Flight review | n/a | 24 calendar months |
 

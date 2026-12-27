@@ -222,14 +222,14 @@ class CurrencyRuleEvaluator {
     CalendarDate asOf,
   ) {
     final kind = requirement.heldRecordKind!;
-    final covering = _longestCovering(
-      subject.heldRecords.where((record) => record.kind == kind),
-      asOf,
-    );
+    final held = subject.heldRecords.where((record) => record.kind == kind);
+    final covering = _longestCovering(held, asOf);
     return RuleResult(
       satisfied: covering != null,
       explanation: covering == null
-          ? 'No currently-valid "$kind" held'
+          ? held.isEmpty
+                ? 'None on file'
+                : 'Expired'
           : 'Currently-valid "$kind" held'
                 '${covering.validUntil != null ? ', expires ${covering.validUntil}' : ''}',
       expiresOn: covering?.validUntil,

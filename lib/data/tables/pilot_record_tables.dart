@@ -42,6 +42,7 @@ class LicencesTable extends Table {
   TextColumn get jurisdictionId => text()();
   TextColumn get number => text().nullable()();
   TextColumn get basedOnJurisdictionId => text().nullable()();
+  TextColumn get level => text().nullable()();
 
   /// Counted from 0. The licence at 0 is the primary one.
   IntColumn get position => integer()();

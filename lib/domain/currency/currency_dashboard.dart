@@ -7,6 +7,7 @@ import 'currency_rule_loader.dart';
 import 'evaluation_subject.dart';
 import 'recency_group.dart';
 import 'rule_result.dart';
+import 'rule_window.dart';
 
 /// One held licence's worth of currency rows to evaluate — the Currency
 /// screen's per-licence grouping (CLAUDE.md: "show all held licences
@@ -44,13 +45,15 @@ class CurrencyDashboardRow {
     required this.isAtRisk,
     this.lapsedTier = false,
     this.asksAboutClass = false,
+    this.dueBy,
   });
 
   final String title;
   final CurrencyRuleEvaluation evaluation;
 
   /// Unsatisfied, or satisfied with an [RuleResult.expiresOn] inside the
-  /// hero window — [isNearingExpiry]'s own criteria. This is what decides
+  /// hero window — [isNearingExpiry]'s own criteria. For a revalidation see
+  /// [dueBy]. This is what decides
   /// hero-row membership; "not current, with no explanation" (CLAUDE.md)
   /// applies just as much to an unsatisfied rule with no expiry as to one
   /// about to lapse, so both count as at-risk here.
@@ -62,6 +65,15 @@ class CurrencyDashboardRow {
 
   /// The answer is for one class or type, so it has to be shown with it.
   final bool asksAboutClass;
+
+  /// Set for a revalidation not done yet while the rating it renews is still
+  /// valid: the rating's expiry. The pilot is legal until then, so this is
+  /// something to do and not something wrong.
+  final CalendarDate? dueBy;
+
+  /// The pilot is missing something now.
+  bool get isNotCurrent =>
+      !evaluation.result.satisfied && !lapsedTier && dueBy == null;
 }
 
 class CurrencyLicenceGroup {
@@ -167,8 +179,13 @@ CurrencyDashboardRow _evaluateRow(
   final lapsedTier =
       !evaluation.result.satisfied &&
       _onlyHigherPrivilegeLapsed(rule.requirement, subject, asOf);
+  final revalidation = evaluation.result.satisfied
+      ? null
+      : _openRevalidation(rule.requirement, subject, asOf);
   final isAtRisk =
-      (!evaluation.result.satisfied && !lapsedTier) ||
+      (!evaluation.result.satisfied &&
+          !lapsedTier &&
+          (revalidation?.isUrgent ?? true)) ||
       (expiresOn != null &&
           isNearingExpiry(expiresOn, asOf, leadDays: heroLeadDays));
   return CurrencyDashboardRow(
@@ -177,7 +194,35 @@ CurrencyDashboardRow _evaluateRow(
     isAtRisk: isAtRisk,
     lapsedTier: lapsedTier,
     asksAboutClass: asksAboutClass(rule),
+    dueBy: revalidation?.dueBy,
   );
+}
+
+/// When [requirement] counts back from the expiry of a rating that is still
+/// valid, that expiry, and whether every period it counts over has begun: for
+/// `FCL.740.A(b)(1)`, the last 3 months, when a proficiency check can be taken.
+({CalendarDate dueBy, bool isUrgent})? _openRevalidation(
+  Requirement requirement,
+  EvaluationSubject subject,
+  CalendarDate asOf,
+) {
+  final ranges = [
+    for (final window in _expiryWindows(requirement))
+      window.rangeEndingAt(asOf, heldRecords: subject.heldRecords),
+  ];
+  if (ranges.isEmpty || ranges.any((range) => range.end < asOf)) return null;
+  return (
+    dueBy: ranges.map((r) => r.end).reduce((a, b) => a < b ? a : b),
+    isUrgent: ranges.every((range) => range.start <= asOf),
+  );
+}
+
+Iterable<RuleWindow> _expiryWindows(Requirement requirement) sync* {
+  final window = requirement.window;
+  if (window != null && window.anchor == WindowAnchor.heldRecordExpiry) {
+    yield window;
+  }
+  yield* requirement.of.expand(_expiryWindows);
 }
 
 /// Whether [requirement] asks for one privilege of a certificate that is still
@@ -192,6 +237,14 @@ bool _onlyHigherPrivilegeLapsed(
   CalendarDate asOf,
 ) {
   final kind = requirement.heldRecordKind;
+  bool holds(String wanted) =>
+      subject.heldRecords.any((r) => r.kind == wanted && r.coversDate(asOf));
+  // MED.A.030(c)(2): a private licence needs no more than Class 2, which a
+  // Class 1 goes on being after its own shorter period.
+  if (kind == 'medical_certificate.easaClass1') {
+    return holds('medical_certificate.easaClass2') &&
+        holds('licence.eu.easa.part-fcl.ppl');
+  }
   return kind != null &&
       requirement.kind == RequirementKind.heldRecordCurrentlyValid &&
       subject.heldRecords.any(

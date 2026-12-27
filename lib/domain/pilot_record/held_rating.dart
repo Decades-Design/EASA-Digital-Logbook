@@ -19,8 +19,8 @@ part 'held_rating.freezed.dart';
 /// instrument rating — never expire and [expiryDate] stays null for them,
 /// never a forced date. [languageProficiencyLevel] 6 is the one EASA-side
 /// exception that also never expires; see [heldRatingHeldRecord] for the
-/// one case ([HeldRatingKind.languageProficiency]) where a duration *is*
-/// computed, from `FCL.055`'s fixed per-level periods.
+/// one case ([HeldRatingKind.languageProficiency]) where a missing expiry is
+/// worked out, from `FCL.055`'s fixed per-level periods.
 ///
 /// [jurisdictionId] is what keeps two licences' rating sets independent —
 /// an EASA instrument rating and an FAA instrument rating are two

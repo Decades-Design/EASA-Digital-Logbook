@@ -31,8 +31,14 @@ String currencyNumericLine(RuleProgress progress, CalendarDate asOf) {
 /// The date [row]'s privilege runs out, or ran out. Null when nothing in the
 /// record gives one, as for a landing count that was never met.
 CalendarDate? currencyLapseDate(CurrencyDashboardRow row) =>
+    row.dueBy ??
     row.evaluation.result.expiresOn ??
     row.evaluation.result.progress?.validUntil;
+
+/// What to say about [row] next to its numbers.
+String currencyExplanation(CurrencyDashboardRow row) => row.dueBy != null
+    ? 'Not done yet. The rating is valid until then.'
+    : row.evaluation.result.explanation;
 
 /// One evaluated currency rule, as a card on its licence's page: title and
 /// expiry date with the days to it, the fill/tick progress bar when
@@ -72,10 +78,8 @@ class CurrencyRuleCard extends StatelessWidget {
     final result = row.evaluation.result;
     final progress = result.progress;
     // A lapsed tier of a medical that is still good for other flying is stated,
-    // not flagged.
-    final flag = row.lapsedTier
-        ? null
-        : !result.satisfied
+    // not flagged, and so is a revalidation that is not due yet.
+    final flag = row.isNotCurrent
         ? surfaces.bad
         : row.isAtRisk
         ? surfaces.warn
@@ -233,6 +237,6 @@ class CurrencyRuleCard extends StatelessWidget {
     if (progress?.kind == RuleProgressKind.validity && result.satisfied) {
       return 'Current';
     }
-    return result.explanation;
+    return currencyExplanation(row);
   }
 }

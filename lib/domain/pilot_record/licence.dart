@@ -27,5 +27,13 @@ abstract class Licence with _$Licence {
     /// Such a certificate is also subject to the limitations of the licence it is
     /// based on (§61.75(e)(3)), which `RuleApplicability.basisMustHold` reads.
     String? basedOnJurisdictionId,
+
+    /// What kind of licence it is, which decides the medical it needs
+    /// (`MED.A.030(c)`). Null until entered. Asked for EASA licences only.
+    LicenceLevel? level,
   }) = _Licence;
 }
+
+/// The LAPL is left out: its recency and medical rules (`FCL.140.A`,
+/// `MED.A.045(a)(4)`) are not in the app yet, so it could not be judged.
+enum LicenceLevel { ppl, cpl, mpl, atpl }
