@@ -169,6 +169,19 @@ void main() {
       expect(result.unconfirmedFlightIds, ['session 0']);
     });
 
+    test('a device the authority never qualified is ruled out, not listed to '
+        'confirm', () {
+      final result = _evaluate(_landings, [
+        _circuits(
+          _device(null).copyWith(
+            qualifications: const {_faa: FstdQualification(qualified: false)},
+          ),
+        ),
+      ]);
+      expect(result.satisfied, isFalse);
+      expect(result.unconfirmedFlightIds, isEmpty);
+    });
+
     test('what the session rules out does not count, and what it leaves out is '
         'listed to confirm', () {
       final full = _circuits(_device(_ffs));
