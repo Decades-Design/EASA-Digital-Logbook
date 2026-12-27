@@ -68,4 +68,76 @@ abstract class IncompleteFlight with _$IncompleteFlight {
     if (onBlocks == null) RequiredFact.onBlocks,
     if (capacity == null) RequiredFact.crew,
   ];
+
+  /// This entry with its take-off and landing times moved to the block times,
+  /// or null where that does not apply. For a pilot who logged block times
+  /// under the wrong heading: only the pilot knows that, so nothing may call
+  /// this without being asked to. The air times are cleared, since what was
+  /// recorded there was never air time.
+  IncompleteFlight? get wheelTimesAsBlockTimes {
+    final (off, on) = (takeoff, landing);
+    if (offBlocks != null || onBlocks != null || off == null || on == null) {
+      return null;
+    }
+    return on > off
+        ? copyWith(offBlocks: off, onBlocks: on, takeoff: null, landing: null)
+        : null;
+  }
+
+  /// The flight's total as its source gave it, which survives only as one of
+  /// [notes]. Never a time to store; it is a check on
+  /// [wheelTimesAsBlockTimes].
+  FlightDuration? get sourceTotal {
+    for (final note in notes) {
+      final match = _totalNote.firstMatch(note);
+      if (match != null) return FlightDuration.parseDecimalHours(match[1]!);
+    }
+    return null;
+  }
+
+  /// Whether the wheel times span clearly less or more than [sourceTotal], in
+  /// which case they probably are air time after all. Three minutes is what
+  /// rounding to a tenth of an hour can hide.
+  bool get wheelTimesDisagreeWithTotal {
+    final (off, on, total) = (takeoff, landing, sourceTotal);
+    if (off == null || on == null || total == null) return false;
+    return (on.difference(off).inMinutes - total.inMinutes).abs() > 3;
+  }
+
+  /// The [Flight] this describes, or null while a fact is [missing] other than
+  /// the aircraft. What an import never says stays at "no", as it does for a
+  /// flight imported complete.
+  Flight? toFlight() {
+    final (off, on, capacity) = (offBlocks, onBlocks, this.capacity);
+    if (missing(aircraftKnown: true).isNotEmpty ||
+        off == null ||
+        on == null ||
+        capacity == null) {
+      return null;
+    }
+    return Flight(
+      aircraftRegistration: aircraftRegistration,
+      route: route,
+      prePlannedNavigation: false,
+      offBlocks: off,
+      onBlocks: on,
+      takeoff: takeoff,
+      landing: landing,
+      capacity: capacity,
+      otherPilotName: otherPilotName,
+      carryingPassengers: false,
+      takeoffs: takeoffs,
+      landings: landings,
+      landingTypesRecorded: landingTypesRecorded,
+      ifrFlightPlanFiled: false,
+      actualInstrumentTime: actualInstrumentTime,
+      simulatedInstrumentTime: simulatedInstrumentTime,
+      approaches: approaches,
+      holdingProceduresCount: holdingProceduresCount,
+      trackingPerformed: trackingPerformed,
+      remarks: remarks,
+    );
+  }
 }
+
+final _totalNote = RegExp(r'^Total duration in .+: (\d+(?:\.\d+)?) h\.$');

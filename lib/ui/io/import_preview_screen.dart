@@ -47,6 +47,7 @@ class _ImportPreviewScreenState extends ConsumerState<ImportPreviewScreen> {
   Set<int> _excludedRowNumbers = {};
   bool _importing = false;
   bool _unreadableRowsAcknowledged = false;
+  bool _wheelTimesAreBlockTimes = false;
 
   ImportPreview _buildPreview(
     List<FlightRecord> existingFlights,
@@ -166,12 +167,19 @@ class _ImportPreviewScreenState extends ConsumerState<ImportPreviewScreen> {
                   if (incompleteAsync.isLoading) {
                     return const Center(child: CircularProgressIndicator());
                   }
-                  final preview = _preview ??= _buildPreview(
+                  final parsed = _preview ??= _buildPreview(
                     existingFlights,
                     incompleteAsync.value ?? const [],
                   );
+                  final preview = _wheelTimesAreBlockTimes
+                      ? parsed.withWheelTimesAsBlockTimes()
+                      : parsed;
                   return _PreviewBody(
                     preview: preview,
+                    wheelTimesCount: parsed.wheelTimesCount,
+                    wheelTimesAreBlockTimes: _wheelTimesAreBlockTimes,
+                    onWheelTimesChanged: (value) =>
+                        setState(() => _wheelTimesAreBlockTimes = value),
                     excludedRowNumbers: _excludedRowNumbers,
                     importing: _importing,
                     unreadableRowsAcknowledged: _unreadableRowsAcknowledged,
@@ -194,6 +202,9 @@ class _ImportPreviewScreenState extends ConsumerState<ImportPreviewScreen> {
 class _PreviewBody extends StatelessWidget {
   const _PreviewBody({
     required this.preview,
+    required this.wheelTimesCount,
+    required this.wheelTimesAreBlockTimes,
+    required this.onWheelTimesChanged,
     required this.excludedRowNumbers,
     required this.importing,
     required this.unreadableRowsAcknowledged,
@@ -203,6 +214,11 @@ class _PreviewBody extends StatelessWidget {
   });
 
   final ImportPreview preview;
+
+  /// Entries whose wheel times can stand in for missing block times.
+  final int wheelTimesCount;
+  final bool wheelTimesAreBlockTimes;
+  final ValueChanged<bool> onWheelTimesChanged;
   final Set<int> excludedRowNumbers;
   final bool importing;
   final bool unreadableRowsAcknowledged;
@@ -273,6 +289,26 @@ class _PreviewBody extends StatelessWidget {
           child: ListView(
             padding: const EdgeInsets.only(top: 6, bottom: 24),
             children: [
+              if (wheelTimesCount > 0)
+                NeuCard(
+                  radius: 18,
+                  margin: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: SwitchListTile(
+                    value: wheelTimesAreBlockTimes,
+                    onChanged: onWheelTimesChanged,
+                    title: const Text('Use wheel times as block times'),
+                    subtitle: Text(
+                      wheelTimesCount == 1
+                          ? '1 flight has wheels off and on times but no block '
+                                'times. Turn this on if you logged block times '
+                                'there.'
+                          : '$wheelTimesCount flights have wheels off and on '
+                                'times but no block times. Turn this on if you '
+                                'logged block times there.',
+                    ),
+                  ),
+                ),
               for (final row in preview.rows)
                 _PreviewRowTile(
                   row: row,

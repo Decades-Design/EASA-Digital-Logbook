@@ -367,12 +367,7 @@ class DriftFlightRepository implements FlightRepository {
     required String aircraftId,
   }) {
     return _db.transaction(() async {
-      final row = await (_db.select(
-        _db.incompleteFlightsTable,
-      )..where((t) => t.id.equals(incompleteId))).getSingleOrNull();
-      if (row == null) {
-        throw StateError('No incomplete flight with id $incompleteId');
-      }
+      final row = await _requireIncomplete(incompleteId);
       final flightId = await createDraft(
         flight,
         aircraftId: aircraftId,
@@ -382,6 +377,78 @@ class DriftFlightRepository implements FlightRepository {
       return flightId;
     });
   }
+
+  Future<IncompleteFlightRow> _requireIncomplete(String id) async {
+    final row = await (_db.select(
+      _db.incompleteFlightsTable,
+    )..where((t) => t.id.equals(id))).getSingleOrNull();
+    if (row == null) throw StateError('No incomplete flight with id $id');
+    return row;
+  }
+
+  @override
+  Future<List<AppliedIncompleteUpdate>> updateIncomplete(
+    List<IncompleteUpdate> updates,
+  ) => _db.transaction(() async {
+    final applied = <AppliedIncompleteUpdate>[];
+    for (final update in updates) {
+      final row = await _requireIncomplete(update.id);
+      final flight = update.flight.toFlight();
+      final aircraftId = update.aircraftId;
+      String? draftId;
+      if (flight != null && aircraftId != null) {
+        draftId = await completeIncomplete(
+          update.id,
+          flight,
+          aircraftId: aircraftId,
+        );
+      } else {
+        await _db
+            .update(_db.incompleteFlightsTable)
+            .replace(
+              row.copyWith(entry: encodeIncompleteFlight(update.flight)),
+            );
+      }
+      applied.add((
+        update: update,
+        before: decodeIncompleteFlight(row.entry),
+        importBatchId: row.importBatchId,
+        draftId: draftId,
+      ));
+    }
+    return applied;
+  });
+
+  @override
+  Future<void> undoIncompleteUpdates(List<AppliedIncompleteUpdate> applied) =>
+      _db.transaction(() async {
+        for (final (:update, :before, :importBatchId, :draftId) in applied) {
+          final restored = IncompleteFlightRow(
+            id: update.id,
+            importBatchId: importBatchId,
+            entry: encodeIncompleteFlight(before),
+          );
+          if (draftId == null) {
+            final row = await _requireIncomplete(update.id);
+            if (decodeIncompleteFlight(row.entry) != update.flight) {
+              throw StateError('Entry ${update.id} was changed since');
+            }
+            await _db.update(_db.incompleteFlightsTable).replace(restored);
+            continue;
+          }
+          final asWritten = flightToRow(
+            update.flight.toFlight()!,
+            id: draftId,
+            aircraftId: update.aircraftId!,
+            importBatchId: importBatchId,
+          );
+          if (await _requireRow(draftId) != asWritten) {
+            throw StateError('Flight $draftId was changed since');
+          }
+          await deleteDraft(draftId);
+          await _db.into(_db.incompleteFlightsTable).insert(restored);
+        }
+      });
 
   @override
   Future<void> deleteIncomplete(String incompleteId) => (_db.delete(

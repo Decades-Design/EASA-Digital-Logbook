@@ -96,7 +96,10 @@ A flight can always be saved incomplete.
 
 - An **imported** entry can lack facts a stored flight must have (block times, most often). It is
   kept apart as an `IncompleteFlight`, listed under "Needs information", and becomes a draft once
-  completed. Missing times are never inferred from take-off and landing.
+  completed. Missing times are never inferred from take-off and landing. A pilot who logged block
+  times under the wrong heading can say so, during an import or afterwards, and the wheel times
+  then move to the block times. The app only offers this, and leaves unticked any flight whose
+  imported total does not match its wheel times.
 
 - **Save draft** is a peer of **Save**, not a hidden option.
 - Drafts appear in the flight list with a distinct marker and are excluded from all totals,

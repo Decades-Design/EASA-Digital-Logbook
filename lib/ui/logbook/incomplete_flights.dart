@@ -13,6 +13,7 @@ import '../providers/repository_providers.dart';
 import '../theme/app_colors.dart';
 import '../widgets/date_format.dart';
 import '../widgets/neu.dart';
+import 'wheel_times_screen.dart';
 
 /// One line identifying [flight] from whatever it does have.
 String incompleteFlightTitle(BuildContext context, IncompleteFlight flight) => [
@@ -164,6 +165,7 @@ class IncompleteFlightsScreen extends ConsumerWidget {
                 style: theme.textTheme.bodyMedium?.copyWith(color: ink.muted),
               ),
             ),
+            WheelTimesOffer(records: records.value ?? const []),
             Expanded(
               child: records.when(
                 loading: () => const Center(child: CircularProgressIndicator()),

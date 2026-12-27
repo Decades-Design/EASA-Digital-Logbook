@@ -41,6 +41,41 @@ class ImportPreview {
   final List<ImportPreviewRow> rows;
   final List<ImportPreviewIncompleteRow> incomplete;
   final List<ImportRowError> errors;
+
+  static bool _switches(ImportPreviewIncompleteRow row) =>
+      row.row.flight.wheelTimesAsBlockTimes != null &&
+      !row.row.flight.wheelTimesDisagreeWithTotal;
+
+  /// How many entries [withWheelTimesAsBlockTimes] would change.
+  int get wheelTimesCount => incomplete.where(_switches).length;
+
+  /// This preview with wheel times moved to the block times, for a pilot who
+  /// says that is what they are. Entries whose total says otherwise are left
+  /// for the pilot to check one by one after the import.
+  ImportPreview withWheelTimesAsBlockTimes() {
+    final rows = [...this.rows];
+    final incomplete = <ImportPreviewIncompleteRow>[];
+    for (final entry in this.incomplete) {
+      if (!_switches(entry)) {
+        incomplete.add(entry);
+        continue;
+      }
+      final row = IncompleteImportRow(
+        sourceRowNumber: entry.row.sourceRowNumber,
+        flight: entry.row.flight.wheelTimesAsBlockTimes!,
+        aircraft: entry.row.aircraft,
+      );
+      if (row.completed case final completed?) {
+        rows.add(ImportPreviewRow(row: completed, duplicate: entry.duplicate));
+      } else {
+        incomplete.add(
+          ImportPreviewIncompleteRow(row: row, duplicate: entry.duplicate),
+        );
+      }
+    }
+    rows.sort((a, b) => a.row.sourceRowNumber - b.row.sourceRowNumber);
+    return ImportPreview(rows: rows, incomplete: incomplete, errors: errors);
+  }
 }
 
 /// Builds an [ImportPreview] from [parseResult], checking every mapped row
