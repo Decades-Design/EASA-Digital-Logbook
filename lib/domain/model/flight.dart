@@ -149,6 +149,17 @@ abstract class Flight with _$Flight {
     int? nightCurrencyTakeoffs,
     int? nightCurrencyLandings,
 
+    /// How much of the flight was at night, as the pilot recorded it. Null
+    /// when they left it to be worked out from the route and times, which is
+    /// not the same as recording zero.
+    ///
+    /// Not a cached copy of the computed figure: it is the pilot's own
+    /// statement, needed where an aerodrome's position is unknown and right
+    /// where the straight-line route approximation is not. One figure serves
+    /// every authority because `FCL.010` and `§1.1` define night alike. The
+    /// currency window of `§61.57(b)(1)` is a different one, above.
+    FlightDuration? recordedNight,
+
     // ---- IFR / instrument facts.
     /// Whether an IFR flight plan was filed. Independent of the actual
     /// meteorological conditions, of [actualInstrumentTime], and of how much

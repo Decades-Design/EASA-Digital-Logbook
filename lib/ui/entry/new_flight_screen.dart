@@ -477,11 +477,16 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
 
     _ifrFlightPlanFiled = state.ifrFlightPlanFiled;
     // Not [_fillDuration], which leaves a recorded zero looking unanswered.
-    final ifrTime = state.ifrTime;
-    if (ifrTime != null) {
-      _ifrHoursController.text = '${ifrTime.inMinutes ~/ 60}';
-      _ifrMinutesController.text = '${ifrTime.inMinutes % 60}';
-    }
+    _fillOptionalDuration(
+      state.recordedNight,
+      _nightHoursController,
+      _nightMinutesController,
+    );
+    _fillOptionalDuration(
+      state.ifrTime,
+      _ifrHoursController,
+      _ifrMinutesController,
+    );
     _fillDuration(
       state.actualInstrumentTime,
       _actualInstHoursController,
@@ -664,6 +669,18 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     TextEditingController minutes,
   ) {
     if (duration == null || duration.inMinutes == 0) return;
+    hours.text = '${duration.inMinutes ~/ 60}';
+    minutes.text = '${duration.inMinutes % 60}';
+  }
+
+  /// Like [_fillDuration], for a figure where a recorded zero differs from a
+  /// blank.
+  void _fillOptionalDuration(
+    FlightDuration? duration,
+    TextEditingController hours,
+    TextEditingController minutes,
+  ) {
+    if (duration == null) return;
     hours.text = '${duration.inMinutes ~/ 60}';
     minutes.text = '${duration.inMinutes % 60}';
   }
@@ -1049,10 +1066,19 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
         (route.isNotEmpty && route.any((leg) => leg != route.first));
   }
 
-  FlightDuration? get _ifrTime =>
-      _ifrHoursController.text.isEmpty && _ifrMinutesController.text.isEmpty
+  /// Null when both boxes are blank, which is not the same as zero.
+  FlightDuration? _optionalDurationOf(
+    TextEditingController hours,
+    TextEditingController minutes,
+  ) => hours.text.isEmpty && minutes.text.isEmpty
       ? null
-      : _durationOf(_ifrHoursController, _ifrMinutesController);
+      : _durationOf(hours, minutes);
+
+  FlightDuration? get _recordedNight =>
+      _optionalDurationOf(_nightHoursController, _nightMinutesController);
+
+  FlightDuration? get _ifrTime =>
+      _optionalDurationOf(_ifrHoursController, _ifrMinutesController);
 
   /// The entry being completed, while its imported crew facts still stand: the
   /// pilot has not touched a crew answer. The form cannot express all of them,
@@ -1145,6 +1171,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
             ? null
             : UtcInstant.fromDateTime(_signedAt!.toUtc()),
         ifrFlightPlanFiled: _ifrFlightPlanFiled,
+        recordedNight: _recordedNight,
         ifrTime: _ifrTime,
         actualInstrumentTime: _durationOf(
           _actualInstHoursController,
@@ -1835,6 +1862,10 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
                   ),
                   ConditionsSection(
                     blockTime: _blockTime,
+                    nightLongerThanFlight:
+                        _blockTime != null &&
+                        (_recordedNight?.inMinutes ?? 0) >
+                            _blockTime!.inMinutes,
                     nightHoursController: _nightHoursController,
                     nightMinutesController: _nightMinutesController,
                     hasEasaLicence: _hasEasaLicence,

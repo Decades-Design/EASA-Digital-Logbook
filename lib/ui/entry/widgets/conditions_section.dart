@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../domain/model/flight.dart';
+import '../../theme/app_colors.dart';
 import '../../widgets/neu.dart';
 import '../../widgets/neu_field.dart';
 import '../entry_form_types.dart';
@@ -16,16 +17,14 @@ import '../../widgets/duration_text.dart';
 /// counts only the time actually operated under IFR, and a flight can file and
 /// fly part of the way VFR. "IFR time" left blank stays unknown.
 ///
-/// "Night time" is *entirely derived* (no raw `Flight.nightTime` field exists —
-/// see `easa_night_time.dart`/`faa_night_time.dart`), and this app has no
-/// override-with-reason mechanism yet (§8) to let a pilot's manual entry
-/// coexist with the computed figure. It's kept here as a plain UI value,
-/// not fed into the draft `Flight` at all, until #8's override plumbing
-/// lands.
+/// "Night time" left blank is worked out from the route and times whenever the
+/// flight is read. A typed figure is saved as `Flight.recordedNight` and is
+/// used instead.
 class ConditionsSection extends StatelessWidget {
   const ConditionsSection({
     super.key,
     required this.blockTime,
+    this.nightLongerThanFlight = false,
     required this.nightHoursController,
     required this.nightMinutesController,
     required this.hasEasaLicence,
@@ -59,6 +58,7 @@ class ConditionsSection extends StatelessWidget {
   /// shortcut everywhere in this section.
   final Duration? blockTime;
 
+  final bool nightLongerThanFlight;
   final TextEditingController nightHoursController;
   final TextEditingController nightMinutesController;
 
@@ -169,10 +169,19 @@ class ConditionsSection extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 10),
-              const EntryHint(
-                'Your logbook works out night from the route and times. A '
-                'figure typed here is not saved yet.',
-              ),
+              if (nightLongerThanFlight)
+                Text(
+                  'Night time is longer than the flight, so it will not '
+                  'count.',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: context.semanticColors.currencyWarning,
+                  ),
+                )
+              else
+                const EntryHint(
+                  'Leave night time blank to have it worked out from the '
+                  'route and times. A figure typed here is used instead.',
+                ),
               if (hasEasaLicence) ...[
                 const SizedBox(height: 6),
                 const EntryHint(
