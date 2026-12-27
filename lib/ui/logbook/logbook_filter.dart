@@ -1,3 +1,5 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../domain/model/calendar_date.dart';
 import '../../domain/model/flight.dart';
 import '../../domain/model/incomplete_flight.dart';
@@ -295,3 +297,17 @@ CalendarDate? incompleteFlightDate(IncompleteFlight flight) {
 /// The earliest time an incomplete entry has, to place it within its day.
 UtcInstant? incompleteFlightInstant(IncompleteFlight flight) =>
     flight.offBlocks ?? flight.takeoff ?? flight.landing ?? flight.onBlocks;
+
+/// The filter the Logbook has on. Shared so that an export can start from the
+/// same dates (#64).
+final logbookFilterProvider =
+    NotifierProvider<LogbookFilterNotifier, LogbookFilter>(
+      LogbookFilterNotifier.new,
+    );
+
+class LogbookFilterNotifier extends Notifier<LogbookFilter> {
+  @override
+  LogbookFilter build() => const LogbookFilter();
+
+  void set(LogbookFilter filter) => state = filter;
+}

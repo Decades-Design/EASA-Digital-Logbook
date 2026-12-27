@@ -10,6 +10,7 @@ import '../../domain/repository/export_record_repository.dart';
 import '../../domain/repository/flight_read_repository.dart';
 import '../../io/export_formats.dart';
 import '../logbook/incomplete_flights.dart';
+import '../logbook/logbook_filter.dart';
 import '../providers/foreflight_export_providers.dart';
 import '../providers/repository_providers.dart';
 import '../theme/app_colors.dart';
@@ -35,10 +36,17 @@ class ExportScreen extends ConsumerStatefulWidget {
 }
 
 class _ExportScreenState extends ConsumerState<ExportScreen> {
-  CalendarDate? _from;
-  CalendarDate? _to;
+  // The Logbook filter's dates, if it has any (#64).
+  late CalendarDate? _from = ref.read(logbookFilterProvider).from;
+  late CalendarDate? _to = ref.read(logbookFilterProvider).to;
   Future<List<ExportRecord>>? _overlapCheck;
   bool _exporting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _checkOverlap();
+  }
 
   Future<void> _pickDate({required bool isFrom}) async {
     final initial = (isFrom ? _from : _to) ?? _todayAsCalendarDate();
@@ -56,19 +64,22 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
       } else {
         _to = date;
       }
-      _overlapCheck = null;
-      final from = _from;
-      final to = _to;
-      if (from != null && to != null && from <= to) {
-        _overlapCheck = ref
-            .read(exportRecordRepositoryProvider)
-            .findOverlapping(
-              format: faaCsvExportFormatLabel,
-              from: from,
-              to: to,
-            );
-      }
+      _checkOverlap();
     });
+  }
+
+  void _checkOverlap() {
+    final from = _from;
+    final to = _to;
+    _overlapCheck = from == null || to == null || from > to
+        ? null
+        : ref
+              .read(exportRecordRepositoryProvider)
+              .findOverlapping(
+                format: faaCsvExportFormatLabel,
+                from: from,
+                to: to,
+              );
   }
 
   CalendarDate _todayAsCalendarDate() {

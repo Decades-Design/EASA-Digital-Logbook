@@ -9,6 +9,7 @@ import 'package:easa_digital_log/domain/projection/jurisdiction_projection.dart'
 import 'package:easa_digital_log/domain/projection/projection.dart';
 import 'package:easa_digital_log/domain/repository/flight_read_repository.dart';
 import 'package:easa_digital_log/ui/io/export_screen.dart';
+import 'package:easa_digital_log/ui/logbook/logbook_filter.dart';
 import 'package:easa_digital_log/ui/providers/database_provider.dart';
 import 'package:easa_digital_log/ui/providers/foreflight_export_providers.dart';
 import 'package:easa_digital_log/ui/providers/repository_providers.dart';
@@ -82,6 +83,7 @@ void main() {
   Future<AppDatabase> pumpScreen(
     WidgetTester tester, {
     List<ProjectedFlight> projectedFlights = const [],
+    LogbookFilter filter = const LogbookFilter(),
   }) async {
     tester.view.physicalSize = const Size(390, 2000);
     tester.view.devicePixelRatio = 1.0;
@@ -102,6 +104,7 @@ void main() {
       ],
     );
     addTearDown(container.dispose);
+    container.read(logbookFilterProvider.notifier).set(filter);
 
     await tester.pumpWidget(
       UncontrolledProviderScope(
@@ -169,4 +172,18 @@ void main() {
       expect(find.textContaining('overlaps'), findsOneWidget);
     },
   );
+
+  testWidgets("starts from the Logbook filter's dates", (tester) async {
+    await pumpScreen(
+      tester,
+      filter: const LogbookFilter(
+        from: CalendarDate(2025, 1, 1),
+        to: CalendarDate(2025, 6, 30),
+      ),
+    );
+    expect(find.text('01-01-2025'), findsOneWidget);
+    expect(find.text('30-06-2025'), findsOneWidget);
+    final button = tester.widget<NeuButton>(find.byType(NeuButton));
+    expect(button.onPressed, isNotNull);
+  });
 }

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:drift/native.dart';
 import 'package:easa_digital_log/data/database.dart';
 import 'package:easa_digital_log/data/repositories/holder_address_repository.dart';
@@ -15,7 +17,9 @@ import 'package:easa_digital_log/domain/model/flight_duration.dart';
 import 'package:easa_digital_log/data/repositories/starting_totals_repository.dart';
 import 'package:easa_digital_log/domain/totals/starting_totals.dart';
 import 'package:easa_digital_log/ui/io/amc1_fcl050_export_screen.dart';
+import 'package:easa_digital_log/ui/io/pdf_output.dart';
 import 'package:easa_digital_log/ui/io/signature_pad.dart';
+import 'package:easa_digital_log/ui/logbook/logbook_filter.dart';
 import 'package:easa_digital_log/ui/providers/database_provider.dart';
 import 'package:easa_digital_log/ui/providers/easa_export_providers.dart';
 import 'package:easa_digital_log/ui/providers/repository_providers.dart';
@@ -65,6 +69,42 @@ class _FakeFlightReadRepository implements FlightReadRepository {
       throw UnimplementedError();
 }
 
+/// Records what it is asked to do, and how many exports were on record then.
+class _FakePdfOutput implements PdfOutput {
+  _FakePdfOutput(this.db);
+
+  final AppDatabase db;
+  final done = <(String, int)>[];
+  final fileNames = <String>{};
+  bool cancelSave = false;
+  bool failPrint = false;
+
+  Future<void> _record(String action, String fileName, Uint8List bytes) async {
+    expect(String.fromCharCodes(bytes.take(5)), '%PDF-');
+    fileNames.add(fileName);
+    done.add((action, await exportCount(db)));
+  }
+
+  @override
+  Future<bool> save(String fileName, Uint8List bytes) async {
+    await _record('save', fileName, bytes);
+    return !cancelSave;
+  }
+
+  @override
+  Future<void> share(String fileName, Uint8List bytes) =>
+      _record('share', fileName, bytes);
+
+  @override
+  Future<void> print(String fileName, Uint8List bytes) async {
+    await _record('print', fileName, bytes);
+    if (failPrint) throw StateError('no printer');
+  }
+}
+
+Future<int> exportCount(AppDatabase db) async =>
+    (await db.select(db.exportRecordsTable).get()).length;
+
 void main() {
   final fakeEasaProjection = JurisdictionProjection(
     registry: JurisdictionRegistry(const []),
@@ -78,11 +118,14 @@ void main() {
     to: CalendarDate(2026, 12, 20),
   );
 
+  late _FakePdfOutput output;
+
   Future<AppDatabase> pumpScreen(
     WidgetTester tester, {
     List<Licence>? licences,
     ({CalendarDate from, CalendarDate to})? flown = span,
     StartingTotals? starting,
+    LogbookFilter filter = const LogbookFilter(),
   }) async {
     tester.view.physicalSize = const Size(390, 2000);
     tester.view.devicePixelRatio = 1.0;
@@ -96,8 +139,10 @@ void main() {
     }
     await StartingTotalsRepository(db).save(starting);
 
+    output = _FakePdfOutput(db);
     final container = ProviderContainer(
       overrides: [
+        pdfOutputProvider.overrideWithValue(output),
         databaseProvider.overrideWithValue(db),
         await preferencesOverride(),
         easaProjectionProvider.overrideWith((ref) async => fakeEasaProjection),
@@ -108,6 +153,7 @@ void main() {
       ],
     );
     addTearDown(container.dispose);
+    container.read(logbookFilterProvider.notifier).set(filter);
 
     await tester.pumpWidget(
       UncontrolledProviderScope(
@@ -327,5 +373,111 @@ void main() {
     await tester.enterText(field('To'), '01012023');
     await tester.pumpAndSettle();
     expect(canExport(tester), isTrue);
+  });
+
+  /// Taps [button] and waits for the PDF, which another isolate builds.
+  Future<void> makePdf(WidgetTester tester, String button) async {
+    await tester.tap(find.widgetWithText(NeuButton, button));
+    if (button != 'Preview') {
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, button));
+    }
+    for (var i = 0; i < 100 && find.text('Share').evaluate().isEmpty; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 100)),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> tap(WidgetTester tester, String label) async {
+    await tester.tap(find.widgetWithText(NeuButton, label));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('sharing seals first, and the same PDF can then be printed and '
+      'saved without a second export', (tester) async {
+    final db = await pumpScreen(tester);
+    await makePdf(tester, 'Export & Seal');
+    expect(await exportCount(db), 0);
+
+    await tap(tester, 'Share');
+    await tap(tester, 'Print');
+    await tap(tester, 'Save to a file');
+    expect(output.done, [('share', 1), ('print', 1), ('save', 1)]);
+    expect(
+      output.fileNames.single,
+      matches(r'^amc1_fcl050_2021-11-04_to_2026-12-20_made_[\d-]{10}\.pdf$'),
+    );
+
+    await tap(tester, 'Done');
+    expect(find.textContaining('exported; 0 sealed'), findsOneWidget);
+    expect(await exportCount(db), 1);
+  });
+
+  testWidgets('a cancelled save, or closing without choosing, seals nothing', (
+    tester,
+  ) async {
+    final db = await pumpScreen(tester);
+    output.cancelSave = true;
+    await makePdf(tester, 'Export & Seal');
+    await tap(tester, 'Save to a file');
+    expect(output.done, [('save', 0)]);
+
+    await tap(tester, 'Close');
+    expect(find.text('Nothing was exported or sealed.'), findsOneWidget);
+    expect(await exportCount(db), 0);
+  });
+
+  testWidgets('a save is sealed once the file is written', (tester) async {
+    final db = await pumpScreen(tester);
+    await makePdf(tester, 'Export & Seal');
+    await tap(tester, 'Save to a file');
+    expect(output.done, [('save', 0)]);
+    expect(await exportCount(db), 1);
+  });
+
+  testWidgets('nothing is shared when sealing fails', (tester) async {
+    final db = await pumpScreen(tester);
+    await makePdf(tester, 'Export & Seal');
+    await db.customStatement('DROP TABLE export_records');
+    await tap(tester, 'Share');
+    expect(find.textContaining('could not be sealed'), findsOneWidget);
+    expect(output.fileNames, isEmpty);
+  });
+
+  testWidgets('a preview can be printed and never seals, and a print that '
+      'fails says so', (tester) async {
+    final db = await pumpScreen(tester);
+    output.failPrint = true;
+    await makePdf(tester, 'Preview');
+    await tap(tester, 'Print');
+    expect(find.text('The PDF could not be printed.'), findsOneWidget);
+    expect(output.fileNames.single, startsWith('amc1_fcl050_preview_'));
+    await tap(tester, 'Close');
+    expect(await exportCount(db), 0);
+  });
+
+  testWidgets("starts from the Logbook filter's dates, open ends filled in", (
+    tester,
+  ) async {
+    await pumpScreen(
+      tester,
+      filter: const LogbookFilter(from: CalendarDate(2025, 1, 1)),
+    );
+    expect(find.text('01-01-2025'), findsOneWidget);
+    expect(find.text('20-12-2026'), findsOneWidget);
+    expect(find.textContaining('from your Logbook filter'), findsOneWidget);
+    expect(canExport(tester), isTrue);
+
+    await tester.enterText(field('To'), '01022026');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('from your Logbook filter'), findsNothing);
+  });
+
+  testWidgets('a filter without dates leaves all dates chosen', (tester) async {
+    await pumpScreen(tester, filter: const LogbookFilter(searchText: 'D-EABC'));
+    expect(find.textContaining('Every flight, from'), findsOneWidget);
   });
 }

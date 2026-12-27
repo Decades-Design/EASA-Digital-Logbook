@@ -1,6 +1,5 @@
 import 'dart:typed_data';
 
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -15,19 +14,24 @@ import '../../export/amc1_fcl050_layout.dart';
 import '../../export/amc1_fcl050_totals.dart';
 import '../../export/pilot_signature.dart';
 import '../logbook/incomplete_flights.dart';
+import '../logbook/logbook_filter.dart';
 import '../providers/easa_export_providers.dart';
 import '../providers/pilot_profile_providers.dart';
 import '../providers/repository_providers.dart';
 import '../providers/simulator_session_providers.dart';
 import '../theme/app_colors.dart';
 import '../settings/pilot_record_screen.dart';
+import '../widgets/confirm_dialog.dart';
 import '../widgets/date_field.dart';
 import '../widgets/date_format.dart';
 import '../widgets/licence_number_field.dart';
 import '../entry/widgets/entry_section_label.dart';
 import '../widgets/neu.dart';
 import '../widgets/neu_field.dart';
+import 'pdf_ready_sheet.dart';
 import 'signature_pad.dart';
+
+enum _Work { preview, export }
 
 typedef _DateRange = ({CalendarDate from, CalendarDate to});
 
@@ -36,7 +40,12 @@ typedef _DateRange = ({CalendarDate from, CalendarDate to});
 /// holder-identity editor (nothing else in the app can set this yet — see
 /// the #83 design spec's "Section 1"), and two actions: Preview (no state
 /// change, watermarked) and Export & Seal (commits every still-draft
-/// flight in range, atomically, after a confirmation naming how many).
+/// flight in range, atomically, after a confirmation naming how many). Both
+/// end in [showPdfReadySheet], which saves, shares or prints the file (#84).
+///
+/// Starts from the Logbook filter's dates when it has any (#64). Its other
+/// filters are not used: leaving flights out of the dates would make the
+/// sheet's running totals wrong.
 class Amc1Fcl050ExportScreen extends ConsumerStatefulWidget {
   const Amc1Fcl050ExportScreen({super.key});
 
@@ -50,11 +59,37 @@ class _Amc1Fcl050ExportScreenState
   bool _allDates = true;
   CalendarDate? _from;
   CalendarDate? _to;
-  bool _busy = false;
+  _Work? _work;
+  bool _fromFilter = false;
   ({_DateRange range, PilotSignature signature})? _signed;
   final _holderNameController = TextEditingController();
   final _licenceNumberController = TextEditingController();
   bool _holderFieldsLoaded = false;
+
+  bool get _busy => _work != null;
+
+  @override
+  void initState() {
+    super.initState();
+    final filter = ref.read(logbookFilterProvider);
+    if (filter.from == null && filter.to == null) return;
+    _allDates = false;
+    _fromFilter = true;
+    _from = filter.from;
+    _to = filter.to;
+    _fillOpenEnd();
+  }
+
+  /// A filter with only one date runs to the end of the logbook the other way.
+  Future<void> _fillOpenEnd() async {
+    if (_from != null && _to != null) return;
+    final span = await ref.read(flightDateSpanProvider.future);
+    if (!mounted) return;
+    setState(() {
+      _from ??= span?.from;
+      _to ??= span?.to;
+    });
+  }
 
   @override
   void dispose() {
@@ -119,6 +154,7 @@ class _Amc1Fcl050ExportScreenState
   /// changing one date rather than typing both.
   void _chooseAllDates(bool allDates) => setState(() {
     _allDates = allDates;
+    if (allDates) _fromFilter = false;
     final span = ref.read(flightDateSpanProvider).value;
     if (allDates || _from != null || _to != null) return;
     _from = span?.from;
@@ -171,39 +207,58 @@ class _Amc1Fcl050ExportScreenState
     return starting == null ? null : amc1Fcl050StartingTotalsNote(starting);
   }
 
+  Future<Uint8List> _buildPdf(
+    Amc1Fcl050ExportPlan plan, {
+    PilotSignature? signature,
+    bool isDraftPreview = false,
+  }) async => amc1Fcl050LogbookPdf(
+    holderName: _holderNameController.text.trim(),
+    holderLicenceNumber: _licenceNumberController.text.trim(),
+    rows: plan.contentRows,
+    openingBalance: plan.openingBalance,
+    openingBalanceNote: await _openingBalanceNote(),
+    addresses: await _addresses(),
+    signature: signature,
+    isDraftPreview: isDraftPreview,
+  );
+
+  /// Null when [action] failed, which it has then told the pilot.
+  Future<T?> _run<T extends Object>(
+    _Work work,
+    Future<T> Function() action,
+  ) async {
+    setState(() => _work = work);
+    try {
+      return await action();
+    } catch (error) {
+      debugPrint('${work.name} failed: $error');
+      _showMessage('The PDF could not be made. Nothing was sealed.');
+      return null;
+    } finally {
+      if (mounted) setState(() => _work = null);
+    }
+  }
+
   Future<void> _preview() async {
     final range = _range;
     if (range == null) return;
     final (:from, :to) = range;
 
-    setState(() => _busy = true);
-    try {
-      final plan = await _buildPlan(from, to);
-      final document = await buildAmc1Fcl050Logbook(
-        holderName: _holderNameController.text.trim(),
-        holderLicenceNumber: _licenceNumberController.text.trim(),
-        rows: plan.contentRows,
-        openingBalance: plan.openingBalance,
-        openingBalanceNote: await _openingBalanceNote(),
-        addresses: await _addresses(),
-        isDraftPreview: true,
-      );
-      final bytes = await document.save();
-
-      final fileName = 'amc1_fcl050_preview_${from}_to_$to.pdf';
-      final savedUri = await FilePicker.saveFile(
-        fileName: fileName,
-        bytes: Uint8List.fromList(bytes),
-        mimeType: 'application/pdf',
-        dialogTitle: 'Save preview PDF',
-        type: FileType.custom,
-        allowedExtensions: ['pdf'],
-      );
-      if (savedUri == null) return; // pilot cancelled the save dialog.
-      _showMessage('Preview saved to $fileName. Nothing was sealed.');
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
+    final bytes = await _run(
+      _Work.preview,
+      () async => _buildPdf(await _buildPlan(from, to), isDraftPreview: true),
+    );
+    if (bytes == null || !mounted) return;
+    await showPdfReadySheet(
+      context,
+      fileName: amc1Fcl050FileName(
+        from: from,
+        to: to,
+        madeOn: localToday(),
+        isPreview: true,
+      ),
+      bytes: bytes,
+    );
   }
 
   Future<void> _exportAndSeal() async {
@@ -212,103 +267,68 @@ class _Amc1Fcl050ExportScreenState
     final signature = _signature;
     final (:from, :to) = range;
 
-    setState(() => _busy = true);
+    final plan = await _run(_Work.export, () => _buildPlan(from, to));
+    if (plan == null || !mounted) return;
+    final confirmed = await confirmAction(
+      context,
+      title: 'Export & Seal',
+      message: [
+        if (signature == null)
+          'The certification lines are left blank for you to sign by hand.'
+        else
+          'Your signature will be printed on every certification line.',
+        plan.draftCount == 0
+            ? 'No unexported ${_entriesName()} in this range. Saving, sharing '
+                  'or printing the PDF will still record a new export entry, '
+                  'sealing nothing further.'
+            : 'Saving, sharing or printing the PDF will seal '
+                  '${_counted(plan.draftFlightIds.length, plan.draftSessionIds.length)} as '
+                  'exported and immutable. This cannot be undone.',
+      ].join('\n\n'),
+      action: 'Export & Seal',
+    );
+    if (!confirmed || !mounted) return;
+
+    final bytes = await _run(
+      _Work.export,
+      () => _buildPdf(plan, signature: signature),
+    );
+    if (bytes == null || !mounted) return;
+    final exported = await showPdfReadySheet(
+      context,
+      fileName: amc1Fcl050FileName(from: from, to: to, madeOn: localToday()),
+      bytes: bytes,
+      seal: () => _seal(range, plan),
+    );
+    _showMessage(
+      exported
+          ? '${_counted(plan.flightCount, plan.sessionCount)} exported; '
+                '${plan.draftCount} sealed.'
+          : 'Nothing was exported or sealed.',
+    );
+  }
+
+  Future<void> _seal(_DateRange range, Amc1Fcl050ExportPlan plan) async {
+    // recordExportAndSeal runs both the ledger insert and the seal in one
+    // transaction: either both happened or neither did (#83's residual
+    // gap — the two used to be separate transactions).
+    await ref
+        .read(exportSealingCoordinatorProvider)
+        .recordExportAndSeal(
+          format: amc1Fcl050ExportFormatLabel,
+          from: range.from,
+          to: range.to,
+          draftFlightIds: plan.draftFlightIds,
+          draftSessionIds: plan.draftSessionIds,
+        );
+    ref.invalidate(overlappingExportsProvider);
+    // The next export is certified by its own signature.
+    if (mounted) setState(() => _signed = null);
     try {
-      final plan = await _buildPlan(from, to);
-
-      if (!mounted) return;
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Export & Seal'),
-          content: Text(
-            [
-              if (signature == null)
-                'The certification lines are left blank for you to sign by hand.'
-              else
-                'Your signature will be printed on every certification line.',
-              plan.draftCount == 0
-                  ? 'No unexported ${_entriesName()} in this range. This will still '
-                        'generate a PDF and record a new export entry, sealing '
-                        'nothing further.'
-                  : 'This will seal '
-                        '${_counted(plan.draftFlightIds.length, plan.draftSessionIds.length)} as '
-                        'exported and immutable. This cannot be undone.',
-            ].join('\n\n'),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(context).pop(true),
-              child: const Text('Export & Seal'),
-            ),
-          ],
-        ),
-      );
-      if (confirmed != true) return;
-
-      final document = await buildAmc1Fcl050Logbook(
-        holderName: _holderNameController.text.trim(),
-        holderLicenceNumber: _licenceNumberController.text.trim(),
-        rows: plan.contentRows,
-        openingBalance: plan.openingBalance,
-        openingBalanceNote: await _openingBalanceNote(),
-        addresses: await _addresses(),
-        signature: signature,
-      );
-      final bytes = await document.save();
-      final fileName = 'amc1_fcl050_${from}_to_$to.pdf';
-
-      final savedUri = await FilePicker.saveFile(
-        fileName: fileName,
-        bytes: Uint8List.fromList(bytes),
-        mimeType: 'application/pdf',
-        dialogTitle: 'Save $amc1Fcl050ExportFormatLabel export',
-        type: FileType.custom,
-        allowedExtensions: ['pdf'],
-      );
-      if (savedUri == null) return; // pilot cancelled -- nothing sealed.
-
       await _saveHolderFieldsIfChanged();
-
-      // recordExportAndSeal runs both the ledger insert and the seal in one
-      // transaction: either both happened or neither did (#83's residual
-      // gap — the two used to be separate transactions).
-      await ref
-          .read(exportSealingCoordinatorProvider)
-          .recordExportAndSeal(
-            format: amc1Fcl050ExportFormatLabel,
-            from: from,
-            to: to,
-            draftFlightIds: plan.draftFlightIds,
-            draftSessionIds: plan.draftSessionIds,
-          );
-      ref.invalidate(overlappingExportsProvider);
-      // The next export is certified by its own signature.
-      if (mounted) setState(() => _signed = null);
-
-      _showMessage(
-        '${_counted(plan.flightCount, plan.sessionCount)} exported to '
-        '$fileName; '
-        '${plan.draftCount} sealed.',
-      );
-    } catch (e) {
-      // The PDF may already be saved to disk by this point (the file write
-      // succeeded but recordExportAndSeal then threw) -- nothing was
-      // sealed and no ledger entry was recorded (its single transaction
-      // guarantees that), but a silent failure here would leave the pilot
-      // looking at a PDF that appears to be a completed, sealed export
-      // when it isn't. Design spec §Architecture piece 3 promises the
-      // pilot sees an error and can retry with a fresh file.
-      _showMessage(
-        'Export failed while sealing: $e. Nothing was sealed; the saved '
-        'PDF is not a sealed export.',
-      );
-    } finally {
-      if (mounted) setState(() => _busy = false);
+    } catch (error) {
+      // The export stands without them: they only fill in the next one.
+      debugPrint('keeping the holder fields failed: $error');
     }
   }
 
@@ -388,6 +408,18 @@ class _Amc1Fcl050ExportScreenState
                     onChanged: _chooseAllDates,
                   ),
                   const SizedBox(height: 12),
+                  if (_fromFilter)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Text(
+                        'These dates are from your Logbook filter. Every '
+                        'flight in them is exported, whatever else you '
+                        'filtered by, so that the running totals are right.',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: ink.muted,
+                        ),
+                      ),
+                    ),
                   if (_allDates)
                     Text(
                       switch (span) {
@@ -409,12 +441,18 @@ class _Amc1Fcl050ExportScreenState
                         DateField(
                           label: 'From',
                           value: from,
-                          onChanged: (date) => setState(() => _from = date),
+                          onChanged: (date) => setState(() {
+                            _from = date;
+                            _fromFilter = false;
+                          }),
                         ),
                         DateField(
                           label: 'To',
                           value: to,
-                          onChanged: (date) => setState(() => _to = date),
+                          onChanged: (date) => setState(() {
+                            _to = date;
+                            _fromFilter = false;
+                          }),
                         ),
                       ],
                     ),
@@ -505,12 +543,13 @@ class _Amc1Fcl050ExportScreenState
         children: [
           NeuButton(
             label: 'Preview',
+            busy: _work == _Work.preview,
             onPressed: (rangeValid && !_busy) ? _preview : null,
           ),
           NeuButton(
             label: 'Export & Seal',
             style: NeuButtonStyle.accent,
-            busy: _busy,
+            busy: _work == _Work.export,
             onPressed: (rangeValid && !_busy) ? _exportAndSeal : null,
           ),
         ],
