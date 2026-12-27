@@ -3,7 +3,9 @@ import 'package:drift/drift.dart';
 import '../../domain/model/aircraft.dart' as domain;
 import '../database.dart';
 import '../mappers/aircraft_mapper.dart';
+import '../mappers/incomplete_flight_mapper.dart';
 import '../ulid.dart';
+import 'record_uses.dart';
 
 /// An aircraft plus the id it's stored under (#61) — `find`/`upsert` alone
 /// are enough for a caller that already knows the id (the entry form
@@ -139,6 +141,46 @@ class AircraftRepository {
     return aircraftFromRow(row, requiredQualifications);
   }
 
-  Future<void> delete(String id) =>
-      (_db.delete(_db.aircraftsTable)..where((t) => t.id.equals(id))).go();
+  Future<RecordUses> findUses(String id) => _db.transaction(() async {
+    final aircraft = await (_db.select(
+      _db.aircraftsTable,
+    )..where((t) => t.id.equals(id))).getSingleOrNull();
+    if (aircraft == null) return const RecordUses();
+    final flights = await (_db.select(
+      _db.flightsTable,
+    )..where((t) => t.aircraftId.equals(id))).get();
+    final deleted = flights.where((f) => f.tombstonedAt != null).length;
+    // An incomplete entry names its aircraft only by registration, as the file
+    // it was imported from spelled it.
+    final registration = _normalized(aircraft.registration);
+    final incomplete = await _db.select(_db.incompleteFlightsTable).get();
+    return RecordUses(
+      active: flights.length - deleted,
+      deleted: deleted,
+      incomplete: incomplete
+          .where(
+            (row) =>
+                _normalized(
+                  decodeIncompleteFlight(row.entry).aircraftRegistration,
+                ) ==
+                registration,
+          )
+          .length,
+    );
+  });
+
+  static String _normalized(String registration) =>
+      registration.trim().toUpperCase();
+
+  /// Deletes the aircraft if no entry uses it, and otherwise leaves it alone.
+  /// Returns the uses found.
+  Future<RecordUses> deleteIfUnused(String id) => _db.transaction(() async {
+    final uses = await findUses(id);
+    if (uses.isEmpty) {
+      await (_db.delete(
+        _db.aircraftsTable,
+      )..where((t) => t.id.equals(id))).go();
+    }
+    return uses;
+  });
 }

@@ -16,26 +16,26 @@ bool faaNeedsPicProficiencyCheck(Aircraft aircraft) =>
 
 /// The FAA category and class of [aircraft] (§61.5(b)), as the designator used
 /// on a certificate (`ASEL`) where there is one. Two aircraft are in the same
-/// class exactly when this is equal.
+/// class when these overlap.
 ///
 /// Only aeroplanes split by number of engines and by land or sea, and never by
 /// engine type or by how many more than one.
 ///
-/// An amphibian is its own class here. It is flown in either class depending
-/// on where it lands, and the app does not record that, so counting it towards
-/// one would be a guess.
-String faaClass(Aircraft aircraft) => switch (faaCategory(aircraft)) {
-  AircraftCategory.aeroplane => switch ((
-    aircraft.engineCount > 1,
-    aircraft.operatingSurface,
-  )) {
-    (false, OperatingSurface.land) => 'ASEL',
-    (false, OperatingSurface.sea) => 'ASES',
-    (false, OperatingSurface.amphibian) => 'Single-engine amphibian',
-    (true, OperatingSurface.land) => 'AMEL',
-    (true, OperatingSurface.sea) => 'AMES',
-    (true, OperatingSurface.amphibian) => 'Multi-engine amphibian',
-  },
+/// An amphibian is in both the land and the sea class. Which one a flight used
+/// is for the flight to say, see `SpecialOperations.waterLandings`.
+Set<String> faaClasses(Aircraft aircraft) {
+  if (faaCategory(aircraft) != AircraftCategory.aeroplane) {
+    return {_faaCategoryName(faaCategory(aircraft))};
+  }
+  final prefix = aircraft.engineCount > 1 ? 'AME' : 'ASE';
+  return {
+    if (aircraft.operatingSurface != OperatingSurface.sea) '${prefix}L',
+    if (aircraft.operatingSurface != OperatingSurface.land) '${prefix}S',
+  };
+}
+
+String _faaCategoryName(AircraftCategory category) => switch (category) {
+  AircraftCategory.aeroplane => 'Airplane',
   AircraftCategory.helicopter => 'Helicopter',
   AircraftCategory.poweredLift => 'Powered-lift',
   AircraftCategory.glider || AircraftCategory.touringMotorGlider => 'Glider',

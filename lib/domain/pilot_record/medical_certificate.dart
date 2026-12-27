@@ -14,8 +14,7 @@ part 'medical_certificate.freezed.dart';
 /// storing a `validUntil` here would be exactly the derived-quantity
 /// mistake CLAUDE.md rule 1 warns against for `Flight`, one layer up.
 ///
-/// UK Part-MED, the LAPL medical and the UK PMD are deliberately not
-/// covered: CLAUDE.md scopes UK CAA as "planned", not current, and
+/// UK Part-MED and the UK PMD are deliberately not covered: CLAUDE.md scopes UK CAA as "planned", not current, and
 /// `docs/ratings-and-endorsements.md` marks those specific rows ⚠️
 /// unverified in any case.
 @freezed
@@ -47,6 +46,7 @@ abstract class MedicalCertificate with _$MedicalCertificate {
 enum MedicalCertificateClass {
   easaClass1,
   easaClass2,
+  easaLapl,
   faaFirstClass,
   faaSecondClass,
   faaThirdClass,

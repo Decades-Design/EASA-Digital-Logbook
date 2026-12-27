@@ -1,0 +1,18 @@
+# MED.A.030(c)(1): a LAPL needs at least a LAPL medical certificate. A Class 1 or
+# Class 2 includes one (AMC1 MED.A.030).
+#
+# Validity is computed by medical_certificate_validity.dart: MED.A.045(a)(4)'s
+# age bands, not the Class 2 ones.
+id: eu.easa.med_a045.lapl_validity
+jurisdiction: eu.easa.part-fcl
+citation: "MED.A.030(c)(1), MED.A.045(a)(4)"
+title: "LAPL medical"
+effective_from: 2019-01-30
+applies_to:
+  any_held_record:
+    - medical_certificate.easaLapl
+    # So that a missing medical shows, not only an expired one.
+    - licence.eu.easa.part-fcl.lapl
+requirement:
+  kind: held_record_currently_valid
+  held_record_kind: medical_privilege.easaLapl

@@ -72,6 +72,25 @@ List<HeldRecord> medicalCertificateHeldRecords(
         ),
         dateOfBirth,
       ),
+    // AMC1 MED.A.030: a Class 1 or 2 includes "the privileges and validities"
+    // of a LAPL medical. A kind apart from the certificate's own, so that
+    // holding a Class 2 does not look like holding a LAPL medical.
+    if (certificate.certificateClass == MedicalCertificateClass.easaClass1 ||
+        certificate.certificateClass == MedicalCertificateClass.easaClass2 ||
+        certificate.certificateClass == MedicalCertificateClass.easaLapl)
+      HeldRecord(
+        kind: 'medical_privilege.easaLapl',
+        validFrom: examined,
+        validUntil: _easaLaplValidUntil(
+          // A Class 1's previous date says nothing about its other parts, as
+          // for the Class 2 above.
+          certificate.certificateClass == MedicalCertificateClass.easaClass1
+              ? examined
+              : _easaPeriodStart(certificate),
+          dateOfBirth,
+          _ageAt(dateOfBirth, examined),
+        ),
+      ),
   ];
 }
 
@@ -95,6 +114,13 @@ CalendarDate _validUntil(
         ageAtIssue,
       );
 
+    case MedicalCertificateClass.easaLapl:
+      return _easaLaplValidUntil(
+        _easaPeriodStart(certificate),
+        dateOfBirth,
+        ageAtIssue,
+      );
+
     case MedicalCertificateClass.faaFirstClass:
     case MedicalCertificateClass.faaSecondClass:
     case MedicalCertificateClass.faaThirdClass:
@@ -105,7 +131,7 @@ CalendarDate _validUntil(
       final months = ageAtIssue < 40 ? 60 : 24;
       return RuleWindow.calendarMonths(
         months,
-      ).expiryFrom(certificate.issueDate);
+      ).expiryFrom(certificate.issueDate)!;
   }
 }
 
@@ -166,6 +192,19 @@ CalendarDate _easaClass2ValidUntil(
     return nominal;
   }
   final cap = _nthBirthday(dateOfBirth, capAge);
+  return nominal < cap ? nominal : cap;
+}
+
+/// MED.A.045(a)(4): 60 months until 40, ending at the 42nd birthday, then 24
+/// with no further band.
+CalendarDate _easaLaplValidUntil(
+  CalendarDate periodStart,
+  CalendarDate dateOfBirth,
+  int ageAtIssue,
+) {
+  if (ageAtIssue >= 40) return periodStart.addMonths(24);
+  final nominal = periodStart.addMonths(60);
+  final cap = _nthBirthday(dateOfBirth, 42);
   return nominal < cap ? nominal : cap;
 }
 

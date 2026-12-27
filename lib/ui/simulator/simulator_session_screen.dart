@@ -263,10 +263,12 @@ class _SimulatorSessionScreenState
   }
 
   /// FCL.740.A(b)(1)(ii)(C) asks for flight time.
+  /// FCL.815(c), (d)(2) wants landings on real mountain surfaces.
   static bool _isSessionPurpose(String? purpose) =>
-      !(flightPurposes[purpose] ?? const {}).contains(
+      (flightPurposes[purpose] ?? const {}).intersection(const {
         AlternativeComplianceEvent.easaRefresherTraining,
-      );
+        AlternativeComplianceEvent.easaMountainRatingProficiencyCheck,
+      }).isEmpty;
 
   void _fill(SimulatorSession session) {
     void duration(

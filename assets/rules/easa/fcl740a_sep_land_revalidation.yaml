@@ -18,8 +18,9 @@
 #
 # Hours count every flight in the class, with or without a landing.
 #
-# Only SEP(land). TMG and SEP(sea) need their own files with the same shape,
-# MEP and SET follow (a) and (b)(3) with a check every time.
+# Only SEP(land). TMG and SEP(sea) have files of the same shape, each with the
+# one combination open to it. MEP and SET follow (a) and (b)(3) with a check
+# every time.
 id: eu.easa.fcl740a.sep_land_revalidation
 jurisdiction: eu.easa.part-fcl
 citation: "FCL.740.A(b)"
@@ -28,6 +29,8 @@ effective_from: 2024-08-14
 applies_to:
   any_held_record:
     - rating.eu.easa.part-fcl.classRating.SEP(land)
+  # A LAPL's class privileges do not expire, FCL.700(a)(1).
+  unless_held_records: [licence.eu.easa.part-fcl.lapl]
 requirement:
   kind: all_of
   of:

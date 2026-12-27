@@ -26,6 +26,7 @@ const Set<AlternativeComplianceEvent> _assessments = {
   AlternativeComplianceEvent.easaSkillTest,
   AlternativeComplianceEvent.easaClassRatingProficiencyCheck,
   AlternativeComplianceEvent.easaInstrumentProficiencyCheck,
+  AlternativeComplianceEvent.easaMountainRatingProficiencyCheck,
   AlternativeComplianceEvent.easaAssessmentOfCompetence,
 };
 

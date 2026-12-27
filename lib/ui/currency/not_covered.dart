@@ -9,11 +9,11 @@ import '../theme/app_colors.dart';
 /// Take an entry out in the change that adds its rules.
 const notCovered = {
   'eu.easa.part-fcl': [
-    'Revalidating touring motor glider and single-engine seaplane ratings',
-    'The light aircraft pilot licence (LAPL)',
-    'Helicopters, gyroplanes, gliders, balloons, airships and powered-lift',
+    'Helicopters, gyroplanes, gliders, balloons, airships and powered-lift. '
+        'Motor gliders are covered on an aeroplane licence, not on a sailplane '
+        'licence (SPL)',
     'Instructor and examiner certificates',
-    'Mountain, towing, aerobatic and flight test ratings',
+    'Flight test ratings',
     'Airline and commercial operations, including operator checks, evidence-'
         'based training and cruise relief',
     'Types that may share recent experience with each other',
@@ -25,7 +25,7 @@ const notCovered = {
     'Sport, recreational and student pilots',
     'Flight instructors',
     'Airline and charter operations',
-    'Glider towing',
+    'The 100 hours in class needed before towing gliders (§61.69(a)(2))',
     'Night vision goggles and enhanced vision systems',
     'BasicMed',
     'Second-in-command on a US domestic flight without a type rating',

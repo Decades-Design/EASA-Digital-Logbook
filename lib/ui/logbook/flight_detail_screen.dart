@@ -16,6 +16,7 @@ import '../entry/duplicate_flight_action.dart';
 import '../entry/entry_form_types.dart';
 import '../entry/flight_edit_state_mapper.dart';
 import '../entry/new_flight_screen.dart';
+import '../entry/widgets/special_operations_fields.dart';
 import '../io/export_choice_sheet.dart';
 import '../jurisdiction_display.dart';
 import '../providers/aerodrome_providers.dart';
@@ -740,6 +741,25 @@ class _CircuitsSection extends StatelessWidget {
           ),
         if (flight.routeSectors case final sectors?)
           DetailRow(label: 'Route sectors', value: '$sectors'),
+        if (flight.special.waterTakeoffs != null ||
+            flight.special.waterLandings != null)
+          circuitRow(
+            'On water',
+            flight.special.waterTakeoffs ?? 0,
+            flight.special.waterLandings ?? 0,
+          ),
+        if (flight.special.mountainLandings case final landings?)
+          DetailRow(label: 'Mountain landings', value: '$landings'),
+        if (flight.special.sailplaneTows case final tows?)
+          DetailRow(label: 'Glider tows', value: '$tows'),
+        if (flight.special.simulatedTows case final tows?)
+          DetailRow(label: 'Simulated tows', value: '$tows'),
+        if (flight.special.qualifiedTowPilotAboard case final aboard?)
+          DetailRow(label: 'Qualified tow pilot aboard', value: _yesNo(aboard)),
+        if (flight.special.bannerTows case final tows?)
+          DetailRow(label: 'Banner tows', value: '$tows'),
+        if (flight.special.launchMethod case final method?)
+          DetailRow(label: 'Launched by', value: launchMethodLabel(method)),
       ],
     );
   }

@@ -4,6 +4,7 @@ import 'package:easa_digital_log/domain/model/flight.dart';
 import 'package:easa_digital_log/domain/model/flight_duration.dart';
 import 'package:easa_digital_log/domain/model/instructor_presence.dart';
 import 'package:easa_digital_log/domain/model/pilot_capacity.dart';
+import 'package:easa_digital_log/domain/model/special_operations.dart';
 import 'package:easa_digital_log/domain/model/utc_instant.dart';
 import 'package:easa_digital_log/ui/entry/flight_draft_mapper.dart';
 import 'package:easa_digital_log/ui/entry/flight_edit_state_mapper.dart';
@@ -106,6 +107,7 @@ Flight _rebuild(EditFormState state, Aircraft aircraft) {
       nightCurrencyTakeoffs: state.nightCurrencyTakeoffs,
       nightCurrencyLandings: state.nightCurrencyLandings,
       routeSectors: state.routeSectors,
+      special: state.special,
       ownPowerMovement: _instant(state, state.ownPowerMovement),
       overflownPoints: state.overflownPoints,
       givenByFaaExaminer: state.givenByFaaExaminer,
@@ -373,6 +375,22 @@ void main() {
               ],
             ),
           );
+        }
+      });
+
+      test('tows, mountain landings and water landings, or none recorded', () {
+        for (final special in const [
+          SpecialOperations(),
+          SpecialOperations(
+            sailplaneTows: 2,
+            simulatedTows: 1,
+            qualifiedTowPilotAboard: false,
+            mountainLandings: 1,
+            waterTakeoffs: 0,
+            waterLandings: 1,
+          ),
+        ]) {
+          expectRoundTrip(flight(base).copyWith(special: special));
         }
       });
 

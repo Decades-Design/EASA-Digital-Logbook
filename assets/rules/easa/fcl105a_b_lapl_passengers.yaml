@@ -1,0 +1,24 @@
+# FCL.105.A(b)(1): a LAPL holder may carry passengers only after 10 hours as PIC
+# on aeroplanes or TMGs since the licence was issued. Once met it stays met.
+#
+# (b)(2) exempts a pilot who held a PPL, CPL, MPL or ATPL for aeroplanes before.
+#
+# The 90-day rule of FCL.060(b)(1) applies as well and has its own row.
+id: eu.easa.fcl105a.lapl_passengers
+jurisdiction: eu.easa.part-fcl
+citation: "FCL.105.A(b)"
+title: "First 10 hours before passengers (LAPL)"
+effective_from: 2024-08-14
+applies_to:
+  any_held_record:
+    - licence.eu.easa.part-fcl.lapl
+  unless_held_records:
+    - previous_licence.eu.easa.part-fcl
+requirement:
+  kind: flight_event_hours
+  event: flights
+  hours: 10
+  window: { kind: since_held_record, held_record_kind: licence.eu.easa.part-fcl.lapl }
+  conditions:
+    - { kind: aircraft_category, values: [aeroplane, touringMotorGlider] }
+    - { kind: capacity, value: command_authority }

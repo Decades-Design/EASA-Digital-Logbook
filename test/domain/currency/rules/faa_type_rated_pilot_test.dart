@@ -240,7 +240,7 @@ void main() {
       'an instrument rating (§61.3(e)(2))', () {
     List<HeldRecord> held(LicenceLevel level) => [
       _rating('classRating.AMEL'),
-      licenceHeldRecord(Licence(jurisdictionId: _faa, level: level))!,
+      ...licenceHeldRecords(Licence(jurisdictionId: _faa, level: level)),
     ];
     expect(
       _rows(_baron, held(LicenceLevel.atpl)).keys,

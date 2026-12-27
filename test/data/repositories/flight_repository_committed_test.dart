@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:drift/drift.dart' show OrderingTerm;
+import 'package:drift/drift.dart' show OrderingTerm, Value;
 import 'package:drift/native.dart';
 import 'package:easa_digital_log/data/database.dart';
 import 'package:easa_digital_log/data/repositories/aircraft_repository.dart';
@@ -141,6 +141,30 @@ void main() {
     final changed =
         jsonDecode(revisions.single.changedFields) as Map<String, dynamic>;
     expect(changed['remarks'], 'first');
+  });
+
+  test('a cleared value is cleared, before export and after, and the revision '
+      'records only that', () async {
+    final withTakeoff = _draft().copyWith(
+      takeoff: UtcInstant.utc(2026, 6, 1, 10, 5),
+    );
+    final id = await flights.createDraft(withTakeoff, aircraftId: aircraftId);
+    Future<FlightRow> stored() =>
+        (db.select(db.flightsTable)..where((t) => t.id.equals(id))).getSingle();
+
+    await flights.updateDraft(id, _draft());
+    expect((await stored()).takeoff, isNull);
+
+    await flights.updateDraft(id, withTakeoff);
+    await exportFlight(db, id);
+    final exported = await stored();
+    await flights.updateCommitted(id, _draft());
+
+    final cleared = await stored();
+    expect(cleared, exported.copyWith(takeoff: const Value(null)));
+    expect(cleared.sealedByExportId, isNotNull);
+    final revision = await db.select(db.flightRevisionsTable).getSingle();
+    expect(jsonDecode(revision.changedFields), {'takeoff': exported.takeoff});
   });
 
   test('updateCommitted captures a route-only change too, which _diffRows '

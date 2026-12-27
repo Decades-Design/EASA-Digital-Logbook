@@ -1,0 +1,36 @@
+# Sec.61.69(a)(6): within 24 calendar months, 3 actual or simulated tows of a
+# glider or unpowered ultralight with a qualified tow pilot aboard, or 3 flights
+# as PIC of one towed by an aircraft.
+#
+# Tows made alone do not count, however many, so a tow without an answer about
+# who was aboard is listed as unconfirmed. The two routes are alternatives and
+# are not added together.
+#
+# Not covered: (a)(2), 100 hours as PIC in the category, class and type used, and
+# flights in an unpowered ultralight, which is not an aircraft in the app.
+# Banner towing is not in this section, which has no recency for it.
+#
+# Checked against eCFR as of 22 December 2026. effective_from is when this part 61
+# took effect, not the date of the current wording.
+id: us.faa.61_69.glider_towing
+jurisdiction: us.faa.part61
+citation: "§61.69(a)(6)"
+title: "Glider towing"
+effective_from: 1997-08-04
+applies_to:
+  any_held_record:
+    - rating.us.faa.part61.towingRating.Glider
+requirement:
+  kind: any_of
+  of:
+    - kind: flight_event_count
+      event: faa_glider_tows
+      count: 3
+      window: &last_24_months { kind: calendar_months, months: 24 }
+    - kind: flight_event_count
+      event: aerotow_launches
+      count: 3
+      window: *last_24_months
+      conditions:
+        - { kind: aircraft_category, values: [glider, touringMotorGlider] }
+        - { kind: capacity, value: command_authority }

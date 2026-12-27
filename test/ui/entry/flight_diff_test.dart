@@ -1,6 +1,7 @@
 import 'package:easa_digital_log/domain/model/flight.dart';
 import 'package:easa_digital_log/domain/model/flight_duration.dart';
 import 'package:easa_digital_log/domain/model/pilot_capacity.dart';
+import 'package:easa_digital_log/domain/model/special_operations.dart';
 import 'package:easa_digital_log/domain/model/utc_instant.dart';
 import 'package:easa_digital_log/ui/entry/flight_diff.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -43,6 +44,26 @@ void main() {
     final flight = _flight();
     expect(diffFlightsForDisplay(flight, flight), isEmpty);
   });
+
+  test(
+    'shows corrected tows and water landings, and what was not recorded',
+    () {
+      final before = _flight();
+      final after = before.copyWith(
+        special: const SpecialOperations(
+          sailplaneTows: 2,
+          waterTakeoffs: 1,
+          waterLandings: 1,
+        ),
+      );
+      final changes = {
+        for (final c in diffFlightsForDisplay(before, after)) c.label: c,
+      };
+      expect(changes.keys, {'Glider tows', 'On water (take-offs/landings)'});
+      expect(changes['Glider tows']!.after, '2');
+      expect(changes['Glider tows']!.before, isNot('0'));
+    },
+  );
 
   test('reports only the fields that actually changed', () {
     final before = _flight(remarks: 'Nav exercise');

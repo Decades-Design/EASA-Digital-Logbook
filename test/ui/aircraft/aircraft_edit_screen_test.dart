@@ -2,9 +2,11 @@ import 'package:drift/drift.dart' hide isNull;
 import 'package:drift/native.dart';
 import 'package:easa_digital_log/data/database.dart';
 import 'package:easa_digital_log/data/repositories/aircraft_repository.dart';
+import 'package:easa_digital_log/data/repositories/flight_repository_drift.dart';
 import 'package:easa_digital_log/data/repositories/licence_repository.dart';
 import 'package:easa_digital_log/domain/model/aircraft.dart';
 import 'package:easa_digital_log/domain/model/flight.dart';
+import 'package:easa_digital_log/domain/model/incomplete_flight.dart';
 import 'package:easa_digital_log/domain/pilot_record/licence.dart';
 import 'package:easa_digital_log/ui/aircraft/aircraft_list_screen.dart';
 import 'package:easa_digital_log/ui/entry/widgets/entry_toggle_row.dart';
@@ -262,4 +264,53 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  Future<bool> isStored() async =>
+      (await db.select(db.aircraftsTable).get()).isNotEmpty;
+
+  testWidgets('an aircraft nothing uses is deleted once confirmed', (
+    tester,
+  ) async {
+    await open(tester, licences: [_easa]);
+    await tap(tester, 'Delete this aircraft');
+    expect(find.text('Delete D-EABC?'), findsOneWidget);
+    await tap(tester, 'Cancel');
+    expect(await isStored(), isTrue);
+
+    await tap(tester, 'Delete this aircraft');
+    await tap(tester, 'Delete');
+    expect(await isStored(), isFalse);
+    expect(find.byType(AircraftListScreen), findsOneWidget);
+    expect(find.text('D-EABC'), findsNothing);
+  });
+
+  testWidgets('one in use says what uses it, and offers to archive it', (
+    tester,
+  ) async {
+    await open(tester, licences: [_easa]);
+    await DriftFlightRepository(db).applyImportBatch(
+      sourceLabel: 'test',
+      flights: const [],
+      incomplete: const [
+        IncompleteFlight(aircraftRegistration: 'D-EABC', route: []),
+      ],
+    );
+    await tap(tester, 'Delete this aircraft');
+    expect(find.text('D-EABC can’t be deleted'), findsOneWidget);
+    expect(
+      find.textContaining('1 imported entry that still needs information'),
+      findsOneWidget,
+    );
+    await tap(tester, 'Archive');
+    expect((await db.select(db.aircraftsTable).get()).single.archived, isTrue);
+
+    // Already archived, so there is nothing else to offer.
+    await tester.tap(find.text('D-EABC'));
+    await tester.pumpAndSettle();
+    await tap(tester, 'Delete this aircraft');
+    expect(find.text('D-EABC can’t be deleted'), findsOneWidget);
+    expect(find.text('Archive'), findsNothing);
+    await tap(tester, 'Close');
+    expect(await isStored(), isTrue);
+  });
 }

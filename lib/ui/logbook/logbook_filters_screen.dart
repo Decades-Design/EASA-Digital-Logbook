@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../data/repositories/aircraft_repository.dart';
 import '../../domain/model/calendar_date.dart';
 import '../../domain/repository/flight_read_repository.dart';
 import '../aerodromes/aerodrome_picker_screen.dart';
@@ -58,15 +59,19 @@ class _LogbookFiltersScreenState extends ConsumerState<LogbookFiltersScreen> {
   }
 
   Future<void> _pickAircraft() async {
-    final recordsAsync = ref.read(aircraftRecordsProvider);
-    final records = recordsAsync.value ?? const [];
-    final active =
-        [
-          for (final r in records)
-            if (!r.aircraft.archived) r,
-        ]..sort(
-          (a, b) => a.aircraft.registration.compareTo(b.aircraft.registration),
-        );
+    final records = [...?ref.read(aircraftRecordsProvider).value]
+      ..sort(
+        (a, b) => a.aircraft.registration.compareTo(b.aircraft.registration),
+      );
+    final archived = records.where((r) => r.aircraft.archived);
+
+    Widget tile(BuildContext context, AircraftRecord record) => ListTile(
+      title: Text(record.aircraft.registration),
+      subtitle: Text(
+        '${record.aircraft.manufacturer} ${record.aircraft.model}',
+      ),
+      onTap: () => Navigator.of(context).pop(record.id),
+    );
 
     final selected = await showModalBottomSheet<String?>(
       context: context,
@@ -78,14 +83,13 @@ class _LogbookFiltersScreenState extends ConsumerState<LogbookFiltersScreen> {
               title: const Text('Any aircraft'),
               onTap: () => Navigator.of(context).pop(''),
             ),
-            for (final record in active)
-              ListTile(
-                title: Text(record.aircraft.registration),
-                subtitle: Text(
-                  '${record.aircraft.manufacturer} ${record.aircraft.model}',
-                ),
-                onTap: () => Navigator.of(context).pop(record.id),
-              ),
+            for (final record in records)
+              if (!record.aircraft.archived) tile(context, record),
+            // Sold or written off, but still in the flights being searched.
+            if (archived.isNotEmpty) ...[
+              const SectionCaps('ARCHIVED'),
+              for (final record in archived) tile(context, record),
+            ],
           ],
         ),
       ),
@@ -95,7 +99,7 @@ class _LogbookFiltersScreenState extends ConsumerState<LogbookFiltersScreen> {
       setState(() => _filter = _filter.copyWith(clearAircraft: true));
       return;
     }
-    final record = active.firstWhere((r) => r.id == selected);
+    final record = records.firstWhere((r) => r.id == selected);
     setState(
       () => _filter = _filter.copyWith(
         aircraftId: record.id,
@@ -114,6 +118,8 @@ class _LogbookFiltersScreenState extends ConsumerState<LogbookFiltersScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // Watched, so that the list is there when the aircraft field is tapped.
+    ref.watch(aircraftRecordsProvider);
     final capacity = _filter.capacity ?? const CapacityFilter();
 
     void setCapacity(CapacityFilter Function(CapacityFilter) update) {

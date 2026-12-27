@@ -5,6 +5,7 @@ import '../../domain/repository/simulator_session_repository.dart';
 import '../database.dart';
 import '../mappers/simulator_session_mapper.dart';
 import '../ulid.dart';
+import 'record_uses.dart';
 
 class SimulatorRecord {
   const SimulatorRecord({
@@ -75,4 +76,43 @@ class SimulatorRepository {
       (_db.update(_db.simulatorsTable)..where((t) => t.id.equals(id))).write(
         SimulatorsTableCompanion(archived: Value(archived)),
       );
+
+  /// The sessions logged in the simulator. Each holds its own copy of the
+  /// device, so they are matched by name: a copy differs once the simulator is
+  /// changed and earlier sessions are left as they were. A session in exactly
+  /// another saved simulator belongs to that one, so one entered twice by
+  /// mistake can still be deleted.
+  Future<RecordUses> findUses(String id) => _db.transaction(() async {
+    final simulators = {
+      for (final row in await _db.select(_db.simulatorsTable).get())
+        row.id: decodeFstd(row.device),
+    };
+    final device = simulators.remove(id);
+    if (device == null) return const RecordUses();
+    var active = 0;
+    var deleted = 0;
+    for (final row in await _db.select(_db.simulatorSessionsTable).get()) {
+      final flown = decodeSimulatorSession(row.session).device;
+      if (_normalized(flown.name) != _normalized(device.name) ||
+          simulators.containsValue(flown)) {
+        continue;
+      }
+      row.tombstonedAt == null ? active++ : deleted++;
+    }
+    return RecordUses(active: active, deleted: deleted);
+  });
+
+  static String _normalized(String name) => name.trim().toUpperCase();
+
+  /// Deletes the simulator if no session uses it, and otherwise leaves it
+  /// alone. Returns the uses found.
+  Future<RecordUses> deleteIfUnused(String id) => _db.transaction(() async {
+    final uses = await findUses(id);
+    if (uses.isEmpty) {
+      await (_db.delete(
+        _db.simulatorsTable,
+      )..where((t) => t.id.equals(id))).go();
+    }
+    return uses;
+  });
 }

@@ -5,6 +5,7 @@ import 'package:easa_digital_log/domain/model/flight.dart';
 import 'package:easa_digital_log/domain/model/flight_duration.dart';
 import 'package:easa_digital_log/domain/model/instructor_presence.dart';
 import 'package:easa_digital_log/domain/model/pilot_capacity.dart';
+import 'package:easa_digital_log/domain/model/special_operations.dart';
 import 'package:easa_digital_log/domain/model/utc_instant.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -156,6 +157,16 @@ void main() {
         nightCurrencyTakeoffs: 0,
         nightCurrencyLandings: 1,
         routeSectors: 2,
+        special: const SpecialOperations(
+          sailplaneTows: 1,
+          bannerTows: 2,
+          simulatedTows: 3,
+          qualifiedTowPilotAboard: false,
+          launchMethod: LaunchMethod.winch,
+          mountainLandings: 4,
+          waterTakeoffs: 0,
+          waterLandings: 5,
+        ),
         ownPowerMovement: UtcInstant.utc(2026, 6, 1, 10, 3),
         overflownPoints: const ['LAM', 'a, b'],
         ifrFlightPlanFiled: true,

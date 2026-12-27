@@ -55,7 +55,7 @@ Map<String, CurrencyDashboardRow> _rows(
 }
 
 HeldRecord _licence(LicenceLevel level) =>
-    licenceHeldRecord(Licence(jurisdictionId: _easa, level: level))!;
+    licenceHeldRecords(Licence(jurisdictionId: _easa, level: level)).single;
 
 /// Examined 18 months ago at age 35: a Class 1 has run out, the Class 2 has
 /// not.
@@ -84,7 +84,7 @@ HeldRecord _language(String name, int level, CalendarDate? expiry) =>
 void main() {
   group('the medical each licence needs (MED.A.030(c))', () {
     test('a licence of no known type asks for nothing', () {
-      expect(licenceHeldRecord(const Licence(jurisdictionId: _easa)), isNull);
+      expect(licenceHeldRecords(const Licence(jurisdictionId: _easa)), isEmpty);
       expect(_rows([]), isEmpty);
     });
 

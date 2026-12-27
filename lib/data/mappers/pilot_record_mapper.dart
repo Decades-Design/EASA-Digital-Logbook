@@ -33,6 +33,8 @@ LicenceRow licenceToRow(domain.Licence licence, {required int position}) {
     number: licence.number,
     basedOnJurisdictionId: licence.basedOnJurisdictionId,
     level: licence.level?.name,
+    issueDate: licence.issueDate?.toString(),
+    heldHigherLicence: licence.heldHigherLicence,
     position: position,
   );
 }
@@ -43,6 +45,10 @@ domain.Licence licenceFromRow(LicenceRow row) {
     number: row.number,
     basedOnJurisdictionId: row.basedOnJurisdictionId,
     level: domain.LicenceLevel.values.asNameMap()[row.level],
+    issueDate: row.issueDate == null
+        ? null
+        : CalendarDate.parse(row.issueDate!),
+    heldHigherLicence: row.heldHigherLicence,
   );
 }
 

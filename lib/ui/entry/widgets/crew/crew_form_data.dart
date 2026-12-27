@@ -31,6 +31,7 @@ class CrewFormData {
     required this.instructorNameController,
     required this.instructorLicenceController,
     required this.hasFaaLicence,
+    required this.purposes,
     required this.instructorCertExpiry,
     required this.onInstructorCertExpiryChanged,
     required this.onInstructorCertExpiryUnfinished,
@@ -98,6 +99,9 @@ class CrewFormData {
   final TextEditingController instructorNameController;
   final TextEditingController instructorLicenceController;
   final bool hasFaaLicence;
+
+  /// What each purpose of flight is called, for those this pilot can need.
+  final Map<String, String> purposes;
   final CalendarDate? instructorCertExpiry;
   final ValueChanged<CalendarDate?> onInstructorCertExpiryChanged;
   final ValueChanged<bool> onInstructorCertExpiryUnfinished;

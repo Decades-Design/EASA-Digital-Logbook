@@ -194,6 +194,12 @@ class CurrencyRuleCard extends StatelessWidget {
         'the logbook does not say whether the cruise was 15 minutes or longer',
       UnconfirmedFact.ifrTime =>
         'the logbook does not say how much of an IFR flight was under IFR',
+      UnconfirmedFact.waterLandings =>
+        'the logbook does not say whether an amphibian used land or water',
+      UnconfirmedFact.towPilotAboard =>
+        'the logbook does not say whether a qualified tow pilot was aboard',
+      UnconfirmedFact.launchMethod =>
+        'the logbook does not say how the glider was launched',
       UnconfirmedFact.simulatorDetails =>
         'the logbook does not say enough about how the simulator is qualified '
             'or how the session was flown',

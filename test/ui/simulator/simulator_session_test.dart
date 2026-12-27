@@ -264,6 +264,27 @@ void main() {
       expect(find.text('ARCHIVED'), findsOneWidget);
       expect(find.text('ALSIM AL250'), findsOneWidget);
     });
+
+    testWidgets('is deleted only when no session uses it', (tester) async {
+      await openDatabase();
+      await SimulatorRepository(db, sessions).create(genericTrainer);
+      final id = await sessions.create(plainSession);
+      await pump(tester, const AircraftListScreen());
+      await tap(tester, find.text('ALSIM AL250'));
+      await tap(tester, find.text('Delete this simulator'));
+      expect(find.text('ALSIM AL250 can’t be deleted'), findsOneWidget);
+      expect(
+        find.textContaining('used by 1 session in your logbook.'),
+        findsOneWidget,
+      );
+      await tap(tester, find.text('Close'));
+
+      await sessions.remove(id);
+      await tap(tester, find.text('Delete this simulator'));
+      await tap(tester, find.text('Delete'));
+      expect(await db.select(db.simulatorsTable).get(), isEmpty);
+      expect(find.text('ALSIM AL250'), findsNothing);
+    });
   });
 
   group('in a new flight', () {

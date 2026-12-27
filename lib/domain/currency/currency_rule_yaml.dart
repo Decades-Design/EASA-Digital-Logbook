@@ -112,14 +112,12 @@ RuleApplicability? _parseAppliesTo(YamlMap yaml, String ruleId) {
     licenceBasis: map.containsKey('licence_basis')
         ? _requiredString(map, 'licence_basis', ruleId, context: 'applies_to')
         : null,
-    alsoHeldRecord: map.containsKey('also_held_record')
-        ? _requiredString(
-            map,
-            'also_held_record',
-            ruleId,
-            context: 'applies_to',
-          )
-        : null,
+    alsoHeldRecords: map.containsKey('also_held_records')
+        ? _requiredStrings(map, 'also_held_records', ruleId)
+        : const [],
+    unlessHeldRecords: map.containsKey('unless_held_records')
+        ? _requiredStrings(map, 'unless_held_records', ruleId)
+        : const [],
     basisMustHold: basisMustHold,
     aircraftRequires: _enumValue(
       AircraftQualification.values,
@@ -299,6 +297,11 @@ const Map<String, CountableFlightEvent> _events = {
   'flights': CountableFlightEvent.flights,
   'route_sectors': CountableFlightEvent.routeSectors,
   'ifr_time': CountableFlightEvent.ifrTime,
+  'sailplane_tows': CountableFlightEvent.sailplaneTows,
+  'banner_tows': CountableFlightEvent.bannerTows,
+  'mountain_landings': CountableFlightEvent.mountainLandings,
+  'faa_glider_tows': CountableFlightEvent.faaGliderTows,
+  'aerotow_launches': CountableFlightEvent.aerotowLaunches,
   'faa_flight_review': CountableFlightEvent.faaFlightReview,
   'faa_instrument_proficiency_check':
       CountableFlightEvent.faaInstrumentProficiencyCheck,
@@ -313,6 +316,8 @@ const Map<String, CountableFlightEvent> _events = {
       CountableFlightEvent.easaClassRatingProficiencyCheck,
   'easa_instrument_proficiency_check':
       CountableFlightEvent.easaInstrumentProficiencyCheck,
+  'easa_mountain_rating_proficiency_check':
+      CountableFlightEvent.easaMountainRatingProficiencyCheck,
   'easa_skill_test': CountableFlightEvent.easaSkillTest,
   'easa_assessment_of_competence':
       CountableFlightEvent.easaAssessmentOfCompetence,
@@ -374,10 +379,19 @@ RuleWindow _parseWindow(YamlMap yaml, String ruleId) {
         anchor: anchor,
         anchorHeldRecordKind: anchorHeldRecordKind,
       );
+    case 'rolling_months':
+      return RuleWindow.rollingMonths(
+        _requiredInt(yaml, 'months', ruleId, context: 'window'),
+      );
+    case 'since_held_record':
+      return RuleWindow.sinceHeldRecord(
+        _requiredString(yaml, 'held_record_kind', ruleId, context: 'window'),
+      );
     default:
       throw FormatException(
-        'Currency rule "$ruleId": window "kind" must be "rolling_days" or '
-        '"calendar_months", got "$kindText"',
+        'Currency rule "$ruleId": window "kind" must be "rolling_days", '
+        '"calendar_months", "rolling_months" or "since_held_record", got '
+        '"$kindText"',
       );
   }
 }
@@ -402,6 +416,7 @@ const Map<String, AircraftMatch> _aircraftMatchValues = {
 
 const Map<String, CapacityRequirement> _capacityValues = {
   'command_authority': CapacityRequirement.commandAuthority,
+  'pic_or_under_instruction': CapacityRequirement.picOrUnderInstruction,
 };
 
 /// Families of levels, for a rule that names the kind of device. A rule that

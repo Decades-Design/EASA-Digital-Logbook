@@ -302,6 +302,80 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('a LAPL needs its issue date, and takes only its own classes, '
+      'without an expiry', (tester) async {
+    final db = await pumpScreen(tester);
+    await tester.tap(find.text('+ Add a licence'));
+    await tester.pumpAndSettle();
+    await choose(tester, 'Authority', 'EASA Part-FCL');
+    expect(field('LAPL issued'), findsNothing);
+    await choose(tester, 'Type of licence', 'Light aircraft (LAPL)');
+    final add = find.widgetWithText(FilledButton, 'Add');
+    expect(tester.widget<FilledButton>(add).onPressed, isNull);
+    await tester.enterText(field('LAPL issued'), '10012025');
+    await tester.pumpAndSettle();
+    await tester.tap(add);
+    await tester.pumpAndSettle();
+    expect(await LicenceRepository(db).findAll(), const [
+      Licence(
+        jurisdictionId: 'eu.easa.part-fcl',
+        level: LicenceLevel.lapl,
+        issueDate: CalendarDate(2025, 1, 10),
+        heldHigherLicence: false,
+      ),
+    ]);
+
+    await tester.tap(find.text('+ Add a rating'));
+    await tester.pumpAndSettle();
+    await choose(tester, 'Kind', 'Class rating');
+    expect(field('Expires'), findsNothing);
+    await choose(tester, 'Class', 'TMG');
+    await tester.enterText(field('Issued'), '10012025');
+    await tester.pumpAndSettle();
+    await tester.tap(add);
+    await tester.pumpAndSettle();
+    expect(await HeldRatingRepository(db).findAll(), const [
+      HeldRating(
+        kind: HeldRatingKind.classRating,
+        designator: 'TMG',
+        jurisdictionId: 'eu.easa.part-fcl',
+        issueDate: CalendarDate(2025, 1, 10),
+      ),
+    ]);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('towing is a rating with a kind for EASA and one endorsement for '
+      'the FAA', (tester) async {
+    final db = await pumpScreen(tester);
+    await addLicence(tester, 'EASA Part-FCL');
+    await addLicence(tester, 'FAA Part 61');
+    for (final (authority, kind, name) in [
+      ('eu.easa.part-fcl', 'Towing rating', 'Banner towing'),
+      ('us.faa.part61', 'Towing endorsement', null),
+    ]) {
+      await tester.tap(inLicence(authority, find.text('+ Add a rating')));
+      await tester.pumpAndSettle();
+      await choose(tester, 'Kind', kind);
+      if (name != null) await choose(tester, 'For', name);
+      await tester.enterText(field('Issued'), '10012025');
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+      await tester.pumpAndSettle();
+    }
+    expect(
+      {
+        for (final r in await HeldRatingRepository(db).findAll())
+          (r.jurisdictionId, r.kind, r.designator, r.expiryDate),
+      },
+      {
+        ('eu.easa.part-fcl', HeldRatingKind.towingRating, 'Banner', null),
+        ('us.faa.part61', HeldRatingKind.towingRating, 'Glider', null),
+      },
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a language needs a level, and an expiry unless it is level 6', (
     tester,
   ) async {

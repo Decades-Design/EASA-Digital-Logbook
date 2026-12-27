@@ -68,7 +68,7 @@ class CrewWithInstructor extends StatelessWidget {
         NeuMenuField<String>(
           label: 'Purpose of flight',
           value: data.purpose,
-          options: {for (final p in flightPurposes.keys) p: p},
+          options: data.purposes,
           onChanged: data.onPurposeChanged,
         ),
         if (flightPurposeNotes[data.purpose] case final note?) ...[

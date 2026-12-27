@@ -52,6 +52,16 @@ class FlightsTable extends Table {
   /// Null where nobody said -- see [Flight.routeSectors].
   IntColumn get routeSectors => integer().nullable()();
 
+  /// Flattened `SpecialOperations`, null where nobody said.
+  IntColumn get sailplaneTows => integer().nullable()();
+  IntColumn get bannerTows => integer().nullable()();
+  IntColumn get simulatedTows => integer().nullable()();
+  BoolColumn get qualifiedTowPilotAboard => boolean().nullable()();
+  TextColumn get launchMethod => text().nullable()();
+  IntColumn get mountainLandings => integer().nullable()();
+  IntColumn get waterTakeoffs => integer().nullable()();
+  IntColumn get waterLandings => integer().nullable()();
+
   BoolColumn get ifrFlightPlanFiled => boolean()();
 
   /// Null where nobody recorded it, never backfilled -- see [Flight.ifrTime].

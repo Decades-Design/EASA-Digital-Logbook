@@ -35,7 +35,7 @@ const Map<AircraftQualification, QualificationInfo> qualificationInfo = {
   ),
   AircraftQualification.faaTowing: QualificationInfo(
     'Towing',
-    'Glider or banner towing (§61.69).',
+    'Glider towing (§61.69).',
   ),
   AircraftQualification.easaVariablePitchPropeller: QualificationInfo(
     'Variable pitch propeller (VP)',

@@ -25,6 +25,7 @@ import '../../domain/model/flight_duration.dart';
 import '../../domain/model/incomplete_flight.dart';
 import '../../domain/model/instructor_presence.dart';
 import '../../domain/model/pilot_capacity.dart';
+import '../../domain/model/special_operations.dart';
 import '../../domain/model/utc_instant.dart';
 import 'entry_form_types.dart';
 import 'widgets/crew/crew_selection.dart';
@@ -85,6 +86,7 @@ class EditFormState {
     this.nightCurrencyTakeoffs,
     this.nightCurrencyLandings,
     this.routeSectors,
+    this.special = const SpecialOperations(),
     this.ownPowerMovement,
     this.overflownPoints = const [],
     this.givenByFaaExaminer = false,
@@ -157,6 +159,7 @@ class EditFormState {
   final int? nightCurrencyTakeoffs;
   final int? nightCurrencyLandings;
   final int? routeSectors;
+  final SpecialOperations special;
   final DateTimeComponents? ownPowerMovement;
   final List<String> overflownPoints;
   final bool givenByFaaExaminer;
@@ -209,7 +212,21 @@ class EditFormUnsupported extends EditFormResolution {
 /// from [original] onto whatever the wizard's own forward mapper
 /// (`buildDraftFlight`) produces when a committed or draft entry is
 /// re-saved — never silently defaulted away. See this file's own dartdoc.
-Flight preserveWizardBlindSpots(Flight mapped, Flight original) {
+///
+/// [untouched] is what the form made of [original] before the pilot changed
+/// anything. A fact missing from it is one the form could not show for this
+/// flight, so its absence from [mapped] is not the pilot clearing it.
+Flight preserveWizardBlindSpots(
+  Flight mapped,
+  Flight original, {
+  Flight? untouched,
+}) {
+  T? keep<T>(T? Function(Flight) fact) =>
+      fact(mapped) ??
+      (untouched != null && fact(untouched) == null ? fact(original) : null);
+  final countersignature = keep((f) => f.capacity.countersignature);
+  final originalSignature = original.capacity.countersignature;
+
   // The form shows one purpose. Any other event on the flight stays, and so
   // does who was aboard while the purpose is the one that was shown: an
   // imported entry can have an examiner aboard and no test recorded.
@@ -224,6 +241,9 @@ Flight preserveWizardBlindSpots(Flight mapped, Flight original) {
   return mapped.copyWith(
     takeoffs: _keepTouchAndGoes(mapped.takeoffs, original.takeoffs),
     seriesGroupId: original.seriesGroupId,
+    ownPowerMovement: keep((f) => f.ownPowerMovement),
+    assessmentResult: keep((f) => f.assessmentResult),
+    assessedRating: keep((f) => f.assessedRating),
     alternativeComplianceEvents: {
       ...mapped.alternativeComplianceEvents,
       for (final event in original.alternativeComplianceEvents)
@@ -244,6 +264,19 @@ Flight preserveWizardBlindSpots(Flight mapped, Flight original) {
                   : instructor.influencedFlight,
             )
           : instructor,
+      manipulationTime: keep((f) => f.capacity.manipulationTime),
+      safetyPilotTime: keep((f) => f.capacity.safetyPilotTime),
+      studentPilot: keep((f) => f.capacity.studentPilot),
+      examinerInPilotSeat: keep((f) => f.capacity.examinerInPilotSeat),
+      otherPilotRole: keep((f) => f.capacity.otherPilotRole),
+      // Never asked for, so it stays for as long as the signatory does.
+      countersignature:
+          countersignature?.signatoryName == originalSignature?.signatoryName
+          ? countersignature?.copyWith(
+              signatoryCredentialExpiry:
+                  originalSignature?.signatoryCredentialExpiry,
+            )
+          : countersignature,
       soloEndorsementHeld: original.capacity.soloEndorsementHeld,
       endorsingInstructorName: original.capacity.endorsingInstructorName,
     ),
@@ -367,6 +400,7 @@ EditFormResolution resolveEditFormState(Flight flight, Aircraft aircraft) {
       nightCurrencyTakeoffs: flight.nightCurrencyTakeoffs,
       nightCurrencyLandings: flight.nightCurrencyLandings,
       routeSectors: flight.routeSectors,
+      special: flight.special,
       ownPowerMovement: flight.ownPowerMovement == null
           ? null
           : _components(flight.ownPowerMovement!),

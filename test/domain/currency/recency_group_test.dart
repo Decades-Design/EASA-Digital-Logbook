@@ -98,8 +98,8 @@ void main() {
     }
   });
 
-  test('an amphibian is in both EASA classes, each asked about alone, and '
-      'apart for the FAA', () {
+  test('an amphibian is in both EASA classes, and in both of the '
+      'FAA\'s, each asked about alone', () {
     final flown = [
       _sep.copyWith(operatingSurface: OperatingSurface.amphibian),
       _sep.copyWith(registration: 'G-LAND'),
@@ -111,7 +111,13 @@ void main() {
       OperatingSurface.sea,
     ]);
     expect(easa.first.aircraft, hasLength(2));
-    expect(members(_faa, flown).keys, ['Single-engine amphibian', 'ASEL']);
+    final faa = groups(_faa, flown);
+    expect(faa.map((g) => g.name), ['ASEL', 'ASES']);
+    expect(faa.map((g) => g.reference.operatingSurface), [
+      OperatingSurface.land,
+      OperatingSurface.sea,
+    ]);
+    expect(faa.first.aircraft, hasLength(2));
   });
 
   group('details never filled in', () {

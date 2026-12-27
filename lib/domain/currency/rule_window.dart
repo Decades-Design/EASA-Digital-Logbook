@@ -1,11 +1,17 @@
 import '../model/calendar_date.dart';
 import 'held_record.dart';
 
-/// The two window shapes #40 requires as distinct concepts: "3 in the
+/// The window shapes #40 requires as distinct concepts: "3 in the
 /// preceding 90 days" is a sliding rolling-day window; "24 calendar months"
 /// is not "730 days" — it runs to the end of a specific month regardless of
 /// which day of the month the anchor fell on.
-enum WindowKind { rollingDays, calendarMonths }
+///
+/// [rollingMonths] is EASA's "during the last 24 months" and "in the last 2
+/// years", from a date to the same date. Only the FAA counts whole months.
+///
+/// [sinceHeldRecord] has no length: everything after a document was issued
+/// counts, for good (`FCL.105.A(b)(1)`).
+enum WindowKind { rollingDays, calendarMonths, rollingMonths, sinceHeldRecord }
 
 /// What a [RuleWindow] is measured relative to.
 enum WindowAnchor {
@@ -19,6 +25,9 @@ enum WindowAnchor {
   /// window does not slide as the evaluation date changes; it is fixed once
   /// the anchoring record's expiry is known.
   heldRecordExpiry,
+
+  /// The date a held record was issued, for [WindowKind.sinceHeldRecord].
+  heldRecordIssue,
 }
 
 /// The `[start, end]` range a window resolves to for one evaluation —
@@ -72,6 +81,15 @@ class RuleWindow {
     );
   }
 
+  factory RuleWindow.rollingMonths(int months) =>
+      RuleWindow._(kind: WindowKind.rollingMonths, months: months);
+
+  factory RuleWindow.sinceHeldRecord(String kind) => RuleWindow._(
+    kind: WindowKind.sinceHeldRecord,
+    anchor: WindowAnchor.heldRecordIssue,
+    anchorHeldRecordKind: kind,
+  );
+
   /// This window with [change] applied to the name of the document it is
   /// anchored to, if it is.
   RuleWindow withAnchorKind(String Function(String) change) => RuleWindow._(
@@ -89,12 +107,14 @@ class RuleWindow {
   /// Set when [kind] is [WindowKind.rollingDays].
   final int? days;
 
-  /// Set when [kind] is [WindowKind.calendarMonths].
+  /// Set when [kind] is [WindowKind.calendarMonths] or
+  /// [WindowKind.rollingMonths].
   final int? months;
   final WindowAnchor anchor;
 
   /// The [HeldRecord.kind] to anchor to, when [anchor] is
-  /// [WindowAnchor.heldRecordExpiry]. Non-null exactly when [anchor] is.
+  /// [WindowAnchor.heldRecordExpiry] or [WindowAnchor.heldRecordIssue], and
+  /// null otherwise.
   final String? anchorHeldRecordKind;
 
   /// The window's reference point: [evaluationDate] itself, or — for
@@ -108,7 +128,7 @@ class RuleWindow {
     CalendarDate evaluationDate,
     List<HeldRecord> heldRecords,
   ) {
-    if (anchor == WindowAnchor.evaluationDate) {
+    if (anchor != WindowAnchor.heldRecordExpiry) {
       return evaluationDate;
     }
     final recordKind = anchorHeldRecordKind!;
@@ -127,6 +147,22 @@ class RuleWindow {
     throw StateError(
       'Window anchors to held record kind "$recordKind" with an expiry, '
       'but no such record was supplied',
+    );
+  }
+
+  /// The first issue of the document this window starts from.
+  CalendarDate _issueDate(List<HeldRecord> heldRecords) {
+    CalendarDate? first;
+    for (final record in heldRecords) {
+      if (record.kind == anchorHeldRecordKind &&
+          (first == null || record.validFrom < first)) {
+        first = record.validFrom;
+      }
+    }
+    if (first != null) return first;
+    throw StateError(
+      'Window starts from held record kind "$anchorHeldRecordKind", but no '
+      'such record was supplied',
     );
   }
 
@@ -151,8 +187,11 @@ class RuleWindow {
         WindowAnchor.evaluationDate => _firstDayOfMonth(
           _shiftMonthOnly(end.year, end.month, -months!),
         ),
-        WindowAnchor.heldRecordExpiry => end.addMonths(-months!),
+        WindowAnchor.heldRecordExpiry ||
+        WindowAnchor.heldRecordIssue => end.addMonths(-months!),
       },
+      WindowKind.rollingMonths => end.addMonths(-months!),
+      WindowKind.sinceHeldRecord => _issueDate(heldRecords),
     };
     return DateRange(start, end);
   }
@@ -164,12 +203,16 @@ class RuleWindow {
   /// target month, never a day-of-month-preserving shift — "24 calendar
   /// months" is valid *through the end of* the 24th month regardless of
   /// which day of the month the occurrence fell on (#49).
-  CalendarDate expiryFrom(CalendarDate occurrenceDate) {
+  ///
+  /// Null for [WindowKind.sinceHeldRecord], which nothing drops out of.
+  CalendarDate? expiryFrom(CalendarDate occurrenceDate) {
     return switch (kind) {
       WindowKind.rollingDays => occurrenceDate.addDays(days!),
       WindowKind.calendarMonths => _lastDayOfMonth(
         _shiftMonthOnly(occurrenceDate.year, occurrenceDate.month, months!),
       ),
+      WindowKind.rollingMonths => occurrenceDate.addMonths(months!),
+      WindowKind.sinceHeldRecord => null,
     };
   }
 

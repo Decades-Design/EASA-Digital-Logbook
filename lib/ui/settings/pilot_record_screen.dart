@@ -38,6 +38,24 @@ const _classRatings = {
   _faa: ['ASEL', 'ASES', 'AMEL', 'AMES'],
 };
 
+/// What a LAPL can include, `FCL.105.A(a)`.
+const _laplClasses = {'SEP(land)', 'SEP(sea)', 'TMG'};
+
+/// The ratings that are one of a few fixed names, by what the currency rules
+/// call them. `FCL.800` and `FCL.815` give each of theirs separately.
+const _namedRatings = {
+  (_easa, HeldRatingKind.towingRating): {
+    'Sailplane': 'Sailplane towing',
+    'Banner': 'Banner towing',
+  },
+  (_easa, HeldRatingKind.aerobaticRating): {
+    'Aeroplane': 'In aeroplanes',
+    'TMG': 'In touring motor gliders',
+  },
+  (_easa, HeldRatingKind.mountainRating): {'Wheels': 'Wheels', 'Skis': 'Skis'},
+  (_faa, HeldRatingKind.towingRating): {'Glider': 'Glider towing (§61.69)'},
+};
+
 const _easaInstrumentRatings = {
   'IR': 'Instrument rating (IR)',
   'BIR': 'Basic, single-engine (BIR)',
@@ -45,6 +63,7 @@ const _easaInstrumentRatings = {
 };
 
 const _levelLabels = {
+  LicenceLevel.lapl: 'Light aircraft (LAPL)',
   LicenceLevel.ppl: 'Private (PPL)',
   LicenceLevel.cpl: 'Commercial (CPL)',
   LicenceLevel.mpl: 'Multi-crew (MPL)',
@@ -75,6 +94,7 @@ const _medicalClasses = {
   _easa: [
     MedicalCertificateClass.easaClass1,
     MedicalCertificateClass.easaClass2,
+    MedicalCertificateClass.easaLapl,
   ],
   _faa: [
     MedicalCertificateClass.faaFirstClass,
@@ -86,6 +106,7 @@ const _medicalClasses = {
 const _medicalLabels = {
   MedicalCertificateClass.easaClass1: 'Class 1',
   MedicalCertificateClass.easaClass2: 'Class 2',
+  MedicalCertificateClass.easaLapl: 'LAPL medical',
   MedicalCertificateClass.faaFirstClass: 'First class',
   MedicalCertificateClass.faaSecondClass: 'Second class',
   MedicalCertificateClass.faaThirdClass: 'Third class',
@@ -97,9 +118,18 @@ const _ratingKindLabels = {
   HeldRatingKind.secondInCommandTypeRating: 'Type rating (second in command)',
   HeldRatingKind.instrumentRating: 'Instrument rating',
   HeldRatingKind.nightRating: 'Night rating',
+  HeldRatingKind.towingRating: 'Towing rating',
+  HeldRatingKind.aerobaticRating: 'Aerobatic rating',
+  HeldRatingKind.mountainRating: 'Mountain rating',
   HeldRatingKind.instructorCertificate: 'Instructor certificate',
   HeldRatingKind.languageProficiency: 'Language proficiency',
 };
+
+/// The FAA gives towing as an instructor's endorsement, not a rating.
+String _ratingKindLabel(String authority, HeldRatingKind kind) =>
+    authority == _faa && kind == HeldRatingKind.towingRating
+    ? 'Towing endorsement'
+    : _ratingKindLabels[kind]!;
 
 /// The kinds this screen can add per authority: the ones Totals and Currency
 /// read today. The FAA has no night rating.
@@ -109,6 +139,9 @@ const _addableKinds = {
     HeldRatingKind.typeRating,
     HeldRatingKind.instrumentRating,
     HeldRatingKind.nightRating,
+    HeldRatingKind.towingRating,
+    HeldRatingKind.aerobaticRating,
+    HeldRatingKind.mountainRating,
     HeldRatingKind.languageProficiency,
   ],
   _faa: [
@@ -116,6 +149,7 @@ const _addableKinds = {
     HeldRatingKind.typeRating,
     HeldRatingKind.secondInCommandTypeRating,
     HeldRatingKind.instrumentRating,
+    HeldRatingKind.towingRating,
   ],
 };
 
@@ -331,7 +365,7 @@ class _LicenceCard extends ConsumerWidget {
             _RecordTile(
               title: row.record.designator,
               subtitle:
-                  '${_ratingKindLabels[row.record.kind]}'
+                  '${_ratingKindLabel(id, row.record.kind)}'
                   '${row.record.languageProficiencyLevel == null ? '' : ' level ${row.record.languageProficiencyLevel}'} · '
                   'issued ${context.dateFormat.format(row.record.issueDate)}'
                   '${row.record.expiryDate == null ? '' : ' · expires ${context.dateFormat.format(row.record.expiryDate!)}'}',
@@ -398,6 +432,7 @@ class _LicenceCard extends ConsumerWidget {
       context: context,
       builder: (_) => _RatingDialog(
         authority: licence.jurisdictionId,
+        isLapl: licence.level == LicenceLevel.lapl,
         current: current?.record,
       ),
     );
@@ -700,6 +735,8 @@ class _LicenceDialogState extends State<_LicenceDialog> {
   late String? _authority = widget.current?.jurisdictionId;
   late String? _basedOn = widget.current?.basedOnJurisdictionId;
   late LicenceLevel? _level = widget.current?.level;
+  late CalendarDate? _issued = widget.current?.issueDate;
+  late bool _heldHigher = widget.current?.heldHigherLicence ?? false;
 
   @override
   void dispose() {
@@ -724,18 +761,23 @@ class _LicenceDialogState extends State<_LicenceDialog> {
     // An FAA certificate based on another licence is a private one, §61.75(a).
     final asksLevel =
         authority == _easa || (authority == _faa && _basedOn == null);
+    final lapl = asksLevel && _level == LicenceLevel.lapl;
+    final issued = _issued;
     return _RecordDialog(
       title: current == null
           ? 'Add a licence'
           : 'Edit ${_authorityLabel(current.jurisdictionId)}',
       confirmLabel: current == null ? 'Add' : 'Save',
-      result: authority == null
+      result:
+          authority == null || (lapl && (issued == null || !_happened(issued)))
           ? null
           : Licence(
               jurisdictionId: authority,
               number: number.isEmpty ? null : number,
               basedOnJurisdictionId: _basedOn,
               level: asksLevel ? _level : null,
+              issueDate: lapl ? issued : null,
+              heldHigherLicence: lapl ? _heldHigher : null,
             ),
       children: [
         // Fixed once added: ratings and medicals hang off the authority.
@@ -756,6 +798,22 @@ class _LicenceDialogState extends State<_LicenceDialog> {
             options: _levelLabelsOf(authority!),
             onChanged: (level) => setState(() => _level = level),
           ),
+        if (lapl) ...[
+          DateField(
+            label: 'LAPL issued',
+            latest: localToday(),
+            value: issued,
+            onChanged: (date) => setState(() => _issued = date),
+          ),
+          EntryToggleRow(
+            label: 'I held a PPL, CPL, MPL or ATPL for aeroplanes before',
+            subtitle:
+                'Otherwise passengers have to wait for 10 hours as PIC after '
+                'the LAPL is issued',
+            value: _heldHigher,
+            onChanged: (value) => setState(() => _heldHigher = value),
+          ),
+        ],
         LicenceNumberField(
           controller: _number,
           label: 'Licence number (optional)',
@@ -777,10 +835,18 @@ class _LicenceDialogState extends State<_LicenceDialog> {
 }
 
 class _RatingDialog extends StatefulWidget {
-  const _RatingDialog({required this.authority, this.current});
+  const _RatingDialog({
+    required this.authority,
+    required this.isLapl,
+    this.current,
+  });
 
   /// The licence the rating is held under.
   final String authority;
+
+  /// A LAPL takes fewer classes, which do not expire, and no type or
+  /// instrument rating (`FCL.105.A(a)`, `FCL.700(a)(1)`).
+  final bool isLapl;
 
   /// The rating being edited, or null to add one.
   final HeldRating? current;
@@ -794,6 +860,15 @@ class _RatingDialogState extends State<_RatingDialog> {
   late HeldRatingKind? _kind = widget.current?.kind;
   late String? _classRating = _currentIf(HeldRatingKind.classRating);
   late String? _instrumentRating = _currentIf(HeldRatingKind.instrumentRating);
+
+  /// The one chosen of [_namedRatings], and the kind it was chosen for.
+  late (HeldRatingKind, String)? _named = switch (widget.current) {
+    final rating? when _namedRatings.containsKey((_authority, rating.kind)) => (
+      rating.kind,
+      rating.designator,
+    ),
+    _ => null,
+  };
   late final _type = TextEditingController(
     text:
         _currentIf(HeldRatingKind.typeRating) ??
@@ -837,15 +912,42 @@ class _RatingDialogState extends State<_RatingDialog> {
       _language.text.trim().isEmpty || _languageLevel == null
           ? null
           : _language.text.trim(),
+    HeldRatingKind.towingRating ||
+    HeldRatingKind.aerobaticRating ||
+    HeldRatingKind.mountainRating => _namedDesignator,
     _ => null,
   };
 
-  /// EASA ratings expire, except the night rating and level 6 in a language
-  /// (`FCL.055(c)`), and FAA ones never do
+  Map<String, String> get _namedOptions =>
+      _namedRatings[(_authority, _kind)] ?? const {};
+
+  String? get _namedDesignator {
+    if (_namedOptions.length == 1) return _namedOptions.keys.single;
+    return switch (_named) {
+      (final kind, final name) when kind == _kind => name,
+      _ => null,
+    };
+  }
+
+  static const _neverExpiring = {
+    HeldRatingKind.nightRating,
+    HeldRatingKind.towingRating,
+    HeldRatingKind.aerobaticRating,
+    HeldRatingKind.mountainRating,
+  };
+
+  /// Whether the authority prints a new date on it at each revalidation.
+  bool get _isIssuedOnce =>
+      _neverExpiring.contains(_kind) ||
+      (widget.isLapl && _kind == HeldRatingKind.classRating);
+
+  /// EASA ratings expire, except the additional ratings of Subpart I, the
+  /// classes on a LAPL and level 6 in a language (`FCL.055(c)`), and FAA ones
+  /// never do
   /// (`docs/ratings-and-endorsements.md` §1, §6).
   bool get _needsExpiry =>
       _authority == _easa &&
-      _kind != HeldRatingKind.nightRating &&
+      !_isIssuedOnce &&
       !(_kind == HeldRatingKind.languageProficiency && _languageLevel == 6);
 
   HeldRating? get _result {
@@ -884,7 +986,11 @@ class _RatingDialogState extends State<_RatingDialog> {
           value: _kind,
           options: {
             for (final k in _addableKinds[_authority]!)
-              k: _ratingKindLabels[k]!,
+              if (!widget.isLapl ||
+                  k == _kind ||
+                  (k != HeldRatingKind.typeRating &&
+                      k != HeldRatingKind.instrumentRating))
+                k: _ratingKindLabel(_authority, k),
           },
           onChanged: (kind) => setState(() => _kind = kind),
         ),
@@ -892,8 +998,19 @@ class _RatingDialogState extends State<_RatingDialog> {
           _Choice<String>(
             label: 'Class',
             value: _classRating,
-            options: {for (final c in _classRatings[_authority]!) c: c},
+            options: {
+              for (final c in _classRatings[_authority]!)
+                if (!widget.isLapl || _laplClasses.contains(c)) c: c,
+            },
             onChanged: (value) => setState(() => _classRating = value),
+          ),
+        if (_namedOptions.length > 1)
+          _Choice<String>(
+            label: 'For',
+            value: _namedDesignator,
+            options: _namedOptions,
+            onChanged: (value) =>
+                setState(() => _named = value == null ? null : (_kind!, value)),
           ),
         if (_kind == HeldRatingKind.instrumentRating && _authority == _easa)
           _Choice<String>(
@@ -928,9 +1045,7 @@ class _RatingDialogState extends State<_RatingDialog> {
           ),
         ],
         DateField(
-          label: _kind == HeldRatingKind.nightRating
-              ? 'Issued'
-              : 'Issued or last revalidated',
+          label: _isIssuedOnce ? 'Issued' : 'Issued or last revalidated',
           latest: localToday(),
           value: _issued,
           onChanged: (date) => setState(() => _issued = date),

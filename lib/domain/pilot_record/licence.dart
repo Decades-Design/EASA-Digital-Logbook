@@ -1,5 +1,7 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
 
+import '../model/calendar_date.dart';
+
 part 'licence.freezed.dart';
 
 /// A pilot licence or certificate, identified by the authority that issued it.
@@ -34,9 +36,26 @@ abstract class Licence with _$Licence {
     /// (`§61.3(e)(2)`). Null until entered. Not asked for an FAA certificate
     /// based on another licence, which is always private (`§61.75(a)`).
     LicenceLevel? level,
+
+    /// Asked only for a LAPL, whose holder may carry passengers once they have
+    /// flown 10 hours as PIC "after the issuance of the licence"
+    /// (`FCL.105.A(b)(1)`).
+    CalendarDate? issueDate,
+
+    /// Also only for a LAPL: whether the pilot held a PPL, CPL, MPL or ATPL
+    /// for aeroplanes before it, who needs none of those hours
+    /// (`FCL.105.A(b)(2)`).
+    bool? heldHigherLicence,
   }) = _Licence;
 }
 
-/// The LAPL is left out: its recency and medical rules (`FCL.140.A`,
-/// `MED.A.045(a)(4)`) are not in the app yet, so it could not be judged.
-enum LicenceLevel { ppl, cpl, mpl, atpl }
+enum LicenceLevel {
+  /// EASA's light aircraft pilot licence. Its class privileges never expire
+  /// (`FCL.700(a)(1)`): recent flying takes the place of revalidation
+  /// (`FCL.140.A`).
+  lapl,
+  ppl,
+  cpl,
+  mpl,
+  atpl,
+}

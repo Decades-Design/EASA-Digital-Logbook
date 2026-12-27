@@ -6,6 +6,7 @@ import '../../domain/model/flight.dart' as domain;
 import '../../domain/model/flight_duration.dart';
 import '../../domain/model/instructor_presence.dart' as domain;
 import '../../domain/model/pilot_capacity.dart' as domain;
+import '../../domain/model/special_operations.dart';
 import '../../domain/model/utc_instant.dart';
 import '../database.dart';
 import '../ulid.dart';
@@ -53,6 +54,14 @@ FlightRow flightToRow(
     ifrFlightPlanFiled: flight.ifrFlightPlanFiled,
     recordedNightMinutes: flight.recordedNight?.inMinutes,
     routeSectors: flight.routeSectors,
+    sailplaneTows: flight.special.sailplaneTows,
+    bannerTows: flight.special.bannerTows,
+    simulatedTows: flight.special.simulatedTows,
+    qualifiedTowPilotAboard: flight.special.qualifiedTowPilotAboard,
+    launchMethod: flight.special.launchMethod?.name,
+    mountainLandings: flight.special.mountainLandings,
+    waterTakeoffs: flight.special.waterTakeoffs,
+    waterLandings: flight.special.waterLandings,
     ifrTimeMinutes: flight.ifrTime?.inMinutes,
     actualInstrumentMinutes: flight.actualInstrumentTime.inMinutes,
     simulatedInstrumentMinutes: flight.simulatedInstrumentTime.inMinutes,
@@ -247,6 +256,18 @@ domain.Flight flightFromRow(
         ? null
         : FlightDuration(row.recordedNightMinutes!),
     routeSectors: row.routeSectors,
+    special: SpecialOperations(
+      sailplaneTows: row.sailplaneTows,
+      bannerTows: row.bannerTows,
+      simulatedTows: row.simulatedTows,
+      qualifiedTowPilotAboard: row.qualifiedTowPilotAboard,
+      launchMethod: row.launchMethod == null
+          ? null
+          : LaunchMethod.values.byName(row.launchMethod!),
+      mountainLandings: row.mountainLandings,
+      waterTakeoffs: row.waterTakeoffs,
+      waterLandings: row.waterLandings,
+    ),
     ifrTime: row.ifrTimeMinutes == null
         ? null
         : FlightDuration(row.ifrTimeMinutes!),

@@ -144,19 +144,33 @@ Iterable<_Place> _places(Aircraft aircraft, AircraftMatch level) {
       aircraft.category == AircraftCategory.aeroplane &&
       aircraft.engineType == EngineType.none;
 
+  final surfaces = [
+    for (final surface in [OperatingSurface.land, OperatingSurface.sea])
+      if (aircraft.operatingSurface == surface ||
+          aircraft.operatingSurface == OperatingSurface.amphibian)
+        // An amphibian is in both classes, but the question is about one.
+        aircraft.copyWith(operatingSurface: surface),
+  ];
+
   if (level == AircraftMatch.classOrTypeIfRequired) {
     return [
-      (
-        name: type ?? faaClass(aircraft),
-        reference: aircraft,
-        unplaced: false,
-        unconfirmed:
-            type == null &&
-            (noEngine ||
+      if (type != null)
+        (name: type, reference: aircraft, unplaced: false, unconfirmed: false)
+      else
+        // Only aeroplanes have a class for each surface.
+        for (final MapEntry(key: name, value: reference) in {
+          for (final one in surfaces) faaClasses(one).single: one,
+        }.entries)
+          (
+            name: name,
+            reference: reference,
+            unplaced: false,
+            unconfirmed:
+                noEngine ||
                 // §61.31(a)(2): every turbojet needs a type rating.
                 aircraft.engineType == EngineType.turbojet ||
-                aircraft.engineType == EngineType.turbofan),
-      ),
+                aircraft.engineType == EngineType.turbofan,
+          ),
     ];
   }
 
@@ -174,18 +188,13 @@ Iterable<_Place> _places(Aircraft aircraft, AircraftMatch level) {
     ];
   }
   return [
-    for (final surface in [OperatingSurface.land, OperatingSurface.sea])
-      if (aircraft.operatingSurface == surface ||
-          aircraft.operatingSurface == OperatingSurface.amphibian)
-        (
-          // An amphibian is in both classes, but the question is about one.
-          name: easaClassRatings(
-            aircraft.copyWith(operatingSurface: surface),
-          ).single,
-          reference: aircraft.copyWith(operatingSurface: surface),
-          unplaced: false,
-          unconfirmed: false,
-        ),
+    for (final one in surfaces)
+      (
+        name: easaClassRatings(one).single,
+        reference: one,
+        unplaced: false,
+        unconfirmed: false,
+      ),
   ];
 }
 

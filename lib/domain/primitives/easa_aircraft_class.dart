@@ -13,7 +13,8 @@ bool easaCountsRouteSectors(Aircraft aircraft) =>
 ///
 /// `FCL.010` puts piston, electric and hybrid single-engine aeroplanes in one
 /// SEP class, so the engine is not compared directly. An amphibian belongs to
-/// both the land and the sea class: which one a landing used is not recorded.
+/// both the land and the sea class. Which one a flight used is for the flight to
+/// say, see `SpecialOperations.waterLandings`.
 Set<String> easaClassRatings(Aircraft aircraft) {
   if (aircraft.typeRatingDesignator != null) return const {};
   if (aircraft.category == AircraftCategory.touringMotorGlider) {

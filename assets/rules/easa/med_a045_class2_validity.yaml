@@ -15,6 +15,8 @@ applies_to:
     - medical_certificate.easaClass2
     # So that a missing medical shows, not only an expired one.
     - licence.eu.easa.part-fcl.ppl
+  # A LAPL has rules of its own.
+  unless_held_records: [licence.eu.easa.part-fcl.lapl]
 requirement:
   kind: held_record_currently_valid
   held_record_kind: medical_certificate.easaClass2
