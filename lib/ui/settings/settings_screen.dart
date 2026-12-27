@@ -27,6 +27,7 @@ import '../providers/pilot_profile_providers.dart';
 import '../providers/repository_providers.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
+import 'backup_screen.dart';
 import 'pilot_record_screen.dart';
 import 'starting_totals_screen.dart';
 import '../widgets/date_format.dart';
@@ -207,12 +208,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         'PDF, all dates or a range, locks what it exports',
                     onTap: () => open(const Amc1Fcl050ExportScreen()),
                   ),
-                  // `exportDatabaseBackup`/`isBackupOverdue`
-                  // (lib/data/database_backup.dart) are real and tested, but
-                  // nothing calls them from the UI yet.
-                  const _Row(
-                    title: 'Backup & encryption',
-                    subtitle: 'Not available in the app yet',
+                  _Row(
+                    title: 'Back up and restore',
+                    subtitle: lastBackupLabel(
+                      context,
+                      ref.watch(backupTimesProvider).saved,
+                    ),
+                    onTap: () => open(const BackupScreen()),
                   ),
                   // #60: history is reached per flight, from a committed
                   // flight's detail screen. There is no "every flight's

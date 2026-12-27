@@ -1,10 +1,10 @@
 import 'dart:io';
 
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../../data/crash_recovery_snapshot.dart';
 import '../../data/database_backup.dart';
+import '../io/backup_files.dart';
 
 /// #90 AC5: shown instead of the normal app when startup finds the database
 /// corrupt (`RootApp` in `lib/main.dart`). Offers the automatic local
@@ -73,7 +73,9 @@ class _DatabaseRecoveryScreenState extends State<DatabaseRecoveryScreen> {
       _error = null;
     });
     try {
-      await restoreDatabaseBackup(backupFile, widget.dbFile);
+      final staged = await stageBackup(backupFile, widget.appSupportDirectory);
+      await restoreDatabaseBackup(staged.file, widget.dbFile);
+      await staged.file.delete();
       await widget.onRestored();
       // A successful restore leading to a healthy reopen navigates away
       // from this screen entirely (RootApp swaps it for the real app) --
@@ -87,6 +89,13 @@ class _DatabaseRecoveryScreenState extends State<DatabaseRecoveryScreen> {
               'different backup.';
         });
       }
+    } on BackupRejected catch (rejected) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error = rejected.message;
+        });
+      }
     } catch (error) {
       if (mounted) {
         setState(() {
@@ -98,14 +107,9 @@ class _DatabaseRecoveryScreenState extends State<DatabaseRecoveryScreen> {
   }
 
   Future<void> _pickAndRestore() async {
-    final picked = await FilePicker.pickFile(
-      dialogTitle: 'Choose a logbook backup file',
-      type: FileType.custom,
-      allowedExtensions: ['sqlite'],
-    );
-    final path = picked?.path;
-    if (path == null) return; // pilot cancelled the picker.
-    await _restoreFrom(File(path), 'the backup file you chose');
+    final file = await pickBackupFile();
+    if (file == null) return; // pilot cancelled the picker.
+    await _restoreFrom(file, 'the backup file you chose');
   }
 
   @override

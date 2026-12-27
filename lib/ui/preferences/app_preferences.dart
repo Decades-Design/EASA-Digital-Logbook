@@ -162,3 +162,45 @@ final dismissedIncompleteProvider =
     NotifierProvider.family<DismissedIncompleteNotifier, Set<String>, String>(
       DismissedIncompleteNotifier.new,
     );
+
+const _lastBackupKey = 'backup.last_saved';
+const _backupReminderDismissedKey = 'backup.reminder_dismissed';
+
+/// When this device last saved a backup, and when its reminder was last
+/// closed. Kept out of the database, or a restored logbook would claim the
+/// backup times of the device it came from.
+class BackupTimesNotifier
+    extends Notifier<({DateTime? saved, DateTime? dismissed})> {
+  @override
+  ({DateTime? saved, DateTime? dismissed}) build() => (
+    saved: _read(_lastBackupKey),
+    dismissed: _read(_backupReminderDismissedKey),
+  );
+
+  DateTime? _read(String key) {
+    final at = ref.watch(sharedPreferencesProvider).getInt(key);
+    return at == null
+        ? null
+        : DateTime.fromMillisecondsSinceEpoch(at, isUtc: true);
+  }
+
+  void markSaved(DateTime at) {
+    state = (saved: at, dismissed: state.dismissed);
+    _write(_lastBackupKey, at);
+  }
+
+  void dismissReminder(DateTime at) {
+    state = (saved: state.saved, dismissed: at);
+    _write(_backupReminderDismissedKey, at);
+  }
+
+  void _write(String key, DateTime at) => ref
+      .read(sharedPreferencesProvider)
+      .setInt(key, at.millisecondsSinceEpoch);
+}
+
+final backupTimesProvider =
+    NotifierProvider<
+      BackupTimesNotifier,
+      ({DateTime? saved, DateTime? dismissed})
+    >(BackupTimesNotifier.new);

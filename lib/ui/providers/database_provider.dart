@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/database.dart';
@@ -33,4 +35,21 @@ final databaseProvider = Provider<AppDatabase>((ref) {
     'lib/data/app_database_bootstrap.dart), and a test must override it '
     'with an in-memory one.',
   );
+});
+
+/// The app's own folder, where the logbook is. No default, for the reason
+/// given at [databaseProvider].
+final appSupportDirectoryProvider = Provider<Directory>((ref) {
+  throw UnimplementedError('main() must override appSupportDirectoryProvider');
+});
+
+/// Replaces the open logbook with [staged], a file from `stageBackup`, and
+/// restarts the app on it, showing [message]. Throws, changing nothing, when
+/// the current logbook could not be kept first.
+typedef RestoreLogbook =
+    Future<void> Function(File staged, {required String message});
+
+/// `RootApp`'s, because the database can only be swapped by what opened it.
+final restoreLogbookProvider = Provider<RestoreLogbook>((ref) {
+  throw UnimplementedError('main() must override restoreLogbookProvider');
 });
