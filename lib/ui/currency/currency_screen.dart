@@ -131,6 +131,47 @@ class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
 
     _flights = [...flightsAsync.requireValue]
       ..sort((a, b) => b.flight.offBlocks.compareTo(a.flight.offBlocks));
+
+    final titleRow = TabHeader(
+      title: 'Currency',
+      trailing: Text.rich(
+        TextSpan(
+          children: [
+            const TextSpan(text: 'as at '),
+            TextSpan(
+              text: context.dateFormat.format(_today),
+              style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
+            ),
+          ],
+        ),
+        style: AppMonoText.value(context.inkTiers.muted, size: 12),
+      ),
+    );
+
+    // Before anything is evaluated: with no flights there is no aircraft to ask
+    // the passenger rules about, and the engine refuses to guess one.
+    if (_flights.isEmpty) {
+      return Scaffold(
+        body: Column(
+          children: [
+            titleRow,
+            const IncompleteFlightsNotice(
+              consequence: 'Not counted towards currency.',
+            ),
+            const Expanded(
+              child: EmptyStateMessage(
+                icon: Icons.verified_outlined,
+                headline: 'No flights logged yet',
+                caption:
+                    'Currency requirements will appear here once you log your '
+                    'first flight.',
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
     // Reversed, so where records of one aircraft differ the newest wins.
     final aircraftFlown = {
       for (final record in _flights.reversed)
@@ -177,44 +218,6 @@ class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
             .indexOf(a.jurisdictionId)
             .compareTo(order.indexOf(b.jurisdictionId)),
       );
-
-    final titleRow = TabHeader(
-      title: 'Currency',
-      trailing: Text.rich(
-        TextSpan(
-          children: [
-            const TextSpan(text: 'as at '),
-            TextSpan(
-              text: context.dateFormat.format(_today),
-              style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
-            ),
-          ],
-        ),
-        style: AppMonoText.value(context.inkTiers.muted, size: 12),
-      ),
-    );
-
-    if (_flights.isEmpty) {
-      return Scaffold(
-        body: Column(
-          children: [
-            titleRow,
-            const IncompleteFlightsNotice(
-              consequence: 'Not counted towards currency.',
-            ),
-            const Expanded(
-              child: EmptyStateMessage(
-                icon: Icons.verified_outlined,
-                headline: 'No flights logged yet',
-                caption:
-                    'Currency requirements will appear here once you log your '
-                    'first flight.',
-              ),
-            ),
-          ],
-        ),
-      );
-    }
 
     return Scaffold(
       body: Column(
