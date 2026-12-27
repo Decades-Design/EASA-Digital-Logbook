@@ -14,6 +14,18 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart' as sqlite3;
 
+/// The `medical_certificates` table's shape from v2, which created it, through
+/// v11. Every seed from v2 on needs it: the v12 step alters it.
+const String _createMedicalCertificatesTableV2ThroughV11 = '''
+  CREATE TABLE medical_certificates (
+    id TEXT NOT NULL,
+    certificate_class TEXT NOT NULL,
+    jurisdiction_id TEXT NOT NULL,
+    issue_date TEXT NOT NULL,
+    PRIMARY KEY (id)
+  )
+''';
+
 /// The `flights` table's shape from v1 through v3 -- unchanged by #51/#52,
 /// only altered by #121 (v4). Column names mirror
 /// `lib/data/tables/flight_tables.dart`'s drift-generated snake_case
@@ -226,6 +238,7 @@ void _seedV2Database(String path) {
     // later addColumn that applies regardless of starting version).
     db.execute(_createFlightsTableV1ThroughV3);
     db.execute(_createAircraftTableV1ThroughV6);
+    db.execute(_createMedicalCertificatesTableV2ThroughV11);
     db.execute('PRAGMA user_version = 2');
   } finally {
     db.close();
@@ -325,6 +338,7 @@ void _seedV3Database(String path) {
         0,
       ],
     );
+    db.execute(_createMedicalCertificatesTableV2ThroughV11);
     db.execute('PRAGMA user_version = 3');
   } finally {
     db.close();
@@ -357,6 +371,7 @@ void _seedV5Database(String path) {
     );
     db.execute(_createAircraftTableV1ThroughV6);
     db.execute(_createFlightsTableV4ThroughV6);
+    db.execute(_createMedicalCertificatesTableV2ThroughV11);
     db.execute('PRAGMA user_version = 5');
   } finally {
     db.close();
@@ -403,6 +418,7 @@ void _seedV6Database(String path) {
       ],
     );
     db.execute(_createFlightsTableV4ThroughV6);
+    db.execute(_createMedicalCertificatesTableV2ThroughV11);
     db.execute('PRAGMA user_version = 6');
   } finally {
     db.close();
@@ -541,6 +557,13 @@ void _seedV9Database(String path) {
         0,
         5000,
       ],
+    );
+    db.execute(_createMedicalCertificatesTableV2ThroughV11);
+    db.execute(
+      'INSERT INTO medical_certificates '
+      '(id, certificate_class, jurisdiction_id, issue_date) '
+      'VALUES (?, ?, ?, ?)',
+      ['medical-1', 'easaClass1', 'eu.easa.part-fcl', '2024-01-15'],
     );
     db.execute('PRAGMA user_version = 9');
   } finally {
@@ -710,9 +733,25 @@ void main() {
     // v11's own step runs on the same upgrade.
     expect(await db.select(db.incompleteFlightsTable).get(), isEmpty);
 
+    // So does v12's, which asks for facts nobody recorded at the time.
+    expect(flightRows.single.ifrTimeMinutes, isNull);
+    expect(flightRows.single.assessmentResult, isNull);
+    expect(flightRows.single.assessedRating, isNull);
+    expect(flightRows.single.capacityExaminerInPilotSeat, isNull);
+    expect(flightRows.single.capacityStudentPilot, isNull);
+
     final pilotProfiles = PilotProfileRepository(db);
     final profile = await pilotProfiles.find();
     expect(profile?.holderName, isNull);
     expect(profile?.primaryLicenceNumber, isNull);
+
+    expect(
+      await MedicalCertificateRepository(db).find('medical-1'),
+      const MedicalCertificate(
+        certificateClass: MedicalCertificateClass.easaClass1,
+        jurisdictionId: 'eu.easa.part-fcl',
+        issueDate: CalendarDate(2024, 1, 15),
+      ),
+    );
   });
 }

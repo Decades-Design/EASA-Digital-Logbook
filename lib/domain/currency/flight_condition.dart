@@ -1,5 +1,7 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
 
+import '../model/aircraft.dart';
+
 part 'flight_condition.freezed.dart';
 
 /// A filter on which flights contribute toward a [Requirement] — #40's
@@ -22,6 +24,8 @@ abstract class FlightCondition with _$FlightCondition {
     LandingType? landingType,
     AircraftMatch? aircraftMatch,
     CapacityRequirement? capacity,
+    @Default(<String>{}) Set<String> aircraftClasses,
+    @Default(<AircraftCategory>{}) Set<AircraftCategory> aircraftCategories,
   }) = _FlightCondition;
 
   factory FlightCondition.dayNight(DayNight value) =>
@@ -41,6 +45,30 @@ abstract class FlightCondition with _$FlightCondition {
   /// this condition is a pure presence gate.
   factory FlightCondition.instructorAboard() =>
       const FlightCondition(kind: ConditionKind.instructorAboard);
+
+  /// Flown in one of these Part-FCL classes, e.g. `SEP(land)` — named
+  /// outright rather than compared with a reference aircraft, because
+  /// `FCL.740.A(b)(2)` and (b)(4) combine two specific classes.
+  factory FlightCondition.aircraftClass(Set<String> values) => FlightCondition(
+    kind: ConditionKind.aircraftClass,
+    aircraftClasses: values,
+  );
+
+  factory FlightCondition.aircraftCategory(Set<AircraftCategory> values) =>
+      FlightCondition(
+        kind: ConditionKind.aircraftCategory,
+        aircraftCategories: values,
+      );
+
+  /// Instruction from a flight or class rating instructor, signed for.
+  /// Narrower than [FlightCondition.instructorAboard]: an instructor riding
+  /// along gives no training.
+  factory FlightCondition.signedInstruction() =>
+      const FlightCondition(kind: ConditionKind.signedInstruction);
+
+  /// The flight's skill test, check or assessment was passed.
+  factory FlightCondition.assessmentPassed() =>
+      const FlightCondition(kind: ConditionKind.assessmentPassed);
 }
 
 enum ConditionKind {
@@ -49,6 +77,10 @@ enum ConditionKind {
   aircraftMatch,
   capacity,
   instructorAboard,
+  aircraftClass,
+  aircraftCategory,
+  signedInstruction,
+  assessmentPassed,
 }
 
 /// A raw fact on `PilotCapacity` a [FlightCondition.capacity] condition can
@@ -66,8 +98,10 @@ enum LandingType { fullStop, touchAndGo }
 ///
 /// `sameType` compares [Aircraft.typeRatingDesignator] when the reference
 /// aircraft has one, else [Aircraft.icaoTypeDesignator]; `sameClass`
-/// compares engine type, engine count and operating surface — the same
-/// tuple that determines an EASA class rating (SEP(land), MEP(sea), ...).
+/// compares Part-FCL class ratings (`easaClassRatings`: SEP(land),
+/// MEP(sea), ...). `sameTypeOrClass` uses the class where the reference
+/// aircraft has one and the type where it does not -- never either: a C172
+/// on floats shares its ICAO designator with a landplane but not its class.
 ///
 /// [classOrTypeIfRequired] is `§61.57(a)`'s own wording: "the same category
 /// and class of aircraft (if a class rating is required) and, if the

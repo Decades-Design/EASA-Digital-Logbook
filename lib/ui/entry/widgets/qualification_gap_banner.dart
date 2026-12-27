@@ -6,6 +6,7 @@ import '../../../domain/model/calendar_date.dart';
 import '../../../domain/model/utc_instant.dart';
 import '../../../domain/pilot_record/qualification_gap.dart';
 import '../../aircraft/aircraft_qualification_display.dart';
+import '../../providers/flight_records_providers.dart';
 import '../../providers/pilot_profile_providers.dart';
 import '../../widgets/neu.dart';
 
@@ -39,6 +40,17 @@ class QualificationGapBanner extends ConsumerWidget {
     final heldRatings = ratingsAsync.requireValue;
     final heldQualifications = qualificationsAsync.requireValue;
 
+    final flown = ref
+        .watch(allFlightRecordsProvider)
+        .value
+        ?.map(
+          (record) => (
+            aircraft: record.aircraft,
+            date: CalendarDate.fromUtcInstant(record.flight.offBlocks),
+          ),
+        )
+        .toList();
+
     final heldJurisdictionIds = {for (final r in heldRatings) r.jurisdictionId};
     if (heldJurisdictionIds.isEmpty) return const SizedBox.shrink();
 
@@ -53,6 +65,7 @@ class QualificationGapBanner extends ConsumerWidget {
         jurisdictionId: jurisdictionId,
         heldAircraftQualifications: heldQualifications,
         heldRatings: heldRatings,
+        flown: flown,
         asOf: today,
       );
       // Cleared under this licence — the pilot can legally fly it on this
@@ -70,7 +83,7 @@ class QualificationGapBanner extends ConsumerWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(18, 0, 18, 10),
       child: NeuNote(
-        'This aircraft needs a qualification you have no record of '
+        'This aircraft needs a qualification you have no current record of '
         'holding — ${lines.join('; ')}. Logging it anyway is fine if '
         "you're flying under a different licence, a permit, or an "
         'exemption this app doesn\'t model.',
@@ -80,7 +93,8 @@ class QualificationGapBanner extends ConsumerWidget {
 
   String _gapLabel(QualificationGap gap) => switch (gap.kind) {
     QualificationGapKind.aircraftQualification =>
-      qualificationInfo[gap.aircraftQualification]!.label,
+      '${qualificationInfo[gap.aircraftQualification]!.label}'
+          '${gap.lapsed ? ' (lapsed: not flown for 2 years)' : ''}',
     QualificationGapKind.typeRating =>
       '${gap.typeRatingDesignator} type rating',
   };

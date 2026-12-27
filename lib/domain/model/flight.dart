@@ -129,6 +129,16 @@ abstract class Flight with _$Flight {
     /// instrument time; conflating the two loses that.
     required bool ifrFlightPlanFiled,
 
+    /// How much of the flight was operated under IFR, as the pilot recorded
+    /// it. `FCL.010` counts only the time "during which the aircraft is being
+    /// operated under the Instrument Flight Rules", so a flight that was part
+    /// VFR has less than its block time here, whatever plan was filed.
+    ///
+    /// Null when nobody recorded it, which is not the same as zero: nobody
+    /// can reconstruct later where the IFR part began, so a filed plan with
+    /// no figure is reported as unknown and never filled in with block time.
+    FlightDuration? ifrTime,
+
     /// Time solely by reference to instruments in actual conditions.
     /// `§61.51(g)(1)`. Zero, not null, when none — this is a duration that
     /// happened or did not, unlike a fact nobody asked about.
@@ -192,6 +202,16 @@ abstract class Flight with _$Flight {
     /// flight has one examiner, not one per event it happens to satisfy.
     @Default(<AlternativeComplianceEvent>{})
     Set<AlternativeComplianceEvent> alternativeComplianceEvents,
+
+    /// How the test or check in [alternativeComplianceEvents] ended; null
+    /// when the flight was not one, or the result was not recorded.
+    /// `AMC1 FCL.050(b)(1)(ii)` allows PIC time only for a "successfully
+    /// completed" one, and `FCL.740.A` needs it passed.
+    AssessmentResult? assessmentResult,
+
+    /// The class or type rating the test or check was for, as the pilot wrote
+    /// it. `AMC1 FCL.050(i)(10)(ii)` wants the details of every one.
+    String? assessedRating,
 
     /// `§61.51(j)`: which of the four categories of aircraft qualify for
     /// FAA-loggable flight time by registry and airworthiness basis. Null
@@ -335,8 +355,26 @@ enum AlternativeComplianceEvent {
   /// alternative to [faaFlightReview] under `§61.56(a)`.
   faaInstrumentProficiencyCheck,
 
-  /// `FCL.740.A`: a class-rating proficiency check, the alternative to the
-  /// hours/landings/training-flight revalidation route for SEP, MEP and
-  /// TMG class ratings.
+  /// `FCL.740.A`: a class or type rating proficiency check. The alternative
+  /// to the hours route for SEP and TMG, and the only route for the rest.
   easaClassRatingProficiencyCheck,
+
+  /// `FCL.625.A`: an instrument rating proficiency check. Kept apart from
+  /// [easaClassRatingProficiencyCheck] because it revalidates no class rating.
+  easaInstrumentProficiencyCheck,
+
+  /// An Appendix 9 skill test. A pass exempts the pilot from the
+  /// `FCL.740.A(b)(1)(ii)(C)` refresher training.
+  easaSkillTest,
+
+  /// An instructor or examiner assessment of competence (`FCL.935`,
+  /// `FCL.1020`). Exempts from the refresher in the same way.
+  easaAssessmentOfCompetence,
+
+  /// `FCL.740.A(b)(1)(ii)(C)`: refresher training flown for an SEP or TMG
+  /// revalidation, which `AMC1 FCL.050(i)(10)(iv)` wants signed for.
+  easaRefresherTraining,
 }
+
+/// How a skill test, proficiency check or assessment of competence ended.
+enum AssessmentResult { passed, partiallyPassed, failed }

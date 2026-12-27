@@ -12,6 +12,7 @@ import '../../domain/model/flight_times.dart';
 import '../../domain/model/utc_instant.dart';
 import '../widgets/date_format.dart';
 import '../widgets/duration_text.dart';
+import 'entry_form_types.dart';
 
 class FlightFieldChange {
   const FlightFieldChange(this.label, this.before, this.after);
@@ -68,6 +69,37 @@ List<FlightFieldChange> diffFlightsForDisplay(
     _yesNo(after.capacity.picusClaimed),
   );
   add(
+    'Acting as instructor',
+    _yesNo(before.capacity.actingAsInstructor),
+    _yesNo(after.capacity.actingAsInstructor),
+  );
+  add(
+    'Acting as examiner',
+    _yesNo(before.capacity.actingAsExaminer),
+    _yesNo(after.capacity.actingAsExaminer),
+  );
+  add(
+    "Examiner in a pilot's seat",
+    _yesNoUnknown(before.capacity.examinerInPilotSeat),
+    _yesNoUnknown(after.capacity.examinerInPilotSeat),
+  );
+  add(
+    'Flying as a student',
+    _yesNoUnknown(before.capacity.studentPilot),
+    _yesNoUnknown(after.capacity.studentPilot),
+  );
+  add('Purpose', _purposes(before), _purposes(after));
+  add(
+    'Result',
+    before.assessmentResult?.name ?? '—',
+    after.assessmentResult?.name ?? '—',
+  );
+  add(
+    'Rating tested',
+    before.assessedRating ?? '—',
+    after.assessedRating ?? '—',
+  );
+  add(
     'Instructor aboard',
     before.capacity.instructor?.name ?? '—',
     after.capacity.instructor?.name ?? '—',
@@ -96,6 +128,21 @@ List<FlightFieldChange> diffFlightsForDisplay(
         '${before.landings.nightFullStop + before.landings.nightTouchAndGo}',
     '${after.landings.dayFullStop + after.landings.dayTouchAndGo}/'
         '${after.landings.nightFullStop + after.landings.nightTouchAndGo}',
+  );
+  add(
+    'Touch-and-go landings (day/night)',
+    '${before.landings.dayTouchAndGo}/${before.landings.nightTouchAndGo}',
+    '${after.landings.dayTouchAndGo}/${after.landings.nightTouchAndGo}',
+  );
+  add(
+    'Pre-planned navigation',
+    _yesNo(before.prePlannedNavigation),
+    _yesNo(after.prePlannedNavigation),
+  );
+  add(
+    'IFR time',
+    before.ifrTime?.toHoursMinutes() ?? '—',
+    after.ifrTime?.toHoursMinutes() ?? '—',
   );
   add(
     'IFR flight plan filed',
@@ -132,6 +179,13 @@ List<FlightFieldChange> diffFlightsForDisplay(
 }
 
 String _yesNo(bool value) => value ? 'Yes' : 'No';
+
+String _yesNoUnknown(bool? value) => value == null ? '—' : _yesNo(value);
+
+String _purposes(Flight flight) {
+  final names = purposesOfEvents(flight.alternativeComplianceEvents);
+  return names.isEmpty ? '—' : names.join(', ');
+}
 
 String _countersignature(Countersignature? c) => switch (c?.status) {
   null => '—',

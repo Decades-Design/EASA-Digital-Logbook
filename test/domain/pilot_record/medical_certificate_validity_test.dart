@@ -16,7 +16,7 @@ void main() {
       final record = medicalCertificateHeldRecord(certificate, dateOfBirth);
 
       expect(record.validFrom, CalendarDate(2024, 1, 15));
-      expect(record.validUntil, CalendarDate(2029, 1, 31));
+      expect(record.validUntil, CalendarDate(2029, 1, 15));
     });
 
     test(
@@ -35,7 +35,7 @@ void main() {
 
         final record = medicalCertificateHeldRecord(certificate, dateOfBirth);
 
-        // Nominal 60-month validity would run to 2029-01-31, well past the
+        // Nominal 60-month validity would run to 2029-01-15, well past the
         // holder's 42nd birthday (2027-03-10) -- the cap wins.
         expect(record.validUntil, CalendarDate(2027, 3, 10));
       },
@@ -51,7 +51,7 @@ void main() {
 
       final record = medicalCertificateHeldRecord(certificate, dateOfBirth);
 
-      expect(record.validUntil, CalendarDate(2026, 6, 30));
+      expect(record.validUntil, CalendarDate(2026, 6, 1));
     });
 
     test(
@@ -66,7 +66,7 @@ void main() {
 
         final record = medicalCertificateHeldRecord(certificate, dateOfBirth);
 
-        // Nominal 24 months would run to 2026-06-30, past the 51st birthday
+        // Nominal 24 months would run to 2026-06-01, past the 51st birthday
         // (2026-04-20).
         expect(record.validUntil, CalendarDate(2026, 4, 20));
       },
@@ -82,7 +82,7 @@ void main() {
 
       final record = medicalCertificateHeldRecord(certificate, dateOfBirth);
 
-      expect(record.validUntil, CalendarDate(2025, 6, 30));
+      expect(record.validUntil, CalendarDate(2025, 6, 1));
     });
 
     test('a leap-day birthday caps on Feb 28 in a non-leap target year', () {
@@ -100,18 +100,101 @@ void main() {
     });
   });
 
-  group('EASA Class 1 (flat, single-pilot commercial reduction deferred)', () {
-    test('12 months regardless of age', () {
-      final certificate = MedicalCertificate(
+  group('EASA Class 1 (MED.A.045(a)(1) and (2))', () {
+    CalendarDate? validUntil({
+      required CalendarDate born,
+      required CalendarDate examined,
+      CalendarDate? previousExpiry,
+      bool singlePilotCommercial = false,
+    }) => medicalCertificateHeldRecord(
+      MedicalCertificate(
         certificateClass: MedicalCertificateClass.easaClass1,
         jurisdictionId: 'eu.easa.part-fcl',
-        issueDate: CalendarDate(2024, 1, 15),
+        issueDate: examined,
+        previousExpiryDate: previousExpiry,
+        singlePilotCommercialPassengers: singlePilotCommercial,
+      ),
+      born,
+    ).validUntil;
+
+    const examined = CalendarDate(2024, 1, 15);
+
+    test('12 months to the day under 60, 6 months from 60', () {
+      expect(
+        validUntil(born: const CalendarDate(1980, 1, 1), examined: examined),
+        const CalendarDate(2025, 1, 15),
       );
-      final dateOfBirth = CalendarDate(1960, 1, 1); // 64 at issue
+      expect(
+        validUntil(born: const CalendarDate(1960, 1, 1), examined: examined),
+        const CalendarDate(2024, 7, 15),
+      );
+    });
 
-      final record = medicalCertificateHeldRecord(certificate, dateOfBirth);
+    test('single-pilot commercial passenger flying halves it from 40', () {
+      for (final (year, expected) in const [
+        (1980, CalendarDate(2024, 7, 15)),
+        (1990, CalendarDate(2025, 1, 15)),
+      ]) {
+        expect(
+          validUntil(
+            born: CalendarDate(year, 1, 1),
+            examined: examined,
+            singlePilotCommercial: true,
+          ),
+          expected,
+          reason: 'born $year',
+        );
+      }
+    });
 
-      expect(record.validUntil, CalendarDate(2025, 1, 31));
+    test('turning 60 partway through ends the 12 months early, never before '
+        'the 6', () {
+      expect(
+        validUntil(born: const CalendarDate(1964, 10, 1), examined: examined),
+        const CalendarDate(2024, 9, 30),
+      );
+      expect(
+        validUntil(born: const CalendarDate(1964, 3, 1), examined: examined),
+        const CalendarDate(2024, 7, 15),
+      );
+    });
+
+    test('an examination in the last 45 days runs on from the old expiry', () {
+      for (final (previous, expected) in const [
+        // Exactly 45 days, then 46.
+        (CalendarDate(2024, 2, 29), CalendarDate(2025, 2, 28)),
+        (CalendarDate(2024, 3, 1), CalendarDate(2025, 1, 15)),
+        // Already expired: a renewal.
+        (CalendarDate(2024, 1, 14), CalendarDate(2025, 1, 15)),
+      ]) {
+        expect(
+          validUntil(
+            born: const CalendarDate(1980, 1, 1),
+            examined: examined,
+            previousExpiry: previous,
+          ),
+          expected,
+          reason: '$previous',
+        );
+      }
+    });
+
+    test('also counts as a Class 2, which outlasts it', () {
+      final records = medicalCertificateHeldRecords(
+        const MedicalCertificate(
+          certificateClass: MedicalCertificateClass.easaClass1,
+          jurisdictionId: 'eu.easa.part-fcl',
+          issueDate: examined,
+        ),
+        const CalendarDate(1990, 1, 1),
+      );
+      expect(
+        {for (final r in records) r.kind: r.validUntil},
+        const {
+          'medical_certificate.easaClass1': CalendarDate(2025, 1, 15),
+          'medical_certificate.easaClass2': CalendarDate(2029, 1, 15),
+        },
+      );
     });
   });
 

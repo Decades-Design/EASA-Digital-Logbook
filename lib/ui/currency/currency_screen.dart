@@ -143,7 +143,7 @@ class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
       for (final rating in ratings) heldRatingHeldRecord(rating),
       if (profile != null)
         for (final medical in medicals)
-          medicalCertificateHeldRecord(medical, profile.dateOfBirth),
+          ...medicalCertificateHeldRecords(medical, profile.dateOfBirth),
     ];
     final dashboard = buildCurrencyDashboard(
       licences: currencyLicences(

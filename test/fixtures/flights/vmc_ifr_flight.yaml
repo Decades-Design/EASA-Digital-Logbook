@@ -43,6 +43,7 @@ landings:
   day_full_stop: 1
 
 ifr_flight_plan_filed: true
+ifr_minutes: 90
 actual_instrument_minutes: 0
 simulated_instrument_minutes: 0
 

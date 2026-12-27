@@ -115,7 +115,7 @@ void main() {
 
         expect(
           heldRatingHeldRecord(held).validUntil,
-          CalendarDate(2030, 1, 31),
+          CalendarDate(2030, 1, 15),
         );
       });
 
@@ -130,7 +130,7 @@ void main() {
 
         expect(
           heldRatingHeldRecord(held).validUntil,
-          CalendarDate(2028, 1, 31),
+          CalendarDate(2028, 1, 15),
         );
       });
     });

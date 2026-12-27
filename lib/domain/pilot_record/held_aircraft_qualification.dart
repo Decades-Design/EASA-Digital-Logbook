@@ -13,9 +13,11 @@ part 'held_aircraft_qualification.freezed.dart';
 /// required one compare directly with no name-mapping layer between them
 /// (#52's own acceptance criterion, and #105's whole premise).
 ///
-/// **No expiry field, on either authority.** EASA differences training and
-/// FAA `§61.31` endorsements are *both* non-expiring
-/// (`docs/ratings-and-endorsements.md` §1, §3) — unlike [HeldRating], which
+/// **No expiry field, on either authority.** Neither EASA differences
+/// training nor an FAA `§61.31` endorsement carries an expiry date. EASA
+/// privileges in a variant can still lapse through not flying it for two
+/// years (`FCL.710(d)`), which follows from the flights and is worked out in
+/// `qualification_gap.dart` — unlike [HeldRating], which
 /// genuinely needs one on the EASA side. Forcing a nullable field that is
 /// always null for every value this type can hold would be the kind of
 /// field a reader has to double-check is never populated; leaving it off

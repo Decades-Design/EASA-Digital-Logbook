@@ -17,6 +17,7 @@ class CounterStepper extends StatelessWidget {
     required this.onChanged,
     required this.label,
     this.minimum = 0,
+    this.maximum,
   });
 
   /// Shown above the counter.
@@ -24,6 +25,7 @@ class CounterStepper extends StatelessWidget {
   final int value;
   final ValueChanged<int> onChanged;
   final int minimum;
+  final int? maximum;
 
   /// What this stepper counts, lowercase and without "count" — e.g. "day
   /// take-offs", "holding procedures". #66: read into each button's own
@@ -74,7 +76,9 @@ class CounterStepper extends StatelessWidget {
                 outlined: true,
                 tooltip: 'Increase $label',
                 color: theme.colorScheme.primary,
-                onPressed: () => onChanged(value + 1),
+                onPressed: maximum == null || value < maximum!
+                    ? () => onChanged(value + 1)
+                    : null,
               ),
             ],
           ),

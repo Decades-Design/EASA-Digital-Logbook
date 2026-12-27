@@ -23,6 +23,7 @@ PilotCapacity _capacity() => const PilotCapacity(
 
 Flight _flight({
   required bool ifrFlightPlanFiled,
+  FlightDuration? ifrTime,
   FlightDuration actualInstrumentTime = FlightDuration.zero,
   FlightDuration simulatedInstrumentTime = FlightDuration.zero,
 }) => Flight(
@@ -36,6 +37,7 @@ Flight _flight({
   takeoffs: const CircuitCounts(dayFullStop: 1),
   landings: const CircuitCounts(dayFullStop: 1),
   ifrFlightPlanFiled: ifrFlightPlanFiled,
+  ifrTime: ifrTime,
   actualInstrumentTime: actualInstrumentTime,
   simulatedInstrumentTime: simulatedInstrumentTime,
   approaches: const [],
@@ -46,14 +48,42 @@ Flight _flight({
 
 void main() {
   group('easaInstrumentTime', () {
-    test('an IFR flight plan filed credits the whole block as IFR time', () {
+    test('credits the time flown under IFR, not the whole block', () {
+      final result = easaInstrumentTime(
+        _flight(ifrFlightPlanFiled: true, ifrTime: const FlightDuration(40)),
+        _block,
+      );
+
+      expect(result['ifr']?.value, const FlightDuration(40));
+      expect(result['ifr']?.creditable, isTrue);
+    });
+
+    test('a plan filed with no IFR time recorded is unknown, not zero', () {
       final result = easaInstrumentTime(
         _flight(ifrFlightPlanFiled: true),
         _block,
       );
 
-      expect(result['ifr']?.value, _block);
+      expect(result['ifr']?.creditable, isFalse);
+    });
+
+    test('a recorded zero is zero, even with a plan filed', () {
+      final result = easaInstrumentTime(
+        _flight(ifrFlightPlanFiled: true, ifrTime: FlightDuration.zero),
+        _block,
+      );
+
+      expect(result['ifr']?.value, FlightDuration.zero);
       expect(result['ifr']?.creditable, isTrue);
+    });
+
+    test('more IFR time than the flight lasted is not credited', () {
+      final result = easaInstrumentTime(
+        _flight(ifrFlightPlanFiled: true, ifrTime: const FlightDuration(91)),
+        _block,
+      );
+
+      expect(result['ifr']?.creditable, isFalse);
     });
 
     test('no IFR flight plan filed is zero IFR time', () {
@@ -66,12 +96,12 @@ void main() {
       expect(result['ifr']?.creditable, isTrue);
     });
 
-    test('an IFR flight plan filed credits full IFR time even with no actual '
-        'or simulated instrument time recorded — the operational condition, '
-        'not the meteorological one', () {
+    test('IFR time in visual conditions counts in full: the operational '
+        'condition, not the meteorological one', () {
       final result = easaInstrumentTime(
         _flight(
           ifrFlightPlanFiled: true,
+          ifrTime: _block,
           actualInstrumentTime: FlightDuration.zero,
           simulatedInstrumentTime: FlightDuration.zero,
         ),

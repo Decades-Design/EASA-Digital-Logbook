@@ -100,11 +100,18 @@ class RuleWindow {
       return evaluationDate;
     }
     final recordKind = anchorHeldRecordKind!;
+    // The latest one: a revalidated rating can be on file beside the entry
+    // it replaced.
+    CalendarDate? latest;
     for (final record in heldRecords) {
-      if (record.kind == recordKind && record.validUntil != null) {
-        return record.validUntil!;
+      final until = record.validUntil;
+      if (record.kind == recordKind &&
+          until != null &&
+          (latest == null || until > latest)) {
+        latest = until;
       }
     }
+    if (latest != null) return latest;
     throw StateError(
       'Window anchors to held record kind "$recordKind" with an expiry, '
       'but no such record was supplied',
@@ -120,7 +127,7 @@ class RuleWindow {
     final end = _referenceDate(evaluationDate, heldRecords);
     final start = switch (kind) {
       WindowKind.rollingDays => end.addDays(-days!),
-      WindowKind.calendarMonths => _shiftCalendarMonths(end, -months!),
+      WindowKind.calendarMonths => end.addMonths(-months!),
     };
     return DateRange(start, end);
   }
@@ -182,17 +189,6 @@ int _daysInMonth(int year, int month) {
   final remainder = total % 12;
   final newYear = (total - remainder) ~/ 12;
   return (newYear, remainder + 1);
-}
-
-/// [date] shifted by [deltaMonths] calendar months, clamping the day to the
-/// target month's last real day (e.g. 31 Jan − 1 month → 31 Dec is fine, but
-/// 31 Jan + 1 month clamps to 28/29 Feb — there is no 31 February).
-CalendarDate _shiftCalendarMonths(CalendarDate date, int deltaMonths) {
-  final (year, month) = _shiftMonthOnly(date.year, date.month, deltaMonths);
-  final day = date.day > _daysInMonth(year, month)
-      ? _daysInMonth(year, month)
-      : date.day;
-  return CalendarDate(year, month, day);
 }
 
 CalendarDate _lastDayOfMonth((int, int) yearMonth) {

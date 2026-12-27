@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:easa_digital_log/domain/model/flight.dart';
 import 'package:easa_digital_log/domain/jurisdiction/jurisdiction_profile.dart';
 import 'package:easa_digital_log/domain/jurisdiction/jurisdiction_registry.dart';
 import 'package:easa_digital_log/domain/model/aerodrome_directory.dart';
@@ -143,5 +144,52 @@ void main() {
     );
 
     expect(row.countersignature, 'Countersignature refused');
+  });
+
+  test('time that is not creditable yet is left out of its column', () {
+    final row = buildAmc1Fcl050Row(
+      flight: flightFromFixture(
+        'vmc_ifr_flight',
+      ).copyWith(capacity: pilotCapacityFromFixture('picus_pending')),
+      aircraft: aircraftFromFixture('g_abcd'),
+      easaProjection: easaProjection,
+    );
+
+    expect(row.pilotFunctionPic.inMinutes, 0);
+  });
+
+  test('countersigned PICUS prints once, as PIC', () {
+    final row = buildAmc1Fcl050Row(
+      flight: flightFromFixture(
+        'vmc_ifr_flight',
+      ).copyWith(capacity: pilotCapacityFromFixture('picus_countersigned')),
+      aircraft: aircraftFromFixture('g_abcd'),
+      easaProjection: easaProjection,
+    );
+
+    expect(row.pilotFunctionPic.inMinutes, 90);
+  });
+
+  test('a test is named with its rating and result ahead of the remarks, and '
+      'group 7 names the examiner (AMC1 FCL.050(i)(10))', () {
+    final capacity = pilotCapacityFromFixture('skill_test_with_examiner');
+    final row = buildAmc1Fcl050Row(
+      flight: flightFromFixture('vmc_ifr_flight').copyWith(
+        capacity: capacity.copyWith(
+          instructor: capacity.instructor!.copyWith(name: 'E. Xaminer'),
+        ),
+        alternativeComplianceEvents: const {
+          AlternativeComplianceEvent.easaSkillTest,
+        },
+        assessmentResult: AssessmentResult.passed,
+        assessedRating: 'SEP(land)',
+        remarks: 'Calm day',
+      ),
+      aircraft: aircraftFromFixture('g_abcd'),
+      easaProjection: easaProjection,
+    );
+
+    expect(row.remarks, 'Skill test, SEP(land), passed. Calm day');
+    expect(row.namesPic, 'E. Xaminer');
   });
 }

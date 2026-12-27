@@ -401,8 +401,8 @@ ForeFlightFlightMapping mapForeFlightFlight({
     );
   }
 
-  final ifrHours = _duration(row, 'IFR');
-  final ifrFlightPlanFiled = ifrHours.inMinutes > 0;
+  final ifrTime = _duration(row, 'IFR');
+  final ifrFlightPlanFiled = ifrTime.inMinutes > 0;
   if (ifrFlightPlanFiled) {
     notes.add(
       'ifrFlightPlanFiled inferred from ForeFlight logging IFR time on '
@@ -455,6 +455,7 @@ ForeFlightFlightMapping mapForeFlightFlight({
     takeoffs: circuits.takeoffs,
     landings: circuits.landings,
     ifrFlightPlanFiled: ifrFlightPlanFiled,
+    ifrTime: ifrFlightPlanFiled ? ifrTime : null,
     actualInstrumentTime: _duration(row, 'ActualInstrument'),
     simulatedInstrumentTime: _duration(row, 'SimulatedInstrument'),
     approaches: approaches,

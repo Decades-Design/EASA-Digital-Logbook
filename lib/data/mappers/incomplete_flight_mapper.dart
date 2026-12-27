@@ -112,6 +112,8 @@ _Json? _encodeCapacity(PilotCapacity? capacity) {
     'additionalCrewRequiredByRule': capacity.additionalCrewRequiredByRule,
     'actingAsInstructor': capacity.actingAsInstructor,
     'actingAsExaminer': capacity.actingAsExaminer,
+    'examinerInPilotSeat': capacity.examinerInPilotSeat,
+    'studentPilot': capacity.studentPilot,
     'picusClaimed': capacity.picusClaimed,
     'picInterventionNotRequired': capacity.picInterventionNotRequired,
     'manipulationMinutes': capacity.manipulationTime?.inMinutes,
@@ -154,6 +156,8 @@ PilotCapacity? _decodeCapacity(_Json? json) {
     additionalCrewRequiredByRule: json['additionalCrewRequiredByRule']! as bool,
     actingAsInstructor: json['actingAsInstructor']! as bool,
     actingAsExaminer: json['actingAsExaminer']! as bool,
+    examinerInPilotSeat: json['examinerInPilotSeat'] as bool?,
+    studentPilot: json['studentPilot'] as bool?,
     picusClaimed: json['picusClaimed']! as bool,
     picInterventionNotRequired: json['picInterventionNotRequired']! as bool,
     manipulationTime: manipulationMinutes == null

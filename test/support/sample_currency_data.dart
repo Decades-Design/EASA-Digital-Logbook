@@ -75,20 +75,12 @@ Flight _sampleFlight({
 
 /// This pilot's flights, deliberately chosen to exercise a spread of
 /// currency states rather than an all-green dashboard:
-/// - 10 days ago: 12 landings + 4 takeoffs, deliberately overshooting both
-///   rules that read it, at two different margins: EASA passenger recency
-///   (landings only, needs 3) shows the big "12 / 3" overshoot; FAA
-///   take-off/landing currency (an `allOf` of both counts, represented by
-///   whichever leaf has the *tighter* ratio) is instead capped by its
-///   takeoffs leaf at "4 / 3" — the mockup's own "4 of 3" example — since
-///   4/3 (1.33×) is a tighter margin than landings' 12/3 (4×). One flight,
-///   two different overshoot magnitudes, each genuinely computed rather
-///   than hand-set per row.
-/// - 60 days ago: an EASA class-rating proficiency check — satisfies SEP
-///   (land) revalidation via `FCL.740.A(b)(1)(ii)`'s alternative branch,
-///   comfortably (`RuleWindow.expiryFrom` projects a fresh ~12-month
-///   currency window forward from *this occurrence's own date*, not from
-///   the rating's stated expiry — see [sampleHeldRatings]'s own note).
+/// - 10 days ago: 12 landings + 4 takeoffs. Both authorities' passenger rules
+///   count the two separately and show whichever is tighter, so each reads
+///   "4 / 3".
+/// - 60 days ago: an EASA class-rating proficiency check with no result
+///   recorded, so SEP (land) revalidation under `FCL.740.A(b)(1)(i)` is still
+///   open.
 /// - ~8 months ago: 6 approaches, a holding procedure and course tracking —
 ///   inside FAA instrument currency's 12-month grace window but outside its
 ///   ordinary 6-month one, so the two rows land in different states.
@@ -154,9 +146,7 @@ List<FlightRecord> sampleCurrencyFlights(CalendarDate today) => [
   ),
 ];
 
-/// The SEP(land) class rating — stated to expire 25 days from [today],
-/// though the revalidation rule itself doesn't land near that date; see the
-/// proficiency-check flight's own comment above for why.
+/// The SEP(land) class rating, which expires 25 days from [today].
 List<HeldRating> sampleHeldRatings(CalendarDate today) => [
   HeldRating(
     kind: HeldRatingKind.classRating,

@@ -143,7 +143,7 @@ void main() {
     await tester.pumpAndSettle();
     await choose(tester, 'Authority', 'FAA Part 61');
     await choose(tester, 'Class', 'Third class');
-    await tester.enterText(field('Issued'), '01052025');
+    await tester.enterText(field('Date of examination'), '01052025');
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Add'));
     await tester.pumpAndSettle();
@@ -156,5 +156,56 @@ void main() {
       ),
     ]);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('an EASA Class 1 medical keeps the previous expiry and the '
+      'single-pilot commercial answer', (tester) async {
+    final db = await pumpScreen(tester);
+    await saveProfile(tester);
+
+    await tester.tap(find.text('+ Add a medical'));
+    await tester.pumpAndSettle();
+    await choose(tester, 'Authority', 'EASA Part-FCL');
+    await choose(tester, 'Class', 'Class 1');
+    await tester.enterText(field('Date of examination'), '01052025');
+    await tester.enterText(
+      field('Previous certificate expired or expires (optional)'),
+      '20052025',
+    );
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+    await tester.pumpAndSettle();
+
+    expect(await MedicalCertificateRepository(db).findAll(), const [
+      MedicalCertificate(
+        certificateClass: MedicalCertificateClass.easaClass1,
+        jurisdictionId: 'eu.easa.part-fcl',
+        issueDate: CalendarDate(2025, 5, 1),
+        previousExpiryDate: CalendarDate(2025, 5, 20),
+        singlePilotCommercialPassengers: true,
+      ),
+    ]);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('an EASA instrument rating says whether it is an IR or a BIR', (
+    tester,
+  ) async {
+    final db = await pumpScreen(tester);
+    await saveProfile(tester);
+
+    await tester.tap(find.text('+ Add a rating'));
+    await tester.pumpAndSettle();
+    await choose(tester, 'Authority', 'EASA Part-FCL');
+    await choose(tester, 'Kind', 'Instrument rating');
+    await choose(tester, 'Instrument rating', 'Basic instrument rating (BIR)');
+    await tester.enterText(field('Issued or last revalidated'), '10012025');
+    await tester.enterText(field('Expires'), '31012026');
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+    await tester.pumpAndSettle();
+
+    expect((await HeldRatingRepository(db).findAll()).single.designator, 'BIR');
   });
 }

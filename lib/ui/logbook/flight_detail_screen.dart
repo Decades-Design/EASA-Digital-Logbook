@@ -13,6 +13,7 @@ import '../../domain/projection/licence_comparison.dart';
 import '../../domain/projection/projection_result.dart';
 import '../../domain/repository/flight_read_repository.dart';
 import '../entry/duplicate_flight_action.dart';
+import '../entry/entry_form_types.dart';
 import '../entry/flight_edit_state_mapper.dart';
 import '../entry/new_flight_screen.dart';
 import '../io/export_choice_sheet.dart';
@@ -427,7 +428,7 @@ class _EverythingRecordedState extends State<_EverythingRecorded> {
           ),
           if (_open) ...[
             const Divider(),
-            _CrewCapacitySection(capacity: flight.capacity),
+            _CrewCapacitySection(flight: flight),
             _CircuitsSection(flight: flight),
             _InstrumentNavigationSection(flight: flight),
             const SizedBox(height: 6),
@@ -498,12 +499,13 @@ class _CardToggle extends StatelessWidget {
 }
 
 class _CrewCapacitySection extends StatelessWidget {
-  const _CrewCapacitySection({required this.capacity});
+  const _CrewCapacitySection({required this.flight});
 
-  final PilotCapacity capacity;
+  final Flight flight;
 
   @override
   Widget build(BuildContext context) {
+    final capacity = flight.capacity;
     final instructor = capacity.instructor;
     final countersignature = capacity.countersignature;
 
@@ -538,6 +540,37 @@ class _CrewCapacitySection extends StatelessWidget {
           label: 'Acting as examiner',
           value: _yesNo(capacity.actingAsExaminer),
         ),
+        if (capacity.actingAsExaminer)
+          DetailRow(
+            label: "In a pilot's seat",
+            value: _yesNoUnknown(capacity.examinerInPilotSeat),
+            indent: true,
+          ),
+        if (capacity.studentPilot != null)
+          DetailRow(
+            label: 'Flying as a student',
+            value: _yesNo(capacity.studentPilot!),
+          ),
+        for (final purpose in purposesOfEvents(
+          flight.alternativeComplianceEvents,
+        ))
+          DetailRow(label: 'Purpose', value: purpose),
+        if (flight.assessedRating != null)
+          DetailRow(
+            label: 'Rating tested',
+            value: flight.assessedRating!,
+            indent: true,
+          ),
+        if (flight.assessmentResult != null)
+          DetailRow(
+            label: 'Result',
+            value: switch (flight.assessmentResult!) {
+              AssessmentResult.passed => 'Passed',
+              AssessmentResult.partiallyPassed => 'Partially passed',
+              AssessmentResult.failed => 'Failed',
+            },
+            indent: true,
+          ),
         DetailRow(label: 'PICUS claimed', value: _yesNo(capacity.picusClaimed)),
         if (capacity.picusClaimed)
           DetailRow(
@@ -686,6 +719,11 @@ class _InstrumentNavigationSection extends StatelessWidget {
           label: 'IFR flight plan filed',
           value: _yesNo(flight.ifrFlightPlanFiled),
         ),
+        if (flight.ifrFlightPlanFiled || flight.ifrTime != null)
+          DetailRow(
+            label: 'IFR time',
+            value: flight.ifrTime?.toHoursMinutes() ?? 'Not recorded',
+          ),
         DetailRow(
           label: 'Actual instrument',
           value: flight.actualInstrumentTime.text,
@@ -988,6 +1026,9 @@ class _BottomBar extends StatelessWidget {
 }
 
 String _yesNo(bool value) => value ? 'Yes' : 'No';
+
+String _yesNoUnknown(bool? value) =>
+    value == null ? 'Not recorded' : _yesNo(value);
 
 String _otherPilotRoleLabel(OtherPilotRole role) => switch (role) {
   OtherPilotRole.requiredCrew => 'Required crew',

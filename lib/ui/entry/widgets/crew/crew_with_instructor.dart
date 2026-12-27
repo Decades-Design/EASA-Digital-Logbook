@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../domain/model/calendar_date.dart';
+import '../../../../domain/model/flight.dart';
 import '../../../widgets/date_format.dart';
 import '../../../widgets/licence_number_field.dart';
 import '../../../widgets/neu.dart';
@@ -27,28 +28,48 @@ class CrewWithInstructor extends StatelessWidget {
     final receiving =
         data.arrangement == InstructorArrangement.receivingInstruction;
     final expiry = data.instructorCertExpiry;
+    final examined = purposeHasExaminer(data.purpose);
+    final person = examined ? 'Examiner' : 'Instructor';
     const gap = SizedBox(height: 14);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         EntrySegmentedChoice<InstructorArrangement>(
-          question: 'What was the arrangement?',
+          question: examined
+              ? 'Who was in command?'
+              : 'What was the arrangement?',
           options: [
             for (final arrangement in [
               InstructorArrangement.receivingInstruction,
               if (data.spicOffered) InstructorArrangement.inCommandObserving,
             ])
-              (arrangement, arrangement.label),
+              (
+                arrangement,
+                !examined
+                    ? arrangement.label
+                    : arrangement == InstructorArrangement.inCommandObserving
+                    ? 'Me'
+                    : 'The examiner',
+              ),
           ],
           selected: data.arrangement,
           onChanged: data.onArrangementChanged,
         ),
+        if (!receiving && !examined) ...[
+          gap,
+          EntrySegmentedChoice<bool>(
+            question: 'Were you flying as a student?',
+            options: const [(true, 'Yes, as a student'), (false, 'No')],
+            selected: data.studentPilot,
+            onChanged: data.onStudentPilotChanged,
+          ),
+        ],
         gap,
         NeuMenuField<String>(
           label: 'Purpose of flight',
           value: data.purpose,
-          options: {for (final p in flightPurposes) p: p},
+          options: {for (final p in flightPurposes.keys) p: p},
           onChanged: data.onPurposeChanged,
         ),
         if (flightPurposeNotes[data.purpose] case final note?) ...[
@@ -57,14 +78,14 @@ class CrewWithInstructor extends StatelessWidget {
         ],
         gap,
         NeuTextField(
-          label: 'Instructor name',
+          label: '$person name',
           controller: data.instructorNameController,
           textCapitalization: TextCapitalization.words,
         ),
         gap,
         LicenceNumberField(
           controller: data.instructorLicenceController,
-          label: 'Instructor licence or certificate number',
+          label: '$person licence or certificate number',
         ),
         if (data.hasFaaLicence) ...[
           gap,
@@ -76,27 +97,21 @@ class CrewWithInstructor extends StatelessWidget {
             ),
           ),
         ],
-        if (purposeHasExaminer(data.purpose)) ...[
+        if (examined) ...[
           gap,
-          LicenceNumberField(
-            controller: data.examinerNoController,
-            label: 'Examiner no.',
-            hint: 'e.g. UK.FE.1284',
-          ),
-          gap,
-          EntrySegmentedChoice<String>(
+          EntrySegmentedChoice<AssessmentResult>(
             question: 'Result',
             options: const [
-              ('Pass', 'Pass'),
-              ('Partial', 'Partial'),
-              ('Fail', 'Fail'),
+              (AssessmentResult.passed, 'Pass'),
+              (AssessmentResult.partiallyPassed, 'Partial'),
+              (AssessmentResult.failed, 'Fail'),
             ],
             selected: data.result,
             onChanged: data.onResultChanged,
           ),
           gap,
           NeuTextField(
-            label: 'Rating affected',
+            label: 'Rating tested',
             hint: 'e.g. SEP (land)',
             controller: data.ratingAffectedController,
           ),

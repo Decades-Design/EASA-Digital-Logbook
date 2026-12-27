@@ -10,17 +10,11 @@ import '../../widgets/duration_text.dart';
 
 /// §6 of docs/entry-form.md.
 ///
-/// One deliberate departure from the visual mockup: the mockup's "IFR time"
-/// field is a free duration, but `Flight.ifrFlightPlanFiled` — the only
-/// domain fact `easaInstrumentTime` reads — is a boolean (AMC1 FCL.050
-/// column 9 counts the *whole* block time once a flight plan is filed, not
-/// a sub-duration of it; see `easa_instrument_time.dart`). A free-text IFR
-/// duration has no computational meaning in this codebase, so this section
-/// asks the yes/no operational question the projection engine actually
-/// uses instead of inventing an unbacked raw fact (CLAUDE.md rule 1).
+/// Filing an IFR plan and operating under IFR are two questions: `FCL.010`
+/// counts only the time actually operated under IFR, and a flight can file and
+/// fly part of the way VFR. "IFR time" left blank stays unknown.
 ///
-/// "Night time" has the same problem in reverse: it's genuinely a duration,
-/// but it's *entirely derived* (no raw `Flight.nightTime` field exists —
+/// "Night time" is *entirely derived* (no raw `Flight.nightTime` field exists —
 /// see `easa_night_time.dart`/`faa_night_time.dart`), and this app has no
 /// override-with-reason mechanism yet (§8) to let a pilot's manual entry
 /// coexist with the computed figure. It's kept here as a plain UI value,
@@ -35,6 +29,8 @@ class ConditionsSection extends StatelessWidget {
     required this.hasEasaLicence,
     required this.ifrFlightPlanFiled,
     required this.onToggleIfrFlightPlanFiled,
+    required this.ifrHoursController,
+    required this.ifrMinutesController,
     required this.hasFaaLicence,
     required this.actualInstHoursController,
     required this.actualInstMinutesController,
@@ -64,6 +60,8 @@ class ConditionsSection extends StatelessWidget {
   final bool hasEasaLicence;
   final bool ifrFlightPlanFiled;
   final VoidCallback onToggleIfrFlightPlanFiled;
+  final TextEditingController ifrHoursController;
+  final TextEditingController ifrMinutesController;
 
   final bool hasFaaLicence;
   final TextEditingController actualInstHoursController;
@@ -140,6 +138,12 @@ class ConditionsSection extends StatelessWidget {
                     nightHoursController,
                     nightMinutesController,
                   ),
+                  if (hasEasaLicence)
+                    _duration(
+                      'IFR time',
+                      ifrHoursController,
+                      ifrMinutesController,
+                    ),
                   if (hasFaaLicence) ...[
                     _duration(
                       'Actual instrument',
@@ -161,11 +165,14 @@ class ConditionsSection extends StatelessWidget {
               ),
               if (hasEasaLicence) ...[
                 const SizedBox(height: 6),
+                const EntryHint(
+                  'IFR time is the part you operated under IFR. Leave it '
+                  'blank if you do not know it.',
+                ),
+                const SizedBox(height: 6),
                 EntryToggleRow(
                   label: 'IFR flight plan filed',
-                  subtitle:
-                      'Whatever the weather was. EASA counts the whole '
-                      'flight as IFR.',
+                  subtitle: 'Whatever the weather was',
                   value: ifrFlightPlanFiled,
                   onChanged: (_) => onToggleIfrFlightPlanFiled(),
                 ),

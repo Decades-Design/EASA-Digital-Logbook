@@ -22,9 +22,10 @@ class CountersSection extends StatelessWidget {
     required this.onChangeTakeoffsNight,
     required this.onChangeLandingsDay,
     required this.onChangeLandingsNight,
-    required this.showFullStop,
-    required this.fullStop,
-    required this.onChangeFullStop,
+    required this.touchAndGoDay,
+    required this.touchAndGoNight,
+    required this.onChangeTouchAndGoDay,
+    required this.onChangeTouchAndGoNight,
     required this.holdingProceduresCount,
     required this.onChangeHoldingProcedures,
   });
@@ -38,12 +39,12 @@ class CountersSection extends StatelessWidget {
   final ValueChanged<int> onChangeLandingsDay;
   final ValueChanged<int> onChangeLandingsNight;
 
-  /// FAA night currency (§61.57(b)) requires full-stop landings
-  /// specifically — shown when an FAA licence is held and night landings
-  /// are greater than zero.
-  final bool showFullStop;
-  final int fullStop;
-  final ValueChanged<int> onChangeFullStop;
+  /// How many of the landings were touch-and-goes. Asked because some
+  /// currency rules count only full stops, and nobody can say afterwards.
+  final int touchAndGoDay;
+  final int touchAndGoNight;
+  final ValueChanged<int> onChangeTouchAndGoDay;
+  final ValueChanged<int> onChangeTouchAndGoNight;
 
   final int holdingProceduresCount;
   final ValueChanged<int> onChangeHoldingProcedures;
@@ -80,13 +81,23 @@ class CountersSection extends StatelessWidget {
               value: landingsNight,
               onChanged: onChangeLandingsNight,
             ),
-            if (showFullStop)
+            // Both together, so each stays under its own landing counter.
+            if (landingsDay + landingsNight > 0) ...[
               CounterStepper(
-                title: 'Full-stop (FAA night)',
-                label: 'full-stop landings',
-                value: fullStop,
-                onChanged: onChangeFullStop,
+                title: 'Day touch-and-goes',
+                label: 'day touch-and-goes',
+                value: touchAndGoDay,
+                maximum: landingsDay,
+                onChanged: onChangeTouchAndGoDay,
               ),
+              CounterStepper(
+                title: 'Night touch-and-goes',
+                label: 'night touch-and-goes',
+                value: touchAndGoNight,
+                maximum: landingsNight,
+                onChanged: onChangeTouchAndGoNight,
+              ),
+            ],
             CounterStepper(
               title: 'Holds',
               label: 'holding procedures',
@@ -96,7 +107,10 @@ class CountersSection extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 12),
-        const EntryHint('Count the landings you flew.'),
+        const EntryHint(
+          'Count every landing you flew, then how many of them were '
+          'touch-and-goes.',
+        ),
       ],
     ),
   );

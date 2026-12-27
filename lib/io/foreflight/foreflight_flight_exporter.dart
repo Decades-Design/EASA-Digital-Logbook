@@ -140,9 +140,7 @@ Map<String, String> exportForeFlightFlightRow({
     'MultiPilot': _formatDuration(
       capacity.multiPilotOperation ? blockTime : FlightDuration.zero,
     ),
-    'IFR': _formatDuration(
-      flight.ifrFlightPlanFiled ? blockTime : FlightDuration.zero,
-    ),
+    'IFR': flight.ifrTime == null ? '' : _formatDuration(flight.ifrTime!),
     'Examiner': _formatDuration(
       examinerPresent ? blockTime : FlightDuration.zero,
     ),

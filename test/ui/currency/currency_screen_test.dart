@@ -110,7 +110,8 @@ void main() {
 
     expect(find.text('Passengers in G-ABCD'), findsOneWidget);
     expect(find.text('Passenger recency'), findsWidgets);
-    expect(find.text('12 / 3'), findsWidgets);
+    // 12 landings but only 4 take-offs: the tighter of the two shows.
+    expect(find.text('4 / 3'), findsWidgets);
     expect(find.text('Class 2 medical'), findsWidgets);
     expect(find.text('Third-class medical'), findsNothing);
 

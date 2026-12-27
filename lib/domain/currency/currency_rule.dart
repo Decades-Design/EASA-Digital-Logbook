@@ -104,7 +104,13 @@ abstract class Requirement with _$Requirement {
     // case (#40) -- "holds an instrument rating" and "the medical
     // certificate is valid" are the same check: is there a currently-valid
     // HeldRecord of this kind.
+    //
+    // For aircraftRatingCurrentlyValid it is the prefix the aircraft's own
+    // rating is looked up under, e.g. `rating.eu.easa.part-fcl`.
     String? heldRecordKind,
+
+    // ---- heldRecordsAllValid: kinds, or dotted prefixes of them.
+    @Default(<String>[]) List<String> heldRecordKinds,
 
     // ---- allOf / anyOf.
     @Default(<Requirement>[]) List<Requirement> of,
@@ -142,6 +148,17 @@ abstract class Requirement with _$Requirement {
         heldRecordKind: heldRecordKind,
       );
 
+  factory Requirement.aircraftRatingCurrentlyValid(String prefix) =>
+      Requirement(
+        kind: RequirementKind.aircraftRatingCurrentlyValid,
+        heldRecordKind: prefix,
+      );
+
+  factory Requirement.heldRecordsAllValid(List<String> kinds) => Requirement(
+    kind: RequirementKind.heldRecordsAllValid,
+    heldRecordKinds: kinds,
+  );
+
   factory Requirement.allOf(List<Requirement> of) =>
       Requirement(kind: RequirementKind.allOf, of: of);
 
@@ -153,6 +170,12 @@ enum RequirementKind {
   flightEventCount,
   flightEventHours,
   heldRecordCurrentlyValid,
+
+  /// The pilot's class or type rating for the reference aircraft is valid.
+  aircraftRatingCurrentlyValid,
+
+  /// Every document of the given kinds that the pilot holds is valid.
+  heldRecordsAllValid,
   allOf,
   anyOf,
 }
@@ -165,7 +188,9 @@ enum RequirementKind {
 /// `approaches` sums [Approach.count]; `holdingProcedures` reads
 /// [Flight.holdingProceduresCount]; `trackingPerformed` reads
 /// [Flight.trackingPerformed] as a presence fact (0 or 1, not a count);
-/// the three alt-compliance values (#121) read
+/// `flights` counts the flight itself, so hours can be totalled without
+/// asking for a landing on each one;
+/// the alt-compliance values (#121) read
 /// [Flight.alternativeComplianceEvents] the same way — each is a growth of
 /// this enum with one more `_eventCount` dispatch case, the kind of
 /// addition CLAUDE.md's jurisdiction-primitive acceptance test describes,
@@ -176,7 +201,10 @@ enum CountableFlightEvent {
   approaches,
   holdingProcedures,
   trackingPerformed,
+  flights,
   faaFlightReview,
   faaInstrumentProficiencyCheck,
   easaClassRatingProficiencyCheck,
+  easaSkillTest,
+  easaAssessmentOfCompetence,
 }

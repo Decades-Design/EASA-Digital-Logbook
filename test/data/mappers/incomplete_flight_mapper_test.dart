@@ -27,6 +27,8 @@ void main() {
         additionalCrewRequiredByRule: true,
         actingAsInstructor: false,
         actingAsExaminer: true,
+        examinerInPilotSeat: false,
+        studentPilot: true,
         picusClaimed: false,
         picInterventionNotRequired: true,
         manipulationTime: const FlightDuration(12),

@@ -5,6 +5,7 @@ import '../../domain/model/calendar_date.dart';
 import '../../domain/pilot_record/held_rating.dart';
 import '../../domain/pilot_record/medical_certificate.dart';
 import '../../domain/pilot_record/pilot_profile.dart';
+import '../entry/widgets/entry_toggle_row.dart';
 import '../jurisdiction_display.dart';
 import '../providers/pilot_profile_providers.dart';
 import '../providers/repository_providers.dart';
@@ -30,6 +31,11 @@ const _classRatings = {
     'TMG',
   ],
   _faa: ['ASEL', 'ASES', 'AMEL', 'AMES'],
+};
+
+const _easaInstrumentRatings = {
+  'IR': 'Instrument rating (IR)',
+  'BIR': 'Basic instrument rating (BIR)',
 };
 
 const _medicalClasses = {
@@ -317,6 +323,7 @@ class _RatingDialogState extends State<_RatingDialog> {
   String? _authority;
   HeldRatingKind? _kind;
   String? _classRating;
+  String? _instrumentRating;
   final _type = TextEditingController();
   CalendarDate? _issued;
   CalendarDate? _expires;
@@ -333,13 +340,15 @@ class _RatingDialogState extends State<_RatingDialog> {
     super.dispose();
   }
 
-  /// `IR` is the exact designator `FCL.060(b)(3)`'s instrument-rating
-  /// alternative looks for.
+  /// `IR` is the exact designator `FCL.060(b)(2)(ii)`'s instrument-rating
+  /// alternative looks for. EASA's basic instrument rating is a rating of its
+  /// own (`FCL.835`) which that alternative does not name.
   String? get _designator => switch (_kind) {
     HeldRatingKind.classRating => _classRating,
     HeldRatingKind.typeRating =>
       _type.text.trim().isEmpty ? null : _type.text.trim().toUpperCase(),
-    HeldRatingKind.instrumentRating => 'IR',
+    HeldRatingKind.instrumentRating =>
+      _authority == _easa ? _instrumentRating : 'IR',
     _ => null,
   };
 
@@ -384,6 +393,7 @@ class _RatingDialogState extends State<_RatingDialog> {
           onChanged: (id) => setState(() {
             _authority = id;
             _classRating = null;
+            _instrumentRating = null;
           }),
         ),
         _Choice<HeldRatingKind>(
@@ -399,6 +409,13 @@ class _RatingDialogState extends State<_RatingDialog> {
             value: _classRating,
             options: {for (final c in _classRatings[_authority]!) c: c},
             onChanged: (value) => setState(() => _classRating = value),
+          ),
+        if (_kind == HeldRatingKind.instrumentRating && _authority == _easa)
+          _Choice<String>(
+            label: 'Instrument rating',
+            value: _instrumentRating,
+            options: _easaInstrumentRatings,
+            onChanged: (value) => setState(() => _instrumentRating = value),
           ),
         if (_kind == HeldRatingKind.typeRating)
           NeuTextField(
@@ -436,10 +453,14 @@ class _MedicalDialogState extends State<_MedicalDialog> {
   String? _authority;
   MedicalCertificateClass? _class;
   CalendarDate? _issued;
+  CalendarDate? _previousExpiry;
+  bool _singlePilotCommercial = false;
 
   @override
   Widget build(BuildContext context) {
     final authority = _authority;
+    final easa = authority == _easa;
+    final previousExpiry = easa ? _previousExpiry : null;
     final certificateClass = _class;
     final issued = _issued;
     return _RecordDialog(
@@ -450,6 +471,10 @@ class _MedicalDialogState extends State<_MedicalDialog> {
               certificateClass: certificateClass,
               jurisdictionId: authority,
               issueDate: issued,
+              previousExpiryDate: previousExpiry,
+              singlePilotCommercialPassengers:
+                  certificateClass == MedicalCertificateClass.easaClass1 &&
+                  _singlePilotCommercial,
             ),
       children: [
         _Choice<String>(
@@ -473,10 +498,24 @@ class _MedicalDialogState extends State<_MedicalDialog> {
             onChanged: (value) => setState(() => _class = value),
           ),
         _DateField(
-          label: 'Issued',
+          label: 'Date of examination',
           value: issued,
           onChanged: (date) => setState(() => _issued = date),
         ),
+        if (easa)
+          _DateField(
+            label: 'Previous certificate expired or expires (optional)',
+            value: _previousExpiry,
+            onChanged: (date) => setState(() => _previousExpiry = date),
+          ),
+        if (certificateClass == MedicalCertificateClass.easaClass1)
+          EntryToggleRow(
+            label: 'I fly single-pilot commercial flights with passengers',
+            subtitle: 'Valid for 6 months instead of 12 from age 40',
+            value: _singlePilotCommercial,
+            onChanged: (value) =>
+                setState(() => _singlePilotCommercial = value),
+          ),
       ],
     );
   }

@@ -42,6 +42,7 @@ FlightRow flightToRow(
     landingsNightFullStop: flight.landings.nightFullStop,
     landingsNightTouchAndGo: flight.landings.nightTouchAndGo,
     ifrFlightPlanFiled: flight.ifrFlightPlanFiled,
+    ifrTimeMinutes: flight.ifrTime?.inMinutes,
     actualInstrumentMinutes: flight.actualInstrumentTime.inMinutes,
     simulatedInstrumentMinutes: flight.simulatedInstrumentTime.inMinutes,
     holdingProceduresCount: flight.holdingProceduresCount,
@@ -52,6 +53,8 @@ FlightRow flightToRow(
     alternativeComplianceEvents: flight.alternativeComplianceEvents
         .map((event) => event.name)
         .join(','),
+    assessmentResult: flight.assessmentResult?.name,
+    assessedRating: flight.assessedRating,
     capacityCommandAuthority: capacity.commandAuthority,
     capacitySoleManipulator: capacity.soleManipulator,
     capacitySoleOccupant: capacity.soleOccupant,
@@ -59,6 +62,8 @@ FlightRow flightToRow(
     capacityAdditionalCrewRequiredByRule: capacity.additionalCrewRequiredByRule,
     capacityActingAsInstructor: capacity.actingAsInstructor,
     capacityActingAsExaminer: capacity.actingAsExaminer,
+    capacityExaminerInPilotSeat: capacity.examinerInPilotSeat,
+    capacityStudentPilot: capacity.studentPilot,
     capacityPicusClaimed: capacity.picusClaimed,
     capacityPicInterventionNotRequired: capacity.picInterventionNotRequired,
     capacityManipulationTimeMinutes: capacity.manipulationTime?.inMinutes,
@@ -169,6 +174,8 @@ domain.Flight flightFromRow(
     additionalCrewRequiredByRule: row.capacityAdditionalCrewRequiredByRule,
     actingAsInstructor: row.capacityActingAsInstructor,
     actingAsExaminer: row.capacityActingAsExaminer,
+    examinerInPilotSeat: row.capacityExaminerInPilotSeat,
+    studentPilot: row.capacityStudentPilot,
     picusClaimed: row.capacityPicusClaimed,
     picInterventionNotRequired: row.capacityPicInterventionNotRequired,
     manipulationTime: row.capacityManipulationTimeMinutes == null
@@ -211,6 +218,9 @@ domain.Flight flightFromRow(
       nightTouchAndGo: row.landingsNightTouchAndGo,
     ),
     ifrFlightPlanFiled: row.ifrFlightPlanFiled,
+    ifrTime: row.ifrTimeMinutes == null
+        ? null
+        : FlightDuration(row.ifrTimeMinutes!),
     actualInstrumentTime: FlightDuration(row.actualInstrumentMinutes),
     simulatedInstrumentTime: FlightDuration(row.simulatedInstrumentMinutes),
     approaches: [
@@ -230,6 +240,10 @@ domain.Flight flightFromRow(
               .split(',')
               .map(domain.AlternativeComplianceEvent.values.byName)
               .toSet(),
+    assessmentResult: row.assessmentResult == null
+        ? null
+        : domain.AssessmentResult.values.byName(row.assessmentResult!),
+    assessedRating: row.assessedRating,
     seriesGroupId: row.seriesGroupId,
     airworthinessBasis: row.airworthinessBasis == null
         ? null

@@ -50,6 +50,24 @@ class CalendarDate implements Comparable<CalendarDate> {
     return _fromJulianDayNumber(jdn);
   }
 
+  /// This date shifted by [months] calendar months, keeping the day of the
+  /// month and clamping it to the target month's last day (31 January plus
+  /// one month is 28 or 29 February).
+  ///
+  /// How EU law counts a period in months: it ends on "the same date as the
+  /// day from which the period runs" (Regulation (EEC, Euratom) No 1182/71,
+  /// Article 3(2)(c)). FAA calendar months run to the end of the month
+  /// instead -- `RuleWindow.expiryFrom` does that.
+  CalendarDate addMonths(int months) {
+    final total = year * 12 + (month - 1) + months;
+    final newMonth = total % 12 + 1;
+    final newYear = (total - total % 12) ~/ 12;
+    final leap = (newYear % 4 == 0 && newYear % 100 != 0) || newYear % 400 == 0;
+    const lengths = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+    final last = newMonth == 2 && leap ? 29 : lengths[newMonth - 1];
+    return CalendarDate(newYear, newMonth, day > last ? last : day);
+  }
+
   /// Number of days from [other] to this date — positive when this date is
   /// later, negative when earlier. The inverse of [addDays]:
   /// `other.addDays(this.differenceInDays(other)) == this`.

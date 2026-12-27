@@ -42,6 +42,12 @@ class DraftFlightInputs {
     required this.instructorLicence,
     this.instructorCredentialExpiry,
     required this.purpose,
+    this.assessmentResult,
+    this.assessedRating = '',
+    this.studentPilot,
+    this.instructingRole = InstructingRole.instructor,
+    this.examinerInPilotSeat,
+    required this.prePlannedNavigation,
     required this.instructorSoleManipulator,
     this.instructorManipulationTime,
     required this.instructorPassengers,
@@ -58,6 +64,7 @@ class DraftFlightInputs {
     required this.sign,
     this.signedAt,
     required this.ifrFlightPlanFiled,
+    this.ifrTime,
     required this.actualInstrumentTime,
     required this.simulatedInstrumentTime,
     required this.approaches,
@@ -85,6 +92,16 @@ class DraftFlightInputs {
   final String instructorLicence;
   final CalendarDateInput? instructorCredentialExpiry;
   final String? purpose;
+  final AssessmentResult? assessmentResult;
+  final String assessedRating;
+
+  /// Asked only when an instructor observed this pilot in command.
+  final bool? studentPilot;
+
+  final InstructingRole instructingRole;
+  final bool? examinerInPilotSeat;
+
+  final bool prePlannedNavigation;
   final bool instructorSoleManipulator;
   final FlightDuration? instructorManipulationTime;
   final bool instructorPassengers;
@@ -104,6 +121,9 @@ class DraftFlightInputs {
   final UtcInstant? signedAt;
 
   final bool ifrFlightPlanFiled;
+
+  /// Null when the pilot left it blank, which is not zero.
+  final FlightDuration? ifrTime;
   final FlightDuration actualInstrumentTime;
   final FlightDuration simulatedInstrumentTime;
   final List<Approach> approaches;
@@ -129,14 +149,16 @@ Flight? buildDraftFlight(DraftFlightInputs input) {
   final capacity = _buildCapacity(input);
   if (capacity == null) return null;
 
+  final purpose = input.crew == CrewSelection.withInstructor
+      ? input.purpose
+      : null;
+  final event = flightPurposes[purpose];
+  final assessed = purposeHasExaminer(purpose);
+
   return Flight(
     aircraftRegistration: input.aircraft.registration,
     route: input.route,
-    // No UI for this yet — docs/entry-form.md §4 note: unbackfillable if
-    // omitted, but nothing downstream (this screen's derivation strip) reads
-    // cross-country time, so leaving it false here doesn't silently corrupt
-    // anything a pilot would see today.
-    prePlannedNavigation: false,
+    prePlannedNavigation: input.prePlannedNavigation,
     offBlocks: input.offBlocks,
     onBlocks: input.onBlocks,
     takeoff: input.takeoff,
@@ -149,17 +171,22 @@ Flight? buildDraftFlight(DraftFlightInputs input) {
     carryingPassengers: switch (input.crew) {
       CrewSelection.justMe => false,
       CrewSelection.withInstructor => input.instructorPassengers,
-      CrewSelection.withOtherPilot => input.otherPilotPassengers,
+      CrewSelection.withOtherPilot ||
+      CrewSelection.asInstructor => input.otherPilotPassengers,
       CrewSelection.withPassengers => true,
     },
     takeoffs: input.takeoffs,
     landings: input.landings,
     ifrFlightPlanFiled: input.ifrFlightPlanFiled,
+    ifrTime: input.ifrTime,
     actualInstrumentTime: input.actualInstrumentTime,
     simulatedInstrumentTime: input.simulatedInstrumentTime,
     approaches: input.approaches,
     holdingProceduresCount: input.holdingProceduresCount,
     trackingPerformed: input.trackingPerformed,
+    alternativeComplianceEvents: {?event},
+    assessmentResult: assessed ? input.assessmentResult : null,
+    assessedRating: assessed ? _orNull(input.assessedRating.trim()) : null,
     remarks: input.remarks,
   );
 }
@@ -186,11 +213,14 @@ PilotCapacity? _buildCapacity(DraftFlightInputs input) {
     case CrewSelection.withInstructor:
       final receiving =
           input.arrangement == InstructorArrangement.receivingInstruction;
+      final examined = purposeHasExaminer(input.purpose);
+      final studentPilot = receiving || examined ? null : input.studentPilot;
       final instructor = InstructorPresence(
-        capacity: purposeHasExaminer(input.purpose)
+        capacity: examined
             ? InstructorCapacity.flightExaminer
             : InstructorCapacity.flightInstructor,
-        influencedFlight: receiving,
+        // An examiner assesses; they do not instruct.
+        influencedFlight: receiving && !examined,
         name: _orNull(input.instructorName),
         credentialNumber: _orNull(input.instructorLicence),
         credentialExpiry: _calendarDate(input.instructorCredentialExpiry),
@@ -209,12 +239,16 @@ PilotCapacity? _buildCapacity(DraftFlightInputs input) {
             ? input.instructorManipulationTime
             : null,
         instructor: instructor,
-        countersignature: _countersignature(
-          input.sign,
-          input.signedAt,
-          signatoryName: input.instructorName,
-          signatoryCredentialNumber: input.instructorLicence,
-        ),
+        studentPilot: studentPilot,
+        // A licensed pilot in command has nothing to be signed for.
+        countersignature: studentPilot == false
+            ? null
+            : _countersignature(
+                input.sign,
+                input.signedAt,
+                signatoryName: input.instructorName,
+                signatoryCredentialNumber: input.instructorLicence,
+              ),
       );
 
     case CrewSelection.withOtherPilot:
@@ -246,6 +280,25 @@ PilotCapacity? _buildCapacity(DraftFlightInputs input) {
                 signatoryName: input.otherPilotName,
                 signatoryCredentialNumber: input.otherPilotLicence,
               )
+            : null,
+      );
+
+    case CrewSelection.asInstructor:
+      final examining = input.instructingRole == InstructingRole.examiner;
+      return PilotCapacity(
+        commandAuthority: input.command == CommandChoice.me,
+        soleManipulator: input.flying == FlyingChoice.me,
+        soleOccupant: false,
+        multiPilotOperation:
+            input.multiPilotOperation || input.aircraft.requiresMultiCrew,
+        additionalCrewRequiredByRule: false,
+        actingAsInstructor: !examining,
+        actingAsExaminer: examining,
+        examinerInPilotSeat: examining ? input.examinerInPilotSeat : null,
+        picusClaimed: false,
+        picInterventionNotRequired: false,
+        manipulationTime: input.flying == FlyingChoice.bothSplit
+            ? input.otherManipulationTime
             : null,
       );
 

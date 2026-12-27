@@ -17,7 +17,7 @@ part 'instructor_presence.freezed.dart';
 @freezed
 abstract class InstructorPresence with _$InstructorPresence {
   const factory InstructorPresence({
-    /// Instructor or examiner. `AMC1 FCL.050(b)(1)(ii)` requires each flight
+    /// Instructor or examiner. `AMC1 FCL.050(b)(4)` requires each flight
     /// of instruction to be certified by the instructor responsible, while
     /// skill tests and proficiency checks require column 12 remarks — two
     /// different obligations, so this cannot collapse to "instructor aboard".
@@ -55,7 +55,7 @@ abstract class InstructorPresence with _$InstructorPresence {
 /// not three — a safety pilot is an `OtherPilotRole`.
 enum InstructorCapacity {
   /// Giving instruction, or observing an SPIC flight.
-  /// `FCL.010`; `AMC1 FCL.050(b)(1)(ii)`.
+  /// `FCL.010`; `AMC1 FCL.050(b)(4)`.
   flightInstructor,
 
   /// Conducting a skill test or proficiency check, which `AMC1 FCL.050`

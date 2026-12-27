@@ -3,9 +3,9 @@ import '../model/flight_duration.dart';
 import '../projection/derived_quantity.dart';
 
 /// EASA `instrument_rule` primitive: `AMC1 FCL.050` column 9 ("operational
-/// condition time") records IFR time as a single figure — the whole flight
-/// counts once [Flight.ifrFlightPlanFiled] is true, regardless of whether
-/// any of it was actually flown in instrument meteorological conditions.
+/// condition time") holds IFR time, which `FCL.010` defines as the time
+/// "during which the aircraft is being operated under the Instrument Flight
+/// Rules" -- [Flight.ifrTime], not the whole of a flight that filed a plan.
 ///
 /// This is the operational condition, not the meteorological one:
 /// `docs/jurisdiction-matrix.md` §3 is explicit that "an IFR flight entirely
@@ -17,14 +17,25 @@ Map<String, DerivedQuantity> easaInstrumentTime(
   Flight flight,
   FlightDuration blockTime,
 ) {
+  final ifrTime = flight.ifrTime;
   return {
-    'ifr': flight.ifrFlightPlanFiled
-        ? DerivedQuantity.creditable(
-            blockTime,
-            'AMC1 FCL.050 column 9: IFR flight plan filed',
-          )
-        : DerivedQuantity.zero(
-            'AMC1 FCL.050 column 9: no IFR flight plan filed',
-          ),
+    'ifr': switch (ifrTime) {
+      null when flight.ifrFlightPlanFiled => DerivedQuantity.notCreditable(
+        FlightDuration.zero,
+        'FCL.010: an IFR flight plan was filed, but not how much of the '
+        'flight was under IFR',
+      ),
+      null || FlightDuration.zero => DerivedQuantity.zero(
+        'FCL.010: no time under IFR recorded',
+      ),
+      _ when ifrTime > blockTime => DerivedQuantity.notCreditable(
+        ifrTime,
+        'FCL.010: the IFR time recorded is longer than the flight',
+      ),
+      _ => DerivedQuantity.creditable(
+        ifrTime,
+        'AMC1 FCL.050 column 9: time operated under IFR',
+      ),
+    },
   };
 }

@@ -122,6 +122,8 @@ void main() {
           additionalCrewRequiredByRule: false,
           actingAsInstructor: false,
           actingAsExaminer: false,
+          examinerInPilotSeat: true,
+          studentPilot: false,
           picusClaimed: true,
           picInterventionNotRequired: true,
           manipulationTime: FlightDuration.parseHoursMinutes('0:45'),
@@ -149,6 +151,13 @@ void main() {
         takeoffs: const CircuitCounts(dayFullStop: 2, dayTouchAndGo: 1),
         landings: const CircuitCounts(dayFullStop: 2, dayTouchAndGo: 1),
         ifrFlightPlanFiled: true,
+        ifrTime: FlightDuration.zero,
+        alternativeComplianceEvents: const {
+          AlternativeComplianceEvent.easaSkillTest,
+          AlternativeComplianceEvent.easaRefresherTraining,
+        },
+        assessmentResult: AssessmentResult.partiallyPassed,
+        assessedRating: 'SEP(land)',
         actualInstrumentTime: FlightDuration.parseHoursMinutes('0:20'),
         simulatedInstrumentTime: FlightDuration.parseHoursMinutes('0:10'),
         approaches: const [

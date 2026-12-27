@@ -128,4 +128,18 @@ void main() {
       }
     });
   });
+
+  test('addMonths keeps the day, clamped to the end of a shorter month', () {
+    for (final (from, months, expected) in const [
+      (CalendarDate(2024, 1, 15), 12, CalendarDate(2025, 1, 15)),
+      (CalendarDate(2024, 1, 31), 1, CalendarDate(2024, 2, 29)),
+      (CalendarDate(2023, 1, 31), 1, CalendarDate(2023, 2, 28)),
+      (CalendarDate(2024, 11, 30), 3, CalendarDate(2025, 2, 28)),
+      (CalendarDate(2024, 12, 1), 1, CalendarDate(2025, 1, 1)),
+      (CalendarDate(2024, 3, 31), -1, CalendarDate(2024, 2, 29)),
+      (CalendarDate(2024, 1, 10), -24, CalendarDate(2022, 1, 10)),
+    ]) {
+      expect(from.addMonths(months), expected, reason: '$from + $months');
+    }
+  });
 }

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' show min;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
@@ -46,6 +47,7 @@ import 'widgets/crew/crew_selection.dart';
 import 'widgets/route_fields.dart';
 import 'widgets/entry_footer.dart';
 import 'widgets/entry_section_label.dart';
+import 'widgets/entry_toggle_row.dart';
 import 'widgets/entry_top_bar.dart';
 import 'widgets/qualification_gap_banner.dart';
 import 'widgets/remarks_section.dart';
@@ -66,8 +68,8 @@ enum _ExitAction { cancel, discard, save }
 /// [NewFlightScreen.edit] — reopens this same wizard rather than a second,
 /// parallel form. `flight_edit_state_mapper.dart` reconstructs the wizard's
 /// own answers from the stored [Flight]; a flight whose crew arrangement
-/// the wizard has no question for (acting as instructor/examiner, a
-/// refused countersignature, times spanning midnight) is refused before
+/// the wizard has no question for (a refused
+/// countersignature, times spanning midnight) is refused before
 /// this screen ever opens — see [FlightDetailScreen]'s Edit action.
 class NewFlightScreen extends ConsumerStatefulWidget {
   const NewFlightScreen({super.key})
@@ -139,6 +141,10 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
   /// False while completing an entry imported without a date, until the pilot
   /// picks one: [_date]'s "today" must not pass for the date of that flight.
   bool _dateKnown = true;
+
+  /// The pilot's own answer. Null until they give one, when the toggle shows
+  /// what is usual for the route: on when it lands somewhere else.
+  bool? _prePlannedAnswer;
   final List<TextEditingController> _legControllers = [
     TextEditingController(),
     TextEditingController(),
@@ -166,8 +172,12 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
   final _instructorLicenceController = TextEditingController();
   DateTime? _instructorCertExpiry;
   String? _purpose;
-  final _examinerNoController = TextEditingController();
-  String? _result;
+  AssessmentResult? _result;
+
+  /// Null until answered, for both: neither has a safe default.
+  bool? _studentPilot;
+  bool? _examinerInPilotSeat;
+  InstructingRole _instructingRole = InstructingRole.instructor;
   final _ratingAffectedController = TextEditingController();
   bool _instructorSoleManipulator = true;
   final _instructorManipHoursController = TextEditingController();
@@ -196,12 +206,15 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
   int _takeoffsNight = 0;
   int _landingsDay = 0;
   int _landingsNight = 0;
-  int _fullStop = 0;
+  int _touchAndGoDay = 0;
+  int _touchAndGoNight = 0;
 
   // ---- §6 Conditions.
   final _nightHoursController = TextEditingController();
   final _nightMinutesController = TextEditingController();
   bool _ifrFlightPlanFiled = false;
+  final _ifrHoursController = TextEditingController();
+  final _ifrMinutesController = TextEditingController();
   final _actualInstHoursController = TextEditingController();
   final _actualInstMinutesController = TextEditingController();
   final _simInstHoursController = TextEditingController();
@@ -270,7 +283,6 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
       _endorsingInstructorController,
       _instructorNameController,
       _instructorLicenceController,
-      _examinerNoController,
       _ratingAffectedController,
       _instructorManipHoursController,
       _instructorManipMinutesController,
@@ -280,6 +292,8 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
       _otherManipMinutesController,
       _nightHoursController,
       _nightMinutesController,
+      _ifrHoursController,
+      _ifrMinutesController,
       _actualInstHoursController,
       _actualInstMinutesController,
       _simInstHoursController,
@@ -358,6 +372,12 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
         ? null
         : DateTime(expiry.year, expiry.month, expiry.day);
     _purpose = state.purpose;
+    _result = state.assessmentResult;
+    _ratingAffectedController.text = state.assessedRating;
+    _studentPilot = state.studentPilot;
+    _instructingRole = state.instructingRole;
+    _examinerInPilotSeat = state.examinerInPilotSeat;
+    _prePlannedAnswer = state.prePlannedNavigation;
     _instructorSoleManipulator = state.instructorSoleManipulator;
     _fillDuration(
       state.instructorManipulationTime,
@@ -393,6 +413,12 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
           );
 
     _ifrFlightPlanFiled = state.ifrFlightPlanFiled;
+    // Not [_fillDuration], which leaves a recorded zero looking unanswered.
+    final ifrTime = state.ifrTime;
+    if (ifrTime != null) {
+      _ifrHoursController.text = '${ifrTime.inMinutes ~/ 60}';
+      _ifrMinutesController.text = '${ifrTime.inMinutes % 60}';
+    }
     _fillDuration(
       state.actualInstrumentTime,
       _actualInstHoursController,
@@ -419,6 +445,8 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     _takeoffsNight = state.takeoffsNight;
     _landingsDay = state.landingsDay;
     _landingsNight = state.landingsNight;
+    _touchAndGoDay = state.touchAndGoDay;
+    _touchAndGoNight = state.touchAndGoNight;
 
     _remarksController.text = state.remarks;
   }
@@ -476,7 +504,10 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
             state.instructorCredentialExpiry!.month,
             state.instructorCredentialExpiry!.day,
           );
-    _purpose = state.purpose;
+    // Not the purpose, result or rating: a test or check happened once.
+    _studentPilot = state.studentPilot;
+    _instructingRole = state.instructingRole;
+    _examinerInPilotSeat = state.examinerInPilotSeat;
     _instructorSoleManipulator = state.instructorSoleManipulator;
     _instructorPassengers = state.instructorPassengers;
 
@@ -495,6 +526,8 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     _takeoffsNight = state.takeoffsNight;
     _landingsDay = state.landingsDay;
     _landingsNight = state.landingsNight;
+    _touchAndGoDay = state.touchAndGoDay;
+    _touchAndGoNight = state.touchAndGoNight;
   }
 
   TimeOfDay? _timeOfDay(DateTimeComponents? components) => components == null
@@ -540,10 +573,14 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     _takeoffsNight,
     _landingsDay,
     _landingsNight,
-    _fullStop,
+    _touchAndGoDay,
+    _touchAndGoNight,
+    _prePlannedAnswer,
     _nightHoursController.text,
     _nightMinutesController.text,
     _ifrFlightPlanFiled,
+    _ifrHoursController.text,
+    _ifrMinutesController.text,
     _actualInstHoursController.text,
     _actualInstMinutesController.text,
     _simInstHoursController.text,
@@ -566,6 +603,11 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     _instructorLicenceController.text,
     _instructorCertExpiry,
     _purpose,
+    _result,
+    _ratingAffectedController.text,
+    _studentPilot,
+    _instructingRole,
+    _examinerInPilotSeat,
     _instructorSoleManipulator,
     _instructorManipHoursController.text,
     _instructorManipMinutesController.text,
@@ -741,7 +783,6 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     _endorsingInstructorController.dispose();
     _instructorNameController.dispose();
     _instructorLicenceController.dispose();
-    _examinerNoController.dispose();
     _ratingAffectedController.dispose();
     _instructorManipHoursController.dispose();
     _instructorManipMinutesController.dispose();
@@ -751,6 +792,8 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     _otherManipMinutesController.dispose();
     _nightHoursController.dispose();
     _nightMinutesController.dispose();
+    _ifrHoursController.dispose();
+    _ifrMinutesController.dispose();
     _actualInstHoursController.dispose();
     _actualInstMinutesController.dispose();
     _simInstHoursController.dispose();
@@ -862,10 +905,22 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     return FlightDuration(h * 60 + m);
   }
 
+  /// Whether the route lands anywhere but where it started, which is when a
+  /// flight has usually been planned as a navigation.
+  bool get _prePlannedNavigation {
+    final route = _route;
+    return _prePlannedAnswer ??
+        (route.isNotEmpty && route.any((leg) => leg != route.first));
+  }
+
+  FlightDuration? get _ifrTime =>
+      _ifrHoursController.text.isEmpty && _ifrMinutesController.text.isEmpty
+      ? null
+      : _durationOf(_ifrHoursController, _ifrMinutesController);
+
   /// The entry being completed, while its imported crew facts still stand: the
-  /// pilot has not touched a crew answer. The form cannot express all of them
-  /// (acting as instructor, for one), so re-deriving them from its answers
-  /// would lose something the pilot never chose to change.
+  /// pilot has not touched a crew answer. The form cannot express all of them,
+  /// so re-deriving them from its answers would lose something the pilot never chose to change.
   IncompleteFlight? get _keptImport {
     final flight = widget.completing?.flight;
     if (flight?.capacity == null) return null;
@@ -924,6 +979,12 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
                 _instructorCertExpiry!.day,
               ),
         purpose: _purpose,
+        assessmentResult: _result,
+        assessedRating: _ratingAffectedController.text,
+        studentPilot: _studentPilot,
+        instructingRole: _instructingRole,
+        examinerInPilotSeat: _examinerInPilotSeat,
+        prePlannedNavigation: _prePlannedNavigation,
         instructorSoleManipulator: _instructorSoleManipulator,
         instructorManipulationTime: _durationOf(
           _instructorManipHoursController,
@@ -948,6 +1009,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
             ? null
             : UtcInstant.fromDateTime(_signedAt!.toUtc()),
         ifrFlightPlanFiled: _ifrFlightPlanFiled,
+        ifrTime: _ifrTime,
         actualInstrumentTime: _durationOf(
           _actualInstHoursController,
           _actualInstMinutesController,
@@ -964,8 +1026,10 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
           nightFullStop: _takeoffsNight,
         ),
         landings: CircuitCounts(
-          dayFullStop: _landingsDay,
-          nightFullStop: _landingsNight,
+          dayFullStop: _landingsDay - _touchAndGoDay,
+          dayTouchAndGo: _touchAndGoDay,
+          nightFullStop: _landingsNight - _touchAndGoNight,
+          nightTouchAndGo: _touchAndGoNight,
         ),
         remarks: _remarksController.text,
       ),
@@ -1046,6 +1110,19 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
       lastDate: DateTime(DateTime.now().year + 20),
     );
     if (picked != null) setState(() => _instructorCertExpiry = picked);
+  }
+
+  /// Instructing starts from the other person flying, every other path from
+  /// this pilot flying. Only the switch resets it, never a later answer.
+  void _selectCrew(CrewSelection crew) {
+    setState(() {
+      final instructing = crew == CrewSelection.asInstructor;
+      if (instructing != (_crew == CrewSelection.asInstructor)) {
+        _command = CommandChoice.me;
+        _flying = instructing ? FlyingChoice.otherPilot : FlyingChoice.me;
+      }
+      _crew = crew;
+    });
   }
 
   void _addStop() {
@@ -1286,7 +1363,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     ref.watch(aircraftRecordsProvider);
     final crewData = CrewFormData(
       crew: _crew,
-      onSelectCrew: (v) => setState(() => _crew = v),
+      onSelectCrew: _selectCrew,
       isStudent: _isStudent,
       soloEndorsementHeld: _soloEndorsementHeld,
       onToggleSoloEndorsement: () =>
@@ -1302,10 +1379,16 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
       onPickInstructorCertExpiry: _pickInstructorCertExpiry,
       purpose: _purpose,
       onPurposeChanged: (v) => setState(() => _purpose = v),
-      examinerNoController: _examinerNoController,
       result: _result,
       onResultChanged: (v) => setState(() => _result = v),
       ratingAffectedController: _ratingAffectedController,
+      studentPilot: _studentPilot,
+      onStudentPilotChanged: (v) => setState(() => _studentPilot = v),
+      instructingRole: _instructingRole,
+      onInstructingRoleChanged: (v) => setState(() => _instructingRole = v),
+      examinerInPilotSeat: _examinerInPilotSeat,
+      onExaminerInPilotSeatChanged: (v) =>
+          setState(() => _examinerInPilotSeat = v),
       instructorSoleManipulator: _instructorSoleManipulator,
       onToggleInstructorSoleManipulator: () => setState(
         () => _instructorSoleManipulator = !_instructorSoleManipulator,
@@ -1342,7 +1425,11 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     );
 
     final showCountersignature =
-        _crew == CrewSelection.withInstructor ||
+        (_crew == CrewSelection.withInstructor &&
+            // A licensed pilot in command needs nobody's signature.
+            !(_arrangement == InstructorArrangement.inCommandObserving &&
+                !purposeHasExaminer(_purpose) &&
+                _studentPilot == false)) ||
         (_crew == CrewSelection.withOtherPilot && _picusClaimed);
     final needsRemarks =
         _crew == CrewSelection.withInstructor &&
@@ -1493,6 +1580,14 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
                           onRemoveStop: _removeStop,
                           onPickLeg: _pickAerodromeForLeg,
                         ),
+                        const SizedBox(height: 6),
+                        EntryToggleRow(
+                          label: 'Navigated a pre-planned route',
+                          subtitle: 'EASA cross-country',
+                          value: _prePlannedNavigation,
+                          onChanged: (v) =>
+                              setState(() => _prePlannedAnswer = v),
+                        ),
                         const SizedBox(height: 14),
                         TimesSection(
                           offBlocks: _offBlocks,
@@ -1544,13 +1639,20 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
                         setState(() => _takeoffsDay = v),
                     onChangeTakeoffsNight: (v) =>
                         setState(() => _takeoffsNight = v),
-                    onChangeLandingsDay: (v) =>
-                        setState(() => _landingsDay = v),
-                    onChangeLandingsNight: (v) =>
-                        setState(() => _landingsNight = v),
-                    showFullStop: _hasFaaLicence && _landingsNight > 0,
-                    fullStop: _fullStop,
-                    onChangeFullStop: (v) => setState(() => _fullStop = v),
+                    onChangeLandingsDay: (v) => setState(() {
+                      _landingsDay = v;
+                      _touchAndGoDay = min(_touchAndGoDay, v);
+                    }),
+                    onChangeLandingsNight: (v) => setState(() {
+                      _landingsNight = v;
+                      _touchAndGoNight = min(_touchAndGoNight, v);
+                    }),
+                    touchAndGoDay: _touchAndGoDay,
+                    touchAndGoNight: _touchAndGoNight,
+                    onChangeTouchAndGoDay: (v) =>
+                        setState(() => _touchAndGoDay = v),
+                    onChangeTouchAndGoNight: (v) =>
+                        setState(() => _touchAndGoNight = v),
                     holdingProceduresCount: _holdingProceduresCount,
                     onChangeHoldingProcedures: (v) =>
                         setState(() => _holdingProceduresCount = v),
@@ -1564,6 +1666,8 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
                     onToggleIfrFlightPlanFiled: () => setState(
                       () => _ifrFlightPlanFiled = !_ifrFlightPlanFiled,
                     ),
+                    ifrHoursController: _ifrHoursController,
+                    ifrMinutesController: _ifrMinutesController,
                     hasFaaLicence: _hasFaaLicence,
                     actualInstHoursController: _actualInstHoursController,
                     actualInstMinutesController: _actualInstMinutesController,
@@ -1672,7 +1776,7 @@ class _MissingFactsCard extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: Text(
-                'Your role is kept as imported, with you as the instructor. '
+                'Your role is kept as imported. '
                 'Answer the crew question only to change it.',
                 style: small,
               ),
