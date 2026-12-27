@@ -153,6 +153,21 @@ class UtcInstant implements Comparable<UtcInstant> {
 
   Duration difference(UtcInstant other) => _value.difference(other._value);
 
+  /// This instant with its seconds dropped: the clock time a logbook prints.
+  UtcInstant get toMinute => UtcInstant.utc(
+    _value.year,
+    _value.month,
+    _value.day,
+    _value.hour,
+    _value.minute,
+  );
+
+  /// Minutes from [earlier] to this, between the two clock times as printed.
+  /// An imported time can carry seconds, and counting them would log 06:34 to
+  /// 07:27 as 52 minutes, which no reader of the page could reproduce.
+  int minutesSince(UtcInstant earlier) =>
+      toMinute.difference(earlier.toMinute).inMinutes;
+
   bool operator <(UtcInstant other) => _value.isBefore(other._value);
 
   bool operator <=(UtcInstant other) => !_value.isAfter(other._value);

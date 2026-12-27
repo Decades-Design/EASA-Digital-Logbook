@@ -7,9 +7,8 @@ import '../model/flight_duration.dart';
 ///
 /// `§1.1` has no separate rule for rotorcraft; the same definition applies.
 extension FaaFlightTime on Flight {
-  FlightDuration get faaFlightTime => FlightDuration(
-    onBlocks.difference(ownPowerMovement ?? offBlocks).inMinutes,
-  );
+  FlightDuration get faaFlightTime =>
+      FlightDuration(onBlocks.minutesSince(ownPowerMovement ?? offBlocks));
 }
 
 /// Why `§61.51(j)` lets none of [flight] be logged, or null when it does not
