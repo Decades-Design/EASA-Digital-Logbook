@@ -1,6 +1,9 @@
 # FCL.740.A(b)(3): a single-engine turboprop class rating is revalidated only
 # by a proficiency check passed in the last 3 months before it expires. There
 # is no hours route, unlike SEP.
+#
+# A check in a simulator does not count: (a)(1) names one for the ratings it
+# covers, and (b)(3) does not.
 id: eu.easa.fcl740a.set_revalidation
 jurisdiction: eu.easa.part-fcl
 citation: "FCL.740.A(b)(3)"

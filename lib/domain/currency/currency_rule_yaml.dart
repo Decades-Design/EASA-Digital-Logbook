@@ -580,6 +580,8 @@ FlightCondition _parseCondition(Object? entry, String ruleId) {
       );
     case 'instrument_flight':
       return FlightCondition.instrumentFlight();
+    case 'combined_with_rating_check':
+      return FlightCondition.combinedWithRatingCheck();
     case 'minimum_length':
       return FlightCondition.minimumLength(
         _requiredInt(entry, 'minutes', ruleId, context: 'condition'),
@@ -595,8 +597,8 @@ FlightCondition _parseCondition(Object? entry, String ruleId) {
         '"examiner_aboard", "aircraft_qualification", '
         '"faa_night_currency_window", "instrument_conditions", '
         '"aircraft_class", "aircraft_category", "aircraft_rating", '
-        '"instrument_flight", "minimum_length", "signed_instruction" or '
-        '"assessment_passed", got "$kindText"',
+        '"instrument_flight", "combined_with_rating_check", '
+        '"minimum_length", "signed_instruction" or "assessment_passed", got "$kindText"',
       );
   }
 }

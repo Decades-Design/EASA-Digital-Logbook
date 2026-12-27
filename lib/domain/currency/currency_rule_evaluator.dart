@@ -845,6 +845,7 @@ int _circuitCount(
       case ConditionKind.aircraftCategory:
       case ConditionKind.aircraftRating:
       case ConditionKind.instrumentFlight:
+      case ConditionKind.combinedWithRatingCheck:
       case ConditionKind.minimumLength:
       case ConditionKind.signedInstruction:
       case ConditionKind.assessmentPassed:
@@ -948,6 +949,12 @@ bool _passesFlightLevelConditions(
         }
       case ConditionKind.instrumentFlight:
         if (!entry.hasInstrumentFlying) return false;
+      case ConditionKind.combinedWithRatingCheck:
+        if (!entry.alternativeComplianceEvents.contains(
+          AlternativeComplianceEvent.easaClassRatingProficiencyCheck,
+        )) {
+          return false;
+        }
       case ConditionKind.minimumLength:
         if (entry.blockTime.inMinutes < condition.minimumMinutes!) {
           return false;
@@ -1091,6 +1098,7 @@ String _describeEvent(
       case ConditionKind.aircraftCategory:
       case ConditionKind.aircraftRating:
       case ConditionKind.instrumentFlight:
+      case ConditionKind.combinedWithRatingCheck:
       case ConditionKind.minimumLength:
       case ConditionKind.signedInstruction:
       case ConditionKind.assessmentPassed:

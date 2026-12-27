@@ -210,7 +210,8 @@
               "enum": [
                 "signed_instruction",
                 "assessment_passed",
-                "instrument_flight"
+                "instrument_flight",
+                "combined_with_rating_check"
               ]
             }
           },

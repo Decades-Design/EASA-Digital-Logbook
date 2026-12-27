@@ -1,7 +1,8 @@
 # FCL.835(g)(7): as fcl835_g_bir_revalidation.yaml, whose notes apply here,
 # except that a multi-engine basic instrument rating needs the check and the
 # training flight flown in a multi-engine aeroplane. The 6 hours and the
-# approaches can be in any aeroplane.
+# approaches can be in any aeroplane. A simulator is not an aeroplane, so none
+# counts here.
 #
 # Multi-engine is read as the MEP classes: (a)(1) limits the rating to
 # aeroplanes flown on a class rating, and those are the multi-engine ones.

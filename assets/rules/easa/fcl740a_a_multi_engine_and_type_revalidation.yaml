@@ -17,6 +17,10 @@
 # A route sector needs 15 minutes in the cruise (FCL.010). Only the pilot can
 # say, so a flight nobody was asked about is reported and not counted.
 #
+# The check can be in a simulator or training device representing the class or
+# type. The sector with an examiner can be in a full flight simulator, and the
+# 10 sectors only in an aeroplane.
+#
 # Not covered: (a)(3), which lets a commercial air transport operator's own
 # check stand in for the sectors, and EBT practical assessments. Helicopter
 # type ratings follow FCL.740.H, which is not in the app.
@@ -38,6 +42,8 @@ requirement:
     - kind: flight_event_count
       event: easa_class_rating_proficiency_check
       count: 1
+      simulator:
+        devices: [full_flight_simulator, flight_training_device, flight_navigation_procedures_trainer]
       window:
         kind: calendar_months
         months: 3
@@ -63,6 +69,7 @@ requirement:
         - kind: flight_event_count
           event: route_sectors
           count: 1
+          simulator: { devices: [full_flight_simulator] }
           window: *period_of_validity
           conditions:
             - *on_this_rating

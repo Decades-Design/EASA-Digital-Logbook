@@ -103,6 +103,11 @@ abstract class FlightCondition with _$FlightCondition {
   factory FlightCondition.instrumentFlight() =>
       const FlightCondition(kind: ConditionKind.instrumentFlight);
 
+  /// The check was one for a class or type rating as well, which
+  /// `FCL.625.A(a)` treats differently from an instrument check of its own.
+  factory FlightCondition.combinedWithRatingCheck() =>
+      const FlightCondition(kind: ConditionKind.combinedWithRatingCheck);
+
   /// One flight at least this long, where `FCL.835(g)(2)(ii)` asks for "a
   /// training flight of at least 1 hour" and two short ones will not do.
   factory FlightCondition.minimumLength(int minutes) => FlightCondition(
@@ -135,6 +140,7 @@ enum ConditionKind {
   aircraftCategory,
   aircraftRating,
   instrumentFlight,
+  combinedWithRatingCheck,
   minimumLength,
   signedInstruction,
   assessmentPassed,

@@ -438,6 +438,31 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('saves a combined check as both checks', (tester) async {
+      final db = await pumpScreen(tester);
+      await fillEnoughToBuildAFlight(tester);
+      await tester.tap(find.text('With an instructor'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.widgetWithText(NeuMenuField<String>, 'Purpose of flight'),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Rating and instrument check together').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Pass'));
+      await tester.pumpAndSettle();
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pumpAndSettle();
+
+      final flight = (await currentDrafts(tester, db)).single.flight;
+      expect(flight.alternativeComplianceEvents, {
+        AlternativeComplianceEvent.easaClassRatingProficiencyCheck,
+        AlternativeComplianceEvent.easaInstrumentProficiencyCheck,
+      });
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('asks which night landings were in the FAA window, and saves '
         'the answer', (tester) async {
       final db = await pumpScreen(

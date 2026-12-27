@@ -11,10 +11,13 @@ import 'package:easa_digital_log/domain/model/calendar_date.dart';
 import 'package:easa_digital_log/domain/model/countersignature.dart';
 import 'package:easa_digital_log/domain/model/flight.dart';
 import 'package:easa_digital_log/domain/model/flight_duration.dart';
+import 'package:easa_digital_log/domain/model/fstd.dart';
 import 'package:easa_digital_log/domain/model/instructor_presence.dart';
 import 'package:easa_digital_log/domain/model/pilot_capacity.dart';
+import 'package:easa_digital_log/domain/model/simulator_session.dart';
 import 'package:easa_digital_log/domain/pilot_record/licence.dart';
 import 'package:easa_digital_log/domain/repository/flight_read_repository.dart';
+import 'package:easa_digital_log/domain/repository/simulator_session_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../currency_test_helpers.dart';
@@ -55,6 +58,7 @@ HeldRecord _rating(String name) => HeldRecord(
 Map<String, CurrencyDashboardRow> _rows(
   List<String> held, {
   List<FlightRecord> flights = const [],
+  List<SimulatorSessionRecord> sessions = const [],
   CalendarDate asOf = _asOf,
 }) {
   const licences = [Licence(jurisdictionId: _easa)];
@@ -78,6 +82,7 @@ Map<String, CurrencyDashboardRow> _rows(
     loader: loader,
     subject: EvaluationSubject(
       flights: flights,
+      sessions: sessions,
       referenceAircraft: testAircraft,
       heldRecords: records,
     ),
@@ -148,6 +153,45 @@ FlightRecord _check(
   change: (flight) => flight.copyWith(
     alternativeComplianceEvents: events,
     assessmentResult: result,
+  ),
+);
+
+const _ffs = FstdQualificationLevel.fullFlightSimulatorLevelD;
+const _ftd = FstdQualificationLevel.flightTrainingDeviceLevel2;
+const _fnpt1 = FstdQualificationLevel.flightNavigationProceduresTrainerLevel1;
+const _fnpt2 = FstdQualificationLevel.flightNavigationProceduresTrainerLevel2;
+
+/// A check passed with an examiner in a device representing [aircraft].
+SimulatorSessionRecord _simulatorCheck(
+  Aircraft aircraft, {
+  FstdQualificationLevel level = _ffs,
+  Set<AlternativeComplianceEvent> events = const {_ratingCheck},
+  int? sectors = 0,
+}) => SimulatorSessionRecord(
+  id: '${_nextId++}',
+  session: SimulatorSession(
+    date: _inLast3Months,
+    device: Fstd(
+      name: 'Test device',
+      represents: RepresentedAircraft(
+        category: aircraft.category,
+        engineType: aircraft.engineType,
+        engineCount: aircraft.engineCount,
+        operatingSurface: aircraft.operatingSurface,
+        requiresMultiCrew: aircraft.requiresMultiCrew,
+        typeRatingDesignator: aircraft.typeRatingDesignator,
+      ),
+      qualifications: {_easa: FstdQualification(level: level)},
+    ),
+    totalTime: const FlightDuration(240),
+    role: SessionRole.pilot,
+    multiPilotOperation: false,
+    supervisor: const SessionSupervisor(
+      capacity: InstructorCapacity.flightExaminer,
+    ),
+    routeSectors: sectors,
+    alternativeComplianceEvents: events,
+    assessmentResult: AssessmentResult.passed,
   ),
 );
 
@@ -490,5 +534,118 @@ void main() {
         );
       },
     );
+  });
+
+  group('simulator sessions', () {
+    RuleResult result(
+      String rating,
+      List<SimulatorSessionRecord> sessions, [
+      List<FlightRecord> flights = const [],
+    ]) => _rows([rating], flights: flights, sessions: sessions).entries
+        .singleWhere((row) => row.key.endsWith('revalidation'))
+        .value
+        .evaluation
+        .result;
+
+    test('a type rating can be revalidated wholly in a full flight simulator, '
+        'FCL.740.A(a)', () {
+      const rating = 'typeRating.A320';
+      expect(
+        result(rating, [_simulatorCheck(_a320, sectors: 1)]).satisfied,
+        isTrue,
+      );
+      expect(result(rating, [_simulatorCheck(_a320)]).satisfied, isFalse);
+      expect(
+        result(rating, [_simulatorCheck(_b737, sectors: 1)]).satisfied,
+        isFalse,
+      );
+    });
+
+    test('a training device does for the check, not the sector', () {
+      const rating = 'typeRating.A320';
+      final check = _simulatorCheck(_a320, level: _ftd, sectors: 1);
+      expect(result(rating, [check]).satisfied, isFalse);
+      expect(
+        result(
+          rating,
+          [check],
+          [_flight(_a320, _earlierInTheYear, sectors: 10)],
+        ).satisfied,
+        isTrue,
+      );
+    });
+
+    test('the 10 sectors need an aeroplane', () {
+      expect(
+        result('typeRating.A320', [
+          _simulatorCheck(_a320, level: _ftd, sectors: 10),
+        ]).satisfied,
+        isFalse,
+      );
+    });
+
+    test('asks about the cruise when the session does not say', () {
+      final session = _simulatorCheck(_a320, sectors: null);
+      final answer = result('typeRating.A320', [session]);
+      expect(answer.satisfied, isFalse);
+      expect(answer.unconfirmedFact, UnconfirmedFact.routeSectors);
+      expect(answer.unconfirmedFlightIds, [session.id]);
+    });
+
+    test('SET has no simulator route, FCL.740.A(b)(3)', () {
+      expect(
+        result('classRating.SET(land)', [
+          _simulatorCheck(_setAircraft),
+        ]).satisfied,
+        isFalse,
+      );
+    });
+
+    final aeroplaneLastTime = _check(
+      _twin,
+      const CalendarDate(2025, 11, 1),
+      events: {_irCheck},
+    );
+
+    test('a combined instrument check counts every time, FCL.625.A(a)(2)', () {
+      expect(
+        result('instrumentRating.IR', [
+          _simulatorCheck(_a320, events: {_ratingCheck, _irCheck}),
+        ]).satisfied,
+        isTrue,
+      );
+    });
+
+    for (final (rating, aircraft) in [('IR', _twin), ('BIR', testAircraft)]) {
+      test('a separate $rating check counts every other time, in an FNPT II '
+          'or a full flight simulator', () {
+        bool met(
+          FstdQualificationLevel level, [
+          List<FlightRecord> flights = const [],
+        ]) => result('instrumentRating.$rating', [
+          _simulatorCheck(aircraft, level: level, events: {_irCheck}),
+        ], flights).satisfied;
+        for (final level in [_ffs, _fnpt2]) {
+          expect(met(level), isFalse);
+          expect(met(level, [aeroplaneLastTime]), isTrue);
+        }
+        for (final level in [_fnpt1, _ftd]) {
+          expect(met(level, [aeroplaneLastTime]), isFalse);
+        }
+      });
+    }
+
+    test('the multi-engine BIR needs an aeroplane, FCL.835(g)(7)', () {
+      expect(
+        result(
+          'instrumentRating.BIR ME',
+          [
+            _simulatorCheck(_twin, events: {_irCheck}),
+          ],
+          [aeroplaneLastTime],
+        ).satisfied,
+        isFalse,
+      );
+    });
   });
 }

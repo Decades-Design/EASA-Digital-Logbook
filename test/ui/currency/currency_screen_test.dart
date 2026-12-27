@@ -451,4 +451,54 @@ void main() {
     expect(find.text('Simulator · Approved simulator'), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('gives a type and an instrument rating their own rows, and says '
+      'what the app has no rules for', (tester) async {
+    await pumpScreen(
+      tester,
+      seed: (db) async {
+        final today = CalendarDate.fromUtcInstant(
+          UtcInstant.fromDateTime(DateTime.now().toUtc()),
+        );
+        await LicenceRepository(
+          db,
+        ).save(const Licence(jurisdictionId: 'eu.easa.part-fcl'));
+        for (final (kind, designator) in [
+          (HeldRatingKind.typeRating, 'A320'),
+          (HeldRatingKind.instrumentRating, 'IR'),
+        ]) {
+          await HeldRatingRepository(db).upsert(
+            HeldRating(
+              jurisdictionId: 'eu.easa.part-fcl',
+              kind: kind,
+              designator: designator,
+              issueDate: today.addMonths(-10),
+              expiryDate: today.addMonths(2),
+            ),
+          );
+        }
+        final aircraftId = await AircraftRepository(db).upsert(
+          sampleAircraft.copyWith(
+            registration: 'G-AIRB',
+            engineCount: 2,
+            engineType: EngineType.turbofan,
+            requiresMultiCrew: true,
+            typeRatingDesignator: 'A320',
+          ),
+        );
+        for (final record in sampleCurrencyFlights(today)) {
+          await DriftFlightRepository(
+            db,
+          ).createDraft(record.flight, aircraftId: aircraftId);
+        }
+      },
+    );
+    expect(find.text('A320 revalidation'), findsWidgets);
+    expect(find.text('Instrument rating revalidation'), findsWidgets);
+    expect(find.textContaining('MEP'), findsNothing);
+    await tester.tap(find.text("What isn't covered yet"));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Helicopters, gyroplanes'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }

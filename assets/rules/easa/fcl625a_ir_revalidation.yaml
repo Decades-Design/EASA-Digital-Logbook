@@ -6,6 +6,14 @@
 # The check can be flown together with a class or type rating check. The entry
 # form records that as both.
 #
+# In a simulator, a combined check counts wherever the class or type check may
+# be flown. A separate one counts in an FNPT II or a full flight simulator,
+# but (a)(4) wants at least every other one flown in an aeroplane. So an
+# instrument check or skill test in an aeroplane is looked for in the 15 months
+# before the expiry: the 12 of the validity, and the 3 before it in which the
+# last check could be taken. A skill test does not say which rating it was for,
+# so one with instrument flying is taken as the instrument rating's.
+#
 # FCL.625.A(a)(1) also wants the class or type rating held. "Ratings valid"
 # says whether it is.
 id: eu.easa.fcl625a.ir_revalidation
@@ -21,14 +29,59 @@ requirement:
   of:
     - kind: held_record_currently_valid
       held_record_kind: rating.eu.easa.part-fcl.instrumentRating.IR
-    - kind: flight_event_count
-      event: easa_instrument_proficiency_check
-      count: 1
-      window:
-        kind: calendar_months
-        months: 3
-        anchor: held_record_expiry
-        anchor_held_record_kind: rating.eu.easa.part-fcl.instrumentRating.IR
-      conditions:
-        - { kind: aircraft_category, values: [aeroplane] }
-        - { kind: assessment_passed }
+    - kind: any_of
+      of:
+        - kind: flight_event_count
+          event: easa_instrument_proficiency_check
+          count: 1
+          window: &last_3_months
+            kind: calendar_months
+            months: 3
+            anchor: held_record_expiry
+            anchor_held_record_kind: rating.eu.easa.part-fcl.instrumentRating.IR
+          conditions: &passed_in_aeroplane
+            - &aeroplane { kind: aircraft_category, values: [aeroplane] }
+            - &passed { kind: assessment_passed }
+        - kind: flight_event_count
+          event: easa_instrument_proficiency_check
+          count: 1
+          simulator:
+            devices: [full_flight_simulator, flight_training_device, flight_navigation_procedures_trainer]
+            only: true
+          window: *last_3_months
+          conditions:
+            - *aeroplane
+            - *passed
+            - { kind: combined_with_rating_check }
+        - kind: all_of
+          of:
+            - kind: flight_event_count
+              event: easa_instrument_proficiency_check
+              count: 1
+              simulator:
+                devices:
+                  - full_flight_simulator
+                  - flightNavigationProceduresTrainerLevel2
+                  - flightNavigationProceduresTrainerLevel2Mcc
+                only: true
+              window: *last_3_months
+              conditions: *passed_in_aeroplane
+            - kind: any_of
+              of:
+                - kind: flight_event_count
+                  event: easa_instrument_proficiency_check
+                  count: 1
+                  window: &since_last_revalidation
+                    kind: calendar_months
+                    months: 15
+                    anchor: held_record_expiry
+                    anchor_held_record_kind: rating.eu.easa.part-fcl.instrumentRating.IR
+                  conditions: *passed_in_aeroplane
+                - kind: flight_event_count
+                  event: easa_skill_test
+                  count: 1
+                  window: *since_last_revalidation
+                  conditions:
+                    - *aeroplane
+                    - *passed
+                    - { kind: instrument_flight }

@@ -9,6 +9,9 @@
 #    That is looked for in the 15 months before the expiry: the 12 of the
 #    validity, and the 3 before it in which a check can be taken.
 #
+# (g)(3) also means a check can be in a simulator the other time. It does not
+# say which, so the devices are those FCL.625.A(a)(4) accepts for an IR.
+#
 # The app does not know which instructors may teach for the BIR, so any signed
 # instruction with instrument flying counts. A skill test does not say which
 # rating it was for, so one with instrument flying is taken as the BIR's.
@@ -33,7 +36,7 @@ requirement:
         - kind: flight_event_count
           event: easa_instrument_proficiency_check
           count: 1
-          window:
+          window: &last_3_months
             kind: calendar_months
             months: 3
             anchor: held_record_expiry
@@ -71,7 +74,8 @@ requirement:
                 - *instrument_flight
                 - { kind: signed_instruction }
                 - { kind: minimum_length, minutes: 60 }
-            - kind: any_of
+            - &last_in_aeroplane
+              kind: any_of
               of:
                 - kind: flight_event_count
                   event: easa_instrument_proficiency_check
@@ -92,3 +96,19 @@ requirement:
                     - *aeroplane
                     - *instrument_flight
                     - *passed
+        - kind: all_of
+          of:
+            - kind: flight_event_count
+              event: easa_instrument_proficiency_check
+              count: 1
+              simulator:
+                devices:
+                  - full_flight_simulator
+                  - flightNavigationProceduresTrainerLevel2
+                  - flightNavigationProceduresTrainerLevel2Mcc
+                only: true
+              window: *last_3_months
+              conditions:
+                - *aeroplane
+                - *passed
+            - *last_in_aeroplane
