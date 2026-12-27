@@ -15,6 +15,8 @@ import 'package:easa_digital_log/ui/theme/app_theme.dart';
 import 'package:easa_digital_log/ui/widgets/neu.dart';
 import 'package:easa_digital_log/ui/widgets/neu_field.dart';
 import 'package:easa_digital_log/ui/widgets/date_format.dart';
+import 'package:easa_digital_log/data/repositories/holder_address_repository.dart';
+import 'package:easa_digital_log/domain/pilot_record/holder_address.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -538,6 +540,140 @@ void main() {
     await tester.tap(find.text('OK'));
     await tester.pumpAndSettle();
     expect(find.text(futureDateMessage), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  // A save writes blanks too, so a form that leaves out something stored would
+  // erase it.
+  testWidgets('opening each record and saving it unchanged loses nothing', (
+    tester,
+  ) async {
+    const profile = PilotProfile(
+      dateOfBirth: CalendarDate(1980, 2, 3),
+      homeBaseIcao: 'EDDS',
+      holderName: 'A Pilot',
+    );
+    const licences = [
+      Licence(
+        jurisdictionId: 'eu.easa.part-fcl',
+        number: 'DE.FCL.12345',
+        level: LicenceLevel.cpl,
+      ),
+      Licence(
+        jurisdictionId: 'us.faa.part61',
+        number: '1234567',
+        basedOnJurisdictionId: 'eu.easa.part-fcl',
+      ),
+    ];
+    HeldRating easa(
+      HeldRatingKind kind,
+      String designator, {
+      CalendarDate? expires = const CalendarDate(2027, 1, 31),
+      int? level,
+    }) => HeldRating(
+      kind: kind,
+      designator: designator,
+      jurisdictionId: 'eu.easa.part-fcl',
+      issueDate: const CalendarDate(2025, 1, 10),
+      expiryDate: expires,
+      languageProficiencyLevel: level,
+    );
+    HeldRating faa(HeldRatingKind kind, String designator) => HeldRating(
+      kind: kind,
+      designator: designator,
+      jurisdictionId: 'us.faa.part61',
+      issueDate: const CalendarDate(2025, 1, 10),
+    );
+    final ratings = [
+      easa(HeldRatingKind.classRating, 'MEP(land)'),
+      easa(HeldRatingKind.typeRating, 'A320'),
+      easa(HeldRatingKind.instrumentRating, 'BIR'),
+      easa(HeldRatingKind.nightRating, 'Night', expires: null),
+      easa(HeldRatingKind.languageProficiency, 'English', level: 5),
+      faa(HeldRatingKind.classRating, 'ASEL'),
+      faa(HeldRatingKind.secondInCommandTypeRating, 'CL65'),
+      faa(HeldRatingKind.instrumentRating, 'IR'),
+    ];
+    const medicals = [
+      MedicalCertificate(
+        certificateClass: MedicalCertificateClass.easaClass1,
+        jurisdictionId: 'eu.easa.part-fcl',
+        issueDate: CalendarDate(2025, 1, 10),
+        previousExpiryDate: CalendarDate(2025, 2, 1),
+        singlePilotCommercialPassengers: true,
+      ),
+      MedicalCertificate(
+        certificateClass: MedicalCertificateClass.faaThirdClass,
+        jurisdictionId: 'us.faa.part61',
+        issueDate: CalendarDate(2025, 1, 10),
+      ),
+    ];
+    final addresses = [
+      const HolderAddress(address: '1 Street\nTown'),
+      const HolderAddress(
+        address: '2 Road\nCity',
+        from: CalendarDate(2020, 5, 1),
+      ),
+    ];
+    final db = await pumpScreen(
+      tester,
+      seed: (db) async {
+        await PilotProfileRepository(db).save(profile);
+        for (final licence in licences) {
+          await LicenceRepository(db).save(licence);
+        }
+        for (final rating in ratings) {
+          await HeldRatingRepository(db).upsert(rating);
+        }
+        for (final medical in medicals) {
+          await MedicalCertificateRepository(db).upsert(medical);
+        }
+        for (final address in addresses) {
+          await HolderAddressRepository(db).upsert(address);
+        }
+      },
+    );
+    tester.view.physicalSize = const Size(390, 4000);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Save details'));
+    await tester.pumpAndSettle();
+
+    Future<void> openAndSave(Finder record) async {
+      await tester.tap(record);
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+      await tester.pumpAndSettle();
+      expect(find.byType(Dialog), findsNothing);
+    }
+
+    await openAndSave(find.byTooltip('Edit EASA Part-FCL'));
+    await openAndSave(find.byTooltip('Edit FAA Part 61'));
+    for (final rating in ratings) {
+      await openAndSave(
+        inLicence(rating.jurisdictionId, find.text(rating.designator)),
+      );
+    }
+    for (final medical in medicals) {
+      await openAndSave(
+        inLicence(medical.jurisdictionId, find.textContaining('Examined')),
+      );
+    }
+    for (final address in addresses) {
+      await openAndSave(find.text(address.lines.join(', ')));
+    }
+
+    expect(await PilotProfileRepository(db).find(), profile);
+    expect(await LicenceRepository(db).findAll(), licences);
+    expect(await HeldRatingRepository(db).findAll(), unorderedEquals(ratings));
+    expect(
+      await MedicalCertificateRepository(db).findAll(),
+      unorderedEquals(medicals),
+    );
+    expect([
+      for (final row in await HolderAddressRepository(db).findAllWithIds())
+        row.record,
+    ], addresses);
     expect(tester.takeException(), isNull);
   });
 }

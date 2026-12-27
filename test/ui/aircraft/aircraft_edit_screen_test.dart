@@ -224,4 +224,42 @@ void main() {
     await open(tester, licences: [_easa]);
     expect(find.text('Logging time (FAA)'), findsNothing);
   });
+
+  for (final licences in [
+    [_easa, _faa],
+    <String>[],
+  ]) {
+    testWidgets('saving a full aircraft unchanged loses nothing, with '
+        '${licences.length} licences', (tester) async {
+      await open(tester, licences: licences);
+      final repository = AircraftRepository(db);
+      final id = (await repository.findIdByRegistration('D-EABC'))!;
+      final full =
+          _aircraft({
+            _easa: {AircraftQualification.easaTailwheel},
+            _faa: {AircraftQualification.faaComplex},
+          }).copyWith(
+            icaoTypeDesignator: 'P28A',
+            category: AircraftCategory.helicopter,
+            engineType: EngineType.turboprop,
+            engineCount: 2,
+            operatingSurface: OperatingSurface.sea,
+            requiresMultiCrew: true,
+            typeRatingDesignator: 'PA28',
+            airworthinessBasis: AirworthinessBasis.notQualifying,
+            archived: true,
+          );
+      await repository.upsert(full, id: id);
+      // Reopened, so that the form starts from the full record.
+      tester.state<NavigatorState>(find.byType(Navigator)).pop();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('D-EABC'));
+      await tester.pumpAndSettle();
+      await tap(tester, 'Save');
+      expect(find.byType(AircraftListScreen), findsOneWidget);
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(await repository.find(id), full);
+      expect(tester.takeException(), isNull);
+    });
+  }
 }
