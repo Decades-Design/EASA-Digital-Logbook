@@ -13,13 +13,14 @@ import '../providers/repository_providers.dart';
 import '../theme/app_colors.dart';
 import 'aircraft_labels.dart';
 import 'aircraft_qualification_display.dart';
+import 'delete_unused.dart';
 import '../entry/widgets/counter_stepper.dart';
 import '../entry/widgets/entry_toggle_row.dart';
 import '../widgets/neu.dart';
 import '../widgets/neu_field.dart';
 
 /// #61: add or edit one aircraft record. [existing] null means add;
-/// non-null pre-fills every field and offers Archive/Unarchive — there is
+/// non-null pre-fills every field and offers Archive/Unarchive and Delete — there is
 /// no draft/committed split here (`Aircraft` is a current reference record,
 /// not a historical one, per its own class dartdoc), so unlike the flight
 /// entry form there is exactly one save action.
@@ -289,6 +290,22 @@ class _AircraftEditScreenState extends ConsumerState<AircraftEditScreen> {
     if (mounted) Navigator.of(context).pop();
   }
 
+  Future<void> _delete() async {
+    final existing = widget.existing!;
+    final repository = ref.read(aircraftRepositoryProvider);
+    final done = await deleteIfUnused(
+      context,
+      name: existing.aircraft.registration,
+      entry: 'flight',
+      findUses: () => repository.findUses(existing.id),
+      delete: () => repository.deleteIfUnused(existing.id),
+      archive: _archived
+          ? null
+          : () => repository.setArchived(existing.id, true),
+    );
+    if (done && mounted) Navigator.of(context).pop();
+  }
+
   @override
   Widget build(BuildContext context) {
     final isEditing = widget.existing != null;
@@ -471,6 +488,11 @@ class _AircraftEditScreenState extends ConsumerState<AircraftEditScreen> {
                         label: _archived ? 'Unarchive' : 'Archive',
                         onPressed: _toggleArchived,
                       ),
+                    ),
+                    const SizedBox(height: 8),
+                    DeleteRecordButton(
+                      label: 'Delete this aircraft',
+                      onPressed: _delete,
                     ),
                   ],
                   const SizedBox(height: 32),

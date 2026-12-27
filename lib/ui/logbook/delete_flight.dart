@@ -6,6 +6,7 @@ import '../providers/flight_records_providers.dart';
 import '../providers/repository_providers.dart';
 import '../providers/simulator_session_providers.dart';
 import '../simulator/session_display.dart';
+import '../widgets/confirm_dialog.dart';
 import '../widgets/date_format.dart';
 import '../widgets/duration_text.dart';
 import 'incomplete_flights.dart';
@@ -56,7 +57,7 @@ Future<void> deleteIncompleteFlight(
     context,
     listen: false,
   ).read(flightRepositoryProvider);
-  final confirmed = await _confirm(
+  final confirmed = await confirmAction(
     context,
     title: 'Delete this entry?',
     message:
@@ -70,7 +71,7 @@ Future<void> deleteIncompleteFlight(
 /// Asks, then restores a deleted flight. Returns whether it was restored.
 Future<bool> restoreFlight(BuildContext context, String flightId) async {
   final container = ProviderScope.containerOf(context, listen: false);
-  final confirmed = await _confirm(
+  final confirmed = await confirmAction(
     context,
     title: 'Restore this flight?',
     message:
@@ -110,7 +111,7 @@ Future<bool> deleteSession(BuildContext context, String id) async {
 /// Asks, then restores a deleted session.
 Future<void> restoreSession(BuildContext context, String id) async {
   final container = ProviderScope.containerOf(context, listen: false);
-  final confirmed = await _confirm(
+  final confirmed = await confirmAction(
     context,
     title: 'Restore this session?',
     message: 'It reappears in the logbook and in your simulator time.',
@@ -120,31 +121,6 @@ Future<void> restoreSession(BuildContext context, String id) async {
   await container.read(simulatorSessionRepositoryProvider).restore(id);
   container.invalidate(sessionRevisionsProvider(id));
 }
-
-Future<bool> _confirm(
-  BuildContext context, {
-  required String title,
-  required String message,
-  required String action,
-}) async =>
-    await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(title),
-        content: Text(message),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(action),
-          ),
-        ],
-      ),
-    ) ??
-    false;
 
 /// Pops with the reason given, which may be empty, or null when cancelled.
 class _DeleteFlightDialog extends StatefulWidget {

@@ -9,6 +9,7 @@ import '../../domain/model/fstd.dart';
 import '../../domain/pilot_record/licence.dart';
 import '../../domain/repository/simulator_session_repository.dart';
 import '../aircraft/aircraft_labels.dart';
+import '../aircraft/delete_unused.dart';
 import '../entry/widgets/entry_section_label.dart';
 import '../entry/widgets/entry_segmented_choice.dart';
 import '../entry/widgets/entry_top_bar.dart';
@@ -269,6 +270,22 @@ class _SimulatorEditScreenState extends ConsumerState<SimulatorEditScreen> {
     if (mounted) Navigator.of(context).pop();
   }
 
+  Future<void> _delete() async {
+    final existing = widget.existing!;
+    final repository = ref.read(simulatorRepositoryProvider);
+    final done = await deleteIfUnused(
+      context,
+      name: existing.device.name,
+      entry: 'session',
+      findUses: () => repository.findUses(existing.id),
+      delete: () => repository.deleteIfUnused(existing.id),
+      archive: existing.archived
+          ? null
+          : () => repository.setArchived(existing.id, true),
+    );
+    if (done && mounted) Navigator.of(context).pop();
+  }
+
   static const _gap = SizedBox(height: 14);
 
   Widget _yesNo(String question, bool? value, ValueChanged<bool> onChanged) =>
@@ -319,7 +336,7 @@ class _SimulatorEditScreenState extends ConsumerState<SimulatorEditScreen> {
                     ),
                   ),
                   for (final id in held) _qualificationSection(id),
-                  if (existing != null)
+                  if (existing != null) ...[
                     Padding(
                       padding: const EdgeInsets.fromLTRB(18, 0, 18, 10),
                       child: NeuButton(
@@ -329,6 +346,11 @@ class _SimulatorEditScreenState extends ConsumerState<SimulatorEditScreen> {
                         onPressed: _toggleArchived,
                       ),
                     ),
+                    DeleteRecordButton(
+                      label: 'Delete this simulator',
+                      onPressed: _delete,
+                    ),
+                  ],
                 ],
               ),
             ),

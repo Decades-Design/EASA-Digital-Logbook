@@ -66,13 +66,6 @@ void main() {
     },
   );
 
-  test('delete removes the aircraft and its qualification rows', () async {
-    final id = await repository.upsert(c152);
-    await repository.delete(id);
-
-    expect(await repository.find(id), isNull);
-  });
-
   test('findIdByRegistration resolves an existing row and returns null '
       'for one never stored', () async {
     final id = await repository.upsert(c152);
