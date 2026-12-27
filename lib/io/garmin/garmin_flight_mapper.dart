@@ -380,16 +380,16 @@ GarminFlightMapping mapGarminFlight({
   // touch-and-go split at all (unlike ForeFlight, which at least gives an
   // AllLandings figure to compare against). More landings than the route
   // has legs usually means extra circuits at one aerodrome; the whole
-  // total is still counted as full-stop below, since there is nothing to
-  // subtract it from.
+  // total sits in the full-stop counts below, since there is nothing to
+  // subtract it from, and landingTypesRecorded says it was never split.
   if (route.length > 1 && dayLandings + nightLandings > expectedLandings) {
     notes.add(
       'Garmin logs one landings total per day/night with no full-stop '
       'vs. touch-and-go split — more landings ($dayLandings day, '
       '$nightLandings night) were recorded than the route has legs '
       '($expectedLandings), which usually means extra circuits at one '
-      'aerodrome. All of it is counted as full-stop below; split manually '
-      'if some were touch-and-go.',
+      'aerodrome. Set how many were full-stop if FAA night or tailwheel '
+      'currency matters.',
     );
   }
 
@@ -514,6 +514,7 @@ GarminFlightMapping mapGarminFlight({
     carryingPassengers: false,
     takeoffs: takeoffs,
     landings: landings,
+    landingTypesRecorded: false,
     ifrFlightPlanFiled: false,
     actualInstrumentTime: actualInstrumentTime,
     simulatedInstrumentTime: simulatedInstrumentTime,

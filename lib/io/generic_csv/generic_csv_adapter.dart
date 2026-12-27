@@ -312,6 +312,7 @@ GenericCsvRowMapping mapGenericCsvRow(
           int.tryParse(_value(row, mapping, GenericCsvField.nightLandings)) ??
           0,
     ),
+    landingTypesRecorded: false,
     ifrFlightPlanFiled: false,
     actualInstrumentTime: FlightDuration.zero,
     simulatedInstrumentTime: FlightDuration.zero,

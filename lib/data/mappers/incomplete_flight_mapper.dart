@@ -25,6 +25,7 @@ String encodeIncompleteFlight(IncompleteFlight flight) => jsonEncode({
   'otherPilotName': flight.otherPilotName,
   'takeoffs': _encodeCounts(flight.takeoffs),
   'landings': _encodeCounts(flight.landings),
+  'landingTypesRecorded': flight.landingTypesRecorded,
   'actualInstrumentMinutes': flight.actualInstrumentTime.inMinutes,
   'simulatedInstrumentMinutes': flight.simulatedInstrumentTime.inMinutes,
   'approaches': [
@@ -56,6 +57,8 @@ IncompleteFlight decodeIncompleteFlight(String entry) {
     otherPilotName: json['otherPilotName'] as String?,
     takeoffs: _decodeCounts(json['takeoffs']! as _Json),
     landings: _decodeCounts(json['landings']! as _Json),
+    // Absent from entries stored before the split was tracked.
+    landingTypesRecorded: json['landingTypesRecorded'] as bool? ?? false,
     actualInstrumentTime: FlightDuration(
       json['actualInstrumentMinutes']! as int,
     ),

@@ -385,6 +385,21 @@ ForeFlightFlightMapping mapForeFlightFlight({
 
   final notes = <String>[];
   final circuits = _circuitCounts(row);
+
+  // ForeFlight's `Route` lists fixes flown over as well as stops, without
+  // saying which. With fewer landings than the route has legs they can't all
+  // be stops, and a point nobody landed at must not count towards FAA
+  // cross-country credit, which mostly needs a landing (§61.1(b)).
+  final via = route.sublist(1, route.length - 1);
+  final landingCount = _count(row, 'AllLandings');
+  final viaAreStops = landingCount > via.length;
+  if (via.isNotEmpty && !viaAreStops) {
+    notes.add(
+      'Route points ${via.join(', ')} are recorded as overflown, because '
+      'ForeFlight logged $landingCount landing(s) for ${via.length + 1} legs. '
+      'Add any you landed at to the route.',
+    );
+  }
   if (circuits.note != null) notes.add(circuits.note!);
 
   // Scoped to ForeFlight actually having logged cross-country hours, not
@@ -443,7 +458,8 @@ ForeFlightFlightMapping mapForeFlightFlight({
 
   final flight = Flight(
     aircraftRegistration: registration,
-    route: route,
+    route: viaAreStops ? route : [route.first, route.last],
+    overflownPoints: viaAreStops ? const [] : via,
     prePlannedNavigation: false,
     offBlocks: offBlocks,
     onBlocks: onBlocks,
@@ -454,6 +470,9 @@ ForeFlightFlightMapping mapForeFlightFlight({
     carryingPassengers: false,
     takeoffs: circuits.takeoffs,
     landings: circuits.landings,
+    // ForeFlight does name full-stop counts, but every import is treated
+    // alike: the pilot confirms the split before it can satisfy a rule.
+    landingTypesRecorded: false,
     ifrFlightPlanFiled: ifrFlightPlanFiled,
     actualInstrumentTime: _duration(row, 'ActualInstrument'),
     simulatedInstrumentTime: _duration(row, 'SimulatedInstrument'),

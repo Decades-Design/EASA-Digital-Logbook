@@ -41,6 +41,9 @@ abstract class IncompleteFlight with _$IncompleteFlight {
     String? otherPilotName,
     @Default(CircuitCounts()) CircuitCounts takeoffs,
     @Default(CircuitCounts()) CircuitCounts landings,
+
+    /// As [Flight.landingTypesRecorded].
+    @Default(false) bool landingTypesRecorded,
     @Default(FlightDuration.zero) FlightDuration actualInstrumentTime,
     @Default(FlightDuration.zero) FlightDuration simulatedInstrumentTime,
     @Default(<Approach>[]) List<Approach> approaches,
