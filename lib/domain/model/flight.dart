@@ -423,6 +423,17 @@ enum AlternativeComplianceEvent {
   /// proficiency programme (WINGS). Stands in for [faaFlightReview].
   faaProficiencyProgramPhase,
 
+  /// `§61.58(d)`: a pilot-in-command proficiency check, or the practical test
+  /// for a type rating, which stands in for one. Kept apart from
+  /// [faaPracticalTest], which can be a test for something else flown in the
+  /// same aeroplane. Counts once passed.
+  faaPicProficiencyCheck,
+
+  /// `§61.55(b)`: second-in-command familiarisation in one type, with the
+  /// engine-out work and crew resource management training. The take-offs and
+  /// landings it also asks for are counted from the flights.
+  faaSecondInCommandTraining,
+
   /// `FCL.740.A`: a class or type rating proficiency check. The alternative
   /// to the hours route for SEP and TMG, and the only route for the rest.
   easaClassRatingProficiencyCheck,

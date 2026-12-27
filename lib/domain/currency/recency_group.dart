@@ -59,7 +59,12 @@ List<RecencyGroup> recencyGroups({
     for (final rule in rules)
       if (rule.jurisdictionId == jurisdictionId) rule,
   ];
-  final level = own.expand(_classMatches).firstOrNull;
+  // A rule about one type alone does not decide how the rest are grouped:
+  // §61.58(a)(2) asks about the type, §61.57(a) about the class.
+  final levels = own.expand(_classMatches);
+  final level =
+      levels.where((l) => l != AircraftMatch.sameType).firstOrNull ??
+      levels.firstOrNull;
   if (level == null) return const [];
   final splitting = {
     for (final rule in own) ...[
@@ -118,7 +123,8 @@ List<RecencyGroup> recencyGroups({
 /// Whether [rule]'s answer is for one class or type of aircraft.
 bool asksAboutClass(CurrencyRule rule) =>
     rule.appliesTo?.referenceClass == null &&
-    (_classMatches(rule).isNotEmpty ||
+    (rule.appliesTo?.aircraftIs != null ||
+        _classMatches(rule).isNotEmpty ||
         _leaves(
           rule.requirement,
         ).any((r) => r.kind == RequirementKind.aircraftRatingCurrentlyValid));

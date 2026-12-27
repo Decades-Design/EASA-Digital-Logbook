@@ -30,7 +30,9 @@ abstract class Licence with _$Licence {
     String? basedOnJurisdictionId,
 
     /// What kind of licence it is, which decides the medical it needs
-    /// (`MED.A.030(c)`). Null until entered. Asked for EASA licences only.
+    /// (`MED.A.030(c)`) and whether it includes instrument privileges
+    /// (`§61.3(e)(2)`). Null until entered. Not asked for an FAA certificate
+    /// based on another licence, which is always private (`§61.75(a)`).
     LicenceLevel? level,
   }) = _Licence;
 }

@@ -91,6 +91,7 @@ const _combinedCheck = 'Combined rating and instrument proficiency check';
 const _competence = 'Assessment of competence';
 const _refresher = 'SEP/TMG revalidation refresher';
 const _faaPracticalTest = 'FAA practical test or proficiency check (§61.56(d))';
+const _faaPicCheck = 'FAA PIC check or type rating test (§61.58)';
 const _faaIpc = 'FAA IPC (§61.57(d))';
 const _instrumentTraining = 'Instrument training toward a rating';
 
@@ -112,6 +113,10 @@ const Map<String, Set<AlternativeComplianceEvent>> flightPurposes = {
   'FAA flight review (§61.56)': {AlternativeComplianceEvent.faaFlightReview},
   _faaIpc: {AlternativeComplianceEvent.faaInstrumentProficiencyCheck},
   _faaPracticalTest: {AlternativeComplianceEvent.faaPracticalTest},
+  _faaPicCheck: {AlternativeComplianceEvent.faaPicProficiencyCheck},
+  'FAA second-in-command training (§61.55)': {
+    AlternativeComplianceEvent.faaSecondInCommandTraining,
+  },
   'FAA WINGS phase completed (§61.56(e))': {
     AlternativeComplianceEvent.faaProficiencyProgramPhase,
   },
@@ -161,6 +166,10 @@ const Map<String, String> flightPurposeNotes = {
   _faaPracticalTest:
       'Name the examiner and give the result and rating. A pass counts as '
       'your FAA flight review.',
+  _faaPicCheck:
+      'Name the examiner and give the result and rating. A pass counts toward '
+      'the check that jets and two-pilot aircraft need, and as your FAA flight '
+      'review.',
   _instrumentTraining: 'A remarks entry is mandatory under AMC1 FCL.050.',
 };
 
@@ -173,6 +182,7 @@ bool purposeHasExaminer(String? purpose) => const {
   _combinedCheck,
   _competence,
   _faaPracticalTest,
+  _faaPicCheck,
 }.contains(purpose);
 
 /// `§61.56(d)(1)`: an IPC also counts as the flight review, but only when an

@@ -13,6 +13,7 @@ import 'tables/held_qualification_tables.dart';
 import 'tables/import_batch_table.dart';
 import 'tables/incomplete_flight_table.dart';
 import 'tables/pilot_record_tables.dart';
+import 'tables/simulator_session_tables.dart';
 import 'tables/starting_totals_tables.dart';
 
 part 'database.g.dart';
@@ -39,13 +40,15 @@ part 'database.g.dart';
     CsvMappingProfilesTable,
     StartingTotalsTable,
     StartingTotalFiguresTable,
+    SimulatorSessionsTable,
+    SimulatorSessionRevisionsTable,
   ],
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 
   @override
-  int get schemaVersion => 19;
+  int get schemaVersion => 20;
 
   // SQLite does not enforce foreign keys — including this schema's
   // `onDelete: KeyAction.cascade` on the flight/aircraft child tables —
@@ -257,6 +260,12 @@ class AppDatabase extends _$AppDatabase {
       // whether the cruise lasted 15 minutes.
       if (from < 19) {
         await m.addColumn(flightsTable, flightsTable.routeSectors);
+      }
+      // #28: adds simulator sessions. References only export_records, which
+      // exists by v8 on every path here.
+      if (from < 20) {
+        await m.createTable(simulatorSessionsTable);
+        await m.createTable(simulatorSessionRevisionsTable);
       }
     },
     beforeOpen: (details) async {

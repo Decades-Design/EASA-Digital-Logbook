@@ -113,6 +113,12 @@ void main() {
       ),
     ]);
     expect(find.text('Based on your EASA Part-FCL licence'), findsOneWidget);
+    // §61.75(a): always a private certificate, so there is nothing to ask.
+    await tester.tap(find.byTooltip('Edit FAA Part 61'));
+    await tester.pumpAndSettle();
+    expect(find.text('Type of licence'), findsNothing);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
     expect(find.text('DE.FCL.12345 · primary'), findsOneWidget);
     expect(find.text('+ Add a licence'), findsNothing);
 
@@ -160,6 +166,37 @@ void main() {
       'eu.easa.part-fcl',
     );
     expect(await HeldRatingRepository(db).findAll(), isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('an FAA certificate that stands on its own asks for its level by '
+      'the FAA names, and holds a second-in-command type rating', (
+    tester,
+  ) async {
+    final db = await pumpScreen(tester);
+    await tester.tap(find.text('+ Add a licence'));
+    await tester.pumpAndSettle();
+    await choose(tester, 'Authority', 'FAA Part 61');
+    await choose(tester, 'Type of licence', 'Airline transport (ATP)');
+    await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+    await tester.pumpAndSettle();
+    expect(
+      (await LicenceRepository(db).findAll()).single.level,
+      LicenceLevel.atpl,
+    );
+    expect(find.textContaining('Airline transport (ATP)'), findsOneWidget);
+
+    await tester.tap(find.text('+ Add a rating'));
+    await tester.pumpAndSettle();
+    await choose(tester, 'Kind', 'Type rating (second in command)');
+    await tester.enterText(field('Type, e.g. A320'), 'ce-500');
+    await tester.enterText(field('Issued or last revalidated'), '10012025');
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+    await tester.pumpAndSettle();
+    final rating = (await HeldRatingRepository(db).findAll()).single;
+    expect(rating.kind, HeldRatingKind.secondInCommandTypeRating);
+    expect(rating.designator, 'CE-500');
     expect(tester.takeException(), isNull);
   });
 
@@ -247,13 +284,10 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('saves the type of an EASA licence, and never asks it of an FAA '
-      'one', (tester) async {
+  testWidgets('saves the type of an EASA licence', (tester) async {
     final db = await pumpScreen(tester);
     await tester.tap(find.text('+ Add a licence'));
     await tester.pumpAndSettle();
-    await choose(tester, 'Authority', 'FAA Part 61');
-    expect(find.text('Type of licence'), findsNothing);
     await choose(tester, 'Authority', 'EASA Part-FCL');
     await choose(tester, 'Type of licence', 'Private (PPL)');
     await tester.tap(find.widgetWithText(FilledButton, 'Add'));

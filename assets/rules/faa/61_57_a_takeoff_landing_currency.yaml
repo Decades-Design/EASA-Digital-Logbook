@@ -14,6 +14,10 @@
 # that without teaching the currency engine anything about aircraft
 # qualifications.
 #
+# Sec.61.57(a)(3) also counts those made in a full flight simulator or flight
+# training device approved for landings, in a part 142 centre's approved course.
+# The tailwheel rule does not: no simulated aeroplane is recorded as having one.
+#
 # Checked against eCFR as of 22 December 2026; the section was last amended on
 # 21 January 2025. effective_from is when this part 61 took effect, not the date
 # of the current wording: older wordings have not been transcribed.
@@ -32,6 +36,7 @@ requirement:
   of:
     - kind: flight_event_count
       event: takeoffs
+      simulator: { devices: [full_flight_simulator, flight_training_device], approved_for_landings: true, approved_course: true, sole_manipulator: true }
       count: 3
       window:
         kind: rolling_days
@@ -41,6 +46,7 @@ requirement:
           level: class_or_type_if_required
     - kind: flight_event_count
       event: landings
+      simulator: { devices: [full_flight_simulator, flight_training_device], approved_for_landings: true, approved_course: true, sole_manipulator: true }
       count: 3
       window:
         kind: rolling_days
