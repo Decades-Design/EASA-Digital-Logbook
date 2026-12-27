@@ -7,6 +7,8 @@ import 'package:drift/native.dart';
 import 'package:easa_digital_log/data/app_database_bootstrap.dart';
 import 'package:easa_digital_log/data/database.dart';
 import 'package:easa_digital_log/data/database_backup.dart';
+import 'package:easa_digital_log/data/database_files.dart';
+import 'package:easa_digital_log/data/logbook_storage_io.dart';
 import 'package:easa_digital_log/main.dart';
 import 'package:easa_digital_log/ui/logbook/logbook_screen.dart';
 import 'package:easa_digital_log/ui/settings/backup_screen.dart';
@@ -80,8 +82,7 @@ void main() {
           prefs: prefs,
           bootstrap: () async => DatabaseBootstrapReady(
             current = open(liveFile),
-            dbFile: liveFile,
-            appSupportDirectory: directory,
+            storage: FileLogbookStorage(liveFile, directory),
           ),
         ),
       );
@@ -100,7 +101,7 @@ void main() {
         .push(
           MaterialPageRoute<void>(
             builder: (_) => BackupScreen(
-              pickFile: () async => toRestore,
+              pickFile: () async => toRestore?.openRead(),
               saveFile: save ?? (_, _) async => false,
             ),
           ),

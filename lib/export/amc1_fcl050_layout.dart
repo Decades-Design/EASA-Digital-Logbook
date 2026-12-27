@@ -1,6 +1,6 @@
-import 'dart:isolate';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show compute, kIsWeb;
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -1692,7 +1692,8 @@ Future<pw.Document> buildAmc1Fcl050Logbook({
 );
 
 /// As [buildAmc1Fcl050Logbook], but returns the finished file, laid out and
-/// written off the UI thread: a career of flights takes seconds.
+/// written off the UI thread: a career of flights takes seconds. A browser has
+/// only the one thread, so there the app stands still until it is done.
 Future<Uint8List> amc1Fcl050LogbookPdf({
   required String holderName,
   required String holderLicenceNumber,
@@ -1704,8 +1705,10 @@ Future<Uint8List> amc1Fcl050LogbookPdf({
   bool isDraftPreview = false,
 }) async {
   final fontFiles = await _loadFontFiles();
-  return Isolate.run(
-    () => _buildLogbook(
+  // Time for the screen to show that it is working.
+  if (kIsWeb) await Future<void>.delayed(const Duration(milliseconds: 100));
+  return compute(
+    (_) => _buildLogbook(
       fontFiles,
       holderName: holderName,
       holderLicenceNumber: holderLicenceNumber,
@@ -1716,6 +1719,7 @@ Future<Uint8List> amc1Fcl050LogbookPdf({
       signature: signature,
       isDraftPreview: isDraftPreview,
     ).save(),
+    null,
   );
 }
 

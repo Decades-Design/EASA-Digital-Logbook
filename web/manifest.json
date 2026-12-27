@@ -1,12 +1,12 @@
 {
-    "name": "easa_digital_log",
-    "short_name": "easa_digital_log",
+    "name": "DigiLog",
+    "short_name": "DigiLog",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
-    "orientation": "portrait-primary",
+    "background_color": "#E4E9F2",
+    "theme_color": "#E4E9F2",
+    "description": "DigiLog, a pilot logbook and currency tracker.",
+    "orientation": "any",
     "prefer_related_applications": false,
     "icons": [
         {

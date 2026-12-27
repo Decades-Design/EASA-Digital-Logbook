@@ -4,6 +4,7 @@ import 'package:drift/drift.dart' show DatabaseConnection;
 import 'package:drift/native.dart';
 import 'package:easa_digital_log/data/app_database_bootstrap.dart';
 import 'package:easa_digital_log/data/database.dart';
+import 'package:easa_digital_log/data/logbook_storage_io.dart';
 import 'package:easa_digital_log/domain/repository/flight_read_repository.dart';
 import 'package:easa_digital_log/main.dart';
 import 'package:easa_digital_log/ui/providers/flight_records_providers.dart';
@@ -57,8 +58,10 @@ void main() {
           prefs: prefs,
           bootstrap: () async => DatabaseBootstrapReady(
             db,
-            dbFile: File('${support.path}/unused.sqlite'),
-            appSupportDirectory: support,
+            storage: FileLogbookStorage(
+              File('${support.path}/unused.sqlite'),
+              support,
+            ),
           ),
         ),
       );
@@ -128,5 +131,26 @@ void main() {
     );
     await tester.enterText(dateOfBirth, '19900203');
     expect(find.text('1990-02-03'), findsOneWidget);
+  });
+
+  testWidgets('storage that cannot be reached says why, and can be tried '
+      'again', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    var attempts = 0;
+    await tester.pumpWidget(
+      RootApp(
+        prefs: await SharedPreferences.getInstance(),
+        bootstrap: () async {
+          attempts++;
+          return const DatabaseBootstrapUnavailable('Open in another tab.');
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Open in another tab.'), findsOneWidget);
+    expect(find.textContaining('backup'), findsNothing);
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
+    expect(attempts, 2);
   });
 }

@@ -4,6 +4,10 @@ Flutter (iOS + Android) pilot logbook and currency tracker for a pilot holding l
 **more than one authority** (today: EASA primary, FAA secondary; UK CAA planned). The app is
 the pilot's legal record of flight time. Treat data integrity as a hard requirement.
 
+It also runs in a browser (README.md, "In a browser"), with its own logbook in the browser's storage:
+`lib/data/logbook_storage.dart` is the seam. `dart:io` compiles for the web but fails when used, so
+keep files behind that seam or `kIsWeb`.
+
 Solo project, no certification audit. Keep documentation proportionate: put the reasoning in a
 comment beside the code it explains rather than in a separate document.
 

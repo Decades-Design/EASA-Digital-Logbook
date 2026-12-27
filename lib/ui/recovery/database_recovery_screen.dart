@@ -1,14 +1,12 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 
-import '../../data/crash_recovery_snapshot.dart';
 import '../../data/database_backup.dart';
+import '../../data/logbook_storage.dart';
 import '../io/backup_files.dart';
 
 /// #90 AC5: shown instead of the normal app when startup finds the database
 /// corrupt (`RootApp` in `lib/main.dart`). Offers the automatic local
-/// safety snapshot (`crash_recovery_snapshot.dart`) when one exists, and a
+/// safety snapshot (`LogbookStorage.takeSnapshot`) when one exists, and a
 /// manual file picker for a backup the pilot exported themselves (#37).
 /// [onRestored] re-runs the app's bootstrap; a restore that produces
 /// another unhealthy database keeps the pilot here with the new error
@@ -16,14 +14,12 @@ import '../io/backup_files.dart';
 class DatabaseRecoveryScreen extends StatefulWidget {
   const DatabaseRecoveryScreen({
     super.key,
-    required this.dbFile,
-    required this.appSupportDirectory,
+    required this.storage,
     required this.onRestored,
     this.detail,
   });
 
-  final File dbFile;
-  final Directory appSupportDirectory;
+  final LogbookStorage storage;
   final Future<void> Function() onRestored;
 
   /// The exception or `quick_check` result that triggered recovery mode,
@@ -37,9 +33,6 @@ class DatabaseRecoveryScreen extends StatefulWidget {
 class _DatabaseRecoveryScreenState extends State<DatabaseRecoveryScreen> {
   bool _busy = false;
   String? _error;
-
-  File get _snapshotFile =>
-      crashRecoverySnapshotFile(widget.appSupportDirectory);
 
   Future<bool> _confirm(String backupDescription) async {
     final confirmed = await showDialog<bool>(
@@ -65,7 +58,10 @@ class _DatabaseRecoveryScreenState extends State<DatabaseRecoveryScreen> {
     return confirmed ?? false;
   }
 
-  Future<void> _restoreFrom(File backupFile, String description) async {
+  Future<void> _restoreFrom(
+    Future<StagedLogbook> Function() stage,
+    String description,
+  ) async {
     if (!await _confirm(description)) return;
 
     setState(() {
@@ -73,9 +69,8 @@ class _DatabaseRecoveryScreenState extends State<DatabaseRecoveryScreen> {
       _error = null;
     });
     try {
-      final staged = await stageBackup(backupFile, widget.appSupportDirectory);
-      await restoreDatabaseBackup(staged.file, widget.dbFile);
-      await staged.file.delete();
+      final staged = await stage();
+      await staged.putInPlace();
       await widget.onRestored();
       // A successful restore leading to a healthy reopen navigates away
       // from this screen entirely (RootApp swaps it for the real app) --
@@ -109,13 +104,16 @@ class _DatabaseRecoveryScreenState extends State<DatabaseRecoveryScreen> {
   Future<void> _pickAndRestore() async {
     final file = await pickBackupFile();
     if (file == null) return; // pilot cancelled the picker.
-    await _restoreFrom(file, 'the backup file you chose');
+    await _restoreFrom(
+      () => widget.storage.stage(file),
+      'the backup file you chose',
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final hasSnapshot = _snapshotFile.existsSync();
+    final snapshotTakenAt = widget.storage.snapshotTakenAt;
 
     return Scaffold(
       body: SafeArea(
@@ -156,18 +154,18 @@ class _DatabaseRecoveryScreenState extends State<DatabaseRecoveryScreen> {
                     ),
                   ],
                   const SizedBox(height: 24),
-                  if (hasSnapshot)
+                  if (snapshotTakenAt != null)
                     FilledButton(
                       onPressed: _busy
                           ? null
                           : () => _restoreFrom(
-                              _snapshotFile,
+                              widget.storage.stageSnapshot,
                               'the automatic backup from '
-                              '${_snapshotFile.lastModifiedSync().toLocal()}',
+                              '${snapshotTakenAt.toLocal()}',
                             ),
                       child: const Text('Restore last known-good state'),
                     ),
-                  if (hasSnapshot) const SizedBox(height: 12),
+                  if (snapshotTakenAt != null) const SizedBox(height: 12),
                   OutlinedButton(
                     onPressed: _busy ? null : _pickAndRestore,
                     child: const Text('Choose a backup file…'),

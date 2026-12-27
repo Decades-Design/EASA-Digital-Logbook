@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:easa_digital_log/data/crash_recovery_snapshot.dart';
+import 'package:easa_digital_log/data/logbook_storage_io.dart';
 import 'package:easa_digital_log/ui/recovery/database_recovery_screen.dart';
 import 'package:easa_digital_log/ui/theme/app_theme.dart';
 import 'package:flutter/material.dart';
@@ -29,8 +30,7 @@ void main() {
       MaterialApp(
         theme: AppTheme.light(),
         home: DatabaseRecoveryScreen(
-          dbFile: dbFile,
-          appSupportDirectory: tempDir,
+          storage: FileLogbookStorage(dbFile, tempDir),
           detail: detail,
           onRestored: onRestored ?? () async {},
         ),

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:drift/native.dart';
 import 'package:easa_digital_log/data/database.dart';
 import 'package:easa_digital_log/data/database_backup.dart';
+import 'package:easa_digital_log/data/database_files.dart';
 import 'package:easa_digital_log/data/repositories/aircraft_repository.dart';
 import 'package:easa_digital_log/data/repositories/flight_repository_drift.dart';
 import 'package:easa_digital_log/domain/model/aircraft.dart';
@@ -205,7 +206,7 @@ void main() {
 
     Future<void> expectRejected(String message) async {
       await expectLater(
-        stageBackup(backupFile, tempDir),
+        stageBackup(backupFile.openRead(), tempDir),
         throwsA(
           isA<BackupRejected>().having(
             (r) => r.message,
@@ -224,7 +225,7 @@ void main() {
       await writeLogbook(backupFile, flights: 2);
       final bytes = await backupFile.readAsBytes();
 
-      final staged = await stageBackup(backupFile, tempDir);
+      final staged = await stageBackup(backupFile.openRead(), tempDir);
 
       expect(staged.contents, (
         flightCount: 2,
