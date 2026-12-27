@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:easa_digital_log/domain/model/calendar_date.dart';
 import 'package:easa_digital_log/domain/model/flight_duration.dart';
@@ -7,6 +8,7 @@ import 'package:easa_digital_log/domain/pilot_record/holder_address.dart';
 import 'package:easa_digital_log/export/amc1_fcl050_layout.dart';
 import 'package:easa_digital_log/export/amc1_fcl050_row.dart';
 import 'package:easa_digital_log/export/amc1_fcl050_totals.dart';
+import 'package:easa_digital_log/export/pilot_signature.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// #76's acceptance criteria checked directly, without needing to parse
@@ -512,11 +514,54 @@ void main() {
     expect(await pages(7), 5);
   });
 
+  test('a signature goes on the certification line of every spread, and never '
+      'on a preview', () async {
+    Future<int> signedPages({
+      PilotSignature? signature,
+      bool preview = false,
+    }) async {
+      final document = await buildAmc1Fcl050Logbook(
+        holderName: 'Jane Pilot',
+        holderLicenceNumber: 'UK.FCL.123456',
+        rows: List.generate(60, (_) => sampleRow()),
+        signature: signature,
+        isDraftPreview: preview,
+      );
+      // Nothing else on the sheet is drawn with a round pen, `1 J` in PDF.
+      return _streams(
+        await document.save(),
+      ).where((content) => RegExp(r'(^|\s)1 J\s').hasMatch(content)).length;
+    }
+
+    const signature = PilotSignature([
+      [Point(0, 0), Point(40, 10), Point(80, 0)],
+      [Point(90, 5)],
+    ]);
+    expect(await signedPages(), 0);
+    expect(await signedPages(signature: signature), 3);
+    expect(await signedPages(signature: signature, preview: true), 0);
+  });
+
+  test('a signature keeps its shape and rests on the line', () {
+    const signature = PilotSignature([
+      [Point(10, 10), Point(110, 60)],
+    ]);
+    expect(signature.fittedTo(400, 100), [
+      [const Point(100.0, 0.0), const Point(300.0, 100.0)],
+    ]);
+    // A dot has no size to scale by.
+    expect(
+      const PilotSignature([
+        [Point(5, 5)],
+      ]).fittedTo(10, 10).single.single.y,
+      10,
+    );
+  });
+
   test('an address prints whichever of its dates are known', () {
     const from = CalendarDate(2015, 3, 1);
     const to = CalendarDate(2019, 6, 30);
-    String? dates({CalendarDate? from, CalendarDate? to}) =>
-        amc1Fcl050AddressDates(HolderAddress(address: 'X', from: from, to: to));
+    const dates = amc1Fcl050AddressDates;
     expect(dates(), isNull);
     expect(dates(from: from), 'From 01/03/2015');
     expect(dates(to: to), 'Until 30/06/2019');
@@ -527,8 +572,18 @@ void main() {
 /// The words drawn in PDF core fonts, such as the page numbers, space-joined.
 /// Words in the embedded fonts are glyph numbers and don't come out.
 String _pageText(List<int> bytes) {
-  final raw = latin1.decode(bytes);
   final words = <String>[];
+  for (final content in _streams(bytes)) {
+    words.addAll(
+      RegExp(r'\[\((.*?)\)\]\s*TJ').allMatches(content).map((m) => m[1]!),
+    );
+  }
+  return words.join(' ');
+}
+
+/// The uncompressed content of each compressed stream in a PDF.
+Iterable<String> _streams(List<int> bytes) sync* {
+  final raw = latin1.decode(bytes);
   for (final match in RegExp(
     r'stream\r?\n(.*?)\r?\nendstream',
     dotAll: true,
@@ -539,9 +594,6 @@ String _pageText(List<int> bytes) {
     } on FormatException {
       continue; // Not a compressed stream.
     }
-    words.addAll(
-      RegExp(r'\[\((.*?)\)\]\s*TJ').allMatches(content).map((m) => m[1]!),
-    );
+    yield content;
   }
-  return words.join(' ');
 }

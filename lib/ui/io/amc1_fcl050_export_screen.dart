@@ -11,6 +11,7 @@ import '../../domain/pilot_record/pilot_profile.dart';
 import '../../domain/repository/export_record_repository.dart';
 import '../../export/amc1_fcl050_export_plan.dart';
 import '../../export/amc1_fcl050_layout.dart';
+import '../../export/pilot_signature.dart';
 import '../logbook/incomplete_flights.dart';
 import '../providers/easa_export_providers.dart';
 import '../providers/pilot_profile_providers.dart';
@@ -23,11 +24,12 @@ import '../widgets/licence_number_field.dart';
 import '../entry/widgets/entry_section_label.dart';
 import '../widgets/neu.dart';
 import '../widgets/neu_field.dart';
+import 'signature_pad.dart';
 
 typedef _DateRange = ({CalendarDate from, CalendarDate to});
 
 /// #83: exports and seals the AMC1 FCL.050 PDF logbook. All dates or a chosen
-/// range, the addresses to print, an inline
+/// range, the addresses to print, an optional signature, an inline
 /// holder-identity editor (nothing else in the app can set this yet — see
 /// the #83 design spec's "Section 1"), and two actions: Preview (no state
 /// change, watermarked) and Export & Seal (commits every still-draft
@@ -46,6 +48,7 @@ class _Amc1Fcl050ExportScreenState
   CalendarDate? _from;
   CalendarDate? _to;
   bool _busy = false;
+  ({_DateRange range, PilotSignature signature})? _signed;
   final _holderNameController = TextEditingController();
   final _licenceNumberController = TextEditingController();
   bool _holderFieldsLoaded = false;
@@ -112,6 +115,27 @@ class _Amc1Fcl050ExportScreenState
     _to = span?.to;
   });
 
+  /// The signature drawn for exactly the dates now chosen. Changing them needs
+  /// a new one: it certified other entries.
+  PilotSignature? get _signature {
+    final signed = _signed;
+    return signed != null && signed.range == _range ? signed.signature : null;
+  }
+
+  Future<void> _sign(_DateRange range) async {
+    final format = context.dateFormat;
+    final signature = await showDialog<PilotSignature>(
+      context: context,
+      builder: (_) => SignatureDialog(
+        covers:
+            'Flights from ${format.format(range.from)} to '
+            '${format.format(range.to)}',
+      ),
+    );
+    if (signature == null || !mounted) return;
+    setState(() => _signed = (range: range, signature: signature));
+  }
+
   Future<List<HolderAddress>> _addresses() async => [
     for (final row in await ref.read(holderAddressRowsProvider.future))
       row.record,
@@ -167,6 +191,7 @@ class _Amc1Fcl050ExportScreenState
   Future<void> _exportAndSeal() async {
     final range = _range;
     if (range == null) return;
+    final signature = _signature;
     final (:from, :to) = range;
 
     setState(() => _busy = true);
@@ -179,12 +204,18 @@ class _Amc1Fcl050ExportScreenState
         builder: (context) => AlertDialog(
           title: const Text('Export & Seal'),
           content: Text(
-            plan.draftCount == 0
-                ? 'No new drafts in this range. This will still generate '
-                      'a PDF and record a new export entry, sealing '
-                      'nothing further.'
-                : 'This will seal ${plan.draftCount} draft flight(s) as '
-                      'committed and immutable. This cannot be undone.',
+            [
+              if (signature == null)
+                'The certification lines are left blank for you to sign by hand.'
+              else
+                'Your signature will be printed on every certification line.',
+              plan.draftCount == 0
+                  ? 'No new drafts in this range. This will still generate '
+                        'a PDF and record a new export entry, sealing '
+                        'nothing further.'
+                  : 'This will seal ${plan.draftCount} draft flight(s) as '
+                        'committed and immutable. This cannot be undone.',
+            ].join('\n\n'),
           ),
           actions: [
             TextButton(
@@ -206,6 +237,7 @@ class _Amc1Fcl050ExportScreenState
         rows: plan.contentRows,
         openingBalance: plan.openingBalance,
         addresses: await _addresses(),
+        signature: signature,
       );
       final bytes = await document.save();
       final fileName = 'amc1_fcl050_${from}_to_$to.pdf';
@@ -234,6 +266,8 @@ class _Amc1Fcl050ExportScreenState
             draftFlightIds: plan.draftFlightIds,
           );
       ref.invalidate(overlappingExportsProvider);
+      // The next export is certified by its own signature.
+      if (mounted) setState(() => _signed = null);
 
       _showMessage(
         '${plan.contentRows.length} flight(s) exported to $fileName; '
@@ -272,6 +306,7 @@ class _Amc1Fcl050ExportScreenState
     final span = ref.watch(flightDateSpanProvider);
     final range = _range;
     final rangeValid = range != null;
+    final signature = _signature;
     final overlapping = range == null
         ? const <ExportRecord>[]
         : ref.watch(overlappingExportsProvider(range)).value ?? const [];
@@ -367,6 +402,46 @@ class _Amc1Fcl050ExportScreenState
                     padding: EdgeInsets.fromLTRB(4, 26, 4, 8),
                   ),
                   const HolderAddressList(),
+                  const SectionCaps(
+                    'SIGNATURE',
+                    padding: EdgeInsets.fromLTRB(4, 26, 4, 8),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
+                    child: Text(
+                      signature == null
+                          ? 'Optional. Draw your signature to have it printed '
+                                'on every certification line, or leave them '
+                                'blank to sign by hand. It is used for one '
+                                'export and never saved.'
+                          : 'For this export only. Previews are not signed.',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: ink.muted,
+                      ),
+                    ),
+                  ),
+                  if (signature != null) ...[
+                    NeuWell(
+                      edge: true,
+                      padding: const EdgeInsets.all(14),
+                      child: SizedBox(
+                        height: 70,
+                        width: double.infinity,
+                        child: SignatureView(signature),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  NeuButton(
+                    label: signature == null
+                        ? 'Draw signature'
+                        : 'Remove signature',
+                    onPressed: signature != null
+                        ? () => setState(() => _signed = null)
+                        : range == null || _busy
+                        ? null
+                        : () => _sign(range),
+                  ),
                 ],
               ),
             ),

@@ -7,6 +7,7 @@ import '../domain/model/flight_duration.dart';
 import '../domain/pilot_record/holder_address.dart';
 import 'amc1_fcl050_row.dart';
 import 'amc1_fcl050_totals.dart';
+import 'pilot_signature.dart';
 
 /// One value slot within a header cell: a plain single column ([weight]
 /// its own printed width), or a duration that must print as two physical
@@ -1129,18 +1130,27 @@ pw.Widget _totalsGrid(
 /// cell spanning [_bottomBandHeight] (every totals row's combined
 /// height), not a separately-sized band of its own. `Ubuntu`, 9pt — the
 /// reference's own explicit choice for this text, distinct from every
-/// other label on the page.
-pw.Widget _certificationBlock(_Fonts fonts) {
+/// other label on the page. A [signature] is drawn on the line; without one the
+/// room stays blank to sign by hand.
+pw.Widget _certificationBlock(_Fonts fonts, PilotSignature? signature) {
   final style = pw.TextStyle(font: fonts.ubuntuRegular, fontSize: 9);
   return pw.Padding(
     padding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 4),
     child: pw.Column(
       crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-      mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
       children: [
         pw.Text(
           'I certify that the entries in this log are true.',
           style: style,
+        ),
+        pw.Expanded(
+          child: signature == null
+              ? pw.SizedBox()
+              : pw.CustomPaint(
+                  size: const PdfPoint(double.infinity, double.infinity),
+                  painter: (canvas, size) =>
+                      _drawSignature(canvas, size, signature),
+                ),
         ),
         pw.Column(
           crossAxisAlignment: pw.CrossAxisAlignment.stretch,
@@ -1160,6 +1170,28 @@ pw.Widget _certificationBlock(_Fonts fonts) {
   );
 }
 
+void _drawSignature(
+  PdfGraphics canvas,
+  PdfPoint size,
+  PilotSignature signature,
+) {
+  const inset = 3.0; // Keeps the pen's width off the text and the edges.
+  canvas
+    ..setStrokeColor(PdfColors.black)
+    ..setLineWidth(1)
+    ..setLineCap(PdfLineCap.round)
+    ..setLineJoin(PdfLineJoin.round);
+  final height = size.y - inset * 2;
+  for (final stroke in signature.fittedTo(size.x - inset * 2, height)) {
+    canvas.moveTo(inset + stroke.first.x, inset + height - stroke.first.y);
+    // Back to the first point too, so that a single tap leaves a dot.
+    for (final point in stroke) {
+      canvas.lineTo(inset + point.x, inset + height - point.y);
+    }
+    canvas.strokePath();
+  }
+}
+
 /// The three-row band beneath the grid — see [_bottomBandRowCount]'s own
 /// dartdoc for the certification block's merge. [hasRemarksColumn] is
 /// true only for the right-hand page, the one page with a column 12 to
@@ -1173,6 +1205,7 @@ pw.Widget _bottomBand(
   List<List<String>> rowValues, {
   required bool withLabels,
   required bool hasRemarksColumn,
+  PilotSignature? signature,
 }) {
   final gridWidths = hasRemarksColumn
       ? widths.sublist(0, widths.length - 1)
@@ -1201,7 +1234,7 @@ pw.Widget _bottomBand(
         decoration: const pw.BoxDecoration(
           border: pw.Border.fromBorderSide(_mediumBorderSide),
         ),
-        child: _certificationBlock(fonts),
+        child: _certificationBlock(fonts, signature),
       ),
     ],
   );
@@ -1314,14 +1347,14 @@ pw.Page _buildFrontMatterPage({
 /// Address blocks on one page: `docs/amc1-fcl050-layout.md` §1's 2×3 grid.
 const _addressBlocksPerPage = 6;
 
-/// When the holder lived at [address], or null when neither date was entered.
+/// When the holder lived at an address, or null when neither date is known.
 /// The sheet's own day-first order, with the year in full because an address
 /// can go back decades. Public so a test can read it without parsing a PDF.
-String? amc1Fcl050AddressDates(HolderAddress address) {
+String? amc1Fcl050AddressDates({CalendarDate? from, CalendarDate? to}) {
   String format(CalendarDate date) =>
       '${date.day.toString().padLeft(2, '0')}/'
       '${date.month.toString().padLeft(2, '0')}/${date.year}';
-  return switch ((address.from, address.to)) {
+  return switch ((from, to)) {
     (null, null) => null,
     (final from?, null) => 'From ${format(from)}',
     (null, final to?) => 'Until ${format(to)}',
@@ -1336,10 +1369,11 @@ String? amc1Fcl050AddressDates(HolderAddress address) {
 pw.Widget _addressBlock(
   _Fonts fonts,
   HolderAddress? address, {
+  required CalendarDate? until,
   required bool showChangeCaption,
 }) {
   final lines = address?.lines ?? const [];
-  final dates = address == null ? null : amc1Fcl050AddressDates(address);
+  final dates = amc1Fcl050AddressDates(from: address?.from, to: until);
   return pw.Padding(
     padding: const pw.EdgeInsets.all(10),
     child: pw.Column(
@@ -1400,48 +1434,52 @@ pw.Page _buildAddressPage({
   required int pageNumber,
   required int totalPages,
   required bool isDraftPreview,
-}) => pw.Page(
-  pageFormat: _pageFormat.landscape,
-  margin: const pw.EdgeInsets.all(30),
-  build: (context) => _withDraftWatermark(
-    pw.Column(
-      crossAxisAlignment: pw.CrossAxisAlignment.start,
-      children: [
-        pw.Text(
-          "HOLDER'S ADDRESS:",
-          style: pw.TextStyle(fontSize: 11, fontStyle: pw.FontStyle.italic),
-        ),
-        pw.SizedBox(height: 8),
-        pw.Table(
-          columnWidths: const {
-            0: pw.FlexColumnWidth(),
-            1: pw.FlexColumnWidth(),
-          },
-          children: [
-            for (
-              var block = firstBlock;
-              block < firstBlock + _addressBlocksPerPage;
-              block += 2
-            )
-              pw.TableRow(
-                children: [
-                  for (final i in [block, block + 1])
-                    _addressBlock(
-                      fonts,
-                      i < addresses.length ? addresses[i] : null,
-                      showChangeCaption: i > 0,
-                    ),
-                ],
-              ),
-          ],
-        ),
-        pw.Expanded(child: pw.SizedBox()),
-        _pageNumberFooter(pageNumber, totalPages),
-      ],
+}) {
+  final until = HolderAddress.untilDates(addresses);
+  return pw.Page(
+    pageFormat: _pageFormat.landscape,
+    margin: const pw.EdgeInsets.all(30),
+    build: (context) => _withDraftWatermark(
+      pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.start,
+        children: [
+          pw.Text(
+            "HOLDER'S ADDRESS:",
+            style: pw.TextStyle(fontSize: 11, fontStyle: pw.FontStyle.italic),
+          ),
+          pw.SizedBox(height: 8),
+          pw.Table(
+            columnWidths: const {
+              0: pw.FlexColumnWidth(),
+              1: pw.FlexColumnWidth(),
+            },
+            children: [
+              for (
+                var block = firstBlock;
+                block < firstBlock + _addressBlocksPerPage;
+                block += 2
+              )
+                pw.TableRow(
+                  children: [
+                    for (final i in [block, block + 1])
+                      _addressBlock(
+                        fonts,
+                        i < addresses.length ? addresses[i] : null,
+                        until: i < addresses.length ? until[i] : null,
+                        showChangeCaption: i > 0,
+                      ),
+                  ],
+                ),
+            ],
+          ),
+          pw.Expanded(child: pw.SizedBox()),
+          _pageNumberFooter(pageNumber, totalPages),
+        ],
+      ),
+      isDraftPreview: isDraftPreview,
     ),
-    isDraftPreview: isDraftPreview,
-  ),
-);
+  );
+}
 
 /// The left-hand page of one entry spread: groups 1–8, [pageRows] flights
 /// (padded to [_rowsPerEntryPage] with blanks), and the labelled bottom
@@ -1530,6 +1568,7 @@ pw.Page _buildEntryPageTwo({
   required Amc1Fcl050SpreadTotals spreadTotals,
   required int pageNumber,
   required int totalPages,
+  required PilotSignature? signature,
   required bool isDraftPreview,
 }) {
   final columns = _physicalColumns(_pageTwoGroups);
@@ -1578,6 +1617,7 @@ pw.Page _buildEntryPageTwo({
             totalsRowValues,
             withLabels: false,
             hasRemarksColumn: true,
+            signature: signature,
           ),
           pw.Expanded(child: pw.SizedBox()),
           _pageNumberFooter(pageNumber, totalPages),
@@ -1601,7 +1641,8 @@ pw.Page _buildEntryPageTwo({
 /// since carrying one in from a prior paper logbook is issue #81's job.
 /// The certification block's wording (#78) is rendered now because the
 /// AMC itself requires it on every page regardless of layout concerns;
-/// an interactive signature is still out of scope.
+/// [signature] goes on that line on every spread, and never on a draft preview,
+/// which certifies nothing.
 ///
 /// [isDraftPreview] (#83) overlays [_draftWatermark] on every page when
 /// true — for previewing layout before a flight is sealed for export;
@@ -1617,6 +1658,7 @@ Future<pw.Document> buildAmc1Fcl050Logbook({
   required List<Amc1Fcl050Row> rows,
   Amc1Fcl050Totals openingBalance = Amc1Fcl050Totals.zero,
   List<HolderAddress> addresses = const [],
+  PilotSignature? signature,
   bool isDraftPreview = false,
 }) async {
   final fonts = await _loadFonts();
@@ -1682,6 +1724,7 @@ Future<pw.Document> buildAmc1Fcl050Logbook({
         spreadTotals: spreadTotals[s],
         pageNumber: pageNumber++,
         totalPages: totalPages,
+        signature: isDraftPreview ? null : signature,
         isDraftPreview: isDraftPreview,
       ),
     );

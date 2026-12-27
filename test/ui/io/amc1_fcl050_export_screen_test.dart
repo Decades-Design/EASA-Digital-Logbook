@@ -12,6 +12,7 @@ import 'package:easa_digital_log/domain/projection/jurisdiction_projection.dart'
 import 'package:easa_digital_log/domain/projection/projection.dart';
 import 'package:easa_digital_log/domain/repository/flight_read_repository.dart';
 import 'package:easa_digital_log/ui/io/amc1_fcl050_export_screen.dart';
+import 'package:easa_digital_log/ui/io/signature_pad.dart';
 import 'package:easa_digital_log/ui/providers/database_provider.dart';
 import 'package:easa_digital_log/ui/providers/easa_export_providers.dart';
 import 'package:easa_digital_log/ui/providers/repository_providers.dart';
@@ -167,52 +168,114 @@ void main() {
     expect(canExport(tester), isTrue);
   });
 
-  testWidgets('an address is optional, and so are its dates, but a half-typed '
-      'date is never dropped', (tester) async {
+  testWidgets('addresses are optional, and each ends when the next starts', (
+    tester,
+  ) async {
     final db = await pumpScreen(tester);
     expect(
       find.textContaining('left blank to fill in by hand'),
       findsOneWidget,
     );
 
-    await tester.tap(find.text('+ Add an address'));
-    await tester.pumpAndSettle();
     bool canAdd() =>
         tester
             .widget<FilledButton>(find.widgetWithText(FilledButton, 'Add'))
             .onPressed !=
         null;
+    Future<void> type(String label, String text) async {
+      await tester.enterText(field(label), text);
+      await tester.pumpAndSettle();
+    }
+
+    const address = 'Address, up to 3 lines';
+    const firstStart = 'Lived here from (optional for your first address)';
+
+    // The current address first, to show that entry order doesn't matter.
+    await tester.tap(find.text('+ Add an address'));
+    await tester.pumpAndSettle();
     expect(canAdd(), isFalse);
-
-    await tester.enterText(field('Address, up to 3 lines'), '1 Road\nTown');
-    await tester.pumpAndSettle();
+    await type(address, '2 New Road\nTown');
     expect(canAdd(), isTrue);
-
-    await tester.enterText(field('Lived here from (optional)'), '0103');
-    await tester.pumpAndSettle();
+    await type(firstStart, '0103');
     expect(find.text('Finish this date, or clear it'), findsOneWidget);
     expect(canAdd(), isFalse);
-
-    await tester.enterText(field('Lived here from (optional)'), '01032015');
-    await tester.enterText(field('Until (blank if you still do)'), '01012015');
+    await type(firstStart, '01032015');
+    await tester.tap(find.text('Add'));
     await tester.pumpAndSettle();
-    expect(canAdd(), isFalse);
+    expect(find.text('From 01-03-2015'), findsOneWidget);
 
-    await tester.enterText(field('Until (blank if you still do)'), '');
+    await tester.tap(find.text('+ Add an address'));
     await tester.pumpAndSettle();
+    await type(address, '1 Old Road');
     await tester.tap(find.text('Add'));
     await tester.pumpAndSettle();
 
-    expect(find.text('1 Road, Town'), findsOneWidget);
-    expect(find.text('From 01-03-2015'), findsOneWidget);
-    final saved = await HolderAddressRepository(db).findAllWithIds();
+    expect(find.text('Until 01-03-2015'), findsOneWidget);
     expect(
-      saved.single.record,
-      const HolderAddress(
-        address: '1 Road\nTown',
-        from: CalendarDate(2015, 3, 1),
-      ),
+      tester.getTopLeft(find.text('1 Old Road')).dy,
+      lessThan(tester.getTopLeft(find.text('2 New Road, Town')).dy),
     );
+    expect(
+      [
+        for (final row in await HolderAddressRepository(db).findAllWithIds())
+          row.record,
+      ],
+      const [
+        HolderAddress(address: '1 Old Road'),
+        HolderAddress(
+          address: '2 New Road\nTown',
+          from: CalendarDate(2015, 3, 1),
+        ),
+      ],
+    );
+
+    // A second one with no start date could go either side of the first.
+    await tester.tap(find.text('+ Add an address'));
+    await tester.pumpAndSettle();
+    await type(address, '3 Other Road');
+    expect(canAdd(), isFalse);
+    await type('Lived here from', '01012020');
+    expect(canAdd(), isTrue);
+  });
+
+  testWidgets('a signature is drawn for the chosen dates, and changing them '
+      'drops it', (tester) async {
+    await pumpScreen(tester);
+    await tester.tap(find.text('Draw signature'));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Flights from 04-11-2021 to 20-12-2026'),
+      findsOneWidget,
+    );
+    bool canSign() =>
+        tester
+            .widget<FilledButton>(find.widgetWithText(FilledButton, 'Sign'))
+            .onPressed !=
+        null;
+    expect(canSign(), isFalse);
+
+    final pad = find.byKey(const ValueKey('signature-pad'));
+    await tester.drag(pad, const Offset(60, 20));
+    await tester.pumpAndSettle();
+    expect(canSign(), isTrue);
+    await tester.tap(find.text('Clear'));
+    await tester.pumpAndSettle();
+    expect(canSign(), isFalse);
+
+    await tester.drag(pad, const Offset(60, 20));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sign'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SignatureView), findsOneWidget);
+    expect(find.text('Remove signature'), findsOneWidget);
+
+    await tester.tap(find.text('Choose dates'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SignatureView), findsOneWidget); // The same dates.
+    await tester.enterText(field('From'), '01012026');
+    await tester.pumpAndSettle();
+    expect(find.byType(SignatureView), findsNothing);
+    expect(find.text('Draw signature'), findsOneWidget);
   });
 
   testWidgets('the EASA sheet carries the EASA number, whichever licence is '
