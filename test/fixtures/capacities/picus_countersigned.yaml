@@ -5,7 +5,7 @@
 #
 # Expected projections (asserted by issues #18 and #19 — NOT stored here):
 #   EASA FCL.010:      PIC = full block time, as PICUS.
-#   EASA FCL.510(a)(2): creditable toward the ATPL(A) PIC requirement, up to
+#   EASA FCL.510.A(b)(2): creditable toward the ATPL(A) PIC requirement, up to
 #                      500 hours in total across the logbook.
 #   FAA §61.51(e)(1)(i): PIC = full block time — as sole manipulator, for an
 #                      entirely different reason, and only if rated.

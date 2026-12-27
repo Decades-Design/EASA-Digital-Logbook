@@ -4,14 +4,13 @@ paths: ["lib/export/**", "test/fixtures/pdf/**"]
 
 # AMC1 FCL.050 — the printed logbook layout
 
-Transcribed from the EASA-published pilot logbook template, **ED Decision 2020/005/R**. This is
+Transcribed from the EASA-published pilot logbook template. This is
 the sheet the EASA/UK PDF export must reproduce, and the authority for every "column N"
 citation in this codebase.
 
-> **Note the ED Decision number.** `docs/jurisdiction-matrix.md` attributes the column structure
-> to ED Decision 2022/014/R as amended by 2025/002/R. The template EASA actually publishes is
-> marked 2020/005/R. Before M6 hardens the layout, confirm whether a later decision revised the
-> sheet — if it did, this file needs re-transcribing from that one.
+> **Checked 2026-12-27** against EASA's Easy Access Rules for Aircrew. The current sheet is
+> **ED Decision 2025/022/R**, in force since 18 February 2026. It still has the same twelve
+> column groups, page totals and certification wording.
 
 ---
 
@@ -104,17 +103,20 @@ omits the block where a signature would go is not a compliant printout.
   session need not correspond to any flight, and its total is deliberately outside
   `TOTAL TIME OF FLIGHT` (group 6). Issue #28 covers the model; nothing yet designs the entry
   screen for one — see `docs/entry-form.md`, which assumes an aircraft throughout.
-- **Group 12 is a single free-text cell** carrying both the mandatory remarks (skill tests,
-  proficiency checks, SPIC/PICUS countersignatures, instrument training toward a licence) and
-  the certification block. It is not a structured field in the printed record, however
+- **Group 12 is a single free-text cell** carrying both the mandatory remarks and the
+  certification block. AMC1 FCL.050(i)(10) always wants these: instrument time flown as
+  training; skill tests and proficiency checks; the PIC's name and signature for SPIC or PICUS;
+  the instructor's name and signature on an SEP or TMG revalidation flight, or on LAPL recency
+  flying; the examiner, operator and "SP/MP" or "MP only" for a single-pilot check flown wholly
+  or partly multi-pilot; and "CRCP" for a cruise-relief co-pilot. The app has no fields yet for
+  the last two, nor for LAPL recency. It is not a structured field in the printed record, however
   structured the app makes it internally.
 - **Group 2 and 3 carry a TIME each**, in UTC. There is no separate "block time" column: total
   time of flight (group 6) is the derived figure, and departure/arrival times are the raw ones.
 
 ## 6. Still to confirm before M6
 
-1. Whether a decision later than 2020/005/R revised this sheet.
-2. Column widths and the rows-per-page count, neither of which is prescribed by the AMC — they
+1. Column widths and the rows-per-page count, neither of which is prescribed by the AMC — they
    are a layout choice, but a fixed one once golden tests exist.
-3. Whether the UK CAA's published template diverges from this. UK Part-FCL is retained EU law
+2. Whether the UK CAA's published template diverges from this. UK Part-FCL is retained EU law
    that the CAA amends independently, so the layout is a per-profile field for a reason.

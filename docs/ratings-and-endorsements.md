@@ -213,15 +213,17 @@ carries both a `Complex` and an `SP HPA / MP` column for this reason.
 
 | Qualification | EASA / UK validity | FAA |
 |---|---|---|
-| SEP / TMG class rating | 24 months | n/a — no class rating expiry |
+| SEP / TMG / SET class rating (single-pilot, single-engine) | 2 years (FCL.740(a)(1)) | n/a — no class rating expiry |
 | MEP class rating | 12 months | n/a |
 | Type rating | 12 months | Does not expire |
 | IR | 12 months | Does not expire; §61.57(c) currency instead |
-| BIR | ⚠️ Verify — believed 12 months by proficiency check | n/a |
+| BIR | 1 year (FCL.835(g)(1)) | n/a |
 | IR(R) | n/a | n/a — 25 months, UK only ⚠️ verify |
 | Night rating | Does not expire | n/a |
 | Aerobatic / towing / flight test | Does not expire (CAA) | n/a |
-| Mountain rating | 24 months | n/a |
+| Mountain rating | Does not expire, but using it needs 6 landings on such surfaces, or a passed check, in the last 2 years (FCL.815(d)) | n/a |
+| Variant within a class or type rating | Lapses after 2 years without flying it (FCL.710(d)). SEP variants with the same type of engine, and TMG variants, are exempt (da) | n/a |
+| Medical certificate | Depends on class and age (MED.A.045). Runs from the examination, or from the previous expiry when revalidated in its last 45 days | See 14 CFR §61.23 |
 | §61.31 endorsements | n/a | Never expire |
 | Flight review | n/a | 24 calendar months |
 

@@ -39,7 +39,7 @@ instructor:
   credential_number: "GBR.FI.4471"  # AMC1 FCL.050; §61.51(h)(2)(ii)
   credential_expiry: "2027-05-31"   # §61.51(h)(2)(ii)
 
-# AMC1 FCL.050(b)(1)(ii): each flight of instruction received is certified by
+# AMC1 FCL.050(b)(4): each flight of instruction received is certified by
 # the instructor responsible for the flight. §61.51(h)(2) sets the FAA
 # endorsement content. This is instructor certification of instruction given,
 # not a PICUS countersignature — no PICUS is claimed here.

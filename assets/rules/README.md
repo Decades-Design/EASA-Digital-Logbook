@@ -55,9 +55,10 @@ class rather than about a particular aeroplane (a class-rating revalidation).
 
 ## The requirement tree
 
-A `requirement` is one of five `kind`s. `flight_event_count`, `flight_event_hours` and
-`held_record_currently_valid` are leaves; `all_of` and `any_of` compose other requirements
-(including each other) to arbitrary depth.
+A `requirement` is one of seven `kind`s. `flight_event_count`, `flight_event_hours`,
+`held_record_currently_valid`, `aircraft_rating_currently_valid` and `held_records_all_valid`
+are leaves; `all_of` and `any_of` compose other requirements (including each other) to
+arbitrary depth.
 
 ### `flight_event_count` / `flight_event_hours`
 
@@ -77,11 +78,14 @@ conditions:                # optional; omit entirely for "no narrowing"
 Events, exactly the ones a rule implemented so far needs — adding a new one is a schema change,
 not something a rule author invents inline:
 
-`landings`, `takeoffs`, `approaches`, `holding_procedures`, `tracking_performed`,
-`faa_flight_review`, `faa_instrument_proficiency_check`, `easa_class_rating_proficiency_check`.
+`landings`, `takeoffs`, `approaches`, `holding_procedures`, `tracking_performed`, `flights`,
+`faa_flight_review`, `faa_instrument_proficiency_check`, `easa_class_rating_proficiency_check`,
+`easa_skill_test`, `easa_assessment_of_competence`.
 
-The last three are "alternative means of compliance" — a flight tagged as *being* a flight
-review, an IPC, or a class-rating proficiency check (`Flight.alternativeComplianceEvents`),
+`flights` counts every flight, or its hours, with or without a landing by this pilot.
+
+The last five are "alternative means of compliance" — a flight tagged as *being* a flight
+review, an IPC, a check, a test or an assessment (`Flight.alternativeComplianceEvents`),
 rather than an ordinary count of landings or hours.
 
 ### `held_record_currently_valid`
@@ -100,6 +104,26 @@ and `medical_certificate_validity.dart` for the projections currently in use). T
 compile-time check that the string is spelled right; a typo here silently never matches anything,
 which is why every rule needs a test asserting it against a held record of the right kind.
 
+### `aircraft_rating_currently_valid`
+
+"Is the rating for the aircraft being asked about still valid." The evaluator works out which
+class or type rating that aircraft needs.
+
+```yaml
+kind: aircraft_rating_currently_valid
+held_record_prefix: rating.eu.easa.part-fcl
+```
+
+### `held_records_all_valid`
+
+"Is every held document of these kinds still valid." Each entry is a kind or a dotted prefix.
+
+```yaml
+kind: held_records_all_valid
+held_record_kinds:
+  - rating.eu.easa.part-fcl
+```
+
 ### `all_of` / `any_of`
 
 Composition, matching plain English: every sub-requirement must hold, or at least one must.
@@ -115,8 +139,8 @@ of:
     held_record_kind: proficiency_check
 ```
 
-Nest freely — `assets/rules/easa/fcl740a_sep_land_revalidation.yaml` is `any_of` a five-way
-`all_of` and a single leaf, and is the deepest example in the current rule set. When a
+Nest freely — `assets/rules/easa/fcl740a_sep_land_revalidation.yaml` combines a check, the
+hours route and the two combined-class routes, and is the deepest example in the current rule set. When a
 composite fails, `RuleResult.components` carries each sub-result, so a caller can point at
 exactly which branch is missing something instead of showing one opaque "not current" — see
 CLAUDE.md's "not current, with no explanation, is a bug."
@@ -151,7 +175,8 @@ once the anchoring record's expiry is known. Leave `anchor` off (or write
 
 ## Conditions
 
-Narrow *which flights* count (`aircraft_match`, `capacity`, `instructor_aboard`) or *which part*
+Narrow *which flights* count (`aircraft_match`, `capacity`, `instructor_aboard`, `aircraft_class`,
+`aircraft_category`, `signed_instruction`, `assessment_passed`) or *which part*
 of a qualifying flight counts (`day_night`, `landing_type`). Optional; omit `conditions`
 entirely for "every flight of the right event type, unnarrowed."
 
@@ -162,6 +187,10 @@ entirely for "every flight of the right event type, unnarrowed."
 | `landing_type` | `value` | `full_stop`, `touch_and_go` | As above, the other axis of `CircuitCounts`. |
 | `capacity` | `value` | `command_authority` | Gates on a fact from `PilotCapacity` — currently only whether the pilot held command authority. |
 | `instructor_aboard` | — | — | Gates on `PilotCapacity.instructor` being present, in any capacity. No value field: it is a pure presence check. |
+| `aircraft_class` | `values` | EASA class names, e.g. `["SEP(land)", TMG]` | Gates on the class of the aircraft flown, whatever aircraft is being asked about. |
+| `aircraft_category` | `values` | `AircraftCategory` names, e.g. `[aeroplane, touringMotorGlider]` | As above, by category. |
+| `signed_instruction` | — | — | Gates on an instructor who gave instruction and signed for it. |
+| `assessment_passed` | — | — | Gates on the recorded result of a test or check being a pass. A missing result does not count. |
 
 A rule needing a new condition kind or a new `aircraft_match`/`capacity` value is a schema
 change (`lib/domain/currency/flight_condition.dart`, the YAML parser, and the JSON Schema, in
@@ -169,52 +198,58 @@ that order), not something to approximate with an existing one.
 
 ## Worked example: citation to YAML
 
-Starting point, `FCL.060(b)(1)`:
-
-> A pilot shall not act as PIC or co-pilot of an aeroplane carrying passengers unless that pilot
-> has carried out, in the preceding 90 days, at least 3 take-offs, approaches and landings, in
-> an aeroplane of the same type or class.
+Starting point, `FCL.060(b)(1)`, in short: to carry passengers as PIC or co-pilot, a pilot needs
+3 take-offs, approaches and landings as pilot flying in the last 90 days, in the same type or
+class.
 
 Steps, in the order you'd actually do them:
 
 1. **Pick the `id`.** `easa.fcl060.b1_passenger_recency` — jurisdiction, citation stub, plain
    English. Stable forever once chosen.
-2. **Pick the `event`.** The regulation names three things (take-offs, approaches, landings),
-   but `docs/entry-form.md` §5 is explicit this is a *recency condition*, not a logging
-   requirement, and a landing implies the approach and take-off that produced it — so `landings`
-   alone is the right event, not three separate counts. (Contrast `§61.57(a)`, which genuinely
-   needs take-offs and landings counted independently, because a pilot who took over in flight
-   has zero take-offs and one landing.) This judgement call is worth a comment in the file, not
+2. **Pick the `event`.** The regulation names three things (take-offs, approaches, landings).
+   A landing implies the approach before it, so approaches need no count of their own. It does
+   not imply the take-off: a pilot who took over in flight has zero take-offs and one landing.
+   So this needs two counts, `takeoffs` and `landings`, under `all_of`. This judgement call is worth a comment in the file, not
    just in this doc — see the real file for the one actually written.
 3. **Pick the `window`.** "Preceding 90 days" is `{ kind: rolling_days, days: 90 }` — a day
    count, not a month count.
 4. **Pick the `conditions`.** "Same type or class" is `aircraft_match` at `same_type_or_class`.
-5. **Assemble:**
+5. **Check what else must hold.** `FCL.040` ties the privileges to valid ratings, so recent
+   flying is not enough on a lapsed rating: add `aircraft_rating_currently_valid`.
+6. **Assemble** (`&` and `*` are plain YAML, naming a value once and reusing it):
 
 ```yaml
 id: easa.fcl060.b1_passenger_recency
 jurisdiction: eu.easa.part-fcl
 citation: "FCL.060(b)(1)"
-effective_from: 2011-11-08
+title: "Passenger recency"
+effective_from: 2026-02-18
 requirement:
-  kind: flight_event_count
-  event: landings
-  count: 3
-  window:
-    kind: rolling_days
-    days: 90
-  conditions:
-    - kind: aircraft_match
-      level: same_type_or_class
+  kind: all_of
+  of:
+    - kind: aircraft_rating_currently_valid
+      held_record_prefix: rating.eu.easa.part-fcl
+    - kind: flight_event_count
+      event: takeoffs
+      count: 3
+      window: &window { kind: rolling_days, days: 90 }
+      conditions: &same_type_or_class
+        - kind: aircraft_match
+          level: same_type_or_class
+    - kind: flight_event_count
+      event: landings
+      count: 3
+      window: *window
+      conditions: *same_type_or_class
 ```
 
-6. **Write the comment.** Every rule file in `assets/rules/` opens with a comment explaining any
+7. **Write the comment.** Every rule file in `assets/rules/` opens with a comment explaining any
    non-obvious modelling choice — why this event and not that one, what was deliberately scoped
    out, which other rule this one pairs with. The YAML says *what*; the comment says *why*, per
    CLAUDE.md's "put the reasoning in a comment beside the code it explains."
-7. **Validate.** `dart run tool/check_currency_rules.dart` checks the file against both the
+8. **Validate.** `dart run tool/check_currency_rules.dart` checks the file against both the
    schema and the Dart parser.
-8. **Test it.** Every rule needs at least one test exercising it satisfied and one unsatisfied —
+9. **Test it.** Every rule needs at least one test exercising it satisfied and one unsatisfied —
    see `test/domain/currency/golden_logbook_test.dart` (#53) for a shared fixture logbook that
    most new rules can be evaluated against directly, and any file under
    `test/domain/pilot_record/*_rules_test.dart` for a rule-specific example when the shared

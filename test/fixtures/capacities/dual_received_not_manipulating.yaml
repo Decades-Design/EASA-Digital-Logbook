@@ -42,7 +42,7 @@ instructor:
   name: "R. Mallory"
   credential_number: "GBR.FI.4471"
 
-# AMC1 FCL.050(b)(1)(ii): instruction received is certified by the instructor.
+# AMC1 FCL.050(b)(4): instruction received is certified by the instructor.
 countersignature:
   status: "signed"
   signatory_name: "R. Mallory"

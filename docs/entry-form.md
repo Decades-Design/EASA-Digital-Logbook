@@ -111,7 +111,12 @@ One question: **who else was on board?**
 
 ```
 [ Just me ]  [ With an instructor ]  [ With another pilot ]  [ With passengers ]
+[ I was instructing or examining ]
 ```
+
+The last choice is for a flight where this pilot is the instructor or examiner. It asks for the
+student's name, whether this pilot gave instruction or examined, and, for an examiner, whether
+they occupied a pilot's seat, since an examiner logs PIC only then (AMC1 FCL.050(b)(1)(iv)).
 
 Each selection expands inline. The expanded contents below are the complete field sets. Every
 one of these fields exists to resolve a discriminator in `docs/jurisdiction-matrix.md` §9 — none
@@ -187,8 +192,9 @@ flight. If the pilot picks it, show that condition as an explicit affirmation, n
 **Purpose options** (each triggers its own downstream behaviour):
 
 - Training — general
-- Skill test → adds examiner number, result, and forces a remarks entry
-- Proficiency check → same, plus rating affected
+- Skill test, proficiency check, assessment of competence → ask the result and the rating
+  tested, and print both in remarks. The candidate's time is PIC only once it is passed and
+  signed (AMC1 FCL.050(b)(1)(ii)); a missing result is reported, never assumed
 - SEP/TMG revalidation refresher → mandatory instructor name and signature in remarks per
   AMC1 FCL.050; also flags the entry to the SEP currency rule
 - FAA flight review (§61.56)
@@ -257,7 +263,7 @@ pilot was aboard; command is self by definition.
 
 Night passenger carriage is **derived**, not asked — passengers aboard plus night time greater
 than zero. Do not add a toggle for something already implied by two values the form has. It
-feeds FCL.060(b)(3) and §61.57(b), both of which the currency engine evaluates on its own.
+feeds FCL.060(b)(2) and §61.57(b), both of which the currency engine evaluates on its own.
 
 **Soft currency check** — applies here and to 4B/4C whenever the passengers toggle is on. On
 save, if the pilot was not passenger-current at the flight date,
@@ -277,6 +283,8 @@ are ordinary situations and both are currently mis-recorded by most logbook soft
 
 They are separately required by FAA §61.57(a), which counts take-offs and landings, and by EASA
 column 8, which counts landings as pilot flying by day and night.
+
+Touch-and-go landings have their own day and night counts within the landings above.
 
 ```
 Take-offs      Day [ − 1 + ]      Night [ − 0 + ]
@@ -311,7 +319,8 @@ licences held.
 | Field | Shown when | Notes |
 |---|---|---|
 | Night time | Always | Pre-filled from twilight computation; editable |
-| IFR time | EASA licence held | Operational condition — time under IFR, regardless of meteorological conditions |
+| IFR time | EASA licence held | Time operated under IFR (FCL.010), regardless of meteorological conditions. Entered by the pilot, never assumed from a filed plan |
+| Navigated a pre-planned route | Always | EASA cross-country needs it (FCL.010). Only the pilot knows |
 | Actual instrument | FAA licence held | Time solely by reference to instruments, §61.51(g)(1) |
 | Simulated instrument | FAA licence held | Separate condition; reveals the safety pilot field in 4C |
 | Approaches flown | FAA IR held, or FAA IR training in progress | One row per distinct procedure: type (picker — ILS, RNAV, GPS, VOR, LOC, NDB, back course, LDA, SDF, TACAN, PAR, ASR, MLS, roughly most to least common), aerodrome ICAO identifier (pre-filled from the flight's destination, editable), runway (`01`-`36`, plus `L`/`C`/`R` for parallel runways), and a repeat count. §61.51(g)(3) requires type and location per approach for §61.57(c) currency. Not shown to an EASA-only pilot |
@@ -324,13 +333,11 @@ facts behind one recency requirement (§61.57(c)) and a pilot filling them in is
 that requirement as a whole. EASA IR revalidation is by annual proficiency check, not by counting
 approaches, so an EASA-only pilot never needs any of the group. If an EASA pilot wants to record
 approaches for their own purposes, that belongs in remarks — AMC1 FCL.050 permits column 12 to be
-used at the holder's discretion, and recent amendments reference recording PBN and RNP APCH
-approaches there. Optional, free-text, never a structured requirement. ⚠️ Verify the current AMC1
-wording on this before implementing; the PBN remarks provision appeared in draft amendment
-material and its status in the adopted text needs checking.
+used at the holder's discretion, and GM1 FCL.050 suggests recording PBN approaches
+there. Optional, free-text, never a structured requirement.
 
 **Do not conflate IFR time with instrument time.** They are different quantities and a flight
-conducted under IFR entirely in VMC produces full EASA IFR time and zero FAA instrument time.
+conducted wholly under IFR in VMC produces full EASA IFR time and zero FAA instrument time.
 Two fields, two primitives, never one field rendered twice.
 
 ---

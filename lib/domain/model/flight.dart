@@ -110,7 +110,7 @@ abstract class Flight with _$Flight {
     /// Whether passengers were aboard. `docs/entry-form.md` §4: a role, not
     /// a headcount — no jurisdiction derives a logged quantity from how
     /// many people were aboard, only from whether anyone was. Feeds
-    /// `FCL.060(b)(1)`/(b)(3) and `§61.57(a)`/(b) passenger-carrying
+    /// `FCL.060(b)(1)`/(b)(2) and `§61.57(a)`/(b) passenger-carrying
     /// recency, evaluated by the currency engine, never computed here.
     required bool carryingPassengers,
 
@@ -122,11 +122,10 @@ abstract class Flight with _$Flight {
     required CircuitCounts landings,
 
     // ---- IFR / instrument facts.
-    /// Whether an IFR flight plan was filed. `AMC1 FCL.050` column 9 — an
-    /// operational condition, independent of actual meteorological
-    /// conditions and of [actualInstrumentTime]. A flight conducted under
-    /// IFR entirely in VMC produces full EASA IFR time and zero FAA
-    /// instrument time; conflating the two loses that.
+    /// Whether an IFR flight plan was filed. Independent of the actual
+    /// meteorological conditions, of [actualInstrumentTime], and of how much
+    /// of the flight was operated under IFR, which is what `AMC1 FCL.050`
+    /// column 9 holds and is recorded separately below.
     required bool ifrFlightPlanFiled,
 
     /// How much of the flight was operated under IFR, as the pilot recorded
