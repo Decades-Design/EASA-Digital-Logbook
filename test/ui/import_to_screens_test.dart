@@ -1,4 +1,6 @@
 import 'dart:io';
+import 'package:easa_digital_log/domain/pilot_record/licence.dart';
+import 'package:easa_digital_log/data/repositories/licence_repository.dart';
 
 import 'package:drift/drift.dart' show DatabaseConnection;
 import 'package:drift/native.dart';
@@ -56,6 +58,9 @@ void main() {
         ),
       );
       addTearDown(db.close);
+      await LicenceRepository(
+        db,
+      ).save(const Licence(jurisdictionId: 'us.faa.part61'));
       await HeldRatingRepository(db).upsert(
         const HeldRating(
           kind: HeldRatingKind.classRating,

@@ -27,6 +27,7 @@ part 'database.g.dart';
     FlightApproachesTable,
     FlightRevisionsTable,
     PilotProfileTable,
+    LicencesTable,
     MedicalCertificatesTable,
     HeldAircraftQualificationsTable,
     HeldRatingsTable,
@@ -40,7 +41,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 
   @override
-  int get schemaVersion => 13;
+  int get schemaVersion => 14;
 
   // SQLite does not enforce foreign keys — including this schema's
   // `onDelete: KeyAction.cascade` on the flight/aircraft child tables —
@@ -202,6 +203,29 @@ class AppDatabase extends _$AppDatabase {
           flightApproachesTable,
           flightApproachesTable.flownOnInstruments,
         );
+      }
+      // Adds licences. Until now a licence was implied by the authority chosen
+      // on the profile and by whatever ratings and medicals were entered, so
+      // each authority named in any of them becomes one, primary first, and
+      // the profile's one number goes to the primary licence it was typed for.
+      if (from < 14) {
+        await m.createTable(licencesTable);
+        await customStatement('''
+          INSERT INTO licences (jurisdiction_id, number, position)
+          SELECT held.authority,
+                 (SELECT primary_licence_number FROM pilot_profile
+                  WHERE primary_jurisdiction_id = held.authority),
+                 ROW_NUMBER() OVER (
+                   ORDER BY held.authority NOT IN (
+                     SELECT primary_jurisdiction_id FROM pilot_profile
+                   ), held.authority
+                 ) - 1
+          FROM (
+            SELECT primary_jurisdiction_id AS authority FROM pilot_profile
+            UNION SELECT jurisdiction_id FROM held_ratings
+            UNION SELECT jurisdiction_id FROM medical_certificates
+          ) AS held
+        ''');
       }
     },
     beforeOpen: (details) async {

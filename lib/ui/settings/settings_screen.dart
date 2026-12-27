@@ -9,6 +9,7 @@ import '../../domain/currency/currency_rule_loader.dart';
 import '../../domain/currency/rule_set_summary.dart';
 import '../../domain/model/calendar_date.dart';
 import '../../domain/model/utc_instant.dart';
+import '../../domain/pilot_record/licence.dart';
 import '../../domain/pilot_record/licence_order.dart';
 import '../aerodromes/aerodromes_screen.dart';
 import '../aircraft/aircraft_list_screen.dart';
@@ -78,11 +79,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final packageInfo = _packageInfo;
     final profile = ref.watch(pilotProfileProvider).value;
     final ratings = ref.watch(heldRatingsProvider).value ?? const [];
-    final licences = orderLicences(
-      {for (final r in ratings) r.jurisdictionId},
-      primaryJurisdictionId: profile?.primaryJurisdictionId,
-      savedOrder: ref.watch(licenceOrderProvider),
-    );
+    final licences = ref.watch(licencesProvider).value ?? const [];
     final flights = ref.watch(allFlightRecordsProvider).value;
     final aerodromesLabel = flights == null
         ? 'Loading…'
@@ -134,11 +131,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ),
                     ),
                   ),
-                  for (final (index, id) in licences.indexed)
+                  for (final (index, licence) in licences.indexed)
                     _LicenceRow(
                       position: index + 1,
-                      jurisdictionId: id,
-                      summary: ratingSummary(ratings, id),
+                      jurisdictionId: licence.jurisdictionId,
+                      summary: switch (ratingSummary(
+                        ratings,
+                        licence.jurisdictionId,
+                      )) {
+                        '' => 'No ratings yet',
+                        final summary => summary,
+                      },
                       onTap: () => open(const PilotRecordScreen()),
                       onMoveUp: index == 0
                           ? null
@@ -147,19 +150,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           ? null
                           : () => _moveLicence(licences, index, up: false),
                     ),
-                  NeuCard(
-                    radius: 18,
-                    margin: _rowGap,
-                    onTap: () => open(const PilotRecordScreen()),
-                    child: Text(
-                      '+ Add a licence',
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        color: Theme.of(context).colorScheme.primary,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
+                  AddAnotherLicence(licences: licences),
+                  const SizedBox(height: 12),
                   _Row(
                     title: 'Your details, ratings and medicals',
                     onTap: () => open(const PilotRecordScreen()),
@@ -250,23 +242,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         error: (_, _) => 'Could not load',
       );
 
-  /// The top of the list *is* the primary licence, so a move that changes the
-  /// top also changes the pilot's stored primary. Without a profile there is
-  /// nowhere to store one, and only the order is kept.
   Future<void> _moveLicence(
-    List<String> licences,
+    List<Licence> licences,
     int index, {
     required bool up,
   }) async {
-    final order = moveLicence(licences, index, up: up);
-    final profile = ref.read(pilotProfileProvider).value;
-    if (profile != null && profile.primaryJurisdictionId != order.first) {
-      await ref
-          .read(pilotProfileRepositoryProvider)
-          .save(profile.copyWith(primaryJurisdictionId: order.first));
-      ref.invalidate(pilotProfileProvider);
-    }
-    ref.read(licenceOrderProvider.notifier).set(order);
+    await ref
+        .read(licenceRepositoryProvider)
+        .reorder(
+          moveLicence(
+            [for (final licence in licences) licence.jurisdictionId],
+            index,
+            up: up,
+          ),
+        );
+    ref.invalidate(licencesProvider);
   }
 }
 

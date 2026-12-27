@@ -1,4 +1,6 @@
 import 'package:drift/drift.dart' show DatabaseConnection;
+import 'package:easa_digital_log/domain/pilot_record/licence.dart';
+import 'package:easa_digital_log/data/repositories/licence_repository.dart';
 import 'package:drift/native.dart';
 import 'package:easa_digital_log/data/database.dart';
 import 'package:easa_digital_log/data/repositories/flight_read_repository_drift.dart';
@@ -182,15 +184,19 @@ void main() {
     // N456BD (sample_fleet.dart) is the one stored aircraft with a
     // `requiredQualifications` entry: FAA high-performance, under
     // 'us.faa.part61'.
-    Future<void> seedFaaClassRating(AppDatabase db) =>
-        HeldRatingRepository(db).upsert(
-          const HeldRating(
-            kind: HeldRatingKind.classRating,
-            designator: 'SEP land',
-            jurisdictionId: 'us.faa.part61',
-            issueDate: CalendarDate(2020, 1, 1),
-          ),
-        );
+    Future<void> seedFaaClassRating(AppDatabase db) async {
+      await LicenceRepository(
+        db,
+      ).save(const Licence(jurisdictionId: 'us.faa.part61'));
+      await HeldRatingRepository(db).upsert(
+        const HeldRating(
+          kind: HeldRatingKind.classRating,
+          designator: 'SEP land',
+          jurisdictionId: 'us.faa.part61',
+          issueDate: CalendarDate(2020, 1, 1),
+        ),
+      );
+    }
 
     testWidgets(
       'warns when the picked aircraft needs a qualification held under no '

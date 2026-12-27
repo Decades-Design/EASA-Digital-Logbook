@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../domain/model/aircraft.dart';
 import '../../../domain/model/calendar_date.dart';
 import '../../../domain/model/utc_instant.dart';
+import '../../../domain/pilot_record/licence.dart';
 import '../../../domain/pilot_record/qualification_gap.dart';
 import '../../aircraft/aircraft_qualification_display.dart';
 import '../../providers/flight_records_providers.dart';
@@ -51,15 +52,15 @@ class QualificationGapBanner extends ConsumerWidget {
         )
         .toList();
 
-    final heldJurisdictionIds = {for (final r in heldRatings) r.jurisdictionId};
-    if (heldJurisdictionIds.isEmpty) return const SizedBox.shrink();
+    final licences = ref.watch(licencesProvider).value ?? const [];
+    if (licences.isEmpty) return const SizedBox.shrink();
 
     final today = CalendarDate.fromUtcInstant(
       UtcInstant.fromDateTime(DateTime.now().toUtc()),
     );
 
     final gapsByJurisdiction = <String, List<QualificationGap>>{};
-    for (final jurisdictionId in heldJurisdictionIds) {
+    for (final Licence(:jurisdictionId) in licences) {
       final gaps = qualificationGaps(
         aircraft: aircraft,
         jurisdictionId: jurisdictionId,

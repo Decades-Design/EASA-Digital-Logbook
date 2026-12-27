@@ -1,5 +1,7 @@
 import 'package:drift/native.dart';
 import 'package:easa_digital_log/data/database.dart';
+import 'package:easa_digital_log/data/repositories/licence_repository.dart';
+import 'package:easa_digital_log/domain/pilot_record/licence.dart';
 import 'package:easa_digital_log/domain/jurisdiction/jurisdiction_registry.dart';
 import 'package:easa_digital_log/domain/model/aerodrome_directory.dart';
 import 'package:easa_digital_log/domain/primitives/default_primitives.dart';
@@ -59,9 +61,10 @@ void main() {
     jurisdictionId: 'eu.easa.part-fcl',
   );
 
-  testWidgets('renders the date pickers and both export buttons', (
-    tester,
-  ) async {
+  Future<void> pumpScreen(
+    WidgetTester tester, {
+    List<Licence>? licences,
+  }) async {
     tester.view.physicalSize = const Size(390, 2000);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -69,6 +72,9 @@ void main() {
 
     final db = AppDatabase(NativeDatabase.memory());
     addTearDown(db.close);
+    for (final licence in licences ?? const <Licence>[]) {
+      await LicenceRepository(db).save(licence);
+    }
 
     final container = ProviderContainer(
       overrides: [
@@ -92,10 +98,30 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+  }
+
+  testWidgets('renders the date pickers and both export buttons', (
+    tester,
+  ) async {
+    await pumpScreen(tester);
 
     expect(find.text('From'), findsOneWidget);
     expect(find.text('To'), findsOneWidget);
     expect(find.text('Preview'), findsOneWidget);
     expect(find.text('Export & Seal'), findsOneWidget);
+  });
+
+  testWidgets('the EASA sheet carries the EASA number, whichever licence is '
+      'primary', (tester) async {
+    await pumpScreen(
+      tester,
+      licences: const [
+        Licence(jurisdictionId: 'us.faa.part61', number: '1234567'),
+        Licence(jurisdictionId: 'eu.easa.part-fcl', number: 'DE.FCL.12345'),
+      ],
+    );
+
+    expect(find.text('DE.FCL.12345'), findsOneWidget);
+    expect(find.text('1234567'), findsNothing);
   });
 }

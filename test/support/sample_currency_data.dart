@@ -1,4 +1,5 @@
 import 'package:easa_digital_log/domain/model/aircraft.dart';
+import 'package:easa_digital_log/domain/pilot_record/licence.dart';
 import 'package:easa_digital_log/domain/model/calendar_date.dart';
 import 'package:easa_digital_log/domain/model/flight.dart';
 import 'package:easa_digital_log/domain/model/flight_duration.dart';
@@ -14,9 +15,17 @@ import 'package:easa_digital_log/domain/repository/flight_read_repository.dart';
 /// so the spread holds whenever the tests run.
 const samplePilotProfile = PilotProfile(
   dateOfBirth: CalendarDate(1985, 6, 15),
-  primaryJurisdictionId: 'eu.easa.part-fcl',
   homeBaseIcao: 'EGKA',
 );
+
+/// An EASA licence, primary, and an FAA certificate based on it.
+const sampleLicences = [
+  Licence(jurisdictionId: 'eu.easa.part-fcl', number: 'DE.FCL.12345'),
+  Licence(
+    jurisdictionId: 'us.faa.part61',
+    basedOnJurisdictionId: 'eu.easa.part-fcl',
+  ),
+];
 
 const sampleAircraft = Aircraft(
   registration: 'G-ABCD',

@@ -11,12 +11,9 @@ class PilotProfileTable extends Table {
   TextColumn get id => text()();
   TextColumn get dateOfBirth => text()();
 
-  /// The [JurisdictionProfile.id] whose figures render everywhere that
-  /// isn't the currency screen (CLAUDE.md: "let the user choose their
-  /// primary jurisdiction must be a settings value, never a code path").
-  /// Defaulted only for the migration backfill of the one pre-existing
-  /// singleton row, never for a newly-created profile — `PilotProfile`'s
-  /// own field is `required`.
+  /// No longer read or written since v14, which moved it to the order of
+  /// [LicencesTable]. Kept because the earlier migration steps add it and
+  /// v14's copies from it.
   TextColumn get primaryJurisdictionId =>
       text().withDefault(const Constant('eu.easa.part-fcl'))();
 
@@ -27,12 +24,30 @@ class PilotProfileTable extends Table {
   /// Mirrors `PilotProfile.holderName` — nullable, never defaulted (#83).
   TextColumn get holderName => text().nullable()();
 
-  /// Mirrors `PilotProfile.primaryLicenceNumber` — nullable, never
-  /// defaulted (#83).
+  /// No longer read or written since v14, which moved it to
+  /// [LicencesTable.number]. Kept for the same reason as
+  /// [primaryJurisdictionId].
   TextColumn get primaryLicenceNumber => text().nullable()();
 
   @override
   Set<Column> get primaryKey => {id};
+}
+
+/// Mirrors `Licence` — a current, editable reference record like `aircraft`.
+@DataClassName('LicenceRow')
+class LicencesTable extends Table {
+  @override
+  String get tableName => 'licences';
+
+  TextColumn get jurisdictionId => text()();
+  TextColumn get number => text().nullable()();
+  TextColumn get basedOnJurisdictionId => text().nullable()();
+
+  /// Counted from 0. The licence at 0 is the primary one.
+  IntColumn get position => integer()();
+
+  @override
+  Set<Column> get primaryKey => {jurisdictionId};
 }
 
 /// Mirrors `MedicalCertificate` (#51) — a current, editable reference

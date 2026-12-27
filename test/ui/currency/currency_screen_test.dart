@@ -1,4 +1,5 @@
 import 'package:drift/drift.dart' show DatabaseConnection;
+import 'package:easa_digital_log/data/repositories/licence_repository.dart';
 import 'package:drift/native.dart';
 import 'package:easa_digital_log/data/database.dart';
 import 'package:easa_digital_log/data/repositories/aircraft_repository.dart';
@@ -30,6 +31,9 @@ void main() {
       UtcInstant.fromDateTime(DateTime.now().toUtc()),
     );
     await PilotProfileRepository(db).save(samplePilotProfile);
+    for (final licence in sampleLicences) {
+      await LicenceRepository(db).save(licence);
+    }
     for (final rating in sampleHeldRatings(today)) {
       await HeldRatingRepository(db).upsert(rating);
     }
@@ -195,6 +199,7 @@ void main() {
           UtcInstant.fromDateTime(DateTime.now().toUtc()),
         );
         await PilotProfileRepository(db).save(samplePilotProfile);
+        await LicenceRepository(db).save(sampleLicences.last);
         await HeldRatingRepository(db).upsert(
           HeldRating(
             jurisdictionId: 'us.faa.part61',

@@ -9,12 +9,10 @@ import '../../domain/model/aircraft.dart';
 import '../../domain/model/calendar_date.dart';
 import '../../domain/model/utc_instant.dart';
 import '../../domain/pilot_record/held_qualification_records.dart';
-import '../../domain/pilot_record/licence_order.dart';
 import '../../domain/pilot_record/medical_certificate_validity.dart';
 import '../../domain/repository/flight_read_repository.dart';
 import '../jurisdiction_display.dart';
 import '../logbook/incomplete_flights.dart';
-import '../preferences/app_preferences.dart';
 import '../providers/currency_providers.dart';
 import '../providers/flight_records_providers.dart';
 import '../providers/pilot_profile_providers.dart';
@@ -128,12 +126,14 @@ class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
     final ratingsAsync = ref.watch(heldRatingsProvider);
     final medicalsAsync = ref.watch(medicalCertificatesProvider);
     final profileAsync = ref.watch(pilotProfileProvider);
+    final licencesAsync = ref.watch(licencesProvider);
     final all = [
       loaderAsync,
       flightsAsync,
       ratingsAsync,
       medicalsAsync,
       profileAsync,
+      licencesAsync,
     ];
     if (all.any((value) => value.hasError)) {
       return const Scaffold(
@@ -153,14 +153,15 @@ class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
     final ratings = ratingsAsync.requireValue;
     final medicals = medicalsAsync.requireValue;
     final profile = profileAsync.requireValue;
-    if (ratings.isEmpty && medicals.isEmpty) {
+    final licences = licencesAsync.requireValue;
+    if (licences.isEmpty) {
       return const Scaffold(
         body: SafeArea(
           child: EmptyStateMessage(
             icon: Icons.verified_outlined,
             headline: 'No licence on file yet',
             caption:
-                'Add the ratings and medicals you hold to see which '
+                'Add the licences, ratings and medicals you hold to see which '
                 'currency rules apply to you.',
             action: AddLicenceButton(),
           ),
@@ -227,15 +228,14 @@ class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
     ];
     final dashboard = buildCurrencyDashboard(
       licences: currencyLicences(
+        licences: licences,
         ratings: ratings,
-        medicals: medicals,
         rules: applicableRules(
           loader: loader,
           heldRecords: heldRecords,
           referenceAircraft: referenceAircraft,
           asOf: _today,
         ),
-        primaryJurisdictionId: profile?.primaryJurisdictionId,
         labels: jurisdictionLabels,
       ),
       loader: loader,
@@ -246,17 +246,7 @@ class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
       ),
       asOf: _today,
     );
-    final order = orderLicences(
-      [for (final group in dashboard.groups) group.jurisdictionId],
-      primaryJurisdictionId: profile?.primaryJurisdictionId,
-      savedOrder: ref.watch(licenceOrderProvider),
-    );
-    final groups = [...dashboard.groups]
-      ..sort(
-        (a, b) => order
-            .indexOf(a.jurisdictionId)
-            .compareTo(order.indexOf(b.jurisdictionId)),
-      );
+    final groups = dashboard.groups;
 
     return Scaffold(
       body: Column(

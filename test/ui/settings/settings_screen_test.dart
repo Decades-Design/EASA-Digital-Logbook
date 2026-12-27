@@ -1,18 +1,19 @@
 import 'package:drift/drift.dart' hide isNull;
+import 'package:easa_digital_log/data/repositories/licence_repository.dart';
 import 'package:drift/native.dart';
 import 'package:easa_digital_log/data/database.dart';
-import 'package:easa_digital_log/data/repositories/pilot_profile_repository.dart';
 import 'package:easa_digital_log/ui/preferences/app_preferences.dart';
 import 'package:easa_digital_log/ui/providers/database_provider.dart';
 import 'package:easa_digital_log/ui/settings/settings_screen.dart';
 import 'package:easa_digital_log/ui/theme/app_theme.dart';
+import 'package:easa_digital_log/ui/widgets/neu_field.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../../support/sample_currency_data.dart' show samplePilotProfile;
+import '../../support/sample_currency_data.dart' show sampleLicences;
 import '../../support/seed_sample_data.dart';
 
 /// #56: the first widget test for this screen — proves provider overrides
@@ -104,10 +105,43 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(top('FAA Part 61'), lessThan(top('EASA Part-FCL')));
-    final profile = await PilotProfileRepository(db).find();
-    expect(profile!.primaryJurisdictionId, 'us.faa.part61');
-    // Nothing else about the pilot changes with it.
-    expect(profile.dateOfBirth, samplePilotProfile.dateOfBirth);
+    // Nothing else about the licences changes with it.
+    expect(
+      await LicenceRepository(db).findAll(),
+      sampleLicences.reversed.toList(),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('with one licence held, a second can be added from here', (
+    tester,
+  ) async {
+    late AppDatabase db;
+    await pumpScreen(
+      tester,
+      seed: (opened) =>
+          LicenceRepository(db = opened).save(sampleLicences.first),
+    );
+
+    await tester.ensureVisible(find.text('+ Add a licence'));
+    await tester.tap(find.text('+ Add a licence'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byWidgetPredicate(
+        (w) => w is NeuMenuField && w.label == 'Authority',
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('FAA Part 61').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+    await tester.pumpAndSettle();
+
+    expect(
+      [for (final l in await LicenceRepository(db).findAll()) l.jurisdictionId],
+      ['eu.easa.part-fcl', 'us.faa.part61'],
+    );
+    expect(find.byTooltip('Move FAA Part 61 up'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

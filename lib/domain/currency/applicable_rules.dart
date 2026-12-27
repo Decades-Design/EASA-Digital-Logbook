@@ -1,7 +1,7 @@
 import '../model/aircraft.dart';
 import '../model/calendar_date.dart';
 import '../pilot_record/held_rating.dart';
-import '../pilot_record/medical_certificate.dart';
+import '../pilot_record/licence.dart';
 import 'currency_dashboard.dart';
 import 'currency_rule.dart';
 import 'currency_rule_loader.dart';
@@ -57,39 +57,26 @@ bool _anchorsResolve(Requirement requirement, List<HeldRecord> held) {
   return requirement.of.every((r) => _anchorsResolve(r, held));
 }
 
-/// One [CurrencyLicenceSpec] per authority the pilot holds a rating or
-/// medical under, primary first. [labels] supplies display names by
-/// jurisdiction id.
+/// One [CurrencyLicenceSpec] per licence held, in the pilot's own order.
+/// [labels] supplies display names by jurisdiction id.
 List<CurrencyLicenceSpec> currencyLicences({
+  required List<Licence> licences,
   required List<HeldRating> ratings,
-  required List<MedicalCertificate> medicals,
   required List<CurrencyRule> rules,
-  required String? primaryJurisdictionId,
   required Map<String, String> labels,
-}) {
-  final ids = {
-    for (final rating in ratings) rating.jurisdictionId,
-    for (final medical in medicals) medical.jurisdictionId,
-  }.toList();
-  ids.sort((a, b) {
-    if (a == primaryJurisdictionId) return -1;
-    if (b == primaryJurisdictionId) return 1;
-    return a.compareTo(b);
-  });
-  return [
-    for (final id in ids)
-      CurrencyLicenceSpec(
-        jurisdictionId: id,
-        label: labels[id] ?? id,
-        isPrimary: id == primaryJurisdictionId,
-        privilegeSummary: ratingSummary(ratings, id),
-        ruleIds: [
-          for (final rule in rules)
-            if (rule.jurisdictionId == id) rule.id,
-        ],
-      ),
-  ];
-}
+}) => [
+  for (final (index, licence) in licences.indexed)
+    CurrencyLicenceSpec(
+      jurisdictionId: licence.jurisdictionId,
+      label: labels[licence.jurisdictionId] ?? licence.jurisdictionId,
+      isPrimary: index == 0,
+      privilegeSummary: ratingSummary(ratings, licence.jurisdictionId),
+      ruleIds: [
+        for (final rule in rules)
+          if (rule.jurisdictionId == licence.jurisdictionId) rule.id,
+      ],
+    ),
+];
 
 /// The designators held under [jurisdictionId], e.g. `SEP(land) · IR`.
 String ratingSummary(List<HeldRating> ratings, String jurisdictionId) => {

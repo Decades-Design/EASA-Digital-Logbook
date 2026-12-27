@@ -13,18 +13,21 @@ class LicenceNumberField extends StatelessWidget {
     required this.controller,
     required this.label,
     this.hint,
+    this.onChanged,
     super.key,
   });
 
   final TextEditingController controller;
   final String label;
   final String? hint;
+  final ValueChanged<String>? onChanged;
 
   @override
   Widget build(BuildContext context) => NeuTextField(
     controller: controller,
     label: label,
     hint: hint,
+    onChanged: onChanged,
     mono: true,
     autocorrect: false,
     enableSuggestions: false,

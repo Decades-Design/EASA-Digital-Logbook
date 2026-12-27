@@ -1,29 +1,45 @@
+import 'package:drift/drift.dart' show Value;
+
 import '../../domain/model/calendar_date.dart';
+import '../../domain/pilot_record/licence.dart' as domain;
 import '../../domain/pilot_record/medical_certificate.dart' as domain;
 import '../../domain/pilot_record/pilot_profile.dart' as domain;
 import '../database.dart';
 
-PilotProfileRow pilotProfileToRow(
+PilotProfileTableCompanion pilotProfileToRow(
   domain.PilotProfile profile, {
   required String id,
 }) {
-  return PilotProfileRow(
-    id: id,
-    dateOfBirth: profile.dateOfBirth.toString(),
-    primaryJurisdictionId: profile.primaryJurisdictionId,
-    homeBaseIcao: profile.homeBaseIcao,
-    holderName: profile.holderName,
-    primaryLicenceNumber: profile.primaryLicenceNumber,
+  return PilotProfileTableCompanion(
+    id: Value(id),
+    dateOfBirth: Value(profile.dateOfBirth.toString()),
+    homeBaseIcao: Value(profile.homeBaseIcao),
+    holderName: Value(profile.holderName),
   );
 }
 
 domain.PilotProfile pilotProfileFromRow(PilotProfileRow row) {
   return domain.PilotProfile(
     dateOfBirth: CalendarDate.parse(row.dateOfBirth),
-    primaryJurisdictionId: row.primaryJurisdictionId,
     homeBaseIcao: row.homeBaseIcao,
     holderName: row.holderName,
-    primaryLicenceNumber: row.primaryLicenceNumber,
+  );
+}
+
+LicenceRow licenceToRow(domain.Licence licence, {required int position}) {
+  return LicenceRow(
+    jurisdictionId: licence.jurisdictionId,
+    number: licence.number,
+    basedOnJurisdictionId: licence.basedOnJurisdictionId,
+    position: position,
+  );
+}
+
+domain.Licence licenceFromRow(LicenceRow row) {
+  return domain.Licence(
+    jurisdictionId: row.jurisdictionId,
+    number: row.number,
+    basedOnJurisdictionId: row.basedOnJurisdictionId,
   );
 }
 

@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/pilot_record/held_aircraft_qualification.dart';
 import '../../domain/pilot_record/held_rating.dart';
+import '../../domain/pilot_record/licence.dart';
 import '../../domain/pilot_record/medical_certificate.dart';
 import '../../domain/pilot_record/pilot_profile.dart';
 import 'repository_providers.dart';
@@ -14,11 +15,14 @@ final pilotProfileProvider = FutureProvider<PilotProfile?>((ref) {
   return ref.watch(pilotProfileRepositoryProvider).find();
 });
 
+/// The licences the pilot holds, in the pilot's own order, primary first. The
+/// one source for which authorities a screen covers and in what order.
+final licencesProvider = FutureProvider<List<Licence>>((ref) {
+  return ref.watch(licenceRepositoryProvider).findAll();
+});
+
 /// Every rating/certificate the pilot currently holds, across every
-/// jurisdiction. Distinct [HeldRating.jurisdictionId] values
-/// across this list are "which jurisdictions this pilot holds a licence
-/// under," used wherever a screen needs that set (e.g. a flight's
-/// cross-jurisdiction divergence check) rather than a separate stored list.
+/// jurisdiction.
 final heldRatingsProvider = FutureProvider<List<HeldRating>>((ref) {
   return ref.watch(heldRatingRepositoryProvider).findAll();
 });

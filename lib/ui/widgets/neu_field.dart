@@ -219,7 +219,10 @@ class NeuMenuField<T> extends StatelessWidget {
         initialValue: value,
         isExpanded: true,
         icon: const Icon(Icons.expand_more, size: 20),
-        decoration: bareInputDecoration(),
+        // Inside the menu rather than around it, so the whole box takes a tap.
+        decoration: bareInputDecoration().copyWith(
+          contentPadding: const EdgeInsets.symmetric(vertical: 11),
+        ),
         // With its colour spelled out: the menu's own items are not under this
         // field and would otherwise be nearly invisible in light mode.
         style: mono

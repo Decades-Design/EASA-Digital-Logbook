@@ -152,7 +152,9 @@ showing a red or green pill. "Not current" with no explanation is a bug.
   currently in view, so a switch is a visible, chosen state — never a global toggle that silently
   changes what the numbers mean.
 - The pilot puts held licences in order in Settings. The first is the primary one, and every list
-  of licences (Currency, flight detail, flight entry) follows that order.
+  of licences (Currency, flight detail, flight entry) follows that order. The `licences` table
+  holds one row per authority and is the only source for which licences are held and their order;
+  ratings and medicals hang off a licence.
 - The Logbook list renders primary-only. Flight detail and the flight entry footer show one
   labelled block per held licence.
 - A flight whose derived values differ under a secondary licence gets a badge opening a

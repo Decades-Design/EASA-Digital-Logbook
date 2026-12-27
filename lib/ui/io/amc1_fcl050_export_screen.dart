@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/model/calendar_date.dart';
+import '../../domain/pilot_record/licence.dart';
 import '../../domain/pilot_record/pilot_profile.dart';
 import '../../domain/repository/export_record_repository.dart';
 import '../../export/amc1_fcl050_export_plan.dart';
@@ -53,42 +54,40 @@ class _Amc1Fcl050ExportScreenState
     super.dispose();
   }
 
-  void _prefillHolderFieldsOnce(PilotProfile? profile) {
-    if (_holderFieldsLoaded || profile == null) return;
+  /// The licence this sheet belongs to: the layout is EASA's, whichever
+  /// licence is the pilot's primary one.
+  static Licence? _easaLicence(List<Licence> licences) =>
+      licences.where((l) => l.jurisdictionId == 'eu.easa.part-fcl').firstOrNull;
+
+  void _prefillHolderFieldsOnce(PilotProfile? profile, List<Licence> licences) {
+    if (_holderFieldsLoaded) return;
     _holderFieldsLoaded = true;
-    _holderNameController.text = profile.holderName ?? '';
-    _licenceNumberController.text = profile.primaryLicenceNumber ?? '';
+    _holderNameController.text = profile?.holderName ?? '';
+    _licenceNumberController.text = _easaLicence(licences)?.number ?? '';
   }
 
-  /// No-ops when [currentProfile] is null: a fresh install with no
-  /// `PilotProfile` row yet has no `dateOfBirth`/`primaryJurisdictionId` for
-  /// this screen to know — both feed real logic elsewhere (medical-validity
-  /// banding, which jurisdiction totals/currency key off), so fabricating a
-  /// placeholder profile just to attach the holder-identity edit onto would
-  /// be exactly the "never guess a missing discriminator" CLAUDE.md rules
-  /// out, and would contradict `PilotProfile.holderName`'s own doc comment
-  /// ("an export screen with nothing set here must ask, not guess"). The
-  /// PDF itself reads straight from the text controllers regardless, so
-  /// skipping persistence here doesn't affect this export's own output —
-  /// only whether the fields are pre-filled next time, until a real profile
-  /// exists via whatever path already creates one.
-  Future<void> _saveHolderFieldsIfChanged(PilotProfile? currentProfile) async {
-    if (currentProfile == null) return;
+  /// Remembers what was typed for next time, but only on a record that already
+  /// exists. A profile needs a date of birth, and a licence is the pilot's to
+  /// add: making up either to hold a name or a number would be a guess that
+  /// medical validity or Totals then reads. The PDF takes the typed text
+  /// either way.
+  Future<void> _saveHolderFieldsIfChanged() async {
     final name = _holderNameController.text.trim();
-    final licenceNumber = _licenceNumberController.text.trim();
-    if (currentProfile.holderName == name &&
-        currentProfile.primaryLicenceNumber == licenceNumber) {
-      return;
+    final profile = await ref.read(pilotProfileProvider.future);
+    if (profile != null && (profile.holderName ?? '') != name) {
+      await ref
+          .read(pilotProfileRepositoryProvider)
+          .save(profile.copyWith(holderName: name.isEmpty ? null : name));
+      ref.invalidate(pilotProfileProvider);
     }
-    await ref
-        .read(pilotProfileRepositoryProvider)
-        .save(
-          currentProfile.copyWith(
-            holderName: name.isEmpty ? null : name,
-            primaryLicenceNumber: licenceNumber.isEmpty ? null : licenceNumber,
-          ),
-        );
-    ref.invalidate(pilotProfileProvider);
+    final number = _licenceNumberController.text.trim();
+    final licence = _easaLicence(await ref.read(licencesProvider.future));
+    if (licence != null && (licence.number ?? '') != number) {
+      await ref
+          .read(licenceRepositoryProvider)
+          .save(licence.copyWith(number: number.isEmpty ? null : number));
+      ref.invalidate(licencesProvider);
+    }
   }
 
   Future<void> _pickDate({required bool isFrom}) async {
@@ -228,8 +227,7 @@ class _Amc1Fcl050ExportScreenState
       );
       if (savedUri == null) return; // pilot cancelled -- nothing sealed.
 
-      final currentProfile = await ref.read(pilotProfileProvider.future);
-      await _saveHolderFieldsIfChanged(currentProfile);
+      await _saveHolderFieldsIfChanged();
 
       // recordExportAndSeal runs both the ledger insert and the seal in one
       // transaction: either both happened or neither did (#83's residual
@@ -278,8 +276,12 @@ class _Amc1Fcl050ExportScreenState
     final from = _from;
     final to = _to;
     final rangeValid = from != null && to != null && from <= to;
-    final profileAsync = ref.watch(pilotProfileProvider);
-    profileAsync.whenData(_prefillHolderFieldsOnce);
+    if ((ref.watch(pilotProfileProvider), ref.watch(licencesProvider)) case (
+      AsyncData(value: final profile),
+      AsyncData(value: final licences),
+    )) {
+      _prefillHolderFieldsOnce(profile, licences);
+    }
 
     return Scaffold(
       body: SafeArea(
@@ -303,7 +305,7 @@ class _Amc1Fcl050ExportScreenState
                   const SizedBox(height: 12),
                   LicenceNumberField(
                     controller: _licenceNumberController,
-                    label: "Holder's licence number",
+                    label: "Holder's EASA licence number",
                   ),
                   const SizedBox(height: 16),
                   Text(

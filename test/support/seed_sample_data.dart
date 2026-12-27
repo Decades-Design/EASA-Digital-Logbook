@@ -1,7 +1,8 @@
 import 'package:easa_digital_log/domain/model/calendar_date.dart';
+import 'package:easa_digital_log/data/repositories/licence_repository.dart';
 import 'package:easa_digital_log/domain/model/utc_instant.dart';
 import 'package:easa_digital_log/domain/pilot_record/held_rating.dart';
-import 'sample_currency_data.dart' show samplePilotProfile;
+import 'sample_currency_data.dart' show sampleLicences, samplePilotProfile;
 import 'sample_totals_data.dart' show sampleTotalsFlights;
 import 'package:easa_digital_log/data/database.dart';
 import 'package:easa_digital_log/data/repositories/aircraft_repository.dart';
@@ -14,6 +15,10 @@ import 'package:easa_digital_log/data/repositories/pilot_profile_repository.dart
 Future<void> seedSampleData(AppDatabase db) async {
   final pilotProfileRepository = PilotProfileRepository(db);
   await pilotProfileRepository.save(samplePilotProfile);
+
+  for (final licence in sampleLicences) {
+    await LicenceRepository(db).save(licence);
+  }
 
   final heldRatingRepository = HeldRatingRepository(db);
   final issueDate = CalendarDate(
