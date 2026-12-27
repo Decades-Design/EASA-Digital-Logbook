@@ -2,7 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/repositories/aircraft_repository.dart';
+import '../../domain/pilot_record/licence.dart';
+import '../jurisdiction_display.dart';
 import '../providers/aircraft_providers.dart';
+import '../providers/pilot_profile_providers.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
 import 'aircraft_edit_screen.dart';
@@ -97,19 +100,31 @@ class AircraftListScreen extends ConsumerWidget {
   }
 }
 
-class _AircraftRow extends StatelessWidget {
+class _AircraftRow extends ConsumerWidget {
   const _AircraftRow({required this.record});
 
   final AircraftRecord record;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final ink = context.inkTiers;
     final aircraft = record.aircraft;
     final qualificationCount = [
       for (final set in aircraft.requiredQualifications.values) ...set,
     ].length;
+    // Imported aircraft, and those added before a licence was, have never been
+    // looked at for it.
+    final unconfirmed = [
+      if (!aircraft.archived)
+        for (final licence
+            in ref.watch(licencesProvider).value ?? const <Licence>[])
+          if (!aircraft.requiredQualifications.containsKey(
+            licence.jurisdictionId,
+          ))
+            jurisdictionShortLabels[licence.jurisdictionId] ??
+                licence.jurisdictionId,
+    ];
 
     return NeuCard(
       radius: 18,
@@ -138,6 +153,13 @@ class _AircraftRow extends StatelessWidget {
                     color: aircraft.archived ? ink.faint : ink.muted,
                   ),
                 ),
+                if (unconfirmed.isNotEmpty)
+                  Text(
+                    '${unconfirmed.join(' and ')} requirements not confirmed',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: ink.muted,
+                    ),
+                  ),
               ],
             ),
           ),

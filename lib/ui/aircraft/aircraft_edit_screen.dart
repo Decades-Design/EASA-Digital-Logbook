@@ -3,8 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/repositories/aircraft_repository.dart';
 import '../../domain/model/aircraft.dart';
+import '../../domain/pilot_record/licence.dart';
 import '../entry/widgets/entry_section_label.dart';
 import '../entry/widgets/entry_top_bar.dart';
+import '../providers/pilot_profile_providers.dart';
 import '../providers/repository_providers.dart';
 import '../theme/app_colors.dart';
 import 'aircraft_qualification_display.dart';
@@ -108,15 +110,28 @@ class _AircraftEditScreenState extends ConsumerState<AircraftEditScreen> {
       return;
     }
 
-    if (existingId != null) {
-      final qualificationsChanged = !_mapEquals(
-        _requiredQualifications,
-        widget.existing!.aircraft.requiredQualifications,
-      );
-      if (qualificationsChanged) {
-        final confirmed = await _confirmQualificationChange();
-        if (confirmed != true) return;
+    final requirements = {..._requiredQualifications};
+    final unconfirmed = [
+      for (final id in _heldAuthorities(ref.read(licencesProvider).value))
+        if (!requirements.containsKey(id)) id,
+    ];
+    if (unconfirmed.isNotEmpty) {
+      final nothingRequired = await _askNothingRequired(unconfirmed);
+      if (nothingRequired == null) return;
+      if (nothingRequired) {
+        for (final id in unconfirmed) {
+          requirements[id] = {};
+        }
       }
+    }
+
+    if (existingId != null &&
+        !_sameRequirements(
+          requirements,
+          widget.existing!.aircraft.requiredQualifications,
+        )) {
+      final confirmed = await _confirmQualificationChange();
+      if (confirmed != true) return;
     }
 
     final aircraft = Aircraft(
@@ -134,12 +149,63 @@ class _AircraftEditScreenState extends ConsumerState<AircraftEditScreen> {
       typeRatingDesignator: _typeRatingController.text.trim().isEmpty
           ? null
           : _typeRatingController.text.trim(),
-      requiredQualifications: _requiredQualifications,
+      requiredQualifications: requirements,
       archived: _archived,
     );
 
     await repository.upsert(aircraft, id: existingId);
     if (mounted) Navigator.of(context).pop();
+  }
+
+  /// The authorities whose requirements are asked for: those the pilot holds a
+  /// licence from. What is stored for any other is kept, only not shown.
+  static List<String> _heldAuthorities(List<Licence>? licences) => [
+    for (final licence in licences ?? const <Licence>[])
+      if (qualificationsByJurisdiction.containsKey(licence.jurisdictionId))
+        licence.jurisdictionId,
+  ];
+
+  void _toggle(
+    String jurisdictionId,
+    AircraftQualification qualification,
+    bool required,
+  ) {
+    final set = _requiredQualifications.putIfAbsent(jurisdictionId, () => {});
+    required ? set.add(qualification) : set.remove(qualification);
+    // One switched on and off again by mistake has confirmed nothing.
+    final stored = widget.existing?.aircraft.requiredQualifications;
+    if (set.isEmpty && !(stored?.containsKey(jurisdictionId) ?? false)) {
+      _requiredQualifications.remove(jurisdictionId);
+    }
+  }
+
+  /// All switches off can mean "requires nothing" or "nobody has looked", and
+  /// `Aircraft.requiredQualifications` keeps the two apart, so the pilot says
+  /// which. Null when the question is dismissed, which saves nothing.
+  Future<bool?> _askNothingRequired(List<String> jurisdictionIds) {
+    final licences = jurisdictionIds
+        .map((id) => qualificationJurisdictionLabels[id] ?? id)
+        .join(' or ');
+    return showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Nothing required?'),
+        content: Text(
+          'No qualifications are turned on for $licences. If you are not '
+          'sure, the aircraft is saved as not confirmed.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Not sure'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Nothing required'),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<bool?> _confirmQualificationChange() {
@@ -151,7 +217,7 @@ class _AircraftEditScreenState extends ConsumerState<AircraftEditScreen> {
           'This aircraft carries no history of its own, so the change '
           'applies retroactively: past flights on this registration will be '
           're-checked against the new list next time a qualification gap is '
-          'shown (#105).',
+          'shown.',
         ),
         actions: [
           TextButton(
@@ -177,6 +243,7 @@ class _AircraftEditScreenState extends ConsumerState<AircraftEditScreen> {
   @override
   Widget build(BuildContext context) {
     final isEditing = widget.existing != null;
+    final licences = ref.watch(licencesProvider);
 
     return Scaffold(
       body: SafeArea(
@@ -302,32 +369,25 @@ class _AircraftEditScreenState extends ConsumerState<AircraftEditScreen> {
                       ],
                     ),
                   ),
-                  for (final jurisdictionId
-                      in qualificationsByJurisdiction.keys)
+                  if (licences.value case final held? when held.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.fromLTRB(18, 14, 18, 0),
+                      child: EntryHint(
+                        'Add your licence in Settings to record what you need '
+                        'to hold to fly this aircraft.',
+                      ),
+                    ),
+                  for (final jurisdictionId in _heldAuthorities(licences.value))
                     _QualificationSection(
                       jurisdictionId: jurisdictionId,
-                      configured: _requiredQualifications.containsKey(
+                      confirmed: _requiredQualifications.containsKey(
                         jurisdictionId,
                       ),
-                      held: _requiredQualifications[jurisdictionId] ?? const {},
-                      onToggleConfigured: (configured) => setState(() {
-                        if (configured) {
-                          _requiredQualifications[jurisdictionId] = {};
-                        } else {
-                          _requiredQualifications.remove(jurisdictionId);
-                        }
-                      }),
-                      onToggleQualification: (qualification, held) =>
-                          setState(() {
-                            final set =
-                                _requiredQualifications[jurisdictionId] ?? {};
-                            if (held) {
-                              set.add(qualification);
-                            } else {
-                              set.remove(qualification);
-                            }
-                            _requiredQualifications[jurisdictionId] = set;
-                          }),
+                      required:
+                          _requiredQualifications[jurisdictionId] ?? const {},
+                      onToggle: (qualification, required) => setState(
+                        () => _toggle(jurisdictionId, qualification, required),
+                      ),
                     ),
                   if (isEditing) ...[
                     const SizedBox(height: 22),
@@ -351,17 +411,15 @@ class _AircraftEditScreenState extends ConsumerState<AircraftEditScreen> {
 
   String get _registrationText => _registrationController.text.trim();
 
-  bool _mapEquals(
+  /// Whether past flights would be checked against the same list. Confirming
+  /// that nothing is required changes no check.
+  bool _sameRequirements(
     Map<String, Set<AircraftQualification>> a,
     Map<String, Set<AircraftQualification>> b,
-  ) {
-    if (a.length != b.length) return false;
-    for (final key in a.keys) {
-      if (!b.containsKey(key)) return false;
-      if (!setEquals(a[key]!, b[key]!)) return false;
-    }
-    return true;
-  }
+  ) => {
+    ...a.keys,
+    ...b.keys,
+  }.every((id) => setEquals(a[id] ?? const {}, b[id] ?? const {}));
 
   bool setEquals(Set<AircraftQualification> a, Set<AircraftQualification> b) {
     return a.length == b.length && a.containsAll(b);
@@ -397,18 +455,18 @@ String _surfaceLabel(OperatingSurface surface) => switch (surface) {
 class _QualificationSection extends StatelessWidget {
   const _QualificationSection({
     required this.jurisdictionId,
-    required this.configured,
-    required this.held,
-    required this.onToggleConfigured,
-    required this.onToggleQualification,
+    required this.confirmed,
+    required this.required,
+    required this.onToggle,
   });
 
   final String jurisdictionId;
-  final bool configured;
-  final Set<AircraftQualification> held;
-  final ValueChanged<bool> onToggleConfigured;
-  final void Function(AircraftQualification qualification, bool held)
-  onToggleQualification;
+
+  /// False until the pilot has said what this authority requires, if anything.
+  final bool confirmed;
+  final Set<AircraftQualification> required;
+  final void Function(AircraftQualification qualification, bool required)
+  onToggle;
 
   @override
   Widget build(BuildContext context) {
@@ -419,28 +477,22 @@ class _QualificationSection extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          EntryToggleRow(
-            label: 'Configured for $label',
-            value: configured,
-            onChanged: onToggleConfigured,
-          ),
-          if (!configured)
-            EntryHint(
-              'Not set up yet — distinct from "set up, nothing required". A '
-              'qualification gap is never checked against $label until this '
-              'is turned on.',
-            )
-          else
-            for (final qualification
-                in qualificationsByJurisdiction[jurisdictionId]!) ...[
+          if (!confirmed)
+            const EntryHint(
+              'Not confirmed yet. Turn on what this aircraft requires. If it '
+              'requires none of these, confirm that when you save.',
+            ),
+          for (final (index, qualification)
+              in qualificationsByJurisdiction[jurisdictionId]!.indexed) ...[
+            if (index > 0 || !confirmed)
               Divider(height: 13, color: context.surfaces.hairline),
-              EntryToggleRow(
-                label: qualificationInfo[qualification]!.label,
-                subtitle: qualificationInfo[qualification]!.explanation,
-                value: held.contains(qualification),
-                onChanged: (v) => onToggleQualification(qualification, v),
-              ),
-            ],
+            EntryToggleRow(
+              label: qualificationInfo[qualification]!.label,
+              subtitle: qualificationInfo[qualification]!.explanation,
+              value: required.contains(qualification),
+              onChanged: (v) => onToggle(qualification, v),
+            ),
+          ],
         ],
       ),
     );
