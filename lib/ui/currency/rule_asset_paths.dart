@@ -14,10 +14,12 @@ const ruleAssetPaths = [
   'assets/rules/faa/61_23_second_class_medical_commercial.yaml',
   'assets/rules/faa/61_23_second_class_medical_validity.yaml',
   'assets/rules/faa/61_23_third_class_medical_validity.yaml',
+  'assets/rules/faa/61_3_c_medical_foreign_based.yaml',
   'assets/rules/faa/61_56_flight_review.yaml',
   'assets/rules/faa/61_57_a2_tailwheel_takeoff_landing_currency.yaml',
   'assets/rules/faa/61_57_a_takeoff_landing_currency.yaml',
   'assets/rules/faa/61_57_b_night_takeoff_landing_currency.yaml',
   'assets/rules/faa/61_57_c_instrument_currency.yaml',
   'assets/rules/faa/61_57_c_instrument_currency_grace_period.yaml',
+  'assets/rules/faa/61_75_easa_rating.yaml',
 ];

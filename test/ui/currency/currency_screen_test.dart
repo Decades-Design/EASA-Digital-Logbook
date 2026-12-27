@@ -173,10 +173,11 @@ void main() {
     expect(find.text('Third-class medical'), findsNothing);
 
     // Each licence has its own page. No FAA rating is held in this fixture,
-    // only an FAA medical.
+    // only medicals, and the certificate is based on the EASA licence.
     await tester.tap(find.text('FAA'));
     await tester.pumpAndSettle();
-    expect(find.text('Third-class medical'), findsWidgets);
+    expect(find.text('Medical (EASA or FAA)'), findsWidgets);
+    expect(find.text('Third-class medical'), findsNothing);
     expect(find.text('Flight review'), findsNothing);
     expect(find.textContaining('Passengers in ASEL'), findsNothing);
     expect(find.text('Class 2 medical'), findsNothing);

@@ -25,7 +25,8 @@ abstract class Licence with _$Licence {
     /// (§61.75). Null when it stands on its own.
     ///
     /// Such a certificate is also subject to the limitations of the licence it is
-    /// based on (§61.75(e)(3)), which `RuleApplicability.basisMustHold` reads.
+    /// based on (§61.75(e)(3)), which `RuleApplicability.basisMustHold`
+    /// and `RuleApplicability.licenceBasis` read.
     String? basedOnJurisdictionId,
   }) = _Licence;
 }

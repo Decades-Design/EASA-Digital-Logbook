@@ -64,8 +64,8 @@ void main() {
   }
 
   group('every rule file loads and resolves', () {
-    test('all 18 currency rule files are present', () {
-      expect(_ruleIds, hasLength(18));
+    test('all 20 currency rule files are present', () {
+      expect(_ruleIds, hasLength(20));
       for (final id in _ruleIds) {
         expect(
           () => loader.resolve(id, _rulesAsOf),
@@ -358,6 +358,8 @@ const List<String> _ruleIds = [
   'us.faa.61_23.second_class_medical_commercial',
   'us.faa.61_23.second_class_medical_validity',
   'us.faa.61_23.third_class_medical_validity',
+  'us.faa.61_3_c.medical_foreign_based',
+  'us.faa.61_75.easa_rating',
   'eu.easa.fcl040.ratings_valid',
   'easa.fcl060.b1_passenger_recency',
   'eu.easa.fcl060.b3_night_passenger_recency',

@@ -181,6 +181,13 @@ different `picTime` under each profile.
 - The refresher training flight cannot be conducted in a microlight of any configuration, per
   CAA guidance, despite microlight hours counting toward the 12.
 
+### An FAA certificate based on an EASA licence
+
+It is a private certificate (§61.75(a)) that may be used only while the EASA licence is effective
+(§61.19(c)(2)), within that licence's limitations as well (§61.75(e)(3)). A Part-FCL licence has no
+expiry of its own, so the app checks the EASA rating for the class being flown (FCL.040). Either
+authority's medical will do (§61.75(b)(4), §61.3(c)(2)(xi)).
+
 ### Currency arithmetic traps
 
 - FAA windows are frequently **calendar months** (flight review, instrument), not rolling days.

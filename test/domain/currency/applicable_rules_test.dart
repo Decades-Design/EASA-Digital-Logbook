@@ -2,10 +2,12 @@ import 'dart:io';
 
 import 'package:easa_digital_log/domain/currency/applicable_rules.dart';
 import 'package:easa_digital_log/domain/currency/currency_dashboard.dart';
+import 'package:easa_digital_log/domain/currency/currency_rule_evaluator.dart';
 import 'package:easa_digital_log/domain/currency/currency_rule_loader.dart';
 import 'package:easa_digital_log/domain/currency/currency_rule_yaml.dart';
 import 'package:easa_digital_log/domain/currency/evaluation_subject.dart';
 import 'package:easa_digital_log/domain/currency/held_record.dart';
+import 'package:easa_digital_log/domain/currency/rule_result.dart';
 import 'package:easa_digital_log/domain/model/aircraft.dart';
 import 'package:easa_digital_log/domain/model/calendar_date.dart';
 import 'package:easa_digital_log/domain/model/flight.dart';
@@ -122,6 +124,7 @@ requirement: {kind: held_record_currently_valid, held_record_kind: x}
       ('{any_held_record: [x], aircraft_requires: nope}', 'aircraft_requires'),
       ('{any_held_record: [x], also_held_record: 3}', 'also_held_record'),
       ('{any_held_record: [x], basis_must_hold: {a: 3}}', 'basis_must_hold'),
+      ('{any_held_record: [x], licence_basis: 3}', 'licence_basis'),
       ('{any_held_record: [x], reference_class: {category: nope}}', 'category'),
     ]) {
       expect(
@@ -200,6 +203,128 @@ requirement: {kind: held_record_currently_valid, held_record_kind: x}
         _held('rating.eu.easa.part-fcl.instrumentRating.IR'),
       ];
       expect(ids(held, licences: const [easa]), isNot(contains(easaNight)));
+    });
+  });
+
+  group('an FAA certificate based on an EASA licence', () {
+    const ratingRule = 'us.faa.61_75.easa_rating';
+    const medicalRule = 'us.faa.61_3_c.medical_foreign_based';
+    const sepKind = 'rating.eu.easa.part-fcl.classRating.SEP(land)';
+    const easaMedical = 'medical_certificate.easaClass2';
+    const faaMedical = 'medical_certificate.faaThirdClass';
+    const past = CalendarDate(2026, 5, 31);
+    const future = CalendarDate(2027, 1, 31);
+    const easa = Licence(jurisdictionId: 'eu.easa.part-fcl');
+    const standalone = Licence(jurisdictionId: 'us.faa.part61');
+    const based = Licence(
+      jurisdictionId: 'us.faa.part61',
+      basedOnJurisdictionId: 'eu.easa.part-fcl',
+    );
+    final medicals = [
+      for (final kind in [
+        'faaFirstClass',
+        'faaFirstClass.airlineTransport',
+        'faaFirstClass.commercial',
+        'faaSecondClass',
+        'faaSecondClass.commercial',
+        'faaThirdClass',
+      ])
+        _held('medical_certificate.$kind', until: future),
+    ];
+
+    RuleResult result(
+      String ruleId,
+      List<HeldRecord> held, {
+      Aircraft aircraft = _sep,
+    }) => const CurrencyRuleEvaluator()
+        .evaluateRule(
+          loader.resolve(ruleId, _asOf),
+          EvaluationSubject(
+            flights: const [],
+            referenceAircraft: aircraft,
+            heldRecords: held,
+          ),
+          _asOf,
+        )
+        .result;
+
+    test('shows both rules, whichever medical is on file', () {
+      for (final medical in [easaMedical, faaMedical]) {
+        final held = [
+          _held('rating.us.faa.part61.classRating.ASEL'),
+          _held(medical),
+        ];
+        expect(
+          ids(held, licences: const [easa, based]),
+          containsAll([ratingRule, medicalRule]),
+        );
+      }
+    });
+
+    test('has one medical row in place of one per privilege', () {
+      final shown = ids(medicals, licences: const [easa, based]);
+      expect(shown.where((id) => id.contains('61_23')), isEmpty);
+      expect(shown, contains(medicalRule));
+    });
+
+    test('one that stands on its own keeps the ordinary medical rows', () {
+      final held = [
+        ...medicals,
+        _held('rating.us.faa.part61.classRating.ASEL'),
+      ];
+      final shown = ids(held, licences: const [easa, standalone]);
+      expect(shown.where((id) => id.contains('61_23')), hasLength(6));
+      expect(shown, isNot(contains(ratingRule)));
+      expect(shown, isNot(contains(medicalRule)));
+    });
+
+    test('lapses with the EASA rating for that class', () {
+      final valid = result(ratingRule, [_held(sepKind, until: future)]);
+      expect(valid.satisfied, isTrue);
+      expect(valid.expiresOn, future);
+
+      final lapsed = [
+        _held(sepKind, until: past),
+        _held('rating.eu.easa.part-fcl.classRating.MEP(land)', until: future),
+        _held('rating.us.faa.part61.classRating.ASEL'),
+      ];
+      final sep = result(ratingRule, lapsed);
+      expect(sep.satisfied, isFalse);
+      expect(sep.explanation, 'SEP(land) rating has expired');
+      expect(
+        result(
+          ratingRule,
+          lapsed,
+          aircraft: _sep.copyWith(engineCount: 2),
+        ).satisfied,
+        isTrue,
+      );
+    });
+
+    test('either medical will do, and the later expiry counts', () {
+      final onlyEasa = result(medicalRule, [
+        _held(easaMedical, until: future),
+        _held(faaMedical, until: past),
+      ]);
+      expect(onlyEasa.satisfied, isTrue);
+      expect(onlyEasa.expiresOn, future);
+      expect(
+        result(medicalRule, [
+          _held(easaMedical, until: past),
+          _held(faaMedical, until: future),
+        ]).satisfied,
+        isTrue,
+      );
+    });
+
+    test('says when the last medical ran out, or that there is none', () {
+      final expired = result(medicalRule, [
+        _held(easaMedical, until: past),
+        _held(faaMedical, until: const CalendarDate(2025, 6, 1)),
+      ]);
+      expect(expired.satisfied, isFalse);
+      expect(expired.explanation, 'Expired on $past');
+      expect(result(medicalRule, const []).explanation, 'None on file');
     });
   });
 
