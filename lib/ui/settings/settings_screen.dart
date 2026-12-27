@@ -203,7 +203,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
                   _Row(
                     title: 'Print logbook (AMC1 FCL.050)',
-                    subtitle: 'PDF, all dates or a range, seals drafts',
+                    subtitle:
+                        'PDF, all dates or a range, locks what it exports',
                     onTap: () => open(const Amc1Fcl050ExportScreen()),
                   ),
                   // `exportDatabaseBackup`/`isBackupOverdue`

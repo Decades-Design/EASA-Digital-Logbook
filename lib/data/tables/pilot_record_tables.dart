@@ -81,6 +81,9 @@ class HolderAddressesTable extends Table {
   TextColumn get id => text()();
   TextColumn get address => text()();
   TextColumn get fromDate => text().nullable()();
+
+  /// Not read or written: an address ends when the next one starts. Kept
+  /// because test builds already have the column.
   TextColumn get toDate => text().nullable()();
 
   @override

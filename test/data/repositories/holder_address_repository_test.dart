@@ -20,7 +20,6 @@ void main() {
   const old = HolderAddress(
     address: '2 Second Street\nTown',
     from: CalendarDate(2015, 3, 1),
-    to: CalendarDate(2019, 6, 30),
   );
   const current = HolderAddress(
     address: '3 Third Street',
@@ -32,7 +31,7 @@ void main() {
   ];
 
   test(
-    'addresses come back oldest first, one with no dates before all',
+    'addresses come back oldest first, one with no date before all',
     () async {
       for (final address in [current, old, undated]) {
         await addresses.upsert(address);
@@ -43,12 +42,21 @@ void main() {
 
   test('an address can be corrected and removed', () async {
     final id = await addresses.upsert(current);
-    final ended = current.copyWith(to: const CalendarDate(2024, 1, 1));
-    await addresses.upsert(ended, id: id);
-    expect(await stored(), [ended]);
+    final corrected = current.copyWith(from: const CalendarDate(2020, 1, 1));
+    await addresses.upsert(corrected, id: id);
+    expect(await stored(), [corrected]);
 
     await addresses.delete(id);
     expect(await stored(), isEmpty);
+  });
+
+  test('each address ends on the day the next one starts', () {
+    expect(HolderAddress.untilDates(const [undated, old, current]), const [
+      CalendarDate(2015, 3, 1),
+      CalendarDate(2019, 7, 1),
+      null,
+    ]);
+    expect(HolderAddress.untilDates(const []), isEmpty);
   });
 
   test('more lines than the sheet has share the last one', () {

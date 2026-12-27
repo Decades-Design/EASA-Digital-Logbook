@@ -81,16 +81,13 @@ HolderAddressRow holderAddressToRow(
     id: id,
     address: address.address,
     fromDate: address.from?.toString(),
-    toDate: address.to?.toString(),
   );
 }
 
 domain.HolderAddress holderAddressFromRow(HolderAddressRow row) {
-  CalendarDate? date(String? text) =>
-      text == null ? null : CalendarDate.parse(text);
+  final from = row.fromDate;
   return domain.HolderAddress(
     address: row.address,
-    from: date(row.fromDate),
-    to: date(row.toDate),
+    from: from == null ? null : CalendarDate.parse(from),
   );
 }

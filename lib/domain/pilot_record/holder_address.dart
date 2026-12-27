@@ -7,16 +7,17 @@ part 'holder_address.freezed.dart';
 /// Somewhere the logbook holder has lived, for the address page of a printed
 /// logbook (`docs/amc1-fcl050-layout.md` §1).
 ///
-/// Entirely optional: a pilot may prefer to write addresses in by hand, and
-/// either date may be left out the same way. [to] is null both for the current
-/// address and for one whose end is not known, so nothing prints for it.
+/// Entirely optional: a pilot may prefer to write addresses in by hand. There
+/// is no end date, because each address ends on the day the next one starts
+/// ([untilDates]).
 @freezed
 abstract class HolderAddress with _$HolderAddress {
   const factory HolderAddress({
     /// As typed, with its line breaks.
     required String address,
+
+    /// Null only for the original address, when the pilot leaves its start out.
     CalendarDate? from,
-    CalendarDate? to,
   }) = _HolderAddress;
 
   const HolderAddress._();
@@ -35,10 +36,17 @@ abstract class HolderAddress with _$HolderAddress {
     return [...all.take(maxLines - 1), all.skip(maxLines - 1).join(', ')];
   }
 
+  /// When each of [addresses], oldest first, stopped being the pilot's: the day
+  /// the next one started. Null for the last, which is current.
+  static List<CalendarDate?> untilDates(List<HolderAddress> addresses) => [
+    for (final next in addresses.skip(1)) next.from,
+    if (addresses.isNotEmpty) null,
+  ];
+
   /// Oldest first, which is the order the printed page fills in. One with no
-  /// dates comes first, as the original address does.
+  /// date comes first, as the original address does.
   static int compare(HolderAddress a, HolderAddress b) {
-    final (first, second) = (a.from ?? a.to, b.from ?? b.to);
+    final (first, second) = (a.from, b.from);
     if (first == null || second == null) {
       return (first == null ? 0 : 1) - (second == null ? 0 : 1);
     }
