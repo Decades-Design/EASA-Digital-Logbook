@@ -150,7 +150,7 @@ void main() {
         );
         if (licences) {
           expect(
-            find.textContaining('Not counted towards currency'),
+            find.textContaining('Not counted'),
             incomplete ? findsOneWidget : findsNothing,
           );
         }

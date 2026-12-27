@@ -137,3 +137,28 @@ final hasEditedCommittedEntryProvider =
     NotifierProvider<HasEditedCommittedEntryNotifier, bool>(
       HasEditedCommittedEntryNotifier.new,
     );
+
+/// The entries needing information that the pilot has waved away on one screen,
+/// by id, so a notice about them comes back when a later import adds another.
+class DismissedIncompleteNotifier extends Notifier<Set<String>> {
+  DismissedIncompleteNotifier(this.screen);
+
+  final String screen;
+
+  String get _key => 'notices.incomplete_flights_dismissed.$screen';
+
+  @override
+  Set<String> build() => {
+    ...?ref.watch(sharedPreferencesProvider).getStringList(_key),
+  };
+
+  void dismiss(Iterable<String> ids) {
+    state = ids.toSet();
+    ref.read(sharedPreferencesProvider).setStringList(_key, state.toList());
+  }
+}
+
+final dismissedIncompleteProvider =
+    NotifierProvider.family<DismissedIncompleteNotifier, Set<String>, String>(
+      DismissedIncompleteNotifier.new,
+    );

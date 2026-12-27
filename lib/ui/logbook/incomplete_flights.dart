@@ -6,6 +6,7 @@ import '../../domain/repository/flight_read_repository.dart';
 import '../entry/fleet.dart';
 import '../entry/missing_facts_label.dart';
 import '../entry/new_flight_screen.dart';
+import '../preferences/app_preferences.dart';
 import '../providers/aircraft_providers.dart';
 import '../providers/flight_records_providers.dart';
 import '../providers/repository_providers.dart';
@@ -30,56 +31,77 @@ class IncompleteFlightsNotice extends ConsumerWidget {
   const IncompleteFlightsNotice({
     super.key,
     required this.consequence,
+    this.dismissKey,
     this.margin = const EdgeInsets.fromLTRB(16, 0, 16, 12),
   });
 
-  /// What being incomplete means here, e.g. "Not counted in these totals."
+  /// What being incomplete means here, e.g. "Not counted."
   final String consequence;
+
+  /// Names the screen, where the notice can be closed. It returns once an
+  /// entry is added that it did not cover. Null where it always shows: an
+  /// export goes to an authority, so what it leaves out is always said.
+  final String? dismissKey;
   final EdgeInsets margin;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final count = ref.watch(incompleteFlightsProvider).value?.length ?? 0;
+    final waiting = ref.watch(incompleteFlightsProvider).value ?? [];
+    final ids = [for (final record in waiting) record.id];
+    final count = ids.length;
     if (count == 0) return const SizedBox.shrink();
+    final dismissKey = this.dismissKey;
+    if (dismissKey != null &&
+        ref.watch(dismissedIncompleteProvider(dismissKey)).containsAll(ids)) {
+      return const SizedBox.shrink();
+    }
     final theme = Theme.of(context);
-    final semantic = context.semanticColors;
+    final ink = context.semanticColors.currencyWarning;
 
     return Padding(
       padding: margin,
       child: NeuCard(
-        color: semantic.currencyWarningSurface,
-        radius: 18,
+        color: context.semanticColors.currencyWarningSurface,
+        radius: 14,
         depth: NeuDepth.small,
-        padding: const EdgeInsets.fromLTRB(16, 12, 10, 12),
+        padding: EdgeInsets.zero,
         onTap: () => Navigator.of(context).push<void>(
           MaterialPageRoute(builder: (_) => const IncompleteFlightsScreen()),
         ),
         child: Row(
           children: [
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    count == 1
-                        ? '1 flight needs information'
-                        : '$count flights need information',
-                    style: theme.textTheme.labelLarge?.copyWith(
-                      color: semantic.currencyWarning,
-                      fontWeight: FontWeight.w600,
-                    ),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 8, 4, 8),
+                child: Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(
+                        text: count == 1
+                            ? '1 flight needs information. '
+                            : '$count flights need information. ',
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      TextSpan(text: consequence),
+                    ],
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    consequence,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: semantic.currencyWarning,
-                    ),
-                  ),
-                ],
+                  style: theme.textTheme.bodySmall?.copyWith(color: ink),
+                ),
               ),
             ),
-            Icon(Icons.chevron_right, color: semantic.currencyWarning),
+            if (dismissKey == null)
+              Padding(
+                padding: const EdgeInsets.only(right: 10),
+                child: Icon(Icons.chevron_right, size: 20, color: ink),
+              )
+            else
+              IconButton(
+                tooltip: 'Dismiss',
+                icon: Icon(Icons.close, size: 18, color: ink),
+                onPressed: () => ref
+                    .read(dismissedIncompleteProvider(dismissKey).notifier)
+                    .dismiss(ids),
+              ),
           ],
         ),
       ),

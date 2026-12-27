@@ -312,7 +312,7 @@ void main() {
       ),
     );
 
-    await tester.tap(find.text('$count flights need information'));
+    await tester.tap(find.textContaining('$count flights need information'));
     await tester.pumpAndSettle();
     // The aircraft of this one was never described by the import.
     expect(find.text('Missing: aircraft'), findsOneWidget);
@@ -322,6 +322,41 @@ void main() {
     await tester.tap(find.text('Delete'));
     await tester.pumpAndSettle();
     expect(find.byType(IncompleteFlightCard), findsNWidgets(count - 1));
+  });
+
+  testWidgets('a dismissed notice stays away until another entry waits, on '
+      'that screen only', (tester) async {
+    const waiting = IncompleteFlight(aircraftRegistration: 'G-ABCD', route: []);
+    Future<void> import() => DriftFlightRepository(db).applyImportBatch(
+      sourceLabel: 'Test importer',
+      flights: const [],
+      incomplete: const [waiting],
+    );
+    await import();
+    await pump(
+      tester,
+      const Scaffold(
+        body: Column(
+          children: [
+            IncompleteFlightsNotice(consequence: 'A.', dismissKey: 'a'),
+            IncompleteFlightsNotice(consequence: 'B.', dismissKey: 'b'),
+            IncompleteFlightsNotice(consequence: 'Export.'),
+          ],
+        ),
+      ),
+    );
+    // An export always says what it leaves out.
+    expect(find.byTooltip('Dismiss'), findsNWidgets(2));
+
+    await tester.tap(find.byTooltip('Dismiss').first);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('A.'), findsNothing);
+    expect(find.textContaining('B.'), findsOneWidget);
+    expect(find.textContaining('Export.'), findsOneWidget);
+
+    await import();
+    await tester.pumpAndSettle();
+    expect(find.textContaining('2 flights need information'), findsNWidgets(3));
   });
 
   test('RequiredFact.crew is reported when the source names no role', () {

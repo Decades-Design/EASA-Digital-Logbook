@@ -188,7 +188,8 @@ class _TotalsScreenState extends ConsumerState<TotalsScreen> {
                   header: Column(
                     children: [
                       const IncompleteFlightsNotice(
-                        consequence: 'Not counted in these totals.',
+                        consequence: 'Not counted.',
+                        dismissKey: 'totals',
                         margin: EdgeInsets.fromLTRB(16, 8, 16, 6),
                       ),
                       if (starting != null && added.length < flights.length)
