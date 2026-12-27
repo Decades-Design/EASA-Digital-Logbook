@@ -51,6 +51,16 @@
           "items": { "type": "string", "minLength": 1 },
           "description": "HeldRecord kinds, or dotted prefixes of them. The rule applies when the pilot holds at least one, valid or lapsed."
         },
+        "also_held_record": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A HeldRecord kind, or dotted prefix, that must be held as well as one of any_held_record."
+        },
+        "basis_must_hold": {
+          "type": "object",
+          "additionalProperties": { "type": "string", "minLength": 1 },
+          "description": "For a licence based on another authority's: by that authority's jurisdiction id, the HeldRecord kind the basis must have."
+        },
         "aircraft_requires": { "type": "string", "minLength": 1 },
         "aircraft_does_not_require": { "type": "string", "minLength": 1 },
         "reference_class": {

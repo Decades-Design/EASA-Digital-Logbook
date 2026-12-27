@@ -24,7 +24,8 @@ abstract class Licence with _$Licence {
     /// [jurisdictionId], such as an FAA certificate based on an EASA licence
     /// (§61.75). Null when it stands on its own.
     ///
-    /// Recorded because it cannot be worked out later. No rule reads it yet.
+    /// Such a certificate is also subject to the limitations of the licence it is
+    /// based on (§61.75(e)(3)), which `RuleApplicability.basisMustHold` reads.
     String? basedOnJurisdictionId,
   }) = _Licence;
 }

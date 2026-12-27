@@ -12,6 +12,7 @@ import 'package:easa_digital_log/domain/model/flight.dart';
 import 'package:easa_digital_log/domain/model/flight_duration.dart';
 import 'package:easa_digital_log/domain/model/pilot_capacity.dart';
 import 'package:easa_digital_log/domain/model/utc_instant.dart';
+import 'package:easa_digital_log/domain/pilot_record/licence.dart';
 import 'package:easa_digital_log/domain/repository/flight_read_repository.dart';
 import 'package:easa_digital_log/ui/currency/rule_asset_paths.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -78,9 +79,14 @@ void main() {
     ]);
   });
 
-  Set<String> ids(List<HeldRecord> held, {Aircraft? aircraft = _sep}) => {
+  Set<String> ids(
+    List<HeldRecord> held, {
+    Aircraft? aircraft = _sep,
+    List<Licence> licences = const [],
+  }) => {
     for (final rule in applicableRules(
       loader: loader,
+      licences: licences,
       heldRecords: held,
       referenceAircraft: aircraft,
       asOf: _asOf,
@@ -114,6 +120,8 @@ requirement: {kind: held_record_currently_valid, held_record_kind: x}
       ('{}', 'any_held_record'),
       ('{any_held_record: []}', 'any_held_record'),
       ('{any_held_record: [x], aircraft_requires: nope}', 'aircraft_requires'),
+      ('{any_held_record: [x], also_held_record: 3}', 'also_held_record'),
+      ('{any_held_record: [x], basis_must_hold: {a: 3}}', 'basis_must_hold'),
       ('{any_held_record: [x], reference_class: {category: nope}}', 'category'),
     ]) {
       expect(
@@ -145,10 +153,54 @@ requirement: {kind: held_record_currently_valid, held_record_kind: x}
       {
         'eu.easa.fcl040.ratings_valid',
         'easa.fcl060.b1_passenger_recency',
-        'eu.easa.fcl060.b3_night_passenger_recency',
         'eu.easa.fcl740a.sep_land_revalidation',
       },
     );
+  });
+
+  group('night currency', () {
+    const easaNight = 'eu.easa.fcl060.b3_night_passenger_recency';
+    const faaNight = 'us.faa.61_57_b.night_takeoff_landing_currency';
+    const easa = Licence(jurisdictionId: 'eu.easa.part-fcl');
+    const standalone = Licence(jurisdictionId: 'us.faa.part61');
+    const based = Licence(
+      jurisdictionId: 'us.faa.part61',
+      basedOnJurisdictionId: 'eu.easa.part-fcl',
+    );
+    final day = [
+      _held('rating.eu.easa.part-fcl.classRating.SEP(land)'),
+      _held('rating.us.faa.part61.classRating.ASEL'),
+    ];
+    final night = [...day, _held('rating.eu.easa.part-fcl.nightRating.Night')];
+
+    test('without an EASA night rating, neither EASA nor an FAA certificate '
+        'based on that licence shows it', () {
+      final shown = ids(day, licences: const [easa, based]);
+      expect(shown, isNot(contains(easaNight)));
+      expect(shown, isNot(contains(faaNight)));
+      expect(shown, contains('us.faa.61_57_a.takeoff_landing_currency'));
+    });
+
+    test('a standalone FAA certificate shows it whatever EASA says', () {
+      final shown = ids(day, licences: const [easa, standalone]);
+      expect(shown, isNot(contains(easaNight)));
+      expect(shown, contains(faaNight));
+    });
+
+    test('with an EASA night rating both show it', () {
+      expect(
+        ids(night, licences: const [easa, based]),
+        containsAll([easaNight, faaNight]),
+      );
+    });
+
+    test('an EASA IR does not stand in for the night rating', () {
+      final held = [
+        ...day,
+        _held('rating.eu.easa.part-fcl.instrumentRating.IR'),
+      ];
+      expect(ids(held, licences: const [easa]), isNot(contains(easaNight)));
+    });
   });
 
   test('a MEP holder is not shown SEP revalidation', () {

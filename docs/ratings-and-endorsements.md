@@ -182,7 +182,8 @@ the entry — the pilot is the authority.
 
 - **Night is a rating under EASA/UK and not a thing at all under the FAA.** An EASA pilot without
   a night rating cannot fly at night; an FAA private pilot can, subject only to §61.57(b)
-  currency. This is the single most likely source of a false "you're not qualified" warning for
+  currency. The exception is an FAA certificate issued on the basis of a foreign licence, which is
+  also subject to that licence's limitations (§61.75(e)(3)). This is the single most likely source of a false "you're not qualified" warning for
   a dual-licence holder.
 - **Aerobatics require a rating under EASA/UK and nothing under the FAA.**
 - **IR(R) has no analogue anywhere else** and is geographically restricted to UK airspace.
@@ -292,7 +293,7 @@ and surface the difference as a non-blocking warning at entry time. Never block 
 pilot may be logging a flight flown under a different licence, on a permit aircraft, or under an
 exemption the app doesn't model.
 
-Be especially careful with the night case: an EASA-primary pilot with an FAA certificate and no
+Be especially careful with the night case: an EASA-primary pilot with a standalone FAA certificate and no
 EASA night rating is perfectly legal flying at night on the FAA ticket in an N-registered
 aircraft. A naive check would flag it as an offence.
 

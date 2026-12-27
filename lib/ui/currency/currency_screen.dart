@@ -248,6 +248,7 @@ class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
           for (final id in recency.keys)
             ...applicableRules(
               loader: loader,
+              licences: licences,
               heldRecords: heldRecords,
               referenceAircraft: chosen[id]?.reference ?? latestAircraft,
               asOf: _today,

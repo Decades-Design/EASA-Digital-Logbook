@@ -5,7 +5,7 @@ import '../model/calendar_date.dart';
 part 'held_rating.freezed.dart';
 
 /// One privilege rating or certificate the pilot holds — a class or type
-/// rating, an instrument rating, an instructor certificate, or a language
+/// rating, an instrument or night rating, an instructor certificate, or a language
 /// proficiency endorsement — #52.
 ///
 /// **[expiryDate] is a stored raw fact, not a computed one.** Unlike
@@ -60,6 +60,10 @@ enum HeldRatingKind {
   classRating,
   typeRating,
   instrumentRating,
+
+  /// EASA's (`FCL.810`). The FAA has no such rating: its certificates include
+  /// night flying unless they carry a limitation.
+  nightRating,
   instructorCertificate,
   languageProficiency,
 }
