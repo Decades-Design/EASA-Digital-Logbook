@@ -113,6 +113,14 @@ class RuleWindow {
 
   /// The range to sum qualifying occurrences across, ending at this
   /// window's reference point (see [_referenceDate]).
+  ///
+  /// A calendar-month window ending today starts on the *first* of its
+  /// earliest month: §61.56(c) counts "since the beginning of the 24th
+  /// calendar month before the month in which that pilot acts as pilot in
+  /// command", and §61.57(c)(1) likewise counts whole months. This is the
+  /// same reading [expiryFrom] projects forward. One anchored to a held
+  /// record's expiry keeps the day of the month, because it measures back
+  /// from that date rather than from a month.
   DateRange rangeEndingAt(
     CalendarDate evaluationDate, {
     required List<HeldRecord> heldRecords,
@@ -120,7 +128,12 @@ class RuleWindow {
     final end = _referenceDate(evaluationDate, heldRecords);
     final start = switch (kind) {
       WindowKind.rollingDays => end.addDays(-days!),
-      WindowKind.calendarMonths => _shiftCalendarMonths(end, -months!),
+      WindowKind.calendarMonths => switch (anchor) {
+        WindowAnchor.evaluationDate => _firstDayOfMonth(
+          _shiftMonthOnly(end.year, end.month, -months!),
+        ),
+        WindowAnchor.heldRecordExpiry => _shiftCalendarMonths(end, -months!),
+      },
     };
     return DateRange(start, end);
   }
@@ -193,6 +206,15 @@ CalendarDate _shiftCalendarMonths(CalendarDate date, int deltaMonths) {
       ? _daysInMonth(year, month)
       : date.day;
   return CalendarDate(year, month, day);
+}
+
+/// The last day of the month [months] before [date]'s.
+CalendarDate lastDayOfMonthBefore(CalendarDate date, int months) =>
+    _lastDayOfMonth(_shiftMonthOnly(date.year, date.month, -months));
+
+CalendarDate _firstDayOfMonth((int, int) yearMonth) {
+  final (year, month) = yearMonth;
+  return CalendarDate(year, month, 1);
 }
 
 CalendarDate _lastDayOfMonth((int, int) yearMonth) {

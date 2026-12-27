@@ -195,4 +195,71 @@ void main() {
       expect(record.kind, 'medical_certificate.easaClass1');
     },
   );
+
+  group('medicalCertificateHeldRecords, one expiry per FAA privilege', () {
+    Map<String, CalendarDate?> expiries(
+      MedicalCertificateClass certificateClass, {
+      required CalendarDate dateOfBirth,
+    }) => {
+      for (final record in medicalCertificateHeldRecords(
+        MedicalCertificate(
+          certificateClass: certificateClass,
+          jurisdictionId: 'us.faa.part61',
+          issueDate: const CalendarDate(2024, 1, 15),
+        ),
+        dateOfBirth,
+      ))
+        record.kind.replaceFirst('medical_certificate.', ''): record.validUntil,
+    };
+
+    // 40th birthday the day after the examination, and on the day itself.
+    const under40 = CalendarDate(1984, 1, 16);
+    const age40 = CalendarDate(1984, 1, 15);
+
+    test('first class, under 40 -- §61.23(d)(1)(i), (iii), (iv)', () {
+      expect(
+        expiries(MedicalCertificateClass.faaFirstClass, dateOfBirth: under40),
+        {
+          'faaFirstClass.airlineTransport': const CalendarDate(2025, 1, 31),
+          'faaFirstClass.commercial': const CalendarDate(2025, 1, 31),
+          'faaFirstClass': const CalendarDate(2029, 1, 31),
+        },
+      );
+    });
+
+    test('first class, 40 or older -- §61.23(d)(1)(ii), (iii), (v)', () {
+      expect(
+        expiries(MedicalCertificateClass.faaFirstClass, dateOfBirth: age40),
+        {
+          'faaFirstClass.airlineTransport': const CalendarDate(2024, 7, 31),
+          'faaFirstClass.commercial': const CalendarDate(2025, 1, 31),
+          'faaFirstClass': const CalendarDate(2026, 1, 31),
+        },
+      );
+    });
+
+    test('second class has no airline transport tier -- §61.23(d)(2)', () {
+      expect(
+        expiries(MedicalCertificateClass.faaSecondClass, dateOfBirth: age40),
+        {
+          'faaSecondClass.commercial': const CalendarDate(2025, 1, 31),
+          'faaSecondClass': const CalendarDate(2026, 1, 31),
+        },
+      );
+    });
+
+    test('third class is private only -- §61.23(d)(3)', () {
+      expect(
+        expiries(MedicalCertificateClass.faaThirdClass, dateOfBirth: under40),
+        {'faaThirdClass': const CalendarDate(2029, 1, 31)},
+      );
+    });
+
+    test('an EASA certificate gives its one record unchanged', () {
+      expect(
+        expiries(MedicalCertificateClass.easaClass2, dateOfBirth: age40).keys,
+        ['easaClass2'],
+      );
+    });
+  });
 }

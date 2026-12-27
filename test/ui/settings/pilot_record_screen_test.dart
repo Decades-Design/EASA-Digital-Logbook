@@ -126,7 +126,7 @@ void main() {
     await tester.pumpAndSettle();
     await choose(tester, 'Authority', 'FAA Part 61');
     await choose(tester, 'Class', 'Third class');
-    await tester.enterText(field('Issued'), '01052025');
+    await tester.enterText(field('Date of examination'), '01052025');
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Add'));
     await tester.pumpAndSettle();

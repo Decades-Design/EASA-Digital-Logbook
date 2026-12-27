@@ -42,8 +42,8 @@ abstract class PilotCapacity with _$PilotCapacity {
     /// `§61.51(e)(1)(i)` — the FAA PIC trigger. EASA has no general
     /// sole-manipulator concept, so the same hand-flying hour is not PIC time.
     ///
-    /// Whether the pilot was *rated* for the aircraft is a licence fact; the
-    /// FAA projection (#19) resolves it from the licences held on the date.
+    /// Whether the pilot was *rated* for the aircraft is a separate fact,
+    /// [ratedForAircraft].
     /// See [manipulationTime] for the partial case.
     required bool soleManipulator,
 
@@ -117,6 +117,24 @@ abstract class PilotCapacity with _$PilotCapacity {
     /// - true + value — contradictory. `Flight` (#11) validates it, since only
     ///   it knows the block time this must not exceed.
     FlightDuration? manipulationTime,
+
+    /// Time spent as the safety pilot `§91.109(c)` requires while the other
+    /// pilot flew in simulated instrument conditions; null when none. The
+    /// mirror of [OtherPilotRole.safetyPilot], which says somebody else was.
+    ///
+    /// A duration, not a flag: this pilot is required crew, and may log
+    /// `§61.51(f)(2)` SIC or `(e)(1)(iii)` PIC time, only while the other pilot
+    /// was under the hood.
+    FlightDuration? safetyPilotTime,
+
+    /// Whether this pilot was rated for the aircraft on the day — category,
+    /// class, and type where one is required, or sport privileges for it.
+    /// `§61.51(e)(1)(i)` and `(e)(3)` turn on it. Null when nobody has said.
+    ///
+    /// Asked per flight rather than read off the ratings held: a rating's
+    /// record says when it was issued, not whether an unrecorded one covered
+    /// this aircraft on this date.
+    bool? ratedForAircraft,
 
     /// Whether a `§61.87` solo endorsement was held for this flight; null when
     /// the pilot was not a student flying solo, which is the ordinary case.

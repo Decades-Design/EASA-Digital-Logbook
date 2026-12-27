@@ -458,7 +458,11 @@ class _MedicalDialogState extends State<_MedicalDialog> {
             onChanged: (value) => setState(() => _class = value),
           ),
         _DateField(
-          label: 'Issued',
+          // §61.23(d) counts from "the date of examination shown on the
+          // medical certificate", not from when it was issued.
+          label: authority == 'us.faa.part61'
+              ? 'Date of examination'
+              : 'Issued',
           value: issued,
           onChanged: (date) => setState(() => _issued = date),
         ),

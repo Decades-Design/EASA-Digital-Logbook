@@ -114,7 +114,7 @@ T? _enumValue<T extends Enum>(
     if (value.name == yaml[key]) return value;
   }
   throw FormatException(
-    'Currency rule "$ruleId": applies_to "$key" must be one of '
+    'Currency rule "$ruleId": "$key" must be one of '
     '${values.map((v) => v.name).join(', ')}, got "${yaml[key]}"',
   );
 }
@@ -123,6 +123,7 @@ const Map<String, RequirementKind> _requirementKinds = {
   'flight_event_count': RequirementKind.flightEventCount,
   'flight_event_hours': RequirementKind.flightEventHours,
   'held_record_currently_valid': RequirementKind.heldRecordCurrentlyValid,
+  'met_within_months': RequirementKind.metWithinMonths,
   'all_of': RequirementKind.allOf,
   'any_of': RequirementKind.anyOf,
 };
@@ -166,6 +167,11 @@ Requirement _parseRequirement(YamlMap yaml, String ruleId) {
           context: 'requirement',
         ),
       );
+    case RequirementKind.metWithinMonths:
+      return Requirement.metWithinMonths(
+        _requiredInt(yaml, 'months', ruleId, context: 'requirement'),
+        _parseRequirement(_requiredMap(yaml, 'requirement', ruleId), ruleId),
+      );
     case RequirementKind.allOf:
       return Requirement.allOf(_parseSubRequirements(yaml, ruleId));
     case RequirementKind.anyOf:
@@ -200,6 +206,9 @@ const Map<String, CountableFlightEvent> _events = {
   'faa_flight_review': CountableFlightEvent.faaFlightReview,
   'faa_instrument_proficiency_check':
       CountableFlightEvent.faaInstrumentProficiencyCheck,
+  'faa_practical_test_passed': CountableFlightEvent.faaPracticalTestPassed,
+  'faa_proficiency_program_phase':
+      CountableFlightEvent.faaProficiencyProgramPhase,
   'easa_class_rating_proficiency_check':
       CountableFlightEvent.easaClassRatingProficiencyCheck,
 };
@@ -282,6 +291,7 @@ const Map<String, AircraftMatch> _aircraftMatchValues = {
   'same_type': AircraftMatch.sameType,
   'same_class': AircraftMatch.sameClass,
   'same_type_or_class': AircraftMatch.sameTypeOrClass,
+  'same_category': AircraftMatch.sameCategory,
   'class_or_type_if_required': AircraftMatch.classOrTypeIfRequired,
 };
 
@@ -372,11 +382,22 @@ FlightCondition _parseCondition(Object? entry, String ruleId) {
       return FlightCondition.capacity(capacity);
     case 'instructor_aboard':
       return FlightCondition.instructorAboard();
+    case 'examiner_aboard':
+      return FlightCondition.examinerAboard();
+    case 'faa_night_currency_window':
+      return FlightCondition.faaNightCurrencyWindow();
+    case 'instrument_conditions':
+      return FlightCondition.instrumentConditions();
+    case 'aircraft_qualification':
+      return FlightCondition.aircraftQualification(
+        _enumValue(AircraftQualification.values, entry, 'value', ruleId)!,
+      );
     default:
       throw FormatException(
         'Currency rule "$ruleId": condition "kind" must be "day_night", '
-        '"landing_type", "aircraft_match", "capacity" or '
-        '"instructor_aboard", got "$kindText"',
+        '"landing_type", "aircraft_match", "capacity", "instructor_aboard", '
+        '"examiner_aboard", "aircraft_qualification", '
+        '"faa_night_currency_window" or "instrument_conditions", got "$kindText"',
       );
   }
 }

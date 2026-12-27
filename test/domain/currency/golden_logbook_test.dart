@@ -41,7 +41,7 @@ import 'package:flutter_test/flutter_test.dart';
 //   C  2023-10-21 .. 2024-08-31, every 4 days, day full-stop landings.
 //   D  2024-09-01 .. 2024-12-10, every 4 days, day TOUCH-AND-GO landings --
 //      deliberately not full-stop, to separate FAA Sec.61.57(a) (any
-//      landing type) from Sec.61.57(a)(2) (full-stop only) at the same
+//      landing type) from Sec.61.57(a)(1)(ii) (full-stop only) at the same
 //      evaluation date.
 //   E  2024-12-11 .. 2024-12-29, every 4 days, day full-stop landings.
 // Plus three landmark flights: a night circuit (2023-02-01), an instrument
@@ -63,8 +63,8 @@ void main() {
   }
 
   group('every rule file loads and resolves', () {
-    test('all 14 currency rule files are present', () {
-      expect(_ruleIds, hasLength(14));
+    test('all 17 currency rule files are present', () {
+      expect(_ruleIds, hasLength(17));
       for (final id in _ruleIds) {
         expect(
           () => loader.resolve(id, CalendarDate(2024, 1, 1)),
@@ -92,24 +92,52 @@ void main() {
 
     test('touch-and-goes count too (phase D)', () {
       // Phase D (2024-09-01..2024-12-10) is touch-and-go only; this rule
-      // does not filter by landing type, unlike Sec.61.57(a)(2).
+      // does not filter by landing type, unlike Sec.61.57(a)(1)(ii).
       final result = evaluate(ruleId, CalendarDate(2024, 12, 5));
       expect(result.satisfied, isTrue);
     });
   });
 
-  group('FAA Sec.61.57(a)(2) tailwheel (full-stop only) currency', () {
+  group('FAA Sec.61.57(a)(1)(ii) tailwheel (full-stop only) currency', () {
     const ruleId = 'us.faa.61_57_a2.tailwheel_takeoff_landing_currency';
 
+    // The same logbook, flown in a tailwheel aeroplane.
+    final tailwheel = _referenceAircraft.copyWith(
+      requiredQualifications: const {
+        'us.faa.part61': {AircraftQualification.faaTailwheel},
+      },
+    );
+    RuleResult evaluateTailwheel(CalendarDate asOf) =>
+        evaluator.evaluateRequirement(
+          loader.resolve(ruleId, asOf).requirement,
+          EvaluationSubject(
+            referenceAircraft: tailwheel,
+            flights: [
+              for (final record in _flightRecords)
+                FlightRecord(
+                  id: record.id,
+                  flight: record.flight,
+                  aircraft: tailwheel,
+                ),
+            ],
+          ),
+          asOf,
+        );
+
     test('satisfied when the recent landings are full-stop (phase A)', () {
-      final result = evaluate(ruleId, CalendarDate(2023, 2, 20));
+      final result = evaluateTailwheel(CalendarDate(2023, 2, 20));
       expect(result.satisfied, isTrue);
+    });
+
+    test('unsatisfied by the same landings in a nosewheel aeroplane', () {
+      final result = evaluate(ruleId, CalendarDate(2023, 2, 20));
+      expect(result.satisfied, isFalse);
     });
 
     test(
       'unsatisfied when the preceding 90 days are touch-and-go only (phase D)',
       () {
-        final result = evaluate(ruleId, CalendarDate(2024, 12, 5));
+        final result = evaluateTailwheel(CalendarDate(2024, 12, 5));
         expect(result.satisfied, isFalse);
         expect(result.explanation, contains('0 of 2 requirements met'));
       },
@@ -138,50 +166,35 @@ void main() {
     );
   });
 
-  group(
-    'FAA Sec.61.57(c) instrument currency (6-month) and grace (12-month)',
-    () {
-      const currentId = 'us.faa.61_57_c.instrument_currency';
-      const graceId = 'us.faa.61_57_c.instrument_currency_grace_period';
+  group('FAA Sec.61.57(c) instrument currency and the (d)(1) grace period', () {
+    const currentId = 'us.faa.61_57_c.instrument_currency';
+    const graceId = 'us.faa.61_57_c.instrument_currency_grace_period';
 
-      test(
-        'both satisfied shortly after the instrument flight (2023-01-10)',
-        () {
-          expect(
-            evaluate(currentId, CalendarDate(2023, 3, 1)).satisfied,
-            isTrue,
-          );
-          expect(evaluate(graceId, CalendarDate(2023, 3, 1)).satisfied, isTrue);
-        },
-      );
+    test('both satisfied shortly after the instrument flight (2023-01-10)', () {
+      expect(evaluate(currentId, CalendarDate(2023, 3, 1)).satisfied, isTrue);
+      expect(evaluate(graceId, CalendarDate(2023, 3, 1)).satisfied, isTrue);
+    });
 
-      test('6-month lapsed but 12-month grace still holds at 203 days out', () {
-        // 2023-01-10 -> 2023-08-01 is 203 days: outside 6 calendar months
-        // (window start 2023-02-01) but inside 12 (window start 2022-08-01).
+    test('lapsed but still in grace at 203 days out', () {
+      // 2023-01-10 -> 2023-08-01 is 203 days: outside 6 calendar months
+      // (window start 2023-02-01). Currency ran out on 2023-07-31, so the
+      // pilot can still regain it alone until 2024-01-31.
+      expect(evaluate(currentId, CalendarDate(2023, 8, 1)).satisfied, isFalse);
+      expect(evaluate(graceId, CalendarDate(2023, 8, 1)).satisfied, isTrue);
+    });
+
+    test(
+      'both lapsed a year past the instrument flight: an IPC is required',
+      () {
+        // Currency ran out on 2023-07-31, more than 6 calendar months ago.
         expect(
-          evaluate(currentId, CalendarDate(2023, 8, 1)).satisfied,
+          evaluate(currentId, CalendarDate(2024, 2, 1)).satisfied,
           isFalse,
         );
-        expect(evaluate(graceId, CalendarDate(2023, 8, 1)).satisfied, isTrue);
-      });
-
-      test(
-        'both lapsed a year past the instrument flight: an IPC is required',
-        () {
-          // 12-month window at 2024-02-01 starts 2023-02-01, after the
-          // instrument flight (2023-01-10) -- excluded from both windows.
-          expect(
-            evaluate(currentId, CalendarDate(2024, 2, 1)).satisfied,
-            isFalse,
-          );
-          expect(
-            evaluate(graceId, CalendarDate(2024, 2, 1)).satisfied,
-            isFalse,
-          );
-        },
-      );
-    },
-  );
+        expect(evaluate(graceId, CalendarDate(2024, 2, 1)).satisfied, isFalse);
+      },
+    );
+  });
 
   group('FAA Sec.61.56 flight review', () {
     const ruleId = 'us.faa.61_56.flight_review';
@@ -326,7 +339,10 @@ const List<String> _ruleIds = [
   'us.faa.61_57_c.instrument_currency',
   'us.faa.61_57_c.instrument_currency_grace_period',
   'us.faa.61_56.flight_review',
+  'us.faa.61_23.first_class_medical_airline_transport',
+  'us.faa.61_23.first_class_medical_commercial',
   'us.faa.61_23.first_class_medical_validity',
+  'us.faa.61_23.second_class_medical_commercial',
   'us.faa.61_23.second_class_medical_validity',
   'us.faa.61_23.third_class_medical_validity',
   'easa.fcl060.b1_passenger_recency',
@@ -410,8 +426,13 @@ Flight _patternFlight(
     carryingPassengers: false,
     takeoffs: counts,
     landings: counts,
+    // Every night landing here is taken to be inside Sec.61.57(b)(1)'s window.
+    nightCurrencyTakeoffs: counts.nightFullStop,
+    nightCurrencyLandings: counts.nightFullStop,
     ifrFlightPlanFiled: false,
-    actualInstrumentTime: FlightDuration.zero,
+    actualInstrumentTime: approaches.isEmpty
+        ? FlightDuration.zero
+        : const FlightDuration(30),
     simulatedInstrumentTime: FlightDuration.zero,
     approaches: approaches,
     holdingProceduresCount: holdingProceduresCount,
@@ -458,7 +479,7 @@ final List<Flight> _allFlights = [
     counts: _fullStop3,
   ),
   // Phase D: 2024-09-01 .. 2024-12-10, day TOUCH-AND-GO, every 4 days --
-  // separates Sec.61.57(a) from Sec.61.57(a)(2).
+  // separates Sec.61.57(a) from Sec.61.57(a)(1)(ii).
   ..._cadence(
     start: CalendarDate(2024, 9, 1),
     end: CalendarDate(2024, 12, 10),
@@ -491,6 +512,7 @@ final List<Flight> _allFlights = [
         aerodromeIcao: 'EGXX',
         runway: '27',
         count: 6,
+        flownOnInstruments: true,
       ),
     ],
     holdingProceduresCount: 1,

@@ -10,11 +10,11 @@ import '../model/geo_coordinate.dart';
 /// with `Flight` recording no per-waypoint landing type and
 /// `CircuitCounts` recording only flight-level touch-and-go/full-stop
 /// totals, not which waypoint each landing was at. A route entry that was
-/// only overflown, never landed at, should not appear in [Flight.route] at
-/// all — see `docs/entry-form.md`.
+/// only overflown, never landed at, belongs in [Flight.overflownPoints], not
+/// in [Flight.route] — see `docs/entry-form.md`.
 
 /// Whether [flight] included a landing at any point other than its
-/// departure aerodrome — the fact both `FCL.010` and `§61.1(b)(3)(i)`
+/// departure aerodrome — the fact both `FCL.010` and `§61.1(b)`
 /// require for a flight to be cross-country at all, independent of
 /// distance. Pure string comparison (case-insensitive) against
 /// [Flight.route]; needs no [AerodromeDirectory] and cannot be defeated by
@@ -67,7 +67,7 @@ double? totalRouteDistanceNm(Flight flight, AerodromeDirectory aerodromes) {
 
 /// The greatest straight-line distance, in nautical miles, from [flight]'s
 /// departure to any other resolvable waypoint it landed at — the metric
-/// every FAA `§61.1(b)(3)(ii)`-`(vii)` credit test uses ("more than *N*
+/// every FAA `§61.1(b)` credit test that needs a landing uses ("more than *N*
 /// nautical miles from the point of departure"). Deliberately not the
 /// destination's distance and not a sum of legs: a flight that ranges 60 nm
 /// out and returns to land back at departure went further than 50 nm from
@@ -80,6 +80,23 @@ double? totalRouteDistanceNm(Flight flight, AerodromeDirectory aerodromes) {
 double? furthestLandingDistanceFromDepartureNm(
   Flight flight,
   AerodromeDirectory aerodromes,
+) => _furthestFromDepartureNm(flight, flight.route.skip(1), aerodromes);
+
+/// As [furthestLandingDistanceFromDepartureNm], but counting every point the
+/// flight is recorded as reaching, landed at or not — `§61.1(b)` "Cross-country
+/// time" (vi) and (vii).
+double? furthestPointReachedFromDepartureNm(
+  Flight flight,
+  AerodromeDirectory aerodromes,
+) => _furthestFromDepartureNm(flight, [
+  ...flight.route.skip(1),
+  ...flight.overflownPoints,
+], aerodromes);
+
+double? _furthestFromDepartureNm(
+  Flight flight,
+  Iterable<String> points,
+  AerodromeDirectory aerodromes,
 ) {
   final departureIdentifier = flight.route.isEmpty ? null : flight.route.first;
   final departure = departureIdentifier == null
@@ -90,7 +107,7 @@ double? furthestLandingDistanceFromDepartureNm(
   }
 
   double? furthest;
-  for (final identifier in flight.route.skip(1)) {
+  for (final identifier in points) {
     final position = aerodromes.byIcao(identifier)?.position;
     if (position == null) {
       continue;

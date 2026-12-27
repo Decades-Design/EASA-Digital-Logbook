@@ -172,7 +172,7 @@ List<_Scenario> _scenarios() => [
       // "unable to compute."
       expect(easa['qualifyingCrossCountry']?.value, FlightDuration.zero);
       expect(easa['qualifyingCrossCountry']?.creditable, isTrue);
-      // §61.1(b)(3)(ii) needs the *furthest point from the original
+      // §61.1(b) "Cross-country time" (ii) needs the *furthest point from the original
       // departure* over 50NM — FAR72 is 72NM from DEP, even though
       // neither individual leg (30NM, then 42NM) exceeds 50NM alone.
       expect(

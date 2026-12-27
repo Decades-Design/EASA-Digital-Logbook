@@ -29,6 +29,12 @@ const _typeRatedAircraft = Aircraft(
   requiresMultiCrew: false,
 );
 
+final _tailwheelAircraft = testAircraft.copyWith(
+  requiredQualifications: const {
+    'us.faa.part61': {AircraftQualification.faaTailwheel},
+  },
+);
+
 void main() {
   const evaluator = CurrencyRuleEvaluator();
 
@@ -154,7 +160,7 @@ void main() {
     );
 
     test('metadata matches the regulation', () {
-      expect(rule.citation, '§61.57(a)');
+      expect(rule.citation, '§61.57(a)(1)');
       expect(rule.jurisdictionId, 'us.faa.part61');
     });
 
@@ -244,7 +250,7 @@ void main() {
       () {
         final asOf = CalendarDate(2024, 6, 1);
         final subject = EvaluationSubject(
-          referenceAircraft: testAircraft,
+          referenceAircraft: _tailwheelAircraft,
           flights: [
             for (var i = 0; i < 3; i++)
               currencyTestRecord(
@@ -254,6 +260,7 @@ void main() {
                   landings: const CircuitCounts(dayTouchAndGo: 1),
                   takeoffs: const CircuitCounts(dayTouchAndGo: 1),
                 ),
+                aircraft: _tailwheelAircraft,
               ),
           ],
         );
@@ -271,7 +278,7 @@ void main() {
     test('full-stop takeoffs and landings satisfy it', () {
       final asOf = CalendarDate(2024, 6, 1);
       final subject = EvaluationSubject(
-        referenceAircraft: testAircraft,
+        referenceAircraft: _tailwheelAircraft,
         flights: [
           for (var i = 0; i < 3; i++)
             currencyTestRecord(
@@ -281,6 +288,7 @@ void main() {
                 landings: const CircuitCounts(dayFullStop: 1),
                 takeoffs: const CircuitCounts(dayFullStop: 1),
               ),
+              aircraft: _tailwheelAircraft,
             ),
         ],
       );
@@ -301,7 +309,7 @@ void main() {
     );
 
     test('metadata matches the regulation', () {
-      expect(rule.citation, '§61.57(b)');
+      expect(rule.citation, '§61.57(b)(1)');
     });
 
     test('a night touch-and-go does not satisfy the FAA night rule', () {
@@ -381,7 +389,7 @@ void main() {
                 date: CalendarDate(2024, 5, i + 1),
                 landings: const CircuitCounts(nightFullStop: 1),
                 takeoffs: const CircuitCounts(nightFullStop: 1),
-              ),
+              ).copyWith(nightCurrencyTakeoffs: 1, nightCurrencyLandings: 1),
             ),
         ],
       );

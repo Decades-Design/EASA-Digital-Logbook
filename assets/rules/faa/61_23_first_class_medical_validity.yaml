@@ -1,14 +1,15 @@
-# Sec.61.23(d): a first-class medical certificate must be currently valid
-# to exercise the corresponding privileges.
+# Sec.61.23(d)(1)(iv)-(v): a first-class medical certificate exercising private,
+# recreational or student privileges. Commercial and airline transport
+# privileges last less long and have their own rules, because one certificate
+# has a different expiry date for each.
 #
-# Validity here covers the private/recreational/student tier only --
-# medical_certificate_validity.dart's dartdoc explains why: this app has no
-# "which privilege is this flight" fact to key ATP/commercial tiering on
-# yet.
+# Checked against eCFR as of 22 December 2026; the section was last amended on
+# 22 October 2025. effective_from is when this part 61 took effect, not the date
+# of the current wording: older wordings have not been transcribed.
 id: us.faa.61_23.first_class_medical_validity
 jurisdiction: us.faa.part61
-citation: "§61.23(d)"
-title: "First-class medical"
+citation: "§61.23(d)(1)(iv)-(v)"
+title: "First-class medical (private)"
 effective_from: 1997-08-04
 applies_to:
   any_held_record:

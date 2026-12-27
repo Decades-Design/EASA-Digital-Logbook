@@ -2,6 +2,7 @@ import '../model/aircraft.dart';
 import '../model/calendar_date.dart';
 import '../model/flight.dart';
 import '../model/flight_duration.dart';
+import '../model/instructor_presence.dart';
 import '../model/pilot_capacity.dart';
 import '../repository/flight_read_repository.dart';
 import 'currency_rule.dart';
@@ -9,6 +10,7 @@ import 'evaluation_subject.dart';
 import 'flight_condition.dart';
 import 'held_record.dart';
 import 'rule_result.dart';
+import 'rule_window.dart';
 
 /// Evaluates any schema-conformant [CurrencyRule] against an
 /// [EvaluationSubject] with no rule-specific code — #42. If a new
@@ -49,6 +51,8 @@ class CurrencyRuleEvaluator {
         return _evaluateFlightEventHours(requirement, subject, asOf);
       case RequirementKind.heldRecordCurrentlyValid:
         return _evaluateHeldRecordCurrentlyValid(requirement, subject, asOf);
+      case RequirementKind.metWithinMonths:
+        return _evaluateMetWithinMonths(requirement, subject, asOf);
       case RequirementKind.allOf:
         return _evaluateAllOf(requirement, subject, asOf);
       case RequirementKind.anyOf:
@@ -65,6 +69,7 @@ class CurrencyRuleEvaluator {
     final range = window.rangeEndingAt(asOf, heldRecords: subject.heldRecords);
 
     final occurrences = <_Occurrence<int>>[];
+    final unconfirmedIds = <String>[];
     for (final record in subject.flights) {
       if (!_passesFlightLevelConditions(
         record,
@@ -84,6 +89,13 @@ class CurrencyRuleEvaluator {
       );
       if (weight > 0) {
         occurrences.add(_Occurrence(record.id, date, weight));
+      }
+      if (_hasUnconfirmed(
+        record.flight,
+        requirement.event!,
+        requirement.conditions,
+      )) {
+        unconfirmedIds.add(record.id);
       }
     }
     occurrences.sort((a, b) => b.date.compareTo(a.date));
@@ -110,6 +122,7 @@ class CurrencyRuleEvaluator {
                 '${requirement.count! - cumulative} more',
       expiresOn: satisfied ? window.expiryFrom(anchorDate!) : null,
       contributingFlightIds: contributingIds,
+      unconfirmedFlightIds: satisfied ? const [] : unconfirmedIds,
       progress: RuleProgress.count(
         current: cumulative,
         required: requirement.count!,
@@ -218,6 +231,53 @@ class CurrencyRuleEvaluator {
     );
   }
 
+  /// Looks for the most recent month in which the inner requirement held:
+  /// today, then the last day of each of the previous [Requirement.months]
+  /// months. Month ends are enough, because a calendar-month requirement only
+  /// ever lapses at one.
+  RuleResult _evaluateMetWithinMonths(
+    Requirement requirement,
+    EvaluationSubject subject,
+    CalendarDate asOf,
+  ) {
+    final months = requirement.months!;
+    final inner = requirement.of.single;
+    final now = evaluateRequirement(inner, subject, asOf);
+
+    var lastMet = now;
+    for (var back = 1; !lastMet.satisfied && back <= months; back++) {
+      lastMet = evaluateRequirement(
+        inner,
+        subject,
+        lastDayOfMonthBefore(asOf, back),
+      );
+    }
+    final lapsed = lastMet.expiresOn;
+    if (!lastMet.satisfied) {
+      return RuleResult(
+        satisfied: false,
+        explanation: 'Not met at any time in the last $months calendar months',
+        contributingFlightIds: now.contributingFlightIds,
+        unconfirmedFlightIds: now.unconfirmedFlightIds,
+        components: [now],
+        progress: now.progress,
+      );
+    }
+    final until = lapsed == null
+        ? null
+        : RuleWindow.calendarMonths(months).expiryFrom(lapsed);
+    return RuleResult(
+      satisfied: true,
+      explanation: now.satisfied
+          ? 'Met now'
+          : 'Last met until $lapsed; within $months calendar months of that',
+      expiresOn: until,
+      contributingFlightIds: lastMet.contributingFlightIds,
+      components: [lastMet],
+      progress: now.progress,
+    );
+  }
+
   RuleResult _evaluateAllOf(
     Requirement requirement,
     EvaluationSubject subject,
@@ -249,6 +309,9 @@ class CurrencyRuleEvaluator {
                 '${components.length} requirements met',
       expiresOn: expiresOn,
       contributingFlightIds: _mergedContributingIds(components),
+      unconfirmedFlightIds: satisfied
+          ? const []
+          : {for (final c in components) ...c.unconfirmedFlightIds}.toList(),
       components: components,
       // The tightest component is the one that decides whether the whole
       // conjunction holds, so it's the one worth putting on a progress bar
@@ -286,6 +349,9 @@ class CurrencyRuleEvaluator {
           : 'None of ${components.length} alternatives satisfied',
       expiresOn: expiresOn,
       contributingFlightIds: _mergedContributingIds(components),
+      unconfirmedFlightIds: satisfied
+          ? const []
+          : {for (final c in components) ...c.unconfirmedFlightIds}.toList(),
       components: components,
       // The alternative closest to being satisfied is the one worth a
       // progress bar — only one branch needs to succeed, so the nearest is
@@ -366,19 +432,30 @@ int _eventCount(
 ) {
   switch (event) {
     case CountableFlightEvent.landings:
-      return _circuitCount(flight.landings, conditions);
+      return _circuitCount(flight, conditions, isLanding: true);
     case CountableFlightEvent.takeoffs:
-      return _circuitCount(flight.takeoffs, conditions);
+      return _circuitCount(flight, conditions, isLanding: false);
     case CountableFlightEvent.approaches:
+      final onInstruments = _has(
+        conditions,
+        ConditionKind.instrumentConditions,
+      );
       var total = 0;
       for (final approach in flight.approaches) {
-        total += approach.count;
+        if (!onInstruments || approach.flownOnInstruments == true) {
+          total += approach.count;
+        }
       }
       return total;
     case CountableFlightEvent.holdingProcedures:
-      return flight.holdingProceduresCount;
+      return _passesInstrumentConditions(flight, conditions)
+          ? flight.holdingProceduresCount
+          : 0;
     case CountableFlightEvent.trackingPerformed:
-      return flight.trackingPerformed ? 1 : 0;
+      return flight.trackingPerformed &&
+              _passesInstrumentConditions(flight, conditions)
+          ? 1
+          : 0;
     case CountableFlightEvent.faaFlightReview:
       return flight.alternativeComplianceEvents.contains(
             AlternativeComplianceEvent.faaFlightReview,
@@ -391,6 +468,18 @@ int _eventCount(
           )
           ? 1
           : 0;
+    case CountableFlightEvent.faaPracticalTestPassed:
+      return flight.alternativeComplianceEvents.contains(
+            AlternativeComplianceEvent.faaPracticalTestPassed,
+          )
+          ? 1
+          : 0;
+    case CountableFlightEvent.faaProficiencyProgramPhase:
+      return flight.alternativeComplianceEvents.contains(
+            AlternativeComplianceEvent.faaProficiencyProgramPhase,
+          )
+          ? 1
+          : 0;
     case CountableFlightEvent.easaClassRatingProficiencyCheck:
       return flight.alternativeComplianceEvents.contains(
             AlternativeComplianceEvent.easaClassRatingProficiencyCheck,
@@ -400,7 +489,79 @@ int _eventCount(
   }
 }
 
-int _circuitCount(CircuitCounts counts, List<FlightCondition> conditions) {
+bool _has(List<FlightCondition> conditions, ConditionKind kind) =>
+    conditions.any((condition) => condition.kind == kind);
+
+/// Holding and tracking carry no conditions of their own, so
+/// [ConditionKind.instrumentConditions] asks the flight: with no instrument
+/// time at all, neither can have been flown on instruments.
+bool _passesInstrumentConditions(
+  Flight flight,
+  List<FlightCondition> conditions,
+) =>
+    !_has(conditions, ConditionKind.instrumentConditions) ||
+    flight.actualInstrumentTime > FlightDuration.zero ||
+    flight.simulatedInstrumentTime > FlightDuration.zero ||
+    flight.approaches.any((a) => a.flownOnInstruments == true);
+
+/// Whether [flight] holds some [event] that [conditions] would count if a fact
+/// nobody recorded turned out one way — see
+/// [RuleResult.unconfirmedFlightIds].
+bool _hasUnconfirmed(
+  Flight flight,
+  CountableFlightEvent event,
+  List<FlightCondition> conditions,
+) {
+  switch (event) {
+    case CountableFlightEvent.landings:
+    case CountableFlightEvent.takeoffs:
+      final isLanding = event == CountableFlightEvent.landings;
+      final counts = isLanding ? flight.landings : flight.takeoffs;
+      if (_has(conditions, ConditionKind.faaNightCurrencyWindow)) {
+        final recorded = isLanding
+            ? flight.nightCurrencyLandings
+            : flight.nightCurrencyTakeoffs;
+        // The window lies wholly inside civil-twilight night, so with no night
+        // landings there is nothing to ask about.
+        return recorded == null &&
+            (counts.nightFullStop > 0 ||
+                (!isLanding && counts.nightTouchAndGo > 0));
+      }
+      return !flight.landingTypesRecorded &&
+          _circuitCount(
+                flight.copyWith(landingTypesRecorded: true),
+                conditions,
+                isLanding: isLanding,
+              ) >
+              0;
+    case CountableFlightEvent.approaches:
+      return _has(conditions, ConditionKind.instrumentConditions) &&
+          _passesInstrumentConditions(flight, conditions) &&
+          flight.approaches.any((a) => a.flownOnInstruments == null);
+    case CountableFlightEvent.holdingProcedures:
+    case CountableFlightEvent.trackingPerformed:
+    case CountableFlightEvent.faaFlightReview:
+    case CountableFlightEvent.faaInstrumentProficiencyCheck:
+    case CountableFlightEvent.faaPracticalTestPassed:
+    case CountableFlightEvent.faaProficiencyProgramPhase:
+    case CountableFlightEvent.easaClassRatingProficiencyCheck:
+      return false;
+  }
+}
+
+int _circuitCount(
+  Flight flight,
+  List<FlightCondition> conditions, {
+  required bool isLanding,
+}) {
+  if (_has(conditions, ConditionKind.faaNightCurrencyWindow)) {
+    return (isLanding
+            ? flight.nightCurrencyLandings
+            : flight.nightCurrencyTakeoffs) ??
+        0;
+  }
+
+  final counts = isLanding ? flight.landings : flight.takeoffs;
   DayNight? dayNight;
   LandingType? landingType;
   for (final condition in conditions) {
@@ -412,9 +573,15 @@ int _circuitCount(CircuitCounts counts, List<FlightCondition> conditions) {
       case ConditionKind.aircraftMatch:
       case ConditionKind.capacity:
       case ConditionKind.instructorAboard:
-        break; // Applied at the flight-level gate, not here.
+      case ConditionKind.examinerAboard:
+      case ConditionKind.aircraftQualification:
+      case ConditionKind.faaNightCurrencyWindow:
+      case ConditionKind.instrumentConditions:
+        break; // Applied at the flight-level gate or above, not here.
     }
   }
+
+  if (landingType != null && !flight.landingTypesRecorded) return 0;
 
   final includeDay = dayNight == null || dayNight == DayNight.day;
   final includeNight = dayNight == null || dayNight == DayNight.night;
@@ -472,9 +639,22 @@ bool _passesFlightLevelConditions(
         if (record.flight.capacity.instructor == null) {
           return false;
         }
+      case ConditionKind.examinerAboard:
+        if (record.flight.capacity.instructor?.capacity !=
+            InstructorCapacity.flightExaminer) {
+          return false;
+        }
+      case ConditionKind.aircraftQualification:
+        if (!record.aircraft.requiredQualifications.values.any(
+          (required) => required.contains(condition.aircraftQualification),
+        )) {
+          return false;
+        }
       case ConditionKind.dayNight:
       case ConditionKind.landingType:
-        break; // Applied inside _circuitCount, not here.
+      case ConditionKind.faaNightCurrencyWindow:
+      case ConditionKind.instrumentConditions:
+        break; // Applied inside _eventCount, not here.
     }
   }
   return true;
@@ -503,15 +683,37 @@ bool _aircraftMatches(Aircraft flown, Aircraft reference, AircraftMatch level) {
     AircraftMatch.sameType => sameType,
     AircraftMatch.sameClass => sameClass,
     AircraftMatch.sameTypeOrClass => sameType || sameClass,
+    AircraftMatch.sameCategory =>
+      _faaCategory(flown) == _faaCategory(reference),
     // §61.57(a): a type match only if the reference aircraft is itself
     // type-rated — tested against the actual type-rating designators, not
     // the icaoTypeDesignator fallback [sameType] uses, since this is
     // specifically about type-rating currency.
     AircraftMatch.classOrTypeIfRequired =>
       reference.typeRatingDesignator == null
-          ? sameClass
+          ? _sameFaaClass(flown, reference)
           : flown.typeRatingDesignator == reference.typeRatingDesignator,
   };
+}
+
+/// §61.5(b)(1) has no motor-glider category: a touring motor glider is a
+/// glider.
+AircraftCategory _faaCategory(Aircraft aircraft) =>
+    aircraft.category == AircraftCategory.touringMotorGlider
+    ? AircraftCategory.glider
+    : aircraft.category;
+
+/// §61.5(b)(2)-(5). Only aeroplanes split by number of engines and by land or
+/// sea, and never by engine type or by how many more than one.
+///
+/// An amphibian is still its own class here. It is flown in either class
+/// depending on where it lands, and the app does not record that, so counting
+/// it towards one would be a guess.
+bool _sameFaaClass(Aircraft flown, Aircraft reference) {
+  if (_faaCategory(flown) != _faaCategory(reference)) return false;
+  if (flown.category != AircraftCategory.aeroplane) return true;
+  return (flown.engineCount > 1) == (reference.engineCount > 1) &&
+      flown.operatingSurface == reference.operatingSurface;
 }
 
 String _eventLabel(CountableFlightEvent event) => switch (event) {
@@ -523,6 +725,9 @@ String _eventLabel(CountableFlightEvent event) => switch (event) {
   CountableFlightEvent.faaFlightReview => 'flight reviews',
   CountableFlightEvent.faaInstrumentProficiencyCheck =>
     'instrument proficiency checks',
+  CountableFlightEvent.faaPracticalTestPassed => 'practical tests passed',
+  CountableFlightEvent.faaProficiencyProgramPhase =>
+    'proficiency programme phases',
   CountableFlightEvent.easaClassRatingProficiencyCheck =>
     'class rating proficiency checks',
 };
@@ -549,7 +754,16 @@ String _describeEvent(
       case ConditionKind.aircraftMatch:
       case ConditionKind.capacity:
       case ConditionKind.instructorAboard:
+      case ConditionKind.examinerAboard:
+      case ConditionKind.aircraftQualification:
+      case ConditionKind.instrumentConditions:
         break;
+      case ConditionKind.faaNightCurrencyWindow:
+        // §61.57(b)(1): "three landings to a full stop".
+        dayNight = DayNight.night;
+        if (event == CountableFlightEvent.landings) {
+          landingType = LandingType.fullStop;
+        }
     }
   }
 

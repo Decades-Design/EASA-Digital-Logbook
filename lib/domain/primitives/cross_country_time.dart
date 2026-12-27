@@ -9,7 +9,7 @@ import '../projection/derived_quantity.dart';
 /// Takes [Aircraft], unlike [PilotFunctionTimeRule] and [NightTimeRule],
 /// because the FAA's credit tests gate on aircraft category — rotorcraft
 /// and powered-parachute each get their own distance threshold
-/// (`§61.1(b)(3)(iv)`-`(v)`) instead of the general one. EASA's rule
+/// (`§61.1(b)` "Cross-country time" (iv)-(v)) instead of the general one. EASA's rule
 /// ignores the parameter; the shared shape lets both register under the
 /// same [PrimitiveRegistry] map rather than needing two typedefs for what
 /// is, from the engine's point of view, one rule kind.

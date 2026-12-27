@@ -1,35 +1,31 @@
-# Sec.61.57(c): within the preceding 6 calendar months, six instrument
-# approaches, holding procedures, and intercepting and tracking a course
-# through the use of navigational electronic systems -- or an instrument
-# proficiency check.
+# Sec.61.57(c)(1): within the preceding 6 calendar months, six instrument
+# approaches, holding procedures, and intercepting and tracking a course by
+# navigational electronic systems, all in actual instrument weather or under
+# simulated conditions with a view-limiting device, in the category of aircraft
+# whose instrument privileges are being kept. Or an instrument proficiency
+# check, Sec.61.57(d).
 #
-# Pairs with 61_57_c_instrument_currency_grace_period.yaml, which is the
-# same requirement over a 12-month window instead of 6. Sec.61.57(c) is a
-# two-stage state, not a boolean: within 6 months, current; between 6 and
-# 12, "lapsed but in grace" -- the pilot can still self-cure by flying the
-# same six approaches etc, no IPC required; past 12 months, an IPC becomes
-# mandatory and self-cure is no longer available. Two separate rules over
-# two window sizes express this without any new engine mechanism: evaluate
-# both, and if the 6-month rule fails but the 12-month rule succeeds, the
-# pilot is in the grace window. If neither succeeds, an IPC is required.
-# Combining the two results into that three-state message is a caller
-# concern (a future currency dashboard), not this rule's.
+# An approach whose conditions nobody recorded is reported as unconfirmed and
+# not counted. Holding and tracking count from a flight with some instrument
+# time logged.
 #
-# Holding is "at least one performed", not a specific count -- the
-# regulation does not give holding its own number the way it gives
-# approaches six. Intercepting and tracking is Flight.trackingPerformed, a
-# presence fact.
+# Pairs with 61_57_c_instrument_currency_grace_period.yaml, which says whether
+# a lapsed pilot can still regain currency alone.
 #
-# Scope: approaches, holding and tracking performed in an FSTD (FFS/FTD/
-# ATD) also count toward this currency, per the regulation's own "aircraft,
-# full flight simulator, flight training device, or aviation training
-# device" wording -- deliberately not modelled here. FSTD sessions are a
-# separate domain model (fstd.dart) from Flight, and EvaluationSubject has
-# no path to consume them yet; wiring that in is a distinct piece of work
-# from adding this rule.
+# Holding is "at least one performed", not a specific count: the regulation
+# gives approaches a number and holding none. Tracking is
+# Flight.trackingPerformed, a presence fact.
+#
+# Scope: Sec.61.57(c)(2) also accepts these tasks in a simulator or training
+# device. Simulator sessions (fstd.dart) cannot be entered in the app yet, so
+# there is nothing here to count.
+#
+# Checked against eCFR as of 22 December 2026; the section was last amended on
+# 21 January 2025. effective_from is when this part 61 took effect, not the date
+# of the current wording: older wordings have not been transcribed.
 id: us.faa.61_57_c.instrument_currency
 jurisdiction: us.faa.part61
-citation: "§61.57(c)"
+citation: "§61.57(c)(1), (d)"
 title: "Instrument currency"
 effective_from: 1997-08-04
 applies_to:
@@ -46,21 +42,36 @@ requirement:
           window:
             kind: calendar_months
             months: 6
+          conditions:
+            - kind: instrument_conditions
+            - kind: aircraft_match
+              level: same_category
         - kind: flight_event_count
           event: holding_procedures
           count: 1
           window:
             kind: calendar_months
             months: 6
+          conditions:
+            - kind: instrument_conditions
+            - kind: aircraft_match
+              level: same_category
         - kind: flight_event_count
           event: tracking_performed
           count: 1
           window:
             kind: calendar_months
             months: 6
+          conditions:
+            - kind: instrument_conditions
+            - kind: aircraft_match
+              level: same_category
     - kind: flight_event_count
       event: faa_instrument_proficiency_check
       count: 1
       window:
         kind: calendar_months
         months: 6
+      conditions:
+        - kind: aircraft_match
+          level: same_category

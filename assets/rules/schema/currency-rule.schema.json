@@ -80,6 +80,8 @@
         "tracking_performed",
         "faa_flight_review",
         "faa_instrument_proficiency_check",
+        "faa_practical_test_passed",
+        "faa_proficiency_program_phase",
         "easa_class_rating_proficiency_check"
       ]
     },
@@ -111,6 +113,7 @@
                 "same_type",
                 "same_class",
                 "same_type_or_class",
+                "same_category",
                 "class_or_type_if_required"
               ]
             }
@@ -128,8 +131,23 @@
         },
         {
           "properties": {
-            "kind": { "const": "instructor_aboard" }
+            "kind": {
+              "enum": [
+                "instructor_aboard",
+                "examiner_aboard",
+                "faa_night_currency_window",
+                "instrument_conditions"
+              ]
+            }
           },
+          "additionalProperties": false
+        },
+        {
+          "properties": {
+            "kind": { "const": "aircraft_qualification" },
+            "value": { "type": "string", "minLength": 1 }
+          },
+          "required": ["value"],
           "additionalProperties": false
         }
       ]
@@ -196,6 +214,15 @@
             "held_record_kind": { "type": "string", "minLength": 1 }
           },
           "required": ["held_record_kind"],
+          "additionalProperties": false
+        },
+        {
+          "properties": {
+            "kind": { "const": "met_within_months" },
+            "months": { "type": "integer", "exclusiveMinimum": 0 },
+            "requirement": { "$ref": "#/$defs/requirement" }
+          },
+          "required": ["months", "requirement"],
           "additionalProperties": false
         },
         {

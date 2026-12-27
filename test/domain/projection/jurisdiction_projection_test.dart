@@ -21,6 +21,7 @@ AerodromeDirectory _emptyAerodromes() => AerodromeDirectory(const []);
 /// entangle the two concerns.
 Map<String, DerivedQuantity> _fakeRule(
   Flight flight,
+  Aircraft aircraft,
   FlightDuration blockTime,
 ) => {
   'pic': flight.capacity.commandAuthority
@@ -230,6 +231,7 @@ void main() {
       () {
         Map<String, DerivedQuantity> pendingRule(
           Flight flight,
+          Aircraft aircraft,
           FlightDuration blockTime,
         ) => {'pic': DerivedQuantity.notCreditable(blockTime, 'fake: pending')};
 

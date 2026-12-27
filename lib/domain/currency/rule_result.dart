@@ -33,6 +33,12 @@ abstract class RuleResult with _$RuleResult {
     /// not — a partial count still names which flights it has.
     @Default(<String>[]) List<String> contributingFlightIds,
 
+    /// Ids of flights that might count but cannot be told to, because a fact
+    /// the rule turns on was never recorded: a landing nobody said was to a
+    /// full stop, say. Empty when [satisfied] — then they change nothing the
+    /// pilot has to act on. Never counted, and never silently dropped either.
+    @Default(<String>[]) List<String> unconfirmedFlightIds,
+
     /// Sub-results of an `allOf`/`anyOf` requirement, in the order they were
     /// declared. Empty for a leaf requirement (flight-event or held-record
     /// check).

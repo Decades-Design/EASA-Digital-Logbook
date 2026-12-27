@@ -10,14 +10,12 @@ import 'medical_certificate.dart';
 /// age-banded duration is exactly the kind of thing a rule author
 /// references by name rather than expresses inline.
 ///
-/// **Scope boundary, deliberate.** FAA medical validity genuinely depends
-/// on which privilege is being exercised on a given flight — `§61.23(d)`'s
-/// duration table gives three different answers for the same certificate
-/// depending on whether the flight is flown under ATP, commercial or
-/// private/recreational/student privileges. This app has no "which
-/// privilege" fact anywhere yet, so only the private/recreational/student
-/// tier is modelled; commercial and ATP tiering is deferred until that
-/// fact exists. Likewise EASA Class 1's reduction to 6 months for
+/// For an FAA certificate this is the private/recreational/student tier only.
+/// `§61.23(d)` gives one certificate up to three expiry dates, one per
+/// privilege being exercised; [medicalCertificateHeldRecords] returns all of
+/// them.
+///
+/// **Scope boundary, deliberate.** EASA Class 1's reduction to 6 months for
 /// single-pilot commercial air transport of passengers at age 40+ (or 60
 /// regardless of operation) is not modelled — the same missing fact.
 ///
@@ -36,6 +34,39 @@ HeldRecord medicalCertificateHeldRecord(
     validFrom: certificate.issueDate,
     validUntil: _validUntil(certificate, dateOfBirth),
   );
+}
+
+/// Every [HeldRecord] a certificate materialises to: the one
+/// [medicalCertificateHeldRecord] gives, plus, for an FAA first- or
+/// second-class certificate, one per higher privilege in `§61.23(d)`'s table.
+/// Each tier has its own kind and so its own currency rule, because "valid"
+/// has no answer without saying for what: a first-class certificate that has
+/// lapsed for airline transport use is still good for private flying.
+///
+/// The app does not record which certificate level the pilot holds, so it
+/// states all of them rather than guessing one.
+List<HeldRecord> medicalCertificateHeldRecords(
+  MedicalCertificate certificate,
+  CalendarDate dateOfBirth,
+) {
+  final kind = _heldRecordKind(certificate.certificateClass);
+  final examined = certificate.issueDate;
+  HeldRecord tier(String privilege, int months) => HeldRecord(
+    kind: '$kind.$privilege',
+    validFrom: examined,
+    validUntil: RuleWindow.calendarMonths(months).expiryFrom(examined),
+  );
+
+  return [
+    // §61.23(d)(1)(i)-(ii).
+    if (certificate.certificateClass == MedicalCertificateClass.faaFirstClass)
+      tier('airlineTransport', _ageAt(dateOfBirth, examined) < 40 ? 12 : 6),
+    // §61.23(d)(1)(iii), (d)(2)(i): any age.
+    if (certificate.certificateClass == MedicalCertificateClass.faaFirstClass ||
+        certificate.certificateClass == MedicalCertificateClass.faaSecondClass)
+      tier('commercial', 12),
+    medicalCertificateHeldRecord(certificate, dateOfBirth),
+  ];
 }
 
 String _heldRecordKind(MedicalCertificateClass certificateClass) =>
@@ -63,7 +94,8 @@ CalendarDate _validUntil(
     case MedicalCertificateClass.faaFirstClass:
     case MedicalCertificateClass.faaSecondClass:
     case MedicalCertificateClass.faaThirdClass:
-      // §61.23(d), private/recreational/student/sport tier only -- no
+      // §61.23(d)(1)(iv)-(v), (2)(ii)-(iii), (3): private/recreational/
+      // student/sport tier -- no
       // birthday clawback, unlike EASA: the full nominal duration stands
       // even if the holder ages into the next band before it lapses.
       final months = ageAtIssue < 40 ? 60 : 24;

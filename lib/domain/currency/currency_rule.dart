@@ -64,7 +64,7 @@ abstract class RuleApplicability with _$RuleApplicability {
     required List<String> anyHeldRecord,
 
     /// Only for an aircraft requiring this qualification under the rule's
-    /// own jurisdiction (§61.57(a)(2)'s tailwheel variant).
+    /// own jurisdiction (§61.57(a)(1)(ii)'s tailwheel variant).
     AircraftQualification? aircraftRequires,
 
     /// The complement of [aircraftRequires].
@@ -106,6 +106,10 @@ abstract class Requirement with _$Requirement {
     // HeldRecord of this kind.
     String? heldRecordKind,
 
+    // ---- metWithinMonths: how long after the single requirement in [of]
+    // last held this one still does.
+    int? months,
+
     // ---- allOf / anyOf.
     @Default(<Requirement>[]) List<Requirement> of,
   }) = _Requirement;
@@ -142,6 +146,18 @@ abstract class Requirement with _$Requirement {
         heldRecordKind: heldRecordKind,
       );
 
+  /// Holds while [requirement] is met, and for [months] calendar months after
+  /// it last was. `§61.57(d)(1)`: an instrument pilot can regain currency
+  /// alone until the requirement has gone unmet "for more than six calendar
+  /// months". A longer window over the same tasks is not the same question —
+  /// it would accept tasks too spread out ever to have made the pilot current.
+  factory Requirement.metWithinMonths(int months, Requirement requirement) =>
+      Requirement(
+        kind: RequirementKind.metWithinMonths,
+        months: months,
+        of: [requirement],
+      );
+
   factory Requirement.allOf(List<Requirement> of) =>
       Requirement(kind: RequirementKind.allOf, of: of);
 
@@ -153,6 +169,7 @@ enum RequirementKind {
   flightEventCount,
   flightEventHours,
   heldRecordCurrentlyValid,
+  metWithinMonths,
   allOf,
   anyOf,
 }
@@ -178,5 +195,7 @@ enum CountableFlightEvent {
   trackingPerformed,
   faaFlightReview,
   faaInstrumentProficiencyCheck,
+  faaPracticalTestPassed,
+  faaProficiencyProgramPhase,
   easaClassRatingProficiencyCheck,
 }

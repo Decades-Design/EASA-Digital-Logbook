@@ -27,6 +27,8 @@ abstract class MedicalCertificate with _$MedicalCertificate {
     /// `eu.easa.part-fcl`, `us.faa.part61`.
     required String jurisdictionId,
 
+    /// The date validity runs from: the date of issue under EASA, the date of
+    /// examination shown on the certificate under `§61.23(d)`.
     required CalendarDate issueDate,
   }) = _MedicalCertificate;
 }
