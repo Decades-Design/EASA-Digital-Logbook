@@ -92,6 +92,7 @@ class CrewWithInstructor extends StatelessWidget {
             label: 'Certificate expiry or recency end date',
             value: data.instructorCertExpiry,
             onChanged: data.onInstructorCertExpiryChanged,
+            onUnfinished: data.onInstructorCertExpiryUnfinished,
           ),
         ],
         if (examined) ...[

@@ -349,6 +349,17 @@ void main() {
     expect(find.text(futureDateMessage), findsNothing);
     expect(add().onPressed, isNotNull);
 
+    // Half an optional date is not dropped on saving.
+    final previous = field(
+      'Previous certificate expired or expires (optional)',
+    );
+    await tester.enterText(previous, '03-04');
+    await tester.pumpAndSettle();
+    expect(add().onPressed, isNull);
+    await tester.enterText(previous, format.format(today.addDays(400)));
+    await tester.pumpAndSettle();
+    expect(add().onPressed, isNotNull);
+
     // The calendar's own typed entry gives the same reason.
     await tester.tap(find.byTooltip('Pick a date').at(1));
     await tester.pumpAndSettle();

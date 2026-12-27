@@ -718,6 +718,7 @@ class _MedicalDialogState extends State<_MedicalDialog> {
   late MedicalCertificateClass? _class = widget.current?.certificateClass;
   late CalendarDate? _issued = widget.current?.issueDate;
   late CalendarDate? _previousExpiry = widget.current?.previousExpiryDate;
+  bool _previousUnfinished = false;
   late bool _singlePilotCommercial =
       widget.current?.singlePilotCommercialPassengers ?? false;
 
@@ -733,7 +734,11 @@ class _MedicalDialogState extends State<_MedicalDialog> {
           '${widget.current == null ? 'Add a medical' : 'Edit medical'} · '
           '${jurisdictionShortLabels[authority] ?? authority}',
       confirmLabel: widget.current == null ? 'Add' : 'Save',
-      result: certificateClass == null || issued == null || !_happened(issued)
+      result:
+          certificateClass == null ||
+              issued == null ||
+              !_happened(issued) ||
+              _previousUnfinished
           ? null
           : MedicalCertificate(
               certificateClass: certificateClass,
@@ -764,6 +769,7 @@ class _MedicalDialogState extends State<_MedicalDialog> {
             label: 'Previous certificate expired or expires (optional)',
             value: _previousExpiry,
             onChanged: (date) => setState(() => _previousExpiry = date),
+            onUnfinished: (unfinished) => _previousUnfinished = unfinished,
           ),
         if (certificateClass == MedicalCertificateClass.easaClass1)
           EntryToggleRow(
