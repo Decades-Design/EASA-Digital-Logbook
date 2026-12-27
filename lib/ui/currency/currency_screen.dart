@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -199,7 +201,9 @@ class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
           children: [
             titleRow,
             const IncompleteFlightsNotice(
-              consequence: 'Not counted towards currency.',
+              consequence: 'Not counted.',
+              dismissKey: 'currency',
+              margin: EdgeInsets.fromLTRB(16, 6, 16, 8),
             ),
             const Expanded(
               child: EmptyStateMessage(
@@ -280,7 +284,9 @@ class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const IncompleteFlightsNotice(
-                    consequence: 'Not counted towards currency.',
+                    consequence: 'Not counted.',
+                    dismissKey: 'currency',
+                    margin: EdgeInsets.fromLTRB(16, 6, 16, 8),
                   ),
                   _HeroCards(
                     groups: groups,
@@ -370,8 +376,8 @@ class _HeroCards extends StatelessWidget {
   /// Called with the index of the licence the tapped rule belongs to.
   final ValueChanged<int> onOpenLicence;
 
-  /// Above and below, room for the cards' shadows, which are clipped here.
-  static const _heroPadding = EdgeInsets.fromLTRB(16, 12, 16, 14);
+  /// Below, room for the cards' shadows, which are clipped here.
+  static const _heroPadding = EdgeInsets.fromLTRB(16, 4, 16, 18);
 
   @override
   Widget build(BuildContext context) {
@@ -407,6 +413,8 @@ class _HeroCards extends StatelessWidget {
       for (final entry in atRisk)
         if (entry.$3.evaluation.result.satisfied) entry,
     ];
+    // Most of the screen, leaving the edge of the next card to say there is one.
+    final cardWidth = min(MediaQuery.sizeOf(context).width - 56, 440.0);
     Widget card((int, CurrencyLicenceGroup, CurrencyDashboardRow) entry) =>
         CurrencyHeroCard(
           row: entry.$3,
@@ -439,8 +447,8 @@ class _HeroCards extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         for (final (i, entry) in ordered.indexed) ...[
-                          if (i > 0) const SizedBox(width: 16),
-                          SizedBox(width: 300, child: card(entry)),
+                          if (i > 0) const SizedBox(width: 12),
+                          SizedBox(width: cardWidth, child: card(entry)),
                         ],
                       ],
                     ),

@@ -169,7 +169,8 @@ class _TotalsScreenState extends ConsumerState<TotalsScreen> {
                 child: PagedTabs(
                   controller: _pages,
                   header: const IncompleteFlightsNotice(
-                    consequence: 'Not counted in these totals.',
+                    consequence: 'Not counted.',
+                    dismissKey: 'totals',
                     margin: EdgeInsets.fromLTRB(16, 8, 16, 6),
                   ),
                   tabFlex: const [9, 12, 13, 16, 8],
