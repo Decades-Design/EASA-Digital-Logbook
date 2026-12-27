@@ -402,6 +402,9 @@ class HolderAddressList extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final rows = ref.watch(holderAddressRowsProvider).value ?? const [];
+    final until = HolderAddress.untilDates([
+      for (final row in rows) row.record,
+    ]);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -411,17 +414,18 @@ class HolderAddressList extends ConsumerWidget {
             rows.isEmpty
                 ? 'Optional. Printed on page 2 of the logbook, which is left '
                       'blank to fill in by hand if you add none.'
-                : 'Printed on page 2 of the logbook, oldest first.',
+                : 'Printed on page 2 of the logbook, oldest first. Each one ends '
+                      'on the day the next one starts.',
             style: Theme.of(
               context,
             ).textTheme.bodySmall?.copyWith(color: context.inkTiers.muted),
           ),
         ),
-        for (final row in rows)
+        for (final (i, row) in rows.indexed)
           _RecordTile(
             title: row.record.lines.join(', '),
-            subtitle: _dates(context.dateFormat, row.record),
-            onEdit: () => _edit(context, ref, row),
+            subtitle: _dates(context.dateFormat, row.record.from, until[i]),
+            onEdit: () => _edit(context, ref, rows, row),
             onRemove: () async {
               await ref.read(holderAddressRepositoryProvider).delete(row.id);
               ref.invalidate(holderAddressRowsProvider);
@@ -429,29 +433,38 @@ class HolderAddressList extends ConsumerWidget {
           ),
         NeuButton(
           label: '+ Add an address',
-          onPressed: () => _edit(context, ref, null),
+          onPressed: () => _edit(context, ref, rows, null),
         ),
       ],
     );
   }
 
-  static String _dates(AppDateFormat format, HolderAddress address) =>
-      switch ((address.from, address.to)) {
-        (null, null) => 'No dates entered',
-        (final from?, null) => 'From ${format.format(from)}',
-        (null, final to?) => 'Until ${format.format(to)}',
-        (final from?, final to?) =>
-          '${format.format(from)} to ${format.format(to)}',
-      };
+  static String _dates(
+    AppDateFormat format,
+    CalendarDate? from,
+    CalendarDate? to,
+  ) => switch ((from, to)) {
+    (null, null) => 'No start date',
+    (final from?, null) => 'From ${format.format(from)}',
+    (null, final to?) => 'Until ${format.format(to)}',
+    (final from?, final to?) =>
+      '${format.format(from)} to ${format.format(to)}',
+  };
 
   Future<void> _edit(
     BuildContext context,
     WidgetRef ref,
+    List<({String id, HolderAddress record})> rows,
     ({String id, HolderAddress record})? current,
   ) async {
     final address = await showDialog<HolderAddress>(
       context: context,
-      builder: (_) => _AddressDialog(current: current?.record),
+      builder: (_) => _AddressDialog(
+        current: current?.record,
+        startRequired: rows.any(
+          (row) => row.id != current?.id && row.record.from == null,
+        ),
+      ),
     );
     if (address == null) return;
     await ref
@@ -462,10 +475,14 @@ class HolderAddressList extends ConsumerWidget {
 }
 
 class _AddressDialog extends StatefulWidget {
-  const _AddressDialog({this.current});
+  const _AddressDialog({this.current, required this.startRequired});
 
   /// The address being edited, or null to add one.
   final HolderAddress? current;
+
+  /// Whether another address already has no start date. Only one can, the
+  /// oldest: with two there would be no telling their order.
+  final bool startRequired;
 
   @override
   State<_AddressDialog> createState() => _AddressDialogState();
@@ -474,9 +491,7 @@ class _AddressDialog extends StatefulWidget {
 class _AddressDialogState extends State<_AddressDialog> {
   late final _address = TextEditingController(text: widget.current?.address);
   late CalendarDate? _from = widget.current?.from;
-  late CalendarDate? _to = widget.current?.to;
   bool _fromUnfinished = false;
-  bool _toUnfinished = false;
 
   @override
   void dispose() {
@@ -486,21 +501,16 @@ class _AddressDialogState extends State<_AddressDialog> {
 
   @override
   Widget build(BuildContext context) {
-    const unfinished = 'Finish this date, or clear it';
-    final (from, to) = (_from, _to);
-    final backwards = from != null && to != null && to < from;
+    final from = _from;
     final valid =
         _address.text.trim().isNotEmpty &&
         !_fromUnfinished &&
-        !_toUnfinished &&
-        !backwards &&
-        (from == null || _happened(from)) &&
-        (to == null || _happened(to));
+        (from == null ? !widget.startRequired : _happened(from));
     return _RecordDialog(
       title: widget.current == null ? 'Add an address' : 'Edit address',
       confirmLabel: widget.current == null ? 'Add' : 'Save',
       result: valid
-          ? HolderAddress(address: _address.text.trim(), from: from, to: to)
+          ? HolderAddress(address: _address.text.trim(), from: from)
           : null,
       children: [
         NeuTextField(
@@ -512,24 +522,14 @@ class _AddressDialogState extends State<_AddressDialog> {
           onChanged: (_) => setState(() {}),
         ),
         DateField(
-          label: 'Lived here from (optional)',
+          label: widget.startRequired
+              ? 'Lived here from'
+              : 'Lived here from (optional for your first address)',
           latest: localToday(),
           value: from,
-          error: _fromUnfinished ? unfinished : null,
+          error: _fromUnfinished ? 'Finish this date, or clear it' : null,
           onUnfinished: (value) => setState(() => _fromUnfinished = value),
           onChanged: (date) => setState(() => _from = date),
-        ),
-        DateField(
-          label: 'Until (blank if you still do)',
-          latest: localToday(),
-          value: to,
-          error: _toUnfinished
-              ? unfinished
-              : backwards
-              ? 'Must be after the date you moved in'
-              : null,
-          onUnfinished: (value) => setState(() => _toUnfinished = value),
-          onChanged: (date) => setState(() => _to = date),
         ),
       ],
     );
