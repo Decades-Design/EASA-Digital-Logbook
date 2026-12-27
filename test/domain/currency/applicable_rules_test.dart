@@ -284,7 +284,6 @@ requirement: {kind: held_record_currently_valid, held_record_kind: x}
             jurisdictionId: 'eu.easa.part-fcl',
             label: 'EASA',
             isPrimary: true,
-            privilegeSummary: '',
             ruleIds: [
               'eu.easa.fcl740a.sep_land_revalidation',
               'easa.fcl060.b1_passenger_recency',

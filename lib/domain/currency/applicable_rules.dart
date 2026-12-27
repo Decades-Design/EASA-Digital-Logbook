@@ -73,7 +73,6 @@ bool _anchorsResolve(Requirement requirement, List<HeldRecord> held) {
 /// what the pilot is asking about under each.
 List<CurrencyLicenceSpec> currencyLicences({
   required List<Licence> licences,
-  required List<HeldRating> ratings,
   required List<CurrencyRule> rules,
   required Map<String, String> labels,
   Map<String, Aircraft> referenceAircraft = const {},
@@ -83,7 +82,6 @@ List<CurrencyLicenceSpec> currencyLicences({
       jurisdictionId: licence.jurisdictionId,
       label: labels[licence.jurisdictionId] ?? licence.jurisdictionId,
       isPrimary: index == 0,
-      privilegeSummary: ratingSummary(ratings, licence.jurisdictionId),
       ruleIds: [
         for (final rule in rules)
           if (rule.jurisdictionId == licence.jurisdictionId) rule.id,

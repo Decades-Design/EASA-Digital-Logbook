@@ -243,7 +243,6 @@ class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
     final dashboard = buildCurrencyDashboard(
       licences: currencyLicences(
         licences: licences,
-        ratings: ratings,
         rules: [
           for (final id in recency.keys)
             ...applicableRules(
@@ -302,16 +301,17 @@ class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
               pages: [
                 for (final group in groups)
                   [
-                    _LicenceHeading(group: group, showName: groups.length == 1),
-                    if (chosen[group.jurisdictionId] case final choice?
-                        when group.rows.any((row) => row.asksAboutClass))
-                      _RecencyChoice(
-                        chosen: choice,
-                        options: recency[group.jurisdictionId]!,
-                        onChanged: (key) => setState(
-                          () => _selectedGroups[group.jurisdictionId] = key,
-                        ),
+                    _LicenceHeading(
+                      // With one licence there are no tabs to name it.
+                      name: groups.length == 1 ? group.label : null,
+                      chosen: group.rows.any((row) => row.asksAboutClass)
+                          ? chosen[group.jurisdictionId]
+                          : null,
+                      options: recency[group.jurisdictionId] ?? const [],
+                      onChanged: (key) => setState(
+                        () => _selectedGroups[group.jurisdictionId] = key,
                       ),
+                    ),
                     for (final row in group.rows)
                       Padding(
                         padding: const EdgeInsets.fromLTRB(16, 0, 16, 13),
@@ -347,82 +347,6 @@ String _groupLabel(RecencyGroup group) => [
   for (final q in group.qualifications) qualificationInfo[q]!.label,
 ].join(' · ');
 
-String _registrations(List<Aircraft> aircraft) {
-  const shown = 3;
-  final names = [for (final a in aircraft.take(shown)) a.registration];
-  return aircraft.length > shown
-      ? '${names.join(', ')} and ${aircraft.length - shown} more'
-      : names.join(', ');
-}
-
-/// Which class or type the passenger rules are answered for under one licence.
-class _RecencyChoice extends StatelessWidget {
-  const _RecencyChoice({
-    required this.chosen,
-    required this.options,
-    required this.onChanged,
-  });
-
-  final RecencyGroup chosen;
-
-  /// Every class and type flown.
-  final List<RecencyGroup> options;
-
-  /// Called with the [RecencyGroup.key] picked.
-  final ValueChanged<String> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final small = Theme.of(
-      context,
-    ).textTheme.bodySmall?.copyWith(color: context.inkTiers.muted);
-    // Where a detail was never filled in, the grouping rests on an assumption,
-    // so that is said rather than left to look settled.
-    final notes = [
-      if (chosen.unplaced)
-        'No class or type rating is recorded for ${chosen.name}, so it is on '
-            'its own here.'
-      else if (chosen.unconfirmedClass.isNotEmpty)
-        'The engine or type rating is not recorded for '
-            '${_registrations(chosen.unconfirmedClass)}. The app is assuming '
-            '${chosen.name}.',
-      if (chosen.unconfirmedQualifications.isNotEmpty)
-        'FAA requirements are not recorded for '
-            '${_registrations(chosen.unconfirmedQualifications)}. The app is '
-            'assuming no tailwheel.',
-    ];
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          NeuDropdown<String>(
-            value: chosen.key,
-            label: 'Passengers in ${_groupLabel(chosen)}',
-            options: {for (final g in options) g.key: _groupLabel(g)},
-            onChanged: onChanged,
-          ),
-          if (!chosen.unplaced) ...[
-            const SizedBox(height: 9),
-            Text(
-              'You have flown ${_registrations(chosen.aircraft)}',
-              style: small,
-            ),
-          ],
-          if (notes.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Text(
-              '${notes.join(' ')} You can change this under Settings, '
-              'Aircraft.',
-              style: small,
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
 /// Everything expired or due soon under any licence: what has lapsed first,
 /// then what is about to, each in licence order.
 class _HeroCards extends StatelessWidget {
@@ -445,6 +369,9 @@ class _HeroCards extends StatelessWidget {
 
   /// Called with the index of the licence the tapped rule belongs to.
   final ValueChanged<int> onOpenLicence;
+
+  /// Above and below, room for the cards' shadows, which are clipped here.
+  static const _heroPadding = EdgeInsets.fromLTRB(16, 12, 16, 14);
 
   @override
   Widget build(BuildContext context) {
@@ -502,20 +429,17 @@ class _HeroCards extends StatelessWidget {
           child: collapsed
               ? const SizedBox(width: double.infinity)
               : ordered.length == 1
-              ? Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: card(ordered.single),
-                )
+              ? Padding(padding: _heroPadding, child: card(ordered.single))
               : SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  padding: _heroPadding,
                   // Every card as tall as the tallest, whatever the text size.
                   child: IntrinsicHeight(
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         for (final (i, entry) in ordered.indexed) ...[
-                          if (i > 0) const SizedBox(width: 12),
+                          if (i > 0) const SizedBox(width: 16),
                           SizedBox(width: 300, child: card(entry)),
                         ],
                       ],
@@ -607,46 +531,106 @@ class _LicenceTab extends StatelessWidget {
   }
 }
 
-/// What is held under this licence, and the way to change it.
+/// Which class or type the passenger rules are answered for under one licence,
+/// and the way to change what is held under it.
 class _LicenceHeading extends StatelessWidget {
-  const _LicenceHeading({required this.group, required this.showName});
+  const _LicenceHeading({
+    required this.name,
+    required this.chosen,
+    required this.options,
+    required this.onChanged,
+  });
 
-  final CurrencyLicenceGroup group;
+  /// Null where a tab already says it.
+  final String? name;
 
-  /// With one licence there are no tabs to name it.
-  final bool showName;
+  /// Null when none of the rules shown is about a class.
+  final RecencyGroup? chosen;
+
+  /// Every class and type flown.
+  final List<RecencyGroup> options;
+
+  /// Called with the [RecencyGroup.key] picked.
+  final ValueChanged<String> onChanged;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final muted = theme.textTheme.bodySmall?.copyWith(
+      color: context.inkTiers.muted,
+    );
+    final chosen = this.chosen;
+    final assumption = chosen == null ? null : _assumption(chosen);
+    final name = this.name;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 4, 8, 4),
-      child: Row(
+      padding: const EdgeInsets.fromLTRB(16, 6, 8, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            child: Text(
-              [
-                if (showName) group.label,
-                if (group.privilegeSummary.isNotEmpty)
-                  group.privilegeSummary
-                else if (!showName)
-                  'No ratings recorded',
-              ].join(' · '),
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: context.inkTiers.muted,
+          if (name != null && chosen != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 0, 0, 8),
+              child: Text(name, style: muted),
+            ),
+          Row(
+            children: [
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: chosen != null
+                      ? NeuDropdown<String>(
+                          value: chosen.key,
+                          label: 'Passengers in ${_groupLabel(chosen)}',
+                          options: {
+                            for (final g in options) g.key: _groupLabel(g),
+                          },
+                          onChanged: onChanged,
+                        )
+                      : Padding(
+                          padding: const EdgeInsets.only(left: 4),
+                          child: Text(name ?? '', style: muted),
+                        ),
+                ),
               ),
-            ),
+              const SizedBox(width: 8),
+              TextButton(
+                onPressed: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(builder: (_) => const PilotRecordScreen()),
+                ),
+                child: const Text('Edit'),
+              ),
+            ],
           ),
-          TextButton(
-            onPressed: () => Navigator.of(context).push<void>(
-              MaterialPageRoute(builder: (_) => const PilotRecordScreen()),
+          if (assumption != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 10, 8, 0),
+              child: Text(assumption, style: muted),
             ),
-            child: const Text('Edit'),
-          ),
         ],
       ),
     );
   }
+}
+
+/// Where a detail was never filled in, the grouping rests on an assumption, so
+/// that is said rather than left to look settled. Null when nothing is assumed.
+String? _assumption(RecencyGroup group) {
+  // Only one is named: a list of aircraft would crowd out the rules.
+  String who(List<Aircraft> aircraft) => aircraft.length == 1
+      ? aircraft.single.registration
+      : '${aircraft.length} aircraft';
+  final notes = [
+    if (group.unplaced)
+      'No class or type rating recorded for ${group.name}.'
+    else if (group.unconfirmedClass.isNotEmpty)
+      'Assuming ${who(group.unconfirmedClass)} '
+          '${group.unconfirmedClass.length == 1 ? 'is' : 'are'} ${group.name}.',
+    if (group.unconfirmedQualifications.isNotEmpty)
+      'Assuming no tailwheel on ${who(group.unconfirmedQualifications)}.',
+  ];
+  return notes.isEmpty
+      ? null
+      : '${notes.join(' ')} Check under Settings, Aircraft.';
 }
 
 class _FlightsSheet extends StatelessWidget {
