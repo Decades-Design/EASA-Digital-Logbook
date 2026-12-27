@@ -25,7 +25,7 @@ String lastBackupLabel(BuildContext context, DateTime? saved) => saved == null
     ? 'No backup saved from this device yet'
     : 'Last saved ${context.dateFormat.format(_localDay(saved))}';
 
-String _describe(BuildContext context, LogbookContents contents) {
+String describeLogbook(BuildContext context, LogbookContents contents) {
   final last = contents.lastFlight;
   if (last == null) return 'no flights';
   final count = contents.flightCount;
@@ -133,9 +133,9 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
       context,
       title: title,
       message:
-          '$source has ${_describe(context, staged.contents)}.\n\n'
+          '$source has ${describeLogbook(context, staged.contents)}.\n\n'
           'It replaces everything in the app now: '
-          '${_describe(context, current)}, and all your aircraft, licences '
+          '${describeLogbook(context, current)}, and all your aircraft, licences '
           'and other records. You can undo this until your next restore.',
       action: action,
     );
@@ -168,7 +168,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
                 padding: const EdgeInsets.fromLTRB(20, 0, 20, 40),
                 children: [
                   Text(
-                    'Your logbook is only on this device. A backup is one '
+                    'The app keeps your logbook on this device. A backup is one '
                     'file with all of it: flights and their history, '
                     'simulator sessions, aircraft, licences and starting '
                     'totals. Keep it somewhere else, such as Google Drive '

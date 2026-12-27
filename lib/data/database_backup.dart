@@ -193,9 +193,34 @@ File replacedLogbookFile(Directory directory) =>
 /// Keeps [db] as [replacedLogbookFile], replacing the one before it only once
 /// the new copy is complete.
 Future<void> keepReplacedLogbook(AppDatabase db, Directory directory) async {
-  final incoming = File('${directory.path}/before_restore.incoming');
+  final incoming = File('${directory.path}/before_restore.incoming.sqlite');
   await exportDatabaseBackup(db, incoming);
   await incoming.rename(replacedLogbookFile(directory).path);
+}
+
+/// Deletes the logbook in [liveDbFile] and every copy of it the app keeps in
+/// [directory], for a pilot who asked for all their data to be erased.
+///
+/// Not the tombstone of a deleted flight: rule 4's append-only history is for
+/// changes to a record that is kept, and here the whole record goes, revisions
+/// included. The connection must be closed first.
+///
+/// The live file goes last. Stopped halfway, the app still opens on the
+/// logbook, which shows the pilot that it has to be done again.
+Future<void> eraseLogbookFiles(File liveDbFile, Directory directory) async {
+  final liveName = liveDbFile.uri.pathSegments.last;
+  final copies = [
+    await for (final entry in directory.list())
+      // Every file made of a logbook, sidecars included, has this in its name.
+      if (entry is File)
+        if (entry.uri.pathSegments.last case final name
+            when name.contains('.sqlite') && name != liveName)
+          entry,
+  ];
+  for (final copy in copies) {
+    await copy.delete();
+  }
+  if (await liveDbFile.exists()) await liveDbFile.delete();
 }
 
 /// Whether a backup reminder should be shown, given the last successful
