@@ -21,7 +21,8 @@ class CurrencyHeroCard extends StatelessWidget {
   final CurrencyDashboardRow row;
 
   /// Short name of the licence the rule belongs to. These cards mix licences,
-  /// so each one has to say (CLAUDE.md rule 5).
+  /// so each one has to say (CLAUDE.md rule 5). Followed by the class or type
+  /// where the answer is for one.
   final String authority;
   final CalendarDate asOf;
   final VoidCallback onTap;

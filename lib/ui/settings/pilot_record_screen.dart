@@ -66,16 +66,26 @@ const _ratingKindLabels = {
   HeldRatingKind.classRating: 'Class rating',
   HeldRatingKind.typeRating: 'Type rating',
   HeldRatingKind.instrumentRating: 'Instrument rating',
+  HeldRatingKind.nightRating: 'Night rating',
   HeldRatingKind.instructorCertificate: 'Instructor certificate',
   HeldRatingKind.languageProficiency: 'Language proficiency',
 };
 
-/// The kinds this screen can add: the ones Totals and Currency read today.
-const _addableKinds = [
-  HeldRatingKind.classRating,
-  HeldRatingKind.typeRating,
-  HeldRatingKind.instrumentRating,
-];
+/// The kinds this screen can add per authority: the ones Totals and Currency
+/// read today. The FAA has no night rating.
+const _addableKinds = {
+  _easa: [
+    HeldRatingKind.classRating,
+    HeldRatingKind.typeRating,
+    HeldRatingKind.instrumentRating,
+    HeldRatingKind.nightRating,
+  ],
+  _faa: [
+    HeldRatingKind.classRating,
+    HeldRatingKind.typeRating,
+    HeldRatingKind.instrumentRating,
+  ],
+};
 
 /// The pilot's own details and licences, each with the ratings and medicals
 /// held under it: what decides which authorities Totals can show and which
@@ -291,7 +301,7 @@ class _LicenceCard extends ConsumerWidget {
                   '${_ratingKindLabels[row.record.kind]} · '
                   'issued ${context.dateFormat.format(row.record.issueDate)}'
                   '${row.record.expiryDate == null ? '' : ' · expires ${context.dateFormat.format(row.record.expiryDate!)}'}',
-              onEdit: _addableKinds.contains(row.record.kind)
+              onEdit: _addableKinds[id]!.contains(row.record.kind)
                   ? () => _editRating(context, ref, row)
                   : null,
               onRemove: () async {
@@ -768,12 +778,14 @@ class _RatingDialogState extends State<_RatingDialog> {
       _type.text.trim().isEmpty ? null : _type.text.trim().toUpperCase(),
     HeldRatingKind.instrumentRating =>
       _authority == _easa ? _instrumentRating : 'IR',
+    HeldRatingKind.nightRating => 'Night',
     _ => null,
   };
 
-  /// EASA ratings expire and FAA ones never do
-  /// (`docs/ratings-and-endorsements.md` §1).
-  bool get _needsExpiry => _authority == _easa;
+  /// EASA ratings expire, except the night rating, and FAA ones never do
+  /// (`docs/ratings-and-endorsements.md` §1, §6).
+  bool get _needsExpiry =>
+      _authority == _easa && _kind != HeldRatingKind.nightRating;
 
   HeldRating? get _result {
     final kind = _kind;
@@ -806,7 +818,10 @@ class _RatingDialogState extends State<_RatingDialog> {
         _Choice<HeldRatingKind>(
           label: 'Kind',
           value: _kind,
-          options: {for (final k in _addableKinds) k: _ratingKindLabels[k]!},
+          options: {
+            for (final k in _addableKinds[_authority]!)
+              k: _ratingKindLabels[k]!,
+          },
           onChanged: (kind) => setState(() => _kind = kind),
         ),
         if (_kind == HeldRatingKind.classRating)
@@ -830,7 +845,9 @@ class _RatingDialogState extends State<_RatingDialog> {
             textCapitalization: TextCapitalization.characters,
           ),
         DateField(
-          label: 'Issued or last revalidated',
+          label: _kind == HeldRatingKind.nightRating
+              ? 'Issued'
+              : 'Issued or last revalidated',
           latest: localToday(),
           value: _issued,
           onChanged: (date) => setState(() => _issued = date),

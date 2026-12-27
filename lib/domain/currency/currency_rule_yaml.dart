@@ -62,6 +62,25 @@ RuleApplicability? _parseAppliesTo(YamlMap yaml, String ruleId) {
     );
   }
 
+  final basisMustHold = <String, String>{};
+  if (map.containsKey('basis_must_hold')) {
+    final basis = _requiredMap(map, 'basis_must_hold', ruleId);
+    for (final key in basis.keys) {
+      if (key is! String) {
+        throw FormatException(
+          'Currency rule "$ruleId": "basis_must_hold" keys must be '
+          'jurisdiction ids, got "$key"',
+        );
+      }
+      basisMustHold[key] = _requiredString(
+        basis,
+        key,
+        ruleId,
+        context: 'basis_must_hold',
+      );
+    }
+  }
+
   Aircraft? referenceClass;
   if (map.containsKey('reference_class')) {
     final ref = _requiredMap(map, 'reference_class', ruleId);
@@ -84,6 +103,15 @@ RuleApplicability? _parseAppliesTo(YamlMap yaml, String ruleId) {
 
   return RuleApplicability(
     anyHeldRecord: held.cast<String>().toList(),
+    alsoHeldRecord: map.containsKey('also_held_record')
+        ? _requiredString(
+            map,
+            'also_held_record',
+            ruleId,
+            context: 'applies_to',
+          )
+        : null,
+    basisMustHold: basisMustHold,
     aircraftRequires: _enumValue(
       AircraftQualification.values,
       map,

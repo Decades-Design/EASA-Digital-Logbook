@@ -7,11 +7,13 @@ import 'package:easa_digital_log/data/repositories/flight_repository_drift.dart'
 import 'package:easa_digital_log/data/repositories/held_rating_repository.dart';
 import 'package:easa_digital_log/data/repositories/medical_certificate_repository.dart';
 import 'package:easa_digital_log/data/repositories/pilot_profile_repository.dart';
+import 'package:easa_digital_log/domain/model/aircraft.dart';
 import 'package:easa_digital_log/domain/model/calendar_date.dart';
 import 'package:easa_digital_log/domain/model/flight.dart';
 import 'package:easa_digital_log/domain/model/incomplete_flight.dart';
 import 'package:easa_digital_log/domain/model/utc_instant.dart';
 import 'package:easa_digital_log/domain/pilot_record/held_rating.dart';
+import 'package:easa_digital_log/domain/pilot_record/licence.dart';
 import 'package:easa_digital_log/ui/currency/currency_screen.dart';
 import 'package:easa_digital_log/ui/logbook/flight_detail_screen.dart';
 import 'package:easa_digital_log/ui/providers/currency_providers.dart';
@@ -160,7 +162,8 @@ void main() {
       'for what they hold', (tester) async {
     await pumpScreen(tester, seed: seedPilot);
 
-    expect(find.text('Passengers in G-ABCD'), findsOneWidget);
+    expect(find.text('Passengers in SEP(land)'), findsOneWidget);
+    expect(find.text('You have flown G-ABCD'), findsOneWidget);
     expect(find.text('Passenger recency'), findsWidgets);
     // 12 landings but only 4 take-offs: the tighter of the two shows.
     expect(find.text('4 / 3'), findsWidgets);
@@ -173,9 +176,81 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Third-class medical'), findsWidgets);
     expect(find.text('Flight review'), findsNothing);
+    expect(find.textContaining('Passengers in ASEL'), findsNothing);
     expect(find.text('Class 2 medical'), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'asks about a class or type, chosen separately for each licence',
+    (tester) async {
+      await pumpScreen(
+        tester,
+        seed: (db) async {
+          await seedPilot(db);
+          final today = CalendarDate.fromUtcInstant(
+            UtcInstant.fromDateTime(DateTime.now().toUtc()),
+          );
+          await HeldRatingRepository(db).upsert(
+            HeldRating(
+              jurisdictionId: 'us.faa.part61',
+              kind: HeldRatingKind.classRating,
+              designator: 'ASEL',
+              issueDate: CalendarDate(2020, 1, 1),
+            ),
+          );
+          // Flown longer ago than the 172, so neither is where a page starts.
+          for (final (days, aircraft) in [
+            (
+              11,
+              sampleAircraft.copyWith(
+                registration: 'G-CUBB',
+                requiredQualifications: const {
+                  'us.faa.part61': {AircraftQualification.faaTailwheel},
+                },
+              ),
+            ),
+            (
+              12,
+              sampleAircraft.copyWith(registration: 'G-TWIN', engineCount: 2),
+            ),
+          ]) {
+            final id = await AircraftRepository(db).upsert(aircraft);
+            final flight = sampleCurrencyFlights(today).first.flight;
+            await DriftFlightRepository(db).createDraft(
+              flight.copyWith(
+                aircraftRegistration: aircraft.registration,
+                offBlocks: flight.offBlocks.add(Duration(days: 10 - days)),
+                onBlocks: flight.onBlocks.add(Duration(days: 10 - days)),
+              ),
+              aircraftId: id,
+            );
+          }
+        },
+      );
+
+      // One EASA class for both: tailwheel is differences training there.
+      expect(find.text('You have flown G-ABCD, G-CUBB'), findsOneWidget);
+      await tester.tap(find.text('Passengers in SEP(land)'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('MEP(land)'));
+      await tester.pumpAndSettle();
+      expect(find.text('Passengers in MEP(land)'), findsOneWidget);
+      expect(find.text('NOT CURRENT · EASA · MEP(land)'), findsWidgets);
+
+      await tester.tap(find.text('FAA').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Passengers in ASEL'), findsOneWidget);
+      expect(find.textContaining('assuming no tailwheel'), findsOneWidget);
+      await tester.tap(find.text('Passengers in ASEL'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('ASEL · Tailwheel'));
+      await tester.pumpAndSettle();
+      expect(find.text('Tailwheel take-off & landing currency'), findsWidgets);
+      expect(find.textContaining('assuming'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets(
     'the hero card row holds at a large but common text scale (regression: '
@@ -199,7 +274,10 @@ void main() {
           UtcInstant.fromDateTime(DateTime.now().toUtc()),
         );
         await PilotProfileRepository(db).save(samplePilotProfile);
-        await LicenceRepository(db).save(sampleLicences.last);
+        await LicenceRepository(db).save(
+          // Not one based on an EASA licence, which follows its night rating.
+          const Licence(jurisdictionId: 'us.faa.part61'),
+        );
         await HeldRatingRepository(db).upsert(
           HeldRating(
             jurisdictionId: 'us.faa.part61',
