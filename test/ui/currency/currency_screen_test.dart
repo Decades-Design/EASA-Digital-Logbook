@@ -163,7 +163,9 @@ void main() {
     await pumpScreen(tester, seed: seedPilot);
 
     expect(find.text('Passengers in SEP(land)'), findsOneWidget);
-    expect(find.text('You have flown G-ABCD'), findsOneWidget);
+    // Neither the ratings held nor the aircraft flown are listed.
+    expect(find.text('SEP(land)'), findsNothing);
+    expect(find.textContaining('G-ABCD'), findsNothing);
     expect(find.text('Passenger recency'), findsWidgets);
     // 12 landings but only 4 take-offs: the tighter of the two shows.
     expect(find.text('4 / 3'), findsWidgets);
@@ -230,7 +232,6 @@ void main() {
       );
 
       // One EASA class for both: tailwheel is differences training there.
-      expect(find.text('You have flown G-ABCD, G-CUBB'), findsOneWidget);
       await tester.tap(find.text('Passengers in SEP(land)'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('MEP(land)'));
@@ -241,13 +242,16 @@ void main() {
       await tester.tap(find.text('FAA').first);
       await tester.pumpAndSettle();
       expect(find.text('Passengers in ASEL'), findsOneWidget);
-      expect(find.textContaining('assuming no tailwheel'), findsOneWidget);
+      expect(
+        find.textContaining('Assuming no tailwheel on G-ABCD'),
+        findsOneWidget,
+      );
       await tester.tap(find.text('Passengers in ASEL'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('ASEL · Tailwheel'));
       await tester.pumpAndSettle();
       expect(find.text('Tailwheel take-off & landing currency'), findsWidgets);
-      expect(find.textContaining('assuming'), findsNothing);
+      expect(find.textContaining('Assuming'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );

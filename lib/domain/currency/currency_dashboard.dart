@@ -19,7 +19,6 @@ class CurrencyLicenceSpec {
     required this.jurisdictionId,
     required this.label,
     required this.isPrimary,
-    required this.privilegeSummary,
     required this.ruleIds,
     this.referenceAircraft,
   });
@@ -27,7 +26,6 @@ class CurrencyLicenceSpec {
   final String jurisdictionId;
   final String label;
   final bool isPrimary;
-  final String privilegeSummary;
 
   /// Stands for the class or type asked about under this licence, since two
   /// authorities do not group aircraft alike. Null leaves the subject's own.
@@ -71,14 +69,12 @@ class CurrencyLicenceGroup {
     required this.jurisdictionId,
     required this.label,
     required this.isPrimary,
-    required this.privilegeSummary,
     required this.rows,
   });
 
   final String jurisdictionId;
   final String label;
   final bool isPrimary;
-  final String privilegeSummary;
   final List<CurrencyDashboardRow> rows;
 }
 
@@ -139,7 +135,6 @@ CurrencyDashboard buildCurrencyDashboard({
         jurisdictionId: licence.jurisdictionId,
         label: licence.label,
         isPrimary: licence.isPrimary,
-        privilegeSummary: licence.privilegeSummary,
         rows: rows,
       ),
     );
