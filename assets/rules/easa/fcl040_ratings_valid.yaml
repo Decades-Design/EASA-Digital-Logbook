@@ -3,6 +3,9 @@
 #
 # Lists every rating on file rather than the one for the chosen aircraft, so
 # a rating about to lapse is seen before it is next needed.
+#
+# Language endorsements share the rating prefix but have a row of their own,
+# since one lapsing does not make a rating invalid.
 id: eu.easa.fcl040.ratings_valid
 jurisdiction: eu.easa.part-fcl
 citation: "FCL.040"
@@ -10,7 +13,10 @@ title: "Ratings valid"
 effective_from: 2012-04-08
 applies_to:
   any_held_record: &ratings
-    - rating.eu.easa.part-fcl
+    - rating.eu.easa.part-fcl.classRating
+    - rating.eu.easa.part-fcl.typeRating
+    - rating.eu.easa.part-fcl.instrumentRating
+    - rating.eu.easa.part-fcl.instructorCertificate
 requirement:
   kind: held_records_all_valid
   held_record_kinds: *ratings

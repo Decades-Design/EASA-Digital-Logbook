@@ -8,12 +8,16 @@
 # a currently valid held record of this kind.
 id: eu.easa.med_a045.class1_validity
 jurisdiction: eu.easa.part-fcl
-citation: "MED.A.045"
+citation: "MED.A.030(c)(5), MED.A.045"
 title: "Class 1 medical"
 effective_from: 2019-01-30
 applies_to:
   any_held_record:
     - medical_certificate.easaClass1
+    # So that a missing medical shows, not only an expired one.
+    - licence.eu.easa.part-fcl.cpl
+    - licence.eu.easa.part-fcl.mpl
+    - licence.eu.easa.part-fcl.atpl
 requirement:
   kind: held_record_currently_valid
   held_record_kind: medical_certificate.easaClass1

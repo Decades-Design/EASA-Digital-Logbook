@@ -817,6 +817,32 @@ void main() {
     );
   });
 
+  test('v16 to v18 adds the type of licence, left unanswered', () async {
+    final current = AppDatabase(NativeDatabase(dbFile));
+    await LicenceRepository(current).save(
+      const Licence(jurisdictionId: 'eu.easa.part-fcl', number: 'IT.FCL.1'),
+    );
+    await current.customStatement('ALTER TABLE licences DROP COLUMN level');
+    await current.customStatement('PRAGMA user_version = 16');
+    await current.close();
+
+    final db = await openWithBackup(dbFile, () async {
+      final database = AppDatabase(NativeDatabase(dbFile));
+      await database.customStatement('SELECT 1');
+      return database;
+    });
+    addTearDown(db.close);
+    const migrated = Licence(
+      jurisdictionId: 'eu.easa.part-fcl',
+      number: 'IT.FCL.1',
+    );
+    expect(await LicenceRepository(db).findAll(), const [migrated]);
+
+    final answered = migrated.copyWith(level: LicenceLevel.ppl);
+    await LicenceRepository(db).save(answered);
+    expect(await LicenceRepository(db).findAll(), [answered]);
+  });
+
   test('#61: migrating a real v6 database to v7 preserves an existing aircraft '
       'and backfills archived to false', () async {
     _seedV6Database(dbFile.path);
