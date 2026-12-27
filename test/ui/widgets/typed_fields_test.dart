@@ -2,6 +2,7 @@ import 'package:easa_digital_log/domain/model/calendar_date.dart';
 import 'package:easa_digital_log/ui/theme/app_theme.dart';
 import 'package:easa_digital_log/ui/widgets/date_format.dart';
 import 'package:easa_digital_log/ui/widgets/licence_number_field.dart';
+import 'package:easa_digital_log/domain/model/utc_instant.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -158,5 +159,21 @@ void main() {
     final field = tester.widget<TextField>(find.byType(TextField));
     expect(field.enableSuggestions, isFalse);
     expect(field.autocorrect, isFalse);
+  });
+
+  test('a flight date goes by UTC and a document date by the clock on the '
+      'wall', () {
+    final lateEvening = DateTime(2026, 12, 26, 23, 30);
+    expect(localToday(lateEvening), const CalendarDate(2026, 12, 26));
+    expect(
+      utcToday(lateEvening),
+      CalendarDate.fromUtcInstant(UtcInstant.fromDateTime(lateEvening.toUtc())),
+    );
+    // Either way round, whichever form the instant arrives in.
+    expect(localToday(lateEvening.toUtc()), localToday(lateEvening));
+    expect(
+      utcToday(DateTime.utc(2026, 12, 27, 1, 30)),
+      const CalendarDate(2026, 12, 27),
+    );
   });
 }

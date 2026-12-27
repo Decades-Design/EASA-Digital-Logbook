@@ -136,7 +136,26 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
   bool _fleetOpen = false;
 
   // ---- §1.2 Date & route.
-  DateTime _date = DateTime.now();
+  /// UTC, like the times below it, so a pilot west of Greenwich gets the right
+  /// day in the evening.
+  DateTime _date = _utcMidnight(utcToday());
+
+  static DateTime _utcMidnight(CalendarDate date) =>
+      DateTime.utc(date.year, date.month, date.day);
+
+  /// Only for an entry that was imported, or saved by an earlier version: the
+  /// calendar does not offer a later day than today.
+  bool get _dateInFuture =>
+      _dateKnown &&
+      CalendarDate(_date.year, _date.month, _date.day) > utcToday();
+
+  /// Runs [save], unless the flight's date has not come yet.
+  Future<void> _unlessInFuture(Future<void> Function() save) async {
+    if (!_dateInFuture) return save();
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('$futureDateMessage. Change it to save.')),
+    );
+  }
 
   /// False while completing an entry imported without a date, until the pilot
   /// picks one: [_date]'s "today" must not pass for the date of that flight.
@@ -369,7 +388,9 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
   void _applyFormState(EditFormState state) {
     final date = state.date;
     _dateKnown = date != null;
-    if (date != null) _date = DateTime.utc(date.year, date.month, date.day);
+    if (date != null) {
+      _date = DateTime.utc(date.year, date.month, date.day);
+    }
 
     for (var i = 0; i < state.route.length; i++) {
       if (i < _legControllers.length) {
@@ -761,10 +782,10 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
   /// entries are never silently rewritten), so that one case falls through
   /// to the same diff/reason flow the footer's own "Save" already uses.
   Future<void> _saveFromExitConfirmation() {
-    if (widget.completing != null) return _saveCompleted();
+    if (widget.completing != null) return _unlessInFuture(_saveCompleted);
     if (widget.editingRecord == null) return _saveNewDraft();
-    if (_isEditingCommitted) return _saveEditedCommitted();
-    return _saveEditedDraft();
+    if (_isEditingCommitted) return _unlessInFuture(_saveEditedCommitted);
+    return _unlessInFuture(_saveEditedDraft);
   }
 
   String get _exitConfirmationSaveLabel =>
@@ -1191,12 +1212,13 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     final picked = await showAppDatePicker(
       context: context,
       initialDate: _date,
-      firstDate: DateTime(_date.year - 10),
-      lastDate: DateTime.now(),
+      firstDate: DateTime(1900),
+      lastDate: _utcMidnight(utcToday()),
+      pastOnly: true,
     );
     if (picked == null) return;
     setState(() {
-      _date = picked;
+      _date = DateTime.utc(picked.year, picked.month, picked.day);
       _dateKnown = true;
     });
   }
@@ -1572,6 +1594,14 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     final dateField = NeuField(
       label: 'Date',
       onTap: _pickDate,
+      below: _dateInFuture
+          ? Text(
+              futureDateMessage,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: Theme.of(context).colorScheme.error,
+              ),
+            )
+          : null,
       padding: const EdgeInsets.only(left: 12, right: 10),
       child: Row(
         children: [
@@ -1615,12 +1645,12 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
           child: EntryFooter(
             results: _results(held),
             onSave: completing != null
-                ? _saveCompleted
+                ? () => _unlessInFuture(_saveCompleted)
                 : editingRecord == null
                 ? _saveNewFlight
                 : (isEditingCommitted
-                      ? _saveEditedCommitted
-                      : _saveEditedDraft),
+                      ? () => _unlessInFuture(_saveEditedCommitted)
+                      : () => _unlessInFuture(_saveEditedDraft)),
             saveLabel: completing != null
                 ? 'Save'
                 : editingRecord == null
@@ -1638,10 +1668,12 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
               // only — no quick shortcut that would skip it. A draft edit
               // gets a single unified "Save", same as the footer's own.
               onSaveDraft: completing != null
-                  ? _saveCompleted
+                  ? () => _unlessInFuture(_saveCompleted)
                   : editingRecord == null
                   ? _saveNewDraft
-                  : (isEditingCommitted ? null : _saveEditedDraft),
+                  : (isEditingCommitted
+                        ? null
+                        : () => _unlessInFuture(_saveEditedDraft)),
               saveLabel: editingRecord == null && completing == null
                   ? 'Save draft'
                   : 'Save',

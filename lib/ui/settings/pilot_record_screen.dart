@@ -467,6 +467,7 @@ class _ProfileFormState extends ConsumerState<_ProfileForm> {
           const SizedBox(height: 14),
           _DateField(
             label: 'Date of birth',
+            pastOnly: true,
             value: _dateOfBirth,
             onChanged: (date) => setState(() => _dateOfBirth = date),
           ),
@@ -480,7 +481,7 @@ class _ProfileFormState extends ConsumerState<_ProfileForm> {
           NeuButton(
             label: 'Save details',
             style: NeuButtonStyle.accent,
-            onPressed: _dateOfBirth == null ? null : _save,
+            onPressed: _happened(_dateOfBirth) ? _save : null,
           ),
         ],
       ),
@@ -629,7 +630,8 @@ class _RatingDialogState extends State<_RatingDialog> {
     final kind = _kind;
     final designator = _designator;
     final issued = _issued;
-    if (kind == null || designator == null || issued == null) return null;
+    if (kind == null || designator == null) return null;
+    if (issued == null || !_happened(issued)) return null;
     final expires = _expires;
     if (_needsExpiry && (expires == null || expires < issued)) return null;
     return HeldRating(
@@ -680,6 +682,7 @@ class _RatingDialogState extends State<_RatingDialog> {
           ),
         _DateField(
           label: 'Issued or last revalidated',
+          pastOnly: true,
           value: _issued,
           onChanged: (date) => setState(() => _issued = date),
         ),
@@ -729,7 +732,7 @@ class _MedicalDialogState extends State<_MedicalDialog> {
           '${widget.current == null ? 'Add a medical' : 'Edit medical'} · '
           '${jurisdictionShortLabels[authority] ?? authority}',
       confirmLabel: widget.current == null ? 'Add' : 'Save',
-      result: certificateClass == null || issued == null
+      result: certificateClass == null || issued == null || !_happened(issued)
           ? null
           : MedicalCertificate(
               certificateClass: certificateClass,
@@ -751,6 +754,7 @@ class _MedicalDialogState extends State<_MedicalDialog> {
         ),
         _DateField(
           label: 'Date of examination',
+          pastOnly: true,
           value: issued,
           onChanged: (date) => setState(() => _issued = date),
         ),
@@ -912,6 +916,8 @@ class _Choice<T> extends StatelessWidget {
   );
 }
 
+bool _happened(CalendarDate? date) => date != null && date <= localToday();
+
 /// A calendar date typed in the pilot's date format or picked. Typing matters here: a
 /// date of birth is decades of scrolling away in a picker.
 class _DateField extends StatefulWidget {
@@ -920,12 +926,17 @@ class _DateField extends StatefulWidget {
     required this.value,
     required this.onChanged,
     this.error,
+    this.pastOnly = false,
   });
 
   final String label;
   final CalendarDate? value;
   final ValueChanged<CalendarDate?> onChanged;
   final String? error;
+
+  /// For something that has already happened. A later date is still handed to
+  /// [onChanged], so whoever saves it checks [_happened] too.
+  final bool pastOnly;
 
   @override
   State<_DateField> createState() => _DateFieldState();
@@ -950,13 +961,17 @@ class _DateFieldState extends State<_DateField> {
 
   Future<void> _pick() async {
     final current = widget.value;
+    final today = localToday();
     final picked = await showAppDatePicker(
       context: context,
       initialDate: current == null
           ? DateTime.now()
           : DateTime(current.year, current.month, current.day),
       firstDate: DateTime(1900),
-      lastDate: DateTime(2100),
+      lastDate: widget.pastOnly
+          ? DateTime(today.year, today.month, today.day)
+          : DateTime(2100),
+      pastOnly: widget.pastOnly,
     );
     if (picked == null) return;
     if (!mounted) return;
@@ -968,10 +983,12 @@ class _DateFieldState extends State<_DateField> {
   @override
   Widget build(BuildContext context) {
     final format = context.dateFormat;
-    final malformed =
-        _controller.text.trim().length >= 10 &&
-        format.parse(_controller.text) == null;
-    final error = malformed ? 'Not a valid date' : widget.error;
+    final typed = format.parse(_controller.text);
+    final error = typed == null && _controller.text.trim().length >= 10
+        ? 'Not a valid date'
+        : widget.pastOnly && typed != null && !_happened(typed)
+        ? futureDateMessage
+        : widget.error;
     return NeuTextField(
       label: widget.label,
       controller: _controller,

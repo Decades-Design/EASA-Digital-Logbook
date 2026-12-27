@@ -27,6 +27,7 @@ import 'package:easa_digital_log/ui/theme/app_theme.dart';
 import 'package:easa_digital_log/ui/entry/widgets/countersignature_block.dart';
 import 'package:easa_digital_log/ui/entry/widgets/entry_top_bar.dart';
 import 'package:easa_digital_log/ui/widgets/neu_field.dart';
+import 'package:easa_digital_log/ui/widgets/date_format.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -58,8 +59,8 @@ const _duplicateAircraft = Aircraft(
   requiresMultiCrew: false,
 );
 
-FlightRecord _duplicateSourceRecord() {
-  final offBlocks = UtcInstant.utc(2026, 6, 1, 9);
+FlightRecord _duplicateSourceRecord([UtcInstant? at]) {
+  final offBlocks = at ?? UtcInstant.utc(2026, 6, 1, 9);
   return FlightRecord(
     id: 'source-flight',
     aircraft: _duplicateAircraft,
@@ -1199,5 +1200,67 @@ void main() {
       expect(find.text('New flight'), findsNothing);
       expect(tester.takeException(), isNull);
     });
+  });
+
+  testWidgets('a new flight starts on the UTC date, and the calendar stops '
+      'there', (tester) async {
+    await pumpScreen(tester);
+    final today = utcToday();
+    expect(
+      find.text(AppDateFormat.dayFirstDashes.format(today)),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byIcon(Icons.calendar_today_outlined));
+    await tester.pumpAndSettle();
+    final dialog = tester.widget<DatePickerDialog>(
+      find.byType(DatePickerDialog),
+    );
+    expect(dialog.lastDate, DateTime(today.year, today.month, today.day));
+    expect(dialog.errorInvalidText, futureDateMessage);
+  });
+
+  testWidgets('a draft dated in the future is not saved until its date is '
+      'changed', (tester) async {
+    final tomorrow = utcToday().addDays(1);
+    final record = _duplicateSourceRecord(
+      UtcInstant.utc(tomorrow.year, tomorrow.month, tomorrow.day, 9),
+    );
+    tester.view.physicalSize = const Size(390, 9000);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    final db = AppDatabase(
+      DatabaseConnection(
+        NativeDatabase.memory(),
+        closeStreamsSynchronously: true,
+      ),
+    );
+    addTearDown(db.close);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          databaseProvider.overrideWithValue(db),
+          await preferencesOverride(),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          home: NewFlightScreen.edit(record: record, isDraft: true),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text(futureDateMessage), findsOneWidget);
+
+    await tester.tap(find.text('Save').last);
+    await tester.pump();
+    expect(find.textContaining('Change it to save'), findsOneWidget);
+    expect(find.byType(NewFlightScreen), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.calendar_today_outlined));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    expect(find.text(futureDateMessage), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 }

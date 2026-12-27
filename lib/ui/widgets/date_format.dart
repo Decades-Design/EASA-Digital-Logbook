@@ -88,6 +88,22 @@ extension DateFormatContext on BuildContext {
       AppDateFormat.dayFirstDashes;
 }
 
+/// Shown wherever a date for something that has already happened is refused.
+const futureDateMessage = "This date hasn't happened yet";
+
+/// Today where the pilot is, for dates read off a document: an examination, a
+/// rating, a birth.
+CalendarDate localToday([DateTime? now]) {
+  final local = (now ?? DateTime.now()).toLocal();
+  return CalendarDate(local.year, local.month, local.day);
+}
+
+/// Today in UTC, for flight dates, which are UTC like the times beside them.
+/// Either side of midnight this is a day ahead of or behind [localToday].
+CalendarDate utcToday([DateTime? now]) => CalendarDate.fromUtcInstant(
+  UtcInstant.fromDateTime((now ?? DateTime.now()).toUtc()),
+);
+
 /// Puts the separators into a date as its digits are typed.
 class DateTextFormatter extends TextInputFormatter {
   const DateTextFormatter(this.format);
@@ -154,16 +170,22 @@ class DateTextFormatter extends TextInputFormatter {
 /// [showDatePicker], with its typed-entry mode using the pilot's format. The
 /// app has no locale set, so the stock dialog takes `mm/dd/yyyy` and would
 /// read 3 April typed as `03/04` as 4 March without complaint.
+///
+/// Set [pastOnly] when [lastDate] is today because the event has already
+/// happened, so that a later date typed here is refused with that reason. An
+/// [initialDate] after [lastDate] opens on [lastDate].
 Future<DateTime?> showAppDatePicker({
   required BuildContext context,
   required DateTime initialDate,
   required DateTime firstDate,
   required DateTime lastDate,
+  bool pastOnly = false,
 }) => showDatePicker(
   context: context,
-  initialDate: initialDate,
+  initialDate: initialDate.isAfter(lastDate) ? lastDate : initialDate,
   firstDate: firstDate,
   lastDate: lastDate,
+  errorInvalidText: pastOnly ? futureDateMessage : null,
   calendarDelegate: _CalendarDelegate(context.dateFormat),
 );
 

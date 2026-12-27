@@ -14,6 +14,7 @@ import 'package:easa_digital_log/ui/settings/pilot_record_screen.dart';
 import 'package:easa_digital_log/ui/theme/app_theme.dart';
 import 'package:easa_digital_log/ui/widgets/neu.dart';
 import 'package:easa_digital_log/ui/widgets/neu_field.dart';
+import 'package:easa_digital_log/ui/widgets/date_format.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -21,12 +22,16 @@ import 'package:flutter_test/flutter_test.dart';
 import '../../support/preferences.dart';
 
 void main() {
-  Future<AppDatabase> pumpScreen(WidgetTester tester) async {
+  Future<AppDatabase> pumpScreen(
+    WidgetTester tester, {
+    Future<void> Function(AppDatabase db)? seed,
+  }) async {
     tester.view.physicalSize = const Size(390, 1600);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
     final db = AppDatabase(NativeDatabase.memory());
     addTearDown(db.close);
+    if (seed != null) await seed(db);
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -314,5 +319,90 @@ void main() {
     await tester.pumpAndSettle();
 
     expect((await HeldRatingRepository(db).findAll()).single.designator, 'BIR');
+  });
+
+  testWidgets('a medical dated in the future is refused with the reason, typed '
+      'or picked, while an expiry date may be in the future', (tester) async {
+    final db = await pumpScreen(tester);
+    await addLicence(tester, 'EASA Part-FCL');
+    await tester.tap(find.text('+ Add a medical'));
+    await tester.pumpAndSettle();
+    await choose(tester, 'Class', 'Class 2');
+
+    FilledButton add() =>
+        tester.widget(find.widgetWithText(FilledButton, 'Add'));
+    final today = localToday();
+    const format = AppDateFormat.dayFirstDashes;
+
+    final exam = field('Date of examination');
+    await tester.enterText(exam, format.format(today.addDays(1)));
+    await tester.pumpAndSettle();
+    expect(find.text(futureDateMessage), findsOneWidget);
+    expect(add().onPressed, isNull);
+
+    await tester.enterText(exam, format.format(today));
+    await tester.enterText(
+      field('Previous certificate expired or expires (optional)'),
+      format.format(today.addDays(400)),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text(futureDateMessage), findsNothing);
+    expect(add().onPressed, isNotNull);
+
+    // The calendar's own typed entry gives the same reason.
+    await tester.tap(find.byTooltip('Pick a date').at(1));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.edit_outlined).last);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(DatePickerDialog),
+        matching: find.byType(TextField),
+      ),
+      format.format(today.addDays(1)),
+    );
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    expect(find.text(futureDateMessage), findsOneWidget);
+    await tester.tap(find.text('Cancel').last);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+    await tester.pumpAndSettle();
+    final medical = (await MedicalCertificateRepository(db).findAll()).single;
+    expect(medical.issueDate, today);
+    expect(medical.previousExpiryDate, today.addDays(400));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a medical saved with a future date says so when opened, and '
+      'its calendar opens on today', (tester) async {
+    final future = localToday().addDays(160);
+    await pumpScreen(
+      tester,
+      seed: (db) async {
+        await LicenceRepository(
+          db,
+        ).save(const Licence(jurisdictionId: 'eu.easa.part-fcl'));
+        await MedicalCertificateRepository(db).upsert(
+          MedicalCertificate(
+            certificateClass: MedicalCertificateClass.easaClass2,
+            jurisdictionId: 'eu.easa.part-fcl',
+            issueDate: future,
+          ),
+        );
+      },
+    );
+
+    await tester.tap(find.textContaining('Class 2').first);
+    await tester.pumpAndSettle();
+    expect(find.text(futureDateMessage), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Pick a date').at(1));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    expect(find.text(futureDateMessage), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 }
