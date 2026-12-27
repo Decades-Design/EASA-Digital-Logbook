@@ -8,6 +8,7 @@ import 'package:easa_digital_log/data/repositories/medical_certificate_repositor
 import 'package:easa_digital_log/data/repositories/pilot_profile_repository.dart';
 import 'package:easa_digital_log/domain/model/calendar_date.dart';
 import 'package:easa_digital_log/domain/model/flight.dart';
+import 'package:easa_digital_log/domain/model/incomplete_flight.dart';
 import 'package:easa_digital_log/domain/model/utc_instant.dart';
 import 'package:easa_digital_log/domain/pilot_record/held_rating.dart';
 import 'package:easa_digital_log/ui/currency/currency_screen.dart';
@@ -24,7 +25,7 @@ import '../../support/sample_currency_data.dart';
 import '../../support/preferences.dart';
 
 void main() {
-  Future<void> seedPilot(AppDatabase db) async {
+  Future<void> seedPilot(AppDatabase db, {bool withFlights = true}) async {
     final today = CalendarDate.fromUtcInstant(
       UtcInstant.fromDateTime(DateTime.now().toUtc()),
     );
@@ -35,6 +36,7 @@ void main() {
     for (final medical in sampleMedicalCertificates(today)) {
       await MedicalCertificateRepository(db).upsert(medical);
     }
+    if (!withFlights) return;
     final aircraftId = await AircraftRepository(db).upsert(sampleAircraft);
     // Left as drafts, exactly as an import leaves them.
     for (final record in sampleCurrencyFlights(today)) {
@@ -105,6 +107,49 @@ void main() {
     expect(find.text('Add your licence'), findsOneWidget);
     expect(find.text('Passenger recency'), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+
+  group('with no flights logged', () {
+    for (final (label, licences, aircraft, incomplete) in [
+      ('licences only', true, false, false),
+      ('licences and an aircraft', true, true, false),
+      ('licences and only incomplete drafts', true, true, true),
+      ('an aircraft only', false, true, false),
+      ('only incomplete drafts', false, false, true),
+    ]) {
+      testWidgets('$label: says what is missing', (tester) async {
+        await pumpScreen(
+          tester,
+          seed: (db) async {
+            if (licences) await seedPilot(db, withFlights: false);
+            if (aircraft) await AircraftRepository(db).upsert(sampleAircraft);
+            if (incomplete) {
+              await DriftFlightRepository(db).applyImportBatch(
+                sourceLabel: 'Test importer',
+                flights: const [],
+                incomplete: const [
+                  IncompleteFlight(aircraftRegistration: 'G-ABCD', route: []),
+                ],
+              );
+            }
+          },
+        );
+
+        expect(tester.takeException(), isNull);
+        expect(
+          find.text(
+            licences ? 'No flights logged yet' : 'No licence on file yet',
+          ),
+          findsOneWidget,
+        );
+        if (licences) {
+          expect(
+            find.textContaining('Not counted towards currency'),
+            incomplete ? findsOneWidget : findsNothing,
+          );
+        }
+      });
+    }
   });
 
   testWidgets("evaluates the pilot's own draft flights, and only the rules "
