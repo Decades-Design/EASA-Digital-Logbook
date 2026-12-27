@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -7,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'data/app_database_bootstrap.dart';
 import 'data/crash_recovery_snapshot.dart';
+import 'data/database_backup.dart';
 import 'ui/preferences/app_preferences.dart';
 import 'ui/providers/database_provider.dart';
 import 'ui/recovery/database_recovery_screen.dart';
@@ -49,6 +51,7 @@ class RootApp extends StatefulWidget {
 
 class _RootAppState extends State<RootApp> {
   DatabaseBootstrapResult? _result;
+  final _messenger = GlobalKey<ScaffoldMessengerState>();
 
   @override
   void initState() {
@@ -72,6 +75,29 @@ class _RootAppState extends State<RootApp> {
   /// (a bad backup file) keeps the pilot on the recovery screen with the
   /// new failure reason, rather than looping silently.
   Future<void> _retryAfterRestore() => _bootstrap();
+
+  /// See [RestoreLogbook].
+  Future<void> _restore(File staged, {required String message}) async {
+    final ready = _result as DatabaseBootstrapReady;
+    await keepReplacedLogbook(ready.db, ready.appSupportDirectory);
+
+    // Takes down every screen and provider, so that nothing still reads the
+    // database when it closes.
+    setState(() => _result = null);
+    await WidgetsBinding.instance.endOfFrame;
+    var outcome = message;
+    try {
+      await ready.db.close();
+      await restoreDatabaseBackup(staged, ready.dbFile);
+      await staged.delete();
+    } catch (error) {
+      debugPrint('restore failed: $error');
+      outcome = 'The backup could not be restored. Nothing was changed.';
+    }
+    await _bootstrap();
+    await WidgetsBinding.instance.endOfFrame;
+    _messenger.currentState?.showSnackBar(SnackBar(content: Text(outcome)));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -106,8 +132,12 @@ class _RootAppState extends State<RootApp> {
         databaseProvider.overrideWithValue(
           (result as DatabaseBootstrapReady).db,
         ),
+        appSupportDirectoryProvider.overrideWithValue(
+          result.appSupportDirectory,
+        ),
+        restoreLogbookProvider.overrideWithValue(_restore),
       ],
-      child: const MainApp(),
+      child: MainApp(messengerKey: _messenger),
     );
   }
 }
@@ -128,12 +158,15 @@ final class _FailureLogger extends ProviderObserver {
 }
 
 class MainApp extends ConsumerWidget {
-  const MainApp({super.key});
+  const MainApp({super.key, this.messengerKey});
+
+  final GlobalKey<ScaffoldMessengerState>? messengerKey;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return MaterialApp(
       title: 'DigiLog',
+      scaffoldMessengerKey: messengerKey,
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),

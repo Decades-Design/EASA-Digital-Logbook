@@ -6,12 +6,14 @@ import 'package:easa_digital_log/data/database_backup.dart';
 import 'package:easa_digital_log/data/repositories/aircraft_repository.dart';
 import 'package:easa_digital_log/data/repositories/flight_repository_drift.dart';
 import 'package:easa_digital_log/domain/model/aircraft.dart';
+import 'package:easa_digital_log/domain/model/calendar_date.dart';
 import 'package:easa_digital_log/domain/model/flight.dart';
 import 'package:easa_digital_log/domain/model/flight_duration.dart';
 import 'package:easa_digital_log/domain/model/pilot_capacity.dart';
 import 'package:easa_digital_log/domain/model/utc_instant.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+import 'package:sqlite3/sqlite3.dart';
 
 import '../support/export_flight.dart';
 
@@ -169,6 +171,102 @@ void main() {
     expect(await dbFile.readAsString(), 'backup content');
     expect(await wal.exists(), isFalse);
     expect(await shm.exists(), isFalse);
+  });
+
+  group('stageBackup', () {
+    Future<void> writeLogbook(File file, {required int flights}) async {
+      final db = AppDatabase(NativeDatabase(file));
+      final aircraftId = await AircraftRepository(db).upsert(
+        const Aircraft(
+          registration: 'G-ABCD',
+          manufacturer: 'Cessna',
+          model: '152',
+          category: AircraftCategory.aeroplane,
+          engineType: EngineType.piston,
+          engineCount: 1,
+          operatingSurface: OperatingSurface.land,
+          requiresMultiCrew: false,
+        ),
+      );
+      for (var i = 0; i < flights; i++) {
+        await DriftFlightRepository(
+          db,
+        ).createDraft(_flight(remarks: '$i'), aircraftId: aircraftId);
+      }
+      await db.close();
+    }
+
+    void setVersion(File file, int version) {
+      final raw = sqlite3.open(file.path)
+        ..execute('PRAGMA journal_mode = DELETE')
+        ..userVersion = version;
+      raw.close();
+    }
+
+    Future<void> expectRejected(String message) async {
+      await expectLater(
+        stageBackup(backupFile, tempDir),
+        throwsA(
+          isA<BackupRejected>().having(
+            (r) => r.message,
+            'message',
+            contains(message),
+          ),
+        ),
+      );
+      // Only the chosen file is left.
+      expect(tempDir.listSync().map((f) => p.basename(f.path)), [
+        'backup.sqlite',
+      ]);
+    }
+
+    test('says what a good backup holds, and leaves the file alone', () async {
+      await writeLogbook(backupFile, flights: 2);
+      final bytes = await backupFile.readAsBytes();
+
+      final staged = await stageBackup(backupFile, tempDir);
+
+      expect(staged.contents, (
+        flightCount: 2,
+        lastFlight: const CalendarDate(2026, 6, 1),
+      ));
+      expect(await backupFile.readAsBytes(), bytes);
+      expect(await staged.file.exists(), isTrue);
+    });
+
+    test('refuses a backup from a newer version of the app', () async {
+      await writeLogbook(backupFile, flights: 1);
+      setVersion(backupFile, 999);
+      await expectRejected('newer version of the app');
+    });
+
+    test('refuses a file that is not a database', () async {
+      await backupFile.writeAsString('date,from,to\n' * 50);
+      await expectRejected('not a logbook backup');
+    });
+
+    test('refuses an empty file', () async {
+      await backupFile.create();
+      await expectRejected('not a logbook backup');
+    });
+
+    test('refuses other databases, whatever version they claim', () async {
+      final raw = sqlite3.open(backupFile.path)
+        ..execute('CREATE TABLE notes (body TEXT)');
+      raw.close();
+      await expectRejected('not a logbook backup');
+      for (final version in [5, 23]) {
+        setVersion(backupFile, version);
+        await expectRejected('not a logbook backup');
+      }
+    });
+
+    test('refuses a backup cut short', () async {
+      await writeLogbook(backupFile, flights: 30);
+      final bytes = await backupFile.readAsBytes();
+      await backupFile.writeAsBytes(bytes.sublist(0, bytes.length ~/ 2));
+      await expectRejected('not a logbook backup');
+    });
   });
 
   group('isBackupOverdue', () {

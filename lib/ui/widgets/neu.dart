@@ -555,6 +555,74 @@ class NeuNote extends StatelessWidget {
   }
 }
 
+/// A small warning card that opens the screen dealing with it. Can be closed
+/// where [onDismiss] is given.
+class NeuNotice extends StatelessWidget {
+  const NeuNotice({
+    super.key,
+    required this.headline,
+    required this.detail,
+    required this.onTap,
+    this.onDismiss,
+    this.margin = EdgeInsets.zero,
+  });
+
+  final String headline;
+  final String detail;
+  final VoidCallback onTap;
+  final VoidCallback? onDismiss;
+  final EdgeInsets margin;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = context.semanticColors.currencyWarning;
+    return Padding(
+      padding: margin,
+      child: NeuCard(
+        color: context.semanticColors.currencyWarningSurface,
+        radius: 14,
+        depth: NeuDepth.small,
+        padding: EdgeInsets.zero,
+        onTap: onTap,
+        child: Row(
+          children: [
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 8, 4, 8),
+                child: Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(
+                        text: '$headline ',
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      TextSpan(text: detail),
+                    ],
+                  ),
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodySmall?.copyWith(color: ink),
+                ),
+              ),
+            ),
+            if (onDismiss == null)
+              Padding(
+                padding: const EdgeInsets.only(right: 10),
+                child: Icon(Icons.chevron_right, size: 20, color: ink),
+              )
+            else
+              IconButton(
+                tooltip: 'Dismiss',
+                icon: Icon(Icons.close, size: 18, color: ink),
+                onPressed: onDismiss,
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// Back button, title and actions of a pushed screen.
 class PushedScreenBar extends StatelessWidget {
   const PushedScreenBar({

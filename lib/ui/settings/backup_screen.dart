@@ -1,0 +1,257 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../data/database_backup.dart';
+import '../../domain/model/calendar_date.dart';
+import '../io/backup_files.dart';
+import '../preferences/app_preferences.dart';
+import '../providers/database_provider.dart';
+import '../providers/flight_records_providers.dart';
+import '../theme/app_colors.dart';
+import '../widgets/confirm_dialog.dart';
+import '../widgets/date_format.dart';
+import '../widgets/neu.dart';
+
+/// The pilot's own calendar day of [at], as the rest of the phone shows it.
+CalendarDate _localDay(DateTime at) {
+  final local = at.toLocal();
+  return CalendarDate(local.year, local.month, local.day);
+}
+
+String lastBackupLabel(BuildContext context, DateTime? saved) => saved == null
+    ? 'No backup saved from this device yet'
+    : 'Last saved ${context.dateFormat.format(_localDay(saved))}';
+
+String _describe(BuildContext context, LogbookContents contents) {
+  final last = contents.lastFlight;
+  if (last == null) return 'no flights';
+  final count = contents.flightCount;
+  return '${count == 1 ? '1 flight' : '$count flights'}, the latest on '
+      '${context.dateFormat.format(last)}';
+}
+
+/// Saves the whole logbook to one file, and replaces it from one (#37).
+class BackupScreen extends ConsumerStatefulWidget {
+  const BackupScreen({
+    super.key,
+    this.pickFile = pickBackupFile,
+    this.saveFile = saveBackupFile,
+  });
+
+  /// Replaced in tests, which have no file dialogs.
+  final Future<File?> Function() pickFile;
+  final Future<bool> Function(String fileName, Uint8List bytes) saveFile;
+
+  @override
+  ConsumerState<BackupScreen> createState() => _BackupScreenState();
+}
+
+enum _Work { saving, restoring, undoing }
+
+class _BackupScreenState extends ConsumerState<BackupScreen> {
+  _Work? _work;
+
+  Directory get _directory => ref.read(appSupportDirectoryProvider);
+
+  Future<void> _run(_Work work, Future<void> Function() action) async {
+    setState(() => _work = work);
+    try {
+      await action();
+    } on BackupRejected catch (rejected) {
+      _showMessage(rejected.message);
+    } catch (error) {
+      debugPrint('${work.name} a backup failed: $error');
+      _showMessage(
+        work == _Work.saving
+            ? 'The backup could not be saved.'
+            : 'The backup could not be restored. Nothing was changed.',
+      );
+    } finally {
+      if (mounted) setState(() => _work = null);
+    }
+  }
+
+  void _showMessage(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _save() => _run(_Work.saving, () async {
+    final now = DateTime.now();
+    final copy = File('${_directory.path}/backup_to_save.sqlite');
+    try {
+      await exportDatabaseBackup(ref.read(databaseProvider), copy);
+      final fileName = 'digilog-backup-${_localDay(now)}.sqlite';
+      if (!await widget.saveFile(fileName, await copy.readAsBytes())) return;
+      if (!mounted) return;
+      ref.read(backupTimesProvider.notifier).markSaved(now.toUtc());
+      _showMessage('Backup saved to $fileName.');
+    } finally {
+      if (await copy.exists()) await copy.delete();
+    }
+  });
+
+  Future<void> _restore() => _run(_Work.restoring, () async {
+    final file = await widget.pickFile();
+    if (file == null) return;
+    await _replaceWith(
+      file,
+      title: 'Restore this backup?',
+      source: 'The backup',
+      action: 'Restore',
+      done: 'Backup restored.',
+    );
+  });
+
+  Future<void> _undo() => _run(
+    _Work.undoing,
+    () => _replaceWith(
+      replacedLogbookFile(_directory),
+      title: 'Undo the last restore?',
+      source: 'The logbook from before it',
+      action: 'Undo restore',
+      done: 'Your earlier logbook is back.',
+    ),
+  );
+
+  Future<void> _replaceWith(
+    File file, {
+    required String title,
+    required String source,
+    required String action,
+    required String done,
+  }) async {
+    final staged = await stageBackup(file, _directory);
+    final current = await readLogbookContents(ref.read(databaseProvider));
+    if (!mounted) return;
+    final confirmed = await confirmAction(
+      context,
+      title: title,
+      message:
+          '$source has ${_describe(context, staged.contents)}.\n\n'
+          'It replaces everything in the app now: '
+          '${_describe(context, current)}, and all your aircraft, licences '
+          'and other records. You can undo this until your next restore.',
+      action: action,
+    );
+    if (!confirmed || !mounted) {
+      await staged.file.delete();
+      return;
+    }
+    await ref.read(restoreLogbookProvider)(staged.file, message: done);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final muted = theme.textTheme.bodyMedium?.copyWith(
+      color: context.inkTiers.muted,
+    );
+    final canUndo = replacedLogbookFile(
+      ref.watch(appSupportDirectoryProvider),
+    ).existsSync();
+    VoidCallback? unlessBusy(VoidCallback action) =>
+        _work == null ? action : null;
+
+    return Scaffold(
+      body: SafeArea(
+        child: Column(
+          children: [
+            const PushedScreenBar(title: 'Back up and restore'),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 40),
+                children: [
+                  Text(
+                    'Your logbook is only on this device. A backup is one '
+                    'file with all of it: flights and their history, '
+                    'simulator sessions, aircraft, licences and starting '
+                    'totals. Keep it somewhere else, such as Google Drive '
+                    'or your computer.',
+                    style: muted,
+                  ),
+                  const SectionCaps(
+                    'BACK UP',
+                    padding: EdgeInsets.fromLTRB(4, 26, 4, 8),
+                  ),
+                  Text(
+                    '${lastBackupLabel(context, ref.watch(backupTimesProvider).saved)}. '
+                    'The file is not encrypted, so anyone who has it can '
+                    'read it.',
+                    style: muted,
+                  ),
+                  const SizedBox(height: 14),
+                  NeuButton(
+                    label: 'Save a backup',
+                    style: NeuButtonStyle.accent,
+                    busy: _work == _Work.saving,
+                    onPressed: unlessBusy(_save),
+                  ),
+                  const SectionCaps(
+                    'RESTORE',
+                    padding: EdgeInsets.fromLTRB(4, 30, 4, 8),
+                  ),
+                  Text(
+                    'Replaces everything in the app with a backup. You see '
+                    'what is in the file before anything changes. Theme and '
+                    'date format stay as they are.',
+                    style: muted,
+                  ),
+                  const SizedBox(height: 14),
+                  NeuButton(
+                    label: 'Restore from a backup',
+                    busy: _work == _Work.restoring,
+                    onPressed: unlessBusy(_restore),
+                  ),
+                  if (canUndo) ...[
+                    const SizedBox(height: 14),
+                    NeuButton(
+                      label: 'Undo the last restore',
+                      busy: _work == _Work.undoing,
+                      onPressed: unlessBusy(_undo),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Asks for a backup when there are flights and none was saved for a month.
+/// Closing it is good for another month.
+class BackupReminder extends ConsumerWidget {
+  const BackupReminder({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final flights = ref.watch(allFlightRecordsProvider).value ?? const [];
+    final (:saved, :dismissed) = ref.watch(backupTimesProvider);
+    final now = DateTime.now();
+    if (flights.isEmpty ||
+        !isBackupOverdue(saved, now) ||
+        !isBackupOverdue(dismissed, now)) {
+      return const SizedBox.shrink();
+    }
+    return NeuNotice(
+      headline: saved == null
+          ? 'Your logbook has no backup.'
+          : 'Your last backup is ${now.difference(saved).inDays} days old.',
+      detail: 'Save a copy.',
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      onTap: () => Navigator.of(
+        context,
+      ).push<void>(MaterialPageRoute(builder: (_) => const BackupScreen())),
+      onDismiss: () =>
+          ref.read(backupTimesProvider.notifier).dismissReminder(now.toUtc()),
+    );
+  }
+}

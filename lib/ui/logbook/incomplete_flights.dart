@@ -55,56 +55,20 @@ class IncompleteFlightsNotice extends ConsumerWidget {
         ref.watch(dismissedIncompleteProvider(dismissKey)).containsAll(ids)) {
       return const SizedBox.shrink();
     }
-    final theme = Theme.of(context);
-    final ink = context.semanticColors.currencyWarning;
-
-    return Padding(
-      padding: margin,
-      child: NeuCard(
-        color: context.semanticColors.currencyWarningSurface,
-        radius: 14,
-        depth: NeuDepth.small,
-        padding: EdgeInsets.zero,
-        onTap: () => Navigator.of(context).push<void>(
-          MaterialPageRoute(builder: (_) => const IncompleteFlightsScreen()),
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(14, 8, 4, 8),
-                child: Text.rich(
-                  TextSpan(
-                    children: [
-                      TextSpan(
-                        text: count == 1
-                            ? '1 flight needs information. '
-                            : '$count flights need information. ',
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                      TextSpan(text: consequence),
-                    ],
-                  ),
-                  style: theme.textTheme.bodySmall?.copyWith(color: ink),
-                ),
-              ),
-            ),
-            if (dismissKey == null)
-              Padding(
-                padding: const EdgeInsets.only(right: 10),
-                child: Icon(Icons.chevron_right, size: 20, color: ink),
-              )
-            else
-              IconButton(
-                tooltip: 'Dismiss',
-                icon: Icon(Icons.close, size: 18, color: ink),
-                onPressed: () => ref
-                    .read(dismissedIncompleteProvider(dismissKey).notifier)
-                    .dismiss(ids),
-              ),
-          ],
-        ),
+    return NeuNotice(
+      headline: count == 1
+          ? '1 flight needs information.'
+          : '$count flights need information.',
+      detail: consequence,
+      margin: margin,
+      onTap: () => Navigator.of(context).push<void>(
+        MaterialPageRoute(builder: (_) => const IncompleteFlightsScreen()),
       ),
+      onDismiss: dismissKey == null
+          ? null
+          : () => ref
+                .read(dismissedIncompleteProvider(dismissKey).notifier)
+                .dismiss(ids),
     );
   }
 }
