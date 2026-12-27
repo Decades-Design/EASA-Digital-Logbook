@@ -178,7 +178,7 @@ flight. If the pilot picks it, show that condition as an explicit affirmation, n
 |---|---|---|
 | Instructor name | autocomplete | Persisted; recent instructors pinned |
 | Instructor licence / certificate number | text | Required for EASA countersignature and FAA endorsements |
-| Certificate expiry | date | FAA §61.51(h)(2)(ii) requires expiry or recent-experience end date on endorsements. Not required by EASA — hide when no FAA licence is held |
+| Certificate expiry or recent-experience end date | date | FAA §61.51(h)(2)(ii) requires expiry or recent-experience end date on endorsements. Not required by EASA — hide when no FAA licence is held |
 | Purpose of flight | select | See list below. Drives the mandatory column 12 entries |
 | I was sole manipulator | toggle, default on | FAA PIC hinges on this; the instructor may have flown part of the flight |
 | Manipulation time | duration | Shown only when the toggle is off. Enables a partial FAA PIC claim |
@@ -206,7 +206,7 @@ Mark deferred entries visibly. Uncountersigned SPIC or PICUS time is not defensi
 under AMC1 FCL.050, so the projection must return it as *not creditable, with reason* — never
 silently as zero, and never silently as valid.
 
-Derives, for "receiving instruction": EASA dual = block, EASA PIC = 0. FAA dual received =
+Derives, once signed by the instructor (§61.51(h)(2)), for "receiving instruction": EASA dual = block, EASA PIC = 0. FAA dual received =
 block, FAA PIC = manipulation time if rated. For "in command, observing only": EASA logs SPIC in
 the PIC column pending countersignature; FAA logs PIC.
 
@@ -375,7 +375,7 @@ greyed out — it is a different entry that happens to live in the same logbook.
 
 `AMC1 FCL.050` column 11 makes this explicit: an FSTD session has **its own date column**,
 separate from column 1, and its total sits outside total time of flight (column 6). See
-`docs/amc1-fcl050-layout.md`. Under `§61.51(b)(1)(ii)` the FAA records the *location of the
+`docs/amc1-fcl050-layout.md`. Under `§61.51(b)(1)(iii)` the FAA records the *location of the
 lesson* where a flight would carry departure and arrival.
 
 **Fields that do not appear:** route, aircraft registration, off/on blocks, landings, night
@@ -389,7 +389,7 @@ class or type.
 |---|---|
 | Device qualification level | FFS A–D, FTD 1–2, ATD/BATD/AATD. Determines what the session is creditable toward, and differs between EASA and FAA. CLAUDE.md rule 2: "FSTD qualification level, not just sim: yes" |
 | Device identity / approval number | Which specific device. Unbackfillable — nobody reconstructs this years later |
-| Device operator and location | `§61.51(b)(1)(ii)` records the location of the lesson |
+| Device operator and location | `§61.51(b)(1)(iii)` records the location of the lesson |
 | Represented aircraft type | An FFS represents a specific type; credit follows the type it represents, not the device |
 | Session type | Training, proficiency check, skill test, IPC |
 

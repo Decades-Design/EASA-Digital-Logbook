@@ -39,7 +39,7 @@ abstract class Countersignature with _$Countersignature {
     /// it alongside the signature for PICUS; `§61.51(h)(2)(ii)` for the FAA.
     String? signatoryCredentialNumber,
 
-    /// The signatory's certificate expiry. `§61.51(h)(2)(ii)`; normally null
+    /// The signatory's certificate expiry or recent-experience end date. `§61.51(h)(2)(ii)`; normally null
     /// on an EASA-only entry.
     CalendarDate? signatoryCredentialExpiry,
 

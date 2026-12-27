@@ -64,7 +64,7 @@ class CrewWithInstructor extends StatelessWidget {
               onTap: data.onPickInstructorCertExpiry,
               child: InputDecorator(
                 decoration: const InputDecoration(
-                  labelText: 'Certificate expiry',
+                  labelText: 'Certificate expiry or recency end date',
                 ),
                 child: Text(
                   data.instructorCertExpiry != null

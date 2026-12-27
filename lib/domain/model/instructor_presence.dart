@@ -44,7 +44,9 @@ abstract class InstructorPresence with _$InstructorPresence {
     /// (`AMC1 FCL.050`) and for an FAA endorsement (`§61.51(h)(2)(ii)`).
     String? credentialNumber,
 
-    /// Certificate expiry. `§61.51(h)(2)(ii)` requires it on an FAA training
+    /// Certificate expiry, or the end date of recent experience: certificates
+    /// issued since 1 December 2024 do not expire (`§61.19(d)`).
+    /// `§61.51(h)(2)(ii)` requires it on an FAA training
     /// endorsement; EASA has no equivalent, so it is routinely null on an
     /// EASA-only flight.
     CalendarDate? credentialExpiry,

@@ -355,7 +355,7 @@ class _Header extends StatelessWidget {
   final String? selectedJurisdictionId;
   final ValueChanged<String?> onJurisdictionChanged;
 
-  /// §61.57(a)(2) is stricter for a tailwheel aeroplane, and a missing key
+  /// §61.57(a)(1)(ii) is stricter for a tailwheel aeroplane, and a missing key
   /// means "never set up", not "nothing required" (see
   /// `Aircraft.requiredQualifications`) — so the assumption is stated.
   bool _tailwheelUnknown(Aircraft aircraft) =>

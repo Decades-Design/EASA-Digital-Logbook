@@ -56,7 +56,7 @@ class rather than about a particular aeroplane (a class-rating revalidation).
 ## The requirement tree
 
 A `requirement` is one of five `kind`s. `flight_event_count`, `flight_event_hours` and
-`held_record_currently_valid` are leaves; `all_of` and `any_of` compose other requirements
+`held_record_currently_valid` are leaves; `met_within_months` wraps one requirement; `all_of` and `any_of` compose other requirements
 (including each other) to arbitrary depth.
 
 ### `flight_event_count` / `flight_event_hours`
@@ -78,7 +78,8 @@ Events, exactly the ones a rule implemented so far needs — adding a new one is
 not something a rule author invents inline:
 
 `landings`, `takeoffs`, `approaches`, `holding_procedures`, `tracking_performed`,
-`faa_flight_review`, `faa_instrument_proficiency_check`, `easa_class_rating_proficiency_check`.
+`faa_flight_review`, `faa_instrument_proficiency_check`, `faa_practical_test_passed`,
+`faa_proficiency_program_phase`, `easa_class_rating_proficiency_check`.
 
 The last three are "alternative means of compliance" — a flight tagged as *being* a flight
 review, an IPC, or a class-rating proficiency check (`Flight.alternativeComplianceEvents`),
@@ -99,6 +100,18 @@ layer projects into a `HeldRecord.kind` (see `lib/domain/pilot_record/held_quali
 and `medical_certificate_validity.dart` for the projections currently in use). There is no
 compile-time check that the string is spelled right; a typo here silently never matches anything,
 which is why every rule needs a test asserting it against a held record of the right kind.
+
+### `met_within_months`
+
+```yaml
+kind: met_within_months
+months: 6
+requirement: { ... }
+```
+
+Holds while the inner `requirement` is met and for `months` calendar months after it last was —
+`§61.57(d)(1)`'s grace period. Not the same as a longer window over the same events, which would
+accept events too spread out ever to have met the requirement.
 
 ### `all_of` / `any_of`
 
@@ -138,7 +151,7 @@ window:
   anchor_held_record_kind: eu.easa.sep_class_rating   # required when anchor is held_record_expiry
 ```
 
-`calendar_months` runs to the end of a specific month regardless of which day of the month the
+`calendar_months` starts on the first of its earliest month when it ends today, and runs to the end of a specific month regardless of which day of the month the
 anchor fell on — 24 calendar months, not 730 days. Use it for anything the regulation states in
 months (flight reviews, medical validity, rating revalidation); use `rolling_days` for anything
 the regulation states as a day count (the 90-day passenger-carrying rules).
@@ -157,11 +170,15 @@ entirely for "every flight of the right event type, unnarrowed."
 
 | `kind` | Field | Values | What it does |
 |---|---|---|---|
-| `aircraft_match` | `level` | `same_type`, `same_class`, `same_type_or_class`, `class_or_type_if_required` | Gates the flight against the aircraft the recency question is being asked about. `class_or_type_if_required` is `§61.57(a)`'s own wording — same class ordinarily, same *type* when the reference aircraft is itself type-rated. |
+| `aircraft_match` | `level` | `same_type`, `same_class`, `same_type_or_class`, `same_category`, `class_or_type_if_required` | Gates the flight against the aircraft the recency question is being asked about. `class_or_type_if_required` is `§61.57(a)`'s own wording — same class ordinarily, same *type* when the reference aircraft is itself type-rated. |
 | `day_night` | `value` | `day`, `night` | Narrows a landings/takeoffs count to one half of `CircuitCounts`. |
 | `landing_type` | `value` | `full_stop`, `touch_and_go` | As above, the other axis of `CircuitCounts`. |
 | `capacity` | `value` | `command_authority` | Gates on a fact from `PilotCapacity` — currently only whether the pilot held command authority. |
 | `instructor_aboard` | — | — | Gates on `PilotCapacity.instructor` being present, in any capacity. No value field: it is a pure presence check. |
+| `examiner_aboard` | — | — | As `instructor_aboard`, but only an examiner. `§61.56(d)(1)`. |
+| `aircraft_qualification` | `value` | An `AircraftQualification` name, e.g. `faaTailwheel` | Gates on the *flown* aircraft requiring it. `§61.57(a)(1)(ii)`. |
+| `faa_night_currency_window` | — | — | Counts take-offs, and landings to a full stop, from 1 hour after sunset to 1 hour before sunrise. `§61.57(b)(1)`. Not `day_night: night`, which is civil twilight. |
+| `instrument_conditions` | — | — | Counts approaches recorded as flown on instruments, and holding or tracking from a flight with instrument time. `§61.57(c)(1)`. |
 
 A rule needing a new condition kind or a new `aircraft_match`/`capacity` value is a schema
 change (`lib/domain/currency/flight_condition.dart`, the YAML parser, and the JSON Schema, in

@@ -97,7 +97,7 @@ attributes.
 | **High performance** | Engine of more than 200 horsepower | §61.31(f) |
 | **Pressurized / high altitude** | Service ceiling or maximum operating altitude, whichever is lower, above 25,000 ft MSL | §61.31(g) |
 | **Tailwheel** | Tailwheel-equipped aeroplane | §61.31(i) |
-| **Night vision goggles** | NVG operations | §61.31, ⚠️ confirm sub-paragraph |
+| **Night vision goggles** | NVG operations | §61.31(k) |
 | **Towing (glider or banner)** | Towing operations | §61.69 |
 
 Three points that catch people out:
@@ -267,7 +267,7 @@ entry form's information popups draw on.
 | Tailwheel | bool | FAA tailwheel; EASA TW |
 | EFIS fitted | bool | EASA EFIS |
 | Single lever power control | bool | EASA SLPC |
-| MTOW | int (lb and kg) | FAA type rating (>12,500 lb); EASA complex thresholds |
+| MTOW | int (lb and kg) | FAA type rating (large aircraft; turbojets and powered-lift need one at any weight, §61.31(a)); EASA complex thresholds |
 | Multi-pilot by type certificate | bool | EASA type rating; FAA SIC logging |
 | Cruise speed | int (kt) | ⚠️ UK NPPL SSEA differences only |
 
@@ -304,7 +304,7 @@ aircraft. A naive check would flag it as an offence.
 4. The current NPPL SSEA differences training list, direct from CAA guidance.
 5. Whether the app should model UK national licences (NPPL, SSEA, SLMG) at all, or restrict to
    Part-FCL and Part 61.
-6. Sub-paragraph reference for the FAA NVG endorsement.
+6. ~~Sub-paragraph reference for the FAA NVG endorsement.~~ §61.31(k), confirmed against eCFR.
 
 ---
 
