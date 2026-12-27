@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/model/calendar_date.dart';
 import '../../domain/pilot_record/held_rating.dart';
+import '../../domain/pilot_record/holder_address.dart';
 import '../../domain/pilot_record/licence.dart';
 import '../../domain/pilot_record/medical_certificate.dart';
 import '../../domain/pilot_record/pilot_profile.dart';
@@ -121,6 +122,11 @@ class PilotRecordScreen extends ConsumerWidget {
                               dateOfBirthKnown: profileAsync.value != null,
                             ),
                           AddAnotherLicence(licences: licences),
+                          const SectionCaps(
+                            'ADDRESSES',
+                            padding: EdgeInsets.fromLTRB(4, 26, 4, 12),
+                          ),
+                          const HolderAddressList(),
                         ],
                       ),
                     ),
@@ -375,6 +381,148 @@ class _LicenceCard extends ConsumerWidget {
         .read(medicalCertificateRepositoryProvider)
         .upsert(medical, id: current?.id);
     _refreshMedicals(ref);
+  }
+}
+
+/// Where the pilot has lived, for the address page of the printed logbook.
+/// Also shown on the export screen, which is where an empty one is noticed.
+class HolderAddressList extends ConsumerWidget {
+  const HolderAddressList({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final rows = ref.watch(holderAddressRowsProvider).value ?? const [];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
+          child: Text(
+            rows.isEmpty
+                ? 'Optional. Printed on page 2 of the logbook, which is left '
+                      'blank to fill in by hand if you add none.'
+                : 'Printed on page 2 of the logbook, oldest first.',
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(color: context.inkTiers.muted),
+          ),
+        ),
+        for (final row in rows)
+          _RecordTile(
+            title: row.record.lines.join(', '),
+            subtitle: _dates(context.dateFormat, row.record),
+            onEdit: () => _edit(context, ref, row),
+            onRemove: () async {
+              await ref.read(holderAddressRepositoryProvider).delete(row.id);
+              ref.invalidate(holderAddressRowsProvider);
+            },
+          ),
+        NeuButton(
+          label: '+ Add an address',
+          onPressed: () => _edit(context, ref, null),
+        ),
+      ],
+    );
+  }
+
+  static String _dates(AppDateFormat format, HolderAddress address) =>
+      switch ((address.from, address.to)) {
+        (null, null) => 'No dates entered',
+        (final from?, null) => 'From ${format.format(from)}',
+        (null, final to?) => 'Until ${format.format(to)}',
+        (final from?, final to?) =>
+          '${format.format(from)} to ${format.format(to)}',
+      };
+
+  Future<void> _edit(
+    BuildContext context,
+    WidgetRef ref,
+    ({String id, HolderAddress record})? current,
+  ) async {
+    final address = await showDialog<HolderAddress>(
+      context: context,
+      builder: (_) => _AddressDialog(current: current?.record),
+    );
+    if (address == null) return;
+    await ref
+        .read(holderAddressRepositoryProvider)
+        .upsert(address, id: current?.id);
+    ref.invalidate(holderAddressRowsProvider);
+  }
+}
+
+class _AddressDialog extends StatefulWidget {
+  const _AddressDialog({this.current});
+
+  /// The address being edited, or null to add one.
+  final HolderAddress? current;
+
+  @override
+  State<_AddressDialog> createState() => _AddressDialogState();
+}
+
+class _AddressDialogState extends State<_AddressDialog> {
+  late final _address = TextEditingController(text: widget.current?.address);
+  late CalendarDate? _from = widget.current?.from;
+  late CalendarDate? _to = widget.current?.to;
+  bool _fromUnfinished = false;
+  bool _toUnfinished = false;
+
+  @override
+  void dispose() {
+    _address.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const unfinished = 'Finish this date, or clear it';
+    final (from, to) = (_from, _to);
+    final backwards = from != null && to != null && to < from;
+    final valid =
+        _address.text.trim().isNotEmpty &&
+        !_fromUnfinished &&
+        !_toUnfinished &&
+        !backwards &&
+        (from == null || _happened(from)) &&
+        (to == null || _happened(to));
+    return _RecordDialog(
+      title: widget.current == null ? 'Add an address' : 'Edit address',
+      confirmLabel: widget.current == null ? 'Add' : 'Save',
+      result: valid
+          ? HolderAddress(address: _address.text.trim(), from: from, to: to)
+          : null,
+      children: [
+        NeuTextField(
+          label: 'Address, up to ${HolderAddress.maxLines} lines',
+          controller: _address,
+          maxLines: HolderAddress.maxLines,
+          keyboardType: TextInputType.multiline,
+          textCapitalization: TextCapitalization.words,
+          onChanged: (_) => setState(() {}),
+        ),
+        DateField(
+          label: 'Lived here from (optional)',
+          latest: localToday(),
+          value: from,
+          error: _fromUnfinished ? unfinished : null,
+          onUnfinished: (value) => setState(() => _fromUnfinished = value),
+          onChanged: (date) => setState(() => _from = date),
+        ),
+        DateField(
+          label: 'Until (blank if you still do)',
+          latest: localToday(),
+          value: to,
+          error: _toUnfinished
+              ? unfinished
+              : backwards
+              ? 'Must be after the date you moved in'
+              : null,
+          onUnfinished: (value) => setState(() => _toUnfinished = value),
+          onChanged: (date) => setState(() => _to = date),
+        ),
+      ],
+    );
   }
 }
 
@@ -826,7 +974,8 @@ class _RecordDialog extends StatelessWidget {
   );
 }
 
-/// A rating or medical inside a licence's card. Tapping it edits it.
+/// A rating or medical inside a licence's card, or an address. Tapping it edits
+/// it.
 class _RecordTile extends StatelessWidget {
   const _RecordTile({
     required this.title,

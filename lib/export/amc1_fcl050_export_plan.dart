@@ -34,6 +34,25 @@ class Amc1Fcl050ExportPlan {
   int get draftCount => draftFlightIds.length;
 }
 
+/// The first and last days with a flight on them, committed or draft: what "all
+/// dates" exports. Null when there is nothing to export.
+Future<({CalendarDate from, CalendarDate to})?> flightDateSpan({
+  required FlightReadRepository flightReadRepository,
+  required Projection projection,
+}) async {
+  final committed = await flightReadRepository
+      .watchFlights(projection: projection)
+      .first;
+  final drafts = await flightReadRepository.watchDrafts().first;
+  final days = [
+    for (final projected in committed)
+      CalendarDate.fromUtcInstant(projected.record.flight.offBlocks),
+    for (final draft in drafts)
+      CalendarDate.fromUtcInstant(draft.flight.offBlocks),
+  ]..sort();
+  return days.isEmpty ? null : (from: days.first, to: days.last);
+}
+
 /// Builds the plan for exporting [from]..[to] under [easaProjection].
 /// Fetches every committed flight with no date filter (`FlightReadRepository`
 /// has no one-shot "before a date" query — see its own dartdoc on

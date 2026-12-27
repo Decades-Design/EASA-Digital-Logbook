@@ -28,6 +28,7 @@ part 'database.g.dart';
     FlightRevisionsTable,
     PilotProfileTable,
     LicencesTable,
+    HolderAddressesTable,
     MedicalCertificatesTable,
     HeldAircraftQualificationsTable,
     HeldRatingsTable,
@@ -41,7 +42,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 
   @override
-  int get schemaVersion => 14;
+  int get schemaVersion => 15;
 
   // SQLite does not enforce foreign keys — including this schema's
   // `onDelete: KeyAction.cascade` on the flight/aircraft child tables —
@@ -226,6 +227,11 @@ class AppDatabase extends _$AppDatabase {
             UNION SELECT jurisdiction_id FROM medical_certificates
           ) AS held
         ''');
+      }
+      // Adds holder_addresses, for the address page of the printed logbook.
+      // Empty until the pilot chooses to fill it in.
+      if (from < 15) {
+        await m.createTable(holderAddressesTable);
       }
     },
     beforeOpen: (details) async {

@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart' show Value;
 
 import '../../domain/model/calendar_date.dart';
+import '../../domain/pilot_record/holder_address.dart' as domain;
 import '../../domain/pilot_record/licence.dart' as domain;
 import '../../domain/pilot_record/medical_certificate.dart' as domain;
 import '../../domain/pilot_record/pilot_profile.dart' as domain;
@@ -69,5 +70,27 @@ domain.MedicalCertificate medicalCertificateFromRow(MedicalCertificateRow row) {
         ? null
         : CalendarDate.parse(row.previousExpiryDate!),
     singlePilotCommercialPassengers: row.singlePilotCommercialPassengers,
+  );
+}
+
+HolderAddressRow holderAddressToRow(
+  domain.HolderAddress address, {
+  required String id,
+}) {
+  return HolderAddressRow(
+    id: id,
+    address: address.address,
+    fromDate: address.from?.toString(),
+    toDate: address.to?.toString(),
+  );
+}
+
+domain.HolderAddress holderAddressFromRow(HolderAddressRow row) {
+  CalendarDate? date(String? text) =>
+      text == null ? null : CalendarDate.parse(text);
+  return domain.HolderAddress(
+    address: row.address,
+    from: date(row.fromDate),
+    to: date(row.toDate),
   );
 }

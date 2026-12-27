@@ -70,3 +70,19 @@ class MedicalCertificatesTable extends Table {
   @override
   Set<Column> get primaryKey => {id};
 }
+
+/// Mirrors `HolderAddress` — a current, editable reference record like
+/// `aircraft`.
+@DataClassName('HolderAddressRow')
+class HolderAddressesTable extends Table {
+  @override
+  String get tableName => 'holder_addresses';
+
+  TextColumn get id => text()();
+  TextColumn get address => text()();
+  TextColumn get fromDate => text().nullable()();
+  TextColumn get toDate => text().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}

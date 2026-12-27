@@ -1,6 +1,9 @@
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:easa_digital_log/domain/model/calendar_date.dart';
 import 'package:easa_digital_log/domain/model/flight_duration.dart';
+import 'package:easa_digital_log/domain/pilot_record/holder_address.dart';
 import 'package:easa_digital_log/export/amc1_fcl050_layout.dart';
 import 'package:easa_digital_log/export/amc1_fcl050_row.dart';
 import 'package:easa_digital_log/export/amc1_fcl050_totals.dart';
@@ -67,19 +70,23 @@ void main() {
     expect(source, contains('AMC1 FCL.050'));
   });
 
-  Amc1Fcl050Row sampleRow({String remarks = 'Local flight.'}) => Amc1Fcl050Row(
+  Amc1Fcl050Row sampleRow({
+    String remarks = 'Local flight.',
+    String aircraft = 'Cessna 152',
+    String namesPic = 'SELF',
+  }) => Amc1Fcl050Row(
     date: '01/06/26',
     departurePlace: 'EGKA',
     departureTime: '09:00',
     arrivalPlace: 'EGKA',
     arrivalTime: '10:30',
-    aircraftMakeModelVariant: 'Cessna 152',
+    aircraftMakeModelVariant: aircraft,
     aircraftRegistration: 'G-ABCD',
     singlePilotSingleEngine: const FlightDuration(90),
     singlePilotMultiEngine: FlightDuration.zero,
     multiPilotTime: FlightDuration.zero,
     totalTimeOfFlight: const FlightDuration(90),
-    namesPic: 'SELF',
+    namesPic: namesPic,
     landingsDay: 1,
     landingsNight: 0,
     operationalNight: FlightDuration.zero,
@@ -445,4 +452,96 @@ void main() {
     expect(spreads.single.rows, hasLength(1));
     expect(spreads.single.rows.single.remarks, longRemark);
   });
+
+  // A table too tall for its page is dropped by `package:pdf` without an
+  // error, along with the totals and page number after it. The page number is
+  // the last thing drawn, so finding it means nothing was.
+  group('no page loses its rows', () {
+    void expectEveryPageNumber(List<int> bytes, int pages) {
+      final text = _pageText(bytes);
+      for (var page = 1; page <= pages; page++) {
+        expect(text, contains('Page $page of $pages'));
+      }
+    }
+
+    test('to an aircraft name that wraps', () async {
+      final document = await buildAmc1Fcl050Logbook(
+        holderName: 'Jane Pilot',
+        holderLicenceNumber: 'UK.FCL.123456',
+        rows: List.generate(
+          60,
+          (i) => sampleRow(
+            aircraft: i.isEven ? 'Diamond Aircraft DA 40 NG' : 'Cessna 152',
+            namesPic: i % 7 == 0
+                ? 'Maximiliana Featherstonehaugh ' * 3
+                : 'SELF',
+          ),
+        ),
+      );
+      final pages = document.document.pdfPageList.pages.length;
+      expect(pages, greaterThan(6));
+      expectEveryPageNumber(await document.save(), pages);
+    });
+
+    test('to a remark longer than a whole page', () async {
+      final document = await buildAmc1Fcl050Logbook(
+        holderName: 'Jane Pilot',
+        holderLicenceNumber: 'UK.FCL.123456',
+        rows: [sampleRow(remarks: 'word ' * 600)],
+      );
+      expectEveryPageNumber(await document.save(), 4);
+    });
+  });
+
+  test('a seventh address continues on another page', () async {
+    Future<int> pages(int addresses) async {
+      final document = await buildAmc1Fcl050Logbook(
+        holderName: 'Jane Pilot',
+        holderLicenceNumber: 'UK.FCL.123456',
+        rows: const [],
+        addresses: List.filled(
+          addresses,
+          const HolderAddress(address: 'Łódź\nPoland'),
+        ),
+      );
+      return document.document.pdfPageList.pages.length;
+    }
+
+    expect(await pages(0), 4);
+    expect(await pages(6), 4);
+    expect(await pages(7), 5);
+  });
+
+  test('an address prints whichever of its dates are known', () {
+    const from = CalendarDate(2015, 3, 1);
+    const to = CalendarDate(2019, 6, 30);
+    String? dates({CalendarDate? from, CalendarDate? to}) =>
+        amc1Fcl050AddressDates(HolderAddress(address: 'X', from: from, to: to));
+    expect(dates(), isNull);
+    expect(dates(from: from), 'From 01/03/2015');
+    expect(dates(to: to), 'Until 30/06/2019');
+    expect(dates(from: from, to: to), '01/03/2015 to 30/06/2019');
+  });
+}
+
+/// The words drawn in PDF core fonts, such as the page numbers, space-joined.
+/// Words in the embedded fonts are glyph numbers and don't come out.
+String _pageText(List<int> bytes) {
+  final raw = latin1.decode(bytes);
+  final words = <String>[];
+  for (final match in RegExp(
+    r'stream\r?\n(.*?)\r?\nendstream',
+    dotAll: true,
+  ).allMatches(raw)) {
+    final String content;
+    try {
+      content = latin1.decode(zlib.decode(latin1.encode(match[1]!)));
+    } on FormatException {
+      continue; // Not a compressed stream.
+    }
+    words.addAll(
+      RegExp(r'\[\((.*?)\)\]\s*TJ').allMatches(content).map((m) => m[1]!),
+    );
+  }
+  return words.join(' ');
 }

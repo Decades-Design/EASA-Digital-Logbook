@@ -53,3 +53,8 @@ final heldRatingRowsProvider = FutureProvider(
 final medicalCertificateRowsProvider = FutureProvider(
   (ref) => ref.watch(medicalCertificateRepositoryProvider).findAllWithIds(),
 );
+
+/// Where the pilot has lived, oldest first, with row ids for editing.
+final holderAddressRowsProvider = FutureProvider(
+  (ref) => ref.watch(holderAddressRepositoryProvider).findAllWithIds(),
+);

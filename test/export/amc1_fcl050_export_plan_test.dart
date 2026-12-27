@@ -155,4 +155,30 @@ void main() {
       '14:00',
     ]);
   });
+
+  test('all dates runs from the first flight to the last, drafts included, and '
+      'is nothing in an empty logbook', () async {
+    Future<Object?> span() => flightDateSpan(
+      flightReadRepository: flightReads,
+      projection: easaProjection,
+    );
+    expect(await span(), isNull);
+
+    final committedId = await flights.createDraft(
+      _flightOn(DateTime.utc(2026, 1, 10, 9)),
+      aircraftId: aircraftId,
+    );
+    await flights.commit(committedId);
+    for (final day in [
+      DateTime.utc(2026, 3, 1, 9),
+      DateTime.utc(2021, 11, 4),
+    ]) {
+      await flights.createDraft(_flightOn(day), aircraftId: aircraftId);
+    }
+
+    expect(await span(), (
+      from: const CalendarDate(2021, 11, 4),
+      to: const CalendarDate(2026, 3, 1),
+    ));
+  });
 }

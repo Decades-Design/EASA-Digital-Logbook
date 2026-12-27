@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:easa_digital_log/domain/pilot_record/licence.dart';
+import 'package:easa_digital_log/data/repositories/holder_address_repository.dart';
 import 'package:easa_digital_log/data/repositories/licence_repository.dart';
 
 import 'package:drift/native.dart';
@@ -730,10 +731,11 @@ void main() {
   });
 
   group('v13 to v14 turns what was entered into licences', () {
-    /// v13 is today's schema without the licences table.
+    /// v13 is today's schema without the licences and addresses tables.
     Future<AppDatabase> migrate(List<String> inserts) async {
       final current = AppDatabase(NativeDatabase(dbFile));
       await current.customStatement('DROP TABLE licences');
+      await current.customStatement('DROP TABLE holder_addresses');
       for (final sql in inserts) {
         await current.customStatement(sql);
       }
@@ -801,8 +803,9 @@ void main() {
       ]);
     });
 
-    test('an empty logbook gets no licence', () async {
+    test('an empty logbook gets no licence, and no address', () async {
       final db = await migrate([]);
+      expect(await HolderAddressRepository(db).findAllWithIds(), isEmpty);
       expect(await LicenceRepository(db).findAll(), isEmpty);
     });
   });

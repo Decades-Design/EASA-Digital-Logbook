@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/model/calendar_date.dart';
+import '../../domain/pilot_record/holder_address.dart';
 import '../../domain/pilot_record/licence.dart';
 import '../../domain/pilot_record/pilot_profile.dart';
 import '../../domain/repository/export_record_repository.dart';
@@ -15,16 +16,18 @@ import '../providers/easa_export_providers.dart';
 import '../providers/pilot_profile_providers.dart';
 import '../providers/repository_providers.dart';
 import '../theme/app_colors.dart';
+import '../settings/pilot_record_screen.dart';
+import '../widgets/date_field.dart';
 import '../widgets/date_format.dart';
 import '../widgets/licence_number_field.dart';
 import '../entry/widgets/entry_section_label.dart';
 import '../widgets/neu.dart';
 import '../widgets/neu_field.dart';
 
-const _amc1Fcl050ExportFormatLabel = 'AMC1 FCL.050';
+typedef _DateRange = ({CalendarDate from, CalendarDate to});
 
-/// #83: exports and seals the AMC1 FCL.050 PDF logbook. A date range (same
-/// pattern as `ExportScreen`'s ForeFlight CSV flow), an inline
+/// #83: exports and seals the AMC1 FCL.050 PDF logbook. All dates or a chosen
+/// range, the addresses to print, an inline
 /// holder-identity editor (nothing else in the app can set this yet — see
 /// the #83 design spec's "Section 1"), and two actions: Preview (no state
 /// change, watermarked) and Export & Seal (commits every still-draft
@@ -39,9 +42,9 @@ class Amc1Fcl050ExportScreen extends ConsumerStatefulWidget {
 
 class _Amc1Fcl050ExportScreenState
     extends ConsumerState<Amc1Fcl050ExportScreen> {
+  bool _allDates = true;
   CalendarDate? _from;
   CalendarDate? _to;
-  Future<List<ExportRecord>>? _overlapCheck;
   bool _busy = false;
   final _holderNameController = TextEditingController();
   final _licenceNumberController = TextEditingController();
@@ -90,41 +93,29 @@ class _Amc1Fcl050ExportScreenState
     }
   }
 
-  Future<void> _pickDate({required bool isFrom}) async {
-    final initial = (isFrom ? _from : _to) ?? _todayAsCalendarDate();
-    final picked = await showAppDatePicker(
-      context: context,
-      initialDate: DateTime(initial.year, initial.month, initial.day),
-      firstDate: DateTime(1900),
-      lastDate: DateTime(2100),
-    );
-    if (picked == null) return;
-    setState(() {
-      final date = CalendarDate(picked.year, picked.month, picked.day);
-      if (isFrom) {
-        _from = date;
-      } else {
-        _to = date;
-      }
-      _overlapCheck = null;
-      final from = _from;
-      final to = _to;
-      if (from != null && to != null && from <= to) {
-        _overlapCheck = ref
-            .read(exportRecordRepositoryProvider)
-            .findOverlapping(
-              format: _amc1Fcl050ExportFormatLabel,
-              from: from,
-              to: to,
-            );
-      }
-    });
+  /// What the buttons export, or null while there is nothing valid to.
+  _DateRange? get _range {
+    if (_allDates) return ref.read(flightDateSpanProvider).value;
+    final (from, to) = (_from, _to);
+    return from != null && to != null && from <= to
+        ? (from: from, to: to)
+        : null;
   }
 
-  CalendarDate _todayAsCalendarDate() {
-    final now = DateTime.now();
-    return CalendarDate(now.year, now.month, now.day);
-  }
+  /// Starts a chosen range from the whole logbook, so that narrowing it means
+  /// changing one date rather than typing both.
+  void _chooseAllDates(bool allDates) => setState(() {
+    _allDates = allDates;
+    final span = ref.read(flightDateSpanProvider).value;
+    if (allDates || _from != null || _to != null) return;
+    _from = span?.from;
+    _to = span?.to;
+  });
+
+  Future<List<HolderAddress>> _addresses() async => [
+    for (final row in await ref.read(holderAddressRowsProvider.future))
+      row.record,
+  ];
 
   Future<Amc1Fcl050ExportPlan> _buildPlan(
     CalendarDate from,
@@ -140,9 +131,9 @@ class _Amc1Fcl050ExportScreenState
   }
 
   Future<void> _preview() async {
-    final from = _from;
-    final to = _to;
-    if (from == null || to == null) return;
+    final range = _range;
+    if (range == null) return;
+    final (:from, :to) = range;
 
     setState(() => _busy = true);
     try {
@@ -152,6 +143,7 @@ class _Amc1Fcl050ExportScreenState
         holderLicenceNumber: _licenceNumberController.text.trim(),
         rows: plan.contentRows,
         openingBalance: plan.openingBalance,
+        addresses: await _addresses(),
         isDraftPreview: true,
       );
       final bytes = await document.save();
@@ -173,9 +165,9 @@ class _Amc1Fcl050ExportScreenState
   }
 
   Future<void> _exportAndSeal() async {
-    final from = _from;
-    final to = _to;
-    if (from == null || to == null) return;
+    final range = _range;
+    if (range == null) return;
+    final (:from, :to) = range;
 
     setState(() => _busy = true);
     try {
@@ -213,6 +205,7 @@ class _Amc1Fcl050ExportScreenState
         holderLicenceNumber: _licenceNumberController.text.trim(),
         rows: plan.contentRows,
         openingBalance: plan.openingBalance,
+        addresses: await _addresses(),
       );
       final bytes = await document.save();
       final fileName = 'amc1_fcl050_${from}_to_$to.pdf';
@@ -221,7 +214,7 @@ class _Amc1Fcl050ExportScreenState
         fileName: fileName,
         bytes: Uint8List.fromList(bytes),
         mimeType: 'application/pdf',
-        dialogTitle: 'Save $_amc1Fcl050ExportFormatLabel export',
+        dialogTitle: 'Save $amc1Fcl050ExportFormatLabel export',
         type: FileType.custom,
         allowedExtensions: ['pdf'],
       );
@@ -235,11 +228,12 @@ class _Amc1Fcl050ExportScreenState
       await ref
           .read(exportSealingCoordinatorProvider)
           .recordExportAndSeal(
-            format: _amc1Fcl050ExportFormatLabel,
+            format: amc1Fcl050ExportFormatLabel,
             from: from,
             to: to,
             draftFlightIds: plan.draftFlightIds,
           );
+      ref.invalidate(overlappingExportsProvider);
 
       _showMessage(
         '${plan.contentRows.length} flight(s) exported to $fileName; '
@@ -275,7 +269,12 @@ class _Amc1Fcl050ExportScreenState
     final ink = context.inkTiers;
     final from = _from;
     final to = _to;
-    final rangeValid = from != null && to != null && from <= to;
+    final span = ref.watch(flightDateSpanProvider);
+    final range = _range;
+    final rangeValid = range != null;
+    final overlapping = range == null
+        ? const <ExportRecord>[]
+        : ref.watch(overlappingExportsProvider(range)).value ?? const [];
     if ((ref.watch(pilotProfileProvider), ref.watch(licencesProvider)) case (
       AsyncData(value: final profile),
       AsyncData(value: final licences),
@@ -288,7 +287,7 @@ class _Amc1Fcl050ExportScreenState
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            PushedScreenBar(title: 'Export to $_amc1Fcl050ExportFormatLabel'),
+            PushedScreenBar(title: 'Export to $amc1Fcl050ExportFormatLabel'),
             Expanded(
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(20, 0, 20, 96),
@@ -308,27 +307,44 @@ class _Amc1Fcl050ExportScreenState
                     label: "Holder's EASA licence number",
                   ),
                   const SizedBox(height: 16),
-                  Text(
-                    'Choose a date range to export.',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: ink.muted,
-                    ),
+                  NeuSegmented<bool>(
+                    expand: true,
+                    value: _allDates,
+                    options: const {true: 'All dates', false: 'Choose dates'},
+                    onChanged: _chooseAllDates,
                   ),
-                  const SizedBox(height: 16),
-                  EntryGrid(
-                    children: [
-                      for (final isFrom in const [true, false])
-                        NeuField(
-                          label: isFrom ? 'From' : 'To',
-                          onTap: () => _pickDate(isFrom: isFrom),
-                          child: Text(switch (isFrom ? from : to) {
-                            null => 'Not set',
-                            final date => context.dateFormat.format(date),
-                          }),
+                  const SizedBox(height: 12),
+                  if (_allDates)
+                    Text(
+                      switch (span) {
+                        AsyncData(value: final span?) =>
+                          'Every flight, from '
+                              '${context.dateFormat.format(span.from)} to '
+                              '${context.dateFormat.format(span.to)}.',
+                        AsyncData() => 'There are no flights to export yet.',
+                        AsyncError() => 'Your flights could not be loaded.',
+                        _ => 'Finding your first and last flights…',
+                      },
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: ink.muted,
+                      ),
+                    )
+                  else
+                    EntryGrid(
+                      children: [
+                        DateField(
+                          label: 'From',
+                          value: from,
+                          onChanged: (date) => setState(() => _from = date),
                         ),
-                    ],
-                  ),
-                  if (from != null && to != null && from > to)
+                        DateField(
+                          label: 'To',
+                          value: to,
+                          onChanged: (date) => setState(() => _to = date),
+                        ),
+                      ],
+                    ),
+                  if (!_allDates && from != null && to != null && from > to)
                     Padding(
                       padding: const EdgeInsets.only(top: 8),
                       child: Text(
@@ -338,21 +354,19 @@ class _Amc1Fcl050ExportScreenState
                         ),
                       ),
                     ),
-                  if (_overlapCheck != null)
-                    FutureBuilder<List<ExportRecord>>(
-                      future: _overlapCheck,
-                      builder: (context, snapshot) {
-                        final overlapping = snapshot.data ?? const [];
-                        if (overlapping.isEmpty) return const SizedBox.shrink();
-                        return Padding(
-                          padding: const EdgeInsets.only(top: 16),
-                          child: NeuNote(
-                            'This range overlaps ${overlapping.length} '
-                            'previous export(s).',
-                          ),
-                        );
-                      },
+                  if (overlapping.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 16),
+                      child: NeuNote(
+                        'This range overlaps ${overlapping.length} '
+                        'previous export(s).',
+                      ),
                     ),
+                  const SectionCaps(
+                    'ADDRESSES',
+                    padding: EdgeInsets.fromLTRB(4, 26, 4, 8),
+                  ),
+                  const HolderAddressList(),
                 ],
               ),
             ),
