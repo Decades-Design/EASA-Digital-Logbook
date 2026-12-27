@@ -1,0 +1,59 @@
+# FCL.060(b)(2): to carry passengers at night as PIC, at least 1 take-off,
+# approach and landing at night in the preceding 90 days, or an IR.
+#
+# (b)(1) applies as well, so its requirements are repeated here: there is no
+# cross-rule reference mechanism.
+#
+# "Holds an IR" means the IR designator exactly. A basic instrument rating
+# (BIR) is a separate rating (FCL.835) and (b)(2)(ii) does not name it.
+#
+# Shown only with a night rating on file (FCL.810): without one there is no
+# night flying to be recent for. An IR does not stand in for it, since using
+# one at night needs the FCL.810 privileges too (FCL.610(a)(1)(i)).
+#
+# The id says b3 because ids never change; the paragraph is (b)(2).
+id: eu.easa.fcl060.b3_night_passenger_recency
+jurisdiction: eu.easa.part-fcl
+citation: "FCL.060(b)(2)"
+title: "Night passenger recency"
+effective_from: 2026-02-18
+applies_to:
+  any_held_record:
+    - rating.eu.easa.part-fcl.classRating
+    - rating.eu.easa.part-fcl.typeRating
+  also_held_record: rating.eu.easa.part-fcl.nightRating
+requirement:
+  kind: all_of
+  of:
+    - kind: aircraft_rating_currently_valid
+      held_record_prefix: rating.eu.easa.part-fcl
+    - kind: flight_event_count
+      event: takeoffs
+      count: 3
+      window: &window { kind: rolling_days, days: 90 }
+      conditions:
+        - &same_type_or_class { kind: aircraft_match, level: same_type_or_class }
+    - kind: flight_event_count
+      event: landings
+      count: 3
+      window: *window
+      conditions:
+        - *same_type_or_class
+    - kind: any_of
+      of:
+        - kind: all_of
+          of:
+            - kind: flight_event_count
+              event: takeoffs
+              count: 1
+              window: *window
+              conditions: &at_night
+                - *same_type_or_class
+                - { kind: day_night, value: night }
+            - kind: flight_event_count
+              event: landings
+              count: 1
+              window: *window
+              conditions: *at_night
+        - kind: held_record_currently_valid
+          held_record_kind: rating.eu.easa.part-fcl.instrumentRating.IR

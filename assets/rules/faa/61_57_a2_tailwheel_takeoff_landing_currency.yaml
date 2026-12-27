@@ -1,18 +1,25 @@
-# Sec.61.57(a)(2): in a tailwheel airplane, the three takeoffs and three
-# landings required by Sec.61.57(a) must each have been to a full stop.
+# Sec.61.57(a)(1)(ii): "if the aircraft to be flown is an airplane with a
+# tailwheel, the takeoffs and landings must have been made to a full stop in an
+# airplane with a tailwheel." So a nosewheel landing in the same class does not
+# count, and neither does a landing whose type was never recorded.
 #
-# A caller evaluating currency for a tailwheel aircraft should resolve this
-# rule id instead of 61_57_a's -- check
-# Aircraft.requiredQualifications['us.faa.part61'] for
-# AircraftQualification.faaTailwheel, the same fact the entry form and
-# endorsement tracking already key on (docs/ratings-and-endorsements.md 3).
-# The currency engine itself has no notion of "tailwheel"; that selection is
-# the caller's, not a conditional inside this rule.
+# applies_to selects this rule instead of 61_57_a's from the reference
+# aircraft's own Aircraft.requiredQualifications. The id keeps the "a2" of an
+# older paragraph numbering, because an id is stable for the life of a rule.
+#
+# Checked against eCFR as of 22 December 2026; the section was last amended on
+# 21 January 2025. effective_from is when this part 61 took effect, not the date
+# of the current wording: older wordings have not been transcribed.
 id: us.faa.61_57_a2.tailwheel_takeoff_landing_currency
 jurisdiction: us.faa.part61
-citation: "§61.57(a)(2)"
+citation: "§61.57(a)(1)(ii)"
 title: "Tailwheel take-off & landing currency"
 effective_from: 1997-08-04
+applies_to:
+  any_held_record:
+    - rating.us.faa.part61.classRating
+    - rating.us.faa.part61.typeRating
+  aircraft_requires: faaTailwheel
 requirement:
   kind: all_of
   of:
@@ -25,6 +32,8 @@ requirement:
       conditions:
         - kind: landing_type
           value: full_stop
+        - kind: aircraft_qualification
+          value: faaTailwheel
         - kind: aircraft_match
           level: class_or_type_if_required
     - kind: flight_event_count
@@ -36,5 +45,7 @@ requirement:
       conditions:
         - kind: landing_type
           value: full_stop
+        - kind: aircraft_qualification
+          value: faaTailwheel
         - kind: aircraft_match
           level: class_or_type_if_required

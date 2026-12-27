@@ -58,7 +58,6 @@ void main() {
             jurisdictionId: 'eu.easa.part-fcl',
             label: 'EASA',
             isPrimary: true,
-            privilegeSummary: 'PPL(A)',
             ruleIds: ['test.satisfied.far'],
           ),
         ],
@@ -85,7 +84,6 @@ void main() {
           jurisdictionId: 'eu.easa.part-fcl',
           label: 'EASA',
           isPrimary: true,
-          privilegeSummary: 'PPL(A)',
           ruleIds: ['test.satisfied.soon'],
         ),
       ],
@@ -112,7 +110,6 @@ void main() {
           jurisdictionId: 'us.faa.part61',
           label: 'FAA',
           isPrimary: false,
-          privilegeSummary: 'PPL ASEL',
           ruleIds: ['test.unsatisfied'],
         ),
       ],
@@ -127,6 +124,56 @@ void main() {
     expect(row.isAtRisk, isTrue);
   });
 
+  group('a lapsed higher privilege of a medical, §61.23(d)', () {
+    CurrencyDashboardRow rowWhenBaseLasts(CalendarDate until) {
+      const base = 'medical_certificate.faaFirstClass';
+      final dashboard = buildCurrencyDashboard(
+        licences: [
+          const CurrencyLicenceSpec(
+            jurisdictionId: 'us.faa.part61',
+            label: 'FAA',
+            isPrimary: true,
+            ruleIds: ['test.airline'],
+          ),
+        ],
+        loader: CurrencyRuleLoader.fromYaml([
+          _ruleYaml(
+            id: 'test.airline',
+            jurisdiction: 'us.faa.part61',
+            heldRecordKind: '$base.airlineTransport',
+          ),
+        ]),
+        subject: subjectWith([
+          HeldRecord(
+            kind: base,
+            validFrom: CalendarDate(2022, 1, 1),
+            validUntil: until,
+          ),
+          HeldRecord(
+            kind: '$base.airlineTransport',
+            validFrom: CalendarDate(2022, 1, 1),
+            validUntil: CalendarDate(2023, 1, 31),
+          ),
+        ]),
+        asOf: _asOf,
+      );
+      return dashboard.groups.single.rows.single;
+    }
+
+    test('is not an alarm while the medical is good for other flying', () {
+      final row = rowWhenBaseLasts(CalendarDate(2027, 1, 31));
+      expect(row.evaluation.result.satisfied, isFalse);
+      expect(row.lapsedTier, isTrue);
+      expect(row.isAtRisk, isFalse);
+    });
+
+    test('is one once the whole medical has lapsed', () {
+      final row = rowWhenBaseLasts(CalendarDate(2024, 1, 31));
+      expect(row.lapsedTier, isFalse);
+      expect(row.isAtRisk, isTrue);
+    });
+  });
+
   test('grouping preserves licence order and the primary flag', () {
     final dashboard = buildCurrencyDashboard(
       licences: [
@@ -134,14 +181,12 @@ void main() {
           jurisdictionId: 'eu.easa.part-fcl',
           label: 'EASA',
           isPrimary: true,
-          privilegeSummary: 'PPL(A)',
           ruleIds: ['test.satisfied.far'],
         ),
         const CurrencyLicenceSpec(
           jurisdictionId: 'us.faa.part61',
           label: 'FAA',
           isPrimary: false,
-          privilegeSummary: 'PPL ASEL',
           ruleIds: ['test.unsatisfied'],
         ),
       ],

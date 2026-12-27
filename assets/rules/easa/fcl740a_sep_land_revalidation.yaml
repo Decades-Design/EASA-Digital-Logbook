@@ -1,101 +1,239 @@
-# FCL.740.A(b)(1)(i): within the 12 months preceding a SEP(land) class
-# rating's expiry, 12 hours of flight time in the class, including 6 hours
-# as PIC, 12 take-offs and 12 landings, and a training flight of at least
-# 1 hour with an instructor. Alternatively, a class-rating proficiency
-# check (FCL.740.A(b)(1)(ii)).
+# FCL.740.A(b): revalidating an SEP(land) class rating. The rating must still
+# be valid, and one of these must be done before it expires:
 #
-# The window is anchored to the rating's own expiry date, not to today --
-# "within the 12 months preceding expiry" is a fixed calendar window that
-# does not slide as the evaluation date changes, unlike an ordinary
-# rolling-day recency rule. anchor_held_record_kind names the specific SEP
-# rating this window is computed from.
+# 1. (b)(1)(i) a proficiency check passed in the last 3 months.
+# 2. (b)(1)(ii) 12 hours in the class in the last 12 months, including 6 as
+#    PIC, 12 take-offs, 12 landings and an hour of refresher training.
+# 3. (b)(2) either of those in SEP(land) and TMG together, for a pilot who
+#    holds both ratings.
+# 4. (b)(4) the second in SEP(land) and SEP(sea) together, for a pilot who
+#    holds both, with 1 hour as PIC, 6 take-offs and 6 landings in each.
 #
-# Scope: this rule is authored for SEP(land) specifically. MEP, SEP(sea)
-# and TMG class ratings need their own rule files with the same shape --
-# a different anchor_held_record_kind designator and, for MEP, different
-# hour/count figures per docs/jurisdiction-matrix.md 5 -- rather than one
-# rule trying to parametrise over "whichever class rating the pilot
-# holds", which the schema has no mechanism for and which would make a
-# single rule's citation ambiguous.
+# The windows run back from the rating's own expiry, not from today.
 #
-# The training-flight instructor requirement reads PilotCapacity.instructor
-# via the instructor_aboard condition -- present, in any capacity, not
-# specifically InstructorCapacity.flightInstructor, since FCL.740.A does
-# not distinguish how the instructor was acting, only that one was aboard
-# for that flight.
+# The refresher needs an instructor who gave instruction and signed for it.
+# A passed check, skill test or assessment of competence in any aeroplane
+# replaces it. The regulation sets no window for that one; this reads it as
+# within the same 12 months, being part of (ii).
+#
+# Hours count every flight in the class, with or without a landing.
+#
+# Only SEP(land). TMG and SEP(sea) need their own files with the same shape,
+# MEP and SET follow (a) and (b)(3) with a check every time.
 id: eu.easa.fcl740a.sep_land_revalidation
 jurisdiction: eu.easa.part-fcl
-citation: "FCL.740.A(b)(1)"
+citation: "FCL.740.A(b)"
 title: "SEP (land) revalidation"
-effective_from: 2011-11-08
+effective_from: 2024-08-14
+applies_to:
+  any_held_record:
+    - rating.eu.easa.part-fcl.classRating.SEP(land)
 requirement:
-  kind: any_of
+  kind: all_of
   of:
-    - kind: all_of
+    - kind: held_record_currently_valid
+      held_record_kind: rating.eu.easa.part-fcl.classRating.SEP(land)
+    - kind: any_of
       of:
-        - kind: flight_event_hours
-          event: landings
-          hours: 12
-          window:
-            kind: calendar_months
-            months: 12
-            anchor: held_record_expiry
-            anchor_held_record_kind: rating.eu.easa.part-fcl.classRating.SEP(land)
-          conditions:
-            - kind: aircraft_match
-              level: same_class
-        - kind: flight_event_hours
-          event: landings
-          hours: 6
-          window:
-            kind: calendar_months
-            months: 12
-            anchor: held_record_expiry
-            anchor_held_record_kind: rating.eu.easa.part-fcl.classRating.SEP(land)
-          conditions:
-            - kind: aircraft_match
-              level: same_class
-            - kind: capacity
-              value: command_authority
         - kind: flight_event_count
-          event: takeoffs
-          count: 12
-          window:
+          event: easa_class_rating_proficiency_check
+          count: 1
+          window: &last_3_months
             kind: calendar_months
-            months: 12
+            months: 3
             anchor: held_record_expiry
             anchor_held_record_kind: rating.eu.easa.part-fcl.classRating.SEP(land)
           conditions:
-            - kind: aircraft_match
-              level: same_class
-        - kind: flight_event_count
-          event: landings
-          count: 12
-          window:
-            kind: calendar_months
-            months: 12
-            anchor: held_record_expiry
-            anchor_held_record_kind: rating.eu.easa.part-fcl.classRating.SEP(land)
-          conditions:
-            - kind: aircraft_match
-              level: same_class
-        - kind: flight_event_hours
-          event: landings
-          hours: 1
-          window:
-            kind: calendar_months
-            months: 12
-            anchor: held_record_expiry
-            anchor_held_record_kind: rating.eu.easa.part-fcl.classRating.SEP(land)
-          conditions:
-            - kind: aircraft_match
-              level: same_class
-            - kind: instructor_aboard
-    - kind: flight_event_count
-      event: easa_class_rating_proficiency_check
-      count: 1
-      window:
-        kind: calendar_months
-        months: 12
-        anchor: held_record_expiry
-        anchor_held_record_kind: rating.eu.easa.part-fcl.classRating.SEP(land)
+            - &land { kind: aircraft_class, values: ["SEP(land)"] }
+            - &passed { kind: assessment_passed }
+        - kind: all_of
+          of:
+            - kind: flight_event_hours
+              event: flights
+              hours: 12
+              window: &last_12_months
+                kind: calendar_months
+                months: 12
+                anchor: held_record_expiry
+                anchor_held_record_kind: rating.eu.easa.part-fcl.classRating.SEP(land)
+              conditions:
+                - *land
+            - kind: flight_event_hours
+              event: flights
+              hours: 6
+              window: *last_12_months
+              conditions:
+                - *land
+                - &as_pic { kind: capacity, value: command_authority }
+            - kind: flight_event_count
+              event: takeoffs
+              count: 12
+              window: *last_12_months
+              conditions:
+                - *land
+            - kind: flight_event_count
+              event: landings
+              count: 12
+              window: *last_12_months
+              conditions:
+                - *land
+            - kind: any_of
+              of:
+                - kind: flight_event_hours
+                  event: flights
+                  hours: 1
+                  window: *last_12_months
+                  conditions:
+                    - *land
+                    - { kind: signed_instruction }
+                - &replaces_refresher
+                  kind: any_of
+                  of:
+                    - kind: flight_event_count
+                      event: easa_class_rating_proficiency_check
+                      count: 1
+                      window: *last_12_months
+                      conditions:
+                        - &any_aeroplane { kind: aircraft_category, values: [aeroplane, touringMotorGlider] }
+                        - *passed
+                    - kind: flight_event_count
+                      event: easa_skill_test
+                      count: 1
+                      window: *last_12_months
+                      conditions:
+                        - *any_aeroplane
+                        - *passed
+                    - kind: flight_event_count
+                      event: easa_assessment_of_competence
+                      count: 1
+                      window: *last_12_months
+                      conditions:
+                        - *any_aeroplane
+                        - *passed
+        - kind: all_of
+          of:
+            - kind: held_record_currently_valid
+              held_record_kind: rating.eu.easa.part-fcl.classRating.TMG
+            - kind: any_of
+              of:
+                - kind: flight_event_count
+                  event: easa_class_rating_proficiency_check
+                  count: 1
+                  window: *last_3_months
+                  conditions:
+                    - &land_or_tmg { kind: aircraft_class, values: ["SEP(land)", TMG] }
+                    - *passed
+                - kind: all_of
+                  of:
+                    - kind: flight_event_hours
+                      event: flights
+                      hours: 12
+                      window: *last_12_months
+                      conditions:
+                        - *land_or_tmg
+                    - kind: flight_event_hours
+                      event: flights
+                      hours: 6
+                      window: *last_12_months
+                      conditions:
+                        - *land_or_tmg
+                        - *as_pic
+                    - kind: flight_event_count
+                      event: takeoffs
+                      count: 12
+                      window: *last_12_months
+                      conditions:
+                        - *land_or_tmg
+                    - kind: flight_event_count
+                      event: landings
+                      count: 12
+                      window: *last_12_months
+                      conditions:
+                        - *land_or_tmg
+                    - kind: any_of
+                      of:
+                        - kind: flight_event_hours
+                          event: flights
+                          hours: 1
+                          window: *last_12_months
+                          conditions:
+                            - *land_or_tmg
+                            - { kind: signed_instruction }
+                        - *replaces_refresher
+        - kind: all_of
+          of:
+            - kind: held_record_currently_valid
+              held_record_kind: rating.eu.easa.part-fcl.classRating.SEP(sea)
+            - kind: flight_event_hours
+              event: flights
+              hours: 12
+              window: *last_12_months
+              conditions:
+                - &land_or_sea { kind: aircraft_class, values: ["SEP(land)", "SEP(sea)"] }
+            - kind: flight_event_hours
+              event: flights
+              hours: 6
+              window: *last_12_months
+              conditions:
+                - *land_or_sea
+                - *as_pic
+            - kind: flight_event_count
+              event: takeoffs
+              count: 12
+              window: *last_12_months
+              conditions:
+                - *land_or_sea
+            - kind: flight_event_count
+              event: landings
+              count: 12
+              window: *last_12_months
+              conditions:
+                - *land_or_sea
+            - kind: any_of
+              of:
+                - kind: flight_event_hours
+                  event: flights
+                  hours: 1
+                  window: *last_12_months
+                  conditions:
+                    - *land_or_sea
+                    - { kind: signed_instruction }
+                - *replaces_refresher
+            - kind: flight_event_hours
+              event: flights
+              hours: 1
+              window: *last_12_months
+              conditions:
+                - *land
+                - *as_pic
+            - kind: flight_event_count
+              event: takeoffs
+              count: 6
+              window: *last_12_months
+              conditions:
+                - *land
+            - kind: flight_event_count
+              event: landings
+              count: 6
+              window: *last_12_months
+              conditions:
+                - *land
+            - kind: flight_event_hours
+              event: flights
+              hours: 1
+              window: *last_12_months
+              conditions:
+                - &sea { kind: aircraft_class, values: ["SEP(sea)"] }
+                - *as_pic
+            - kind: flight_event_count
+              event: takeoffs
+              count: 6
+              window: *last_12_months
+              conditions:
+                - *sea
+            - kind: flight_event_count
+              event: landings
+              count: 6
+              window: *last_12_months
+              conditions:
+                - *sea

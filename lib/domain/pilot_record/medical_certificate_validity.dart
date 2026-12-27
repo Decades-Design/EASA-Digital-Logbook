@@ -10,23 +10,13 @@ import 'medical_certificate.dart';
 /// age-banded duration is exactly the kind of thing a rule author
 /// references by name rather than expresses inline.
 ///
-/// **Scope boundary, deliberate.** FAA medical validity genuinely depends
-/// on which privilege is being exercised on a given flight — `§61.23(d)`'s
-/// duration table gives three different answers for the same certificate
-/// depending on whether the flight is flown under ATP, commercial or
-/// private/recreational/student privileges. This app has no "which
-/// privilege" fact anywhere yet, so only the private/recreational/student
-/// tier is modelled; commercial and ATP tiering is deferred until that
-/// fact exists. Likewise EASA Class 1's reduction to 6 months for
-/// single-pilot commercial air transport of passengers at age 40+ (or 60
-/// regardless of operation) is not modelled — the same missing fact.
+/// For an FAA certificate this is the private/recreational/student tier only.
+/// `§61.23(d)` gives one certificate up to three expiry dates, one per
+/// privilege being exercised; [medicalCertificateHeldRecords] returns all of
+/// them.
 ///
-/// **⚠️ Source note.** EASA figures were cross-checked against two
-/// secondary summaries of `MED.A.045` that initially disagreed on Class
-/// 1's structure; the figures here match the source that also correctly
-/// described Class 2's birthday-cap mechanism. Confirm against the current
-/// AMC/GM before this becomes load-bearing, per CLAUDE.md's
-/// regulatory-text caveat.
+/// EASA figures are `MED.A.045` as in force since 30 January 2019, checked
+/// against EASA's Easy Access Rules for Aircrew (November 2026).
 HeldRecord medicalCertificateHeldRecord(
   MedicalCertificate certificate,
   CalendarDate dateOfBirth,
@@ -36,6 +26,53 @@ HeldRecord medicalCertificateHeldRecord(
     validFrom: certificate.issueDate,
     validUntil: _validUntil(certificate, dateOfBirth),
   );
+}
+
+/// Everything [certificate] is valid for: what [medicalCertificateHeldRecord]
+/// gives, plus the Class 2 a Class 1 carries (`AMC1 MED.A.030(a)`), or for an
+/// FAA first- or second-class certificate one record per higher privilege in
+/// `§61.23(d)`'s table.
+///
+/// Each FAA tier has its own kind and so its own currency rule, because "valid"
+/// has no answer without saying for what: a first-class certificate that has
+/// lapsed for airline transport use is still good for private flying.
+///
+/// The app does not record which certificate level the pilot holds, so it
+/// states all of them rather than guessing one.
+List<HeldRecord> medicalCertificateHeldRecords(
+  MedicalCertificate certificate,
+  CalendarDate dateOfBirth,
+) {
+  final kind = _heldRecordKind(certificate.certificateClass);
+  final examined = certificate.issueDate;
+  HeldRecord tier(String privilege, int months) => HeldRecord(
+    kind: '$kind.$privilege',
+    validFrom: examined,
+    validUntil: RuleWindow.calendarMonths(months).expiryFrom(examined),
+  );
+
+  return [
+    // §61.23(d)(1)(i)-(ii).
+    if (certificate.certificateClass == MedicalCertificateClass.faaFirstClass)
+      tier('airlineTransport', _ageAt(dateOfBirth, examined) < 40 ? 12 : 6),
+    // §61.23(d)(1)(iii), (d)(2)(i): any age.
+    if (certificate.certificateClass == MedicalCertificateClass.faaFirstClass ||
+        certificate.certificateClass == MedicalCertificateClass.faaSecondClass)
+      tier('commercial', 12),
+    medicalCertificateHeldRecord(certificate, dateOfBirth),
+    // AMC1 MED.A.030(a). The Class 2 part of a Class 1 always runs from the
+    // examination: previousExpiryDate is the old Class 1 date and says nothing
+    // about when its Class 2 part ended.
+    if (certificate.certificateClass == MedicalCertificateClass.easaClass1)
+      medicalCertificateHeldRecord(
+        MedicalCertificate(
+          certificateClass: MedicalCertificateClass.easaClass2,
+          jurisdictionId: certificate.jurisdictionId,
+          issueDate: certificate.issueDate,
+        ),
+        dateOfBirth,
+      ),
+  ];
 }
 
 String _heldRecordKind(MedicalCertificateClass certificateClass) =>
@@ -49,13 +86,11 @@ CalendarDate _validUntil(
 
   switch (certificate.certificateClass) {
     case MedicalCertificateClass.easaClass1:
-      // Flat 12 months -- the single-pilot-commercial-passenger 6-month
-      // reduction at 40+/60 is deferred; see the scope boundary above.
-      return RuleWindow.calendarMonths(12).expiryFrom(certificate.issueDate);
+      return _easaClass1ValidUntil(certificate, dateOfBirth);
 
     case MedicalCertificateClass.easaClass2:
       return _easaClass2ValidUntil(
-        certificate.issueDate,
+        _easaPeriodStart(certificate),
         dateOfBirth,
         ageAtIssue,
       );
@@ -63,7 +98,8 @@ CalendarDate _validUntil(
     case MedicalCertificateClass.faaFirstClass:
     case MedicalCertificateClass.faaSecondClass:
     case MedicalCertificateClass.faaThirdClass:
-      // §61.23(d), private/recreational/student/sport tier only -- no
+      // §61.23(d)(1)(iv)-(v), (2)(ii)-(iii), (3): private/recreational/
+      // student/sport tier -- no
       // birthday clawback, unlike EASA: the full nominal duration stands
       // even if the holder ages into the next band before it lapses.
       final months = ageAtIssue < 40 ? 60 : 24;
@@ -73,14 +109,49 @@ CalendarDate _validUntil(
   }
 }
 
-/// MED.A.045: 60/24/12 months by age band at issue, each of the first two
+/// MED.A.045(a)(5): from the examination, or from the previous certificate's
+/// expiry when it was revalidated within the 45 days (b) allows. An
+/// examination earlier than that, or after it expired, is a renewal.
+CalendarDate _easaPeriodStart(MedicalCertificate certificate) {
+  final examined = certificate.issueDate;
+  final previous = certificate.previousExpiryDate;
+  final revalidated =
+      previous != null &&
+      examined <= previous &&
+      examined >= previous.addDays(-45);
+  return revalidated ? previous : examined;
+}
+
+/// MED.A.045(a)(1) and (2): 12 months, or 6 for a holder who has reached 60,
+/// or 40 when flying single-pilot commercial air transport with passengers.
+///
+/// The regulation does not say what happens to a 12-month certificate whose
+/// holder reaches that age partway through. This takes the stricter reading:
+/// from the birthday on, only the 6-month period counts.
+CalendarDate _easaClass1ValidUntil(
+  MedicalCertificate certificate,
+  CalendarDate dateOfBirth,
+) {
+  final start = _easaPeriodStart(certificate);
+  final full = start.addMonths(12);
+  final reduced = start.addMonths(6);
+  final birthday = _nthBirthday(
+    dateOfBirth,
+    certificate.singlePilotCommercialPassengers ? 40 : 60,
+  );
+  if (birthday > full) return full;
+  final lastDayUnderAge = birthday.addDays(-1);
+  return lastDayUnderAge > reduced ? lastDayUnderAge : reduced;
+}
+
+/// MED.A.045(a)(3): 60/24/12 months by age band at issue, each of the first two
 /// bands additionally capped at a fixed birthday -- "a certificate can
 /// shorten its own validity partway through its life" (#51). A certificate
 /// issued at 39 does not get the full 60 months; it is clawed back to the
 /// 42nd birthday. Whichever of the nominal duration and the cap is
 /// *earlier* governs.
 CalendarDate _easaClass2ValidUntil(
-  CalendarDate issueDate,
+  CalendarDate periodStart,
   CalendarDate dateOfBirth,
   int ageAtIssue,
 ) {
@@ -90,7 +161,7 @@ CalendarDate _easaClass2ValidUntil(
     _ => (12, null),
   };
 
-  final nominal = RuleWindow.calendarMonths(months).expiryFrom(issueDate);
+  final nominal = periodStart.addMonths(months);
   if (capAge == null) {
     return nominal;
   }

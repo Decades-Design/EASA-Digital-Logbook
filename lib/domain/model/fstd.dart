@@ -36,7 +36,7 @@ abstract class Fstd with _$Fstd {
     /// an aircraft the holder has ever flown.
     required String representedTypeDesignator,
 
-    /// Who operates the device, and where. `§61.51(b)(1)(ii)` records the
+    /// Who operates the device, and where. `§61.51(b)(1)(iii)` records the
     /// location of the lesson where a flight would carry departure and
     /// arrival.
     String? operator,

@@ -1,4 +1,5 @@
 import '../domain/model/flight_duration.dart';
+import '../domain/totals/starting_totals.dart';
 import 'amc1_fcl050_row.dart';
 
 /// The sum, across a set of [Amc1Fcl050Row]s, of every column AMC1
@@ -160,3 +161,56 @@ List<String> amc1Fcl050PageTwoTotalsValues(Amc1Fcl050Totals totals) => [
   '', '', // FSTD date, type
   '', '', // FSTD total time of session, hours/minutes
 ];
+
+const _easa = 'eu.easa.part-fcl';
+
+/// [starting] as the sheet's own columns, to bring forward onto the first page.
+/// A figure that was not entered adds nothing, so whoever exports has to be
+/// told: see [amc1Fcl050MissingStartingFigures].
+Amc1Fcl050Totals amc1Fcl050StartingTotals(StartingTotals starting) {
+  FlightDuration figure(String quantity) =>
+      starting.figure(_easa, quantity) ?? FlightDuration.zero;
+  return Amc1Fcl050Totals(
+    singlePilotSingleEngine: figure('singlePilotSingleEngine'),
+    singlePilotMultiEngine: figure('singlePilotMultiEngine'),
+    multiPilotTime: figure('multiPilot'),
+    totalTimeOfFlight: starting.totalTime,
+    landingsDay: starting.landingsDay ?? 0,
+    landingsNight: starting.landingsNight ?? 0,
+    operationalNight: figure('night'),
+    operationalIfr: figure('ifr'),
+    pilotFunctionPic: figure('pic'),
+    pilotFunctionCoPilot: figure('copilot'),
+    pilotFunctionDual: figure('dual'),
+    pilotFunctionInstructor: figure('instructor'),
+  );
+}
+
+/// The sheet's columns that [starting] has no figure for, in printed order.
+List<String> amc1Fcl050MissingStartingFigures(StartingTotals starting) {
+  bool missing(String quantity) => starting.figure(_easa, quantity) == null;
+  return [
+    if (missing('singlePilotSingleEngine')) 'single-engine',
+    if (missing('singlePilotMultiEngine')) 'multi-engine',
+    if (missing('multiPilot')) 'multi-pilot',
+    if (starting.landingsDay == null) 'day landings',
+    if (starting.landingsNight == null) 'night landings',
+    if (missing('night')) 'night',
+    if (missing('ifr')) 'IFR',
+    if (missing('pic')) 'PIC',
+    if (missing('copilot')) 'co-pilot',
+    if (missing('dual')) 'dual',
+    if (missing('instructor')) 'instructor',
+  ];
+}
+
+/// The line on the front page saying where the first page's "total from
+/// previous pages" comes from.
+String amc1Fcl050StartingTotalsNote(StartingTotals starting) {
+  final upTo = starting.upTo;
+  final date =
+      '${upTo.day.toString().padLeft(2, '0')}/'
+      '${upTo.month.toString().padLeft(2, '0')}/${upTo.year}';
+  return 'Totals brought forward from ${starting.source ?? 'an earlier logbook'}'
+      ', up to and including $date';
+}

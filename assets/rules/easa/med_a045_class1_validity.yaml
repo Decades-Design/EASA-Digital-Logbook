@@ -2,15 +2,18 @@
 # exercise the privileges of a commercial or ATP licence.
 #
 # Validity itself is computed by medical_certificate_validity.dart, not
-# expressed here -- age-banding and the single-pilot-commercial 6-month
-# reduction are real logic, not data. This rule only asks the generic
-# question the engine already knows how to answer: is there a currently
-# valid held record of this kind.
+# expressed here -- the 6-month periods from age 60, and from 40 for
+# single-pilot commercial passenger flying, are real logic. This rule only
+# asks the generic question the engine already knows how to answer: is there
+# a currently valid held record of this kind.
 id: eu.easa.med_a045.class1_validity
 jurisdiction: eu.easa.part-fcl
 citation: "MED.A.045"
 title: "Class 1 medical"
-effective_from: 2011-11-08
+effective_from: 2019-01-30
+applies_to:
+  any_held_record:
+    - medical_certificate.easaClass1
 requirement:
   kind: held_record_currently_valid
   held_record_kind: medical_certificate.easaClass1

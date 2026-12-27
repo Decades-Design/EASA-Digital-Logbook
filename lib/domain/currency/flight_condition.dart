@@ -1,5 +1,7 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
 
+import '../model/aircraft.dart';
+
 part 'flight_condition.freezed.dart';
 
 /// A filter on which flights contribute toward a [Requirement] — #40's
@@ -22,6 +24,9 @@ abstract class FlightCondition with _$FlightCondition {
     LandingType? landingType,
     AircraftMatch? aircraftMatch,
     CapacityRequirement? capacity,
+    AircraftQualification? aircraftQualification,
+    @Default(<String>{}) Set<String> aircraftClasses,
+    @Default(<AircraftCategory>{}) Set<AircraftCategory> aircraftCategories,
   }) = _FlightCondition;
 
   factory FlightCondition.dayNight(DayNight value) =>
@@ -41,6 +46,55 @@ abstract class FlightCondition with _$FlightCondition {
   /// this condition is a pure presence gate.
   factory FlightCondition.instructorAboard() =>
       const FlightCondition(kind: ConditionKind.instructorAboard);
+
+  /// Whether the instructor or examiner aboard was an examiner. `§61.56(d)(1)`
+  /// accepts an instrument proficiency check in place of a flight review only
+  /// from one.
+  factory FlightCondition.examinerAboard() =>
+      const FlightCondition(kind: ConditionKind.examinerAboard);
+
+  /// The flown aircraft itself required [value] — `§61.57(a)(1)(ii)`'s "in an
+  /// airplane with a tailwheel", which a matching class does not establish.
+  factory FlightCondition.aircraftQualification(AircraftQualification value) =>
+      FlightCondition(
+        kind: ConditionKind.aircraftQualification,
+        aircraftQualification: value,
+      );
+
+  /// Counts only what was done between 1 hour after sunset and 1 hour before
+  /// sunrise, and landings only to a full stop — `§61.57(b)(1)`. Not
+  /// `dayNight(night)`, which is civil-twilight night.
+  factory FlightCondition.faaNightCurrencyWindow() =>
+      const FlightCondition(kind: ConditionKind.faaNightCurrencyWindow);
+
+  /// Counts only tasks flown in actual or simulated instrument conditions —
+  /// `§61.57(c)(1)`.
+  factory FlightCondition.instrumentConditions() =>
+      const FlightCondition(kind: ConditionKind.instrumentConditions);
+
+  /// Flown in one of these Part-FCL classes, e.g. `SEP(land)` — named
+  /// outright rather than compared with a reference aircraft, because
+  /// `FCL.740.A(b)(2)` and (b)(4) combine two specific classes.
+  factory FlightCondition.aircraftClass(Set<String> values) => FlightCondition(
+    kind: ConditionKind.aircraftClass,
+    aircraftClasses: values,
+  );
+
+  factory FlightCondition.aircraftCategory(Set<AircraftCategory> values) =>
+      FlightCondition(
+        kind: ConditionKind.aircraftCategory,
+        aircraftCategories: values,
+      );
+
+  /// Instruction from a flight or class rating instructor, signed for.
+  /// Narrower than [FlightCondition.instructorAboard]: an instructor riding
+  /// along gives no training.
+  factory FlightCondition.signedInstruction() =>
+      const FlightCondition(kind: ConditionKind.signedInstruction);
+
+  /// The flight's skill test, check or assessment was passed.
+  factory FlightCondition.assessmentPassed() =>
+      const FlightCondition(kind: ConditionKind.assessmentPassed);
 }
 
 enum ConditionKind {
@@ -49,6 +103,14 @@ enum ConditionKind {
   aircraftMatch,
   capacity,
   instructorAboard,
+  examinerAboard,
+  aircraftQualification,
+  faaNightCurrencyWindow,
+  instrumentConditions,
+  aircraftClass,
+  aircraftCategory,
+  signedInstruction,
+  assessmentPassed,
 }
 
 /// A raw fact on `PilotCapacity` a [FlightCondition.capacity] condition can
@@ -66,14 +128,22 @@ enum LandingType { fullStop, touchAndGo }
 ///
 /// `sameType` compares [Aircraft.typeRatingDesignator] when the reference
 /// aircraft has one, else [Aircraft.icaoTypeDesignator]; `sameClass`
-/// compares engine type, engine count and operating surface — the same
-/// tuple that determines an EASA class rating (SEP(land), MEP(sea), ...).
+/// compares Part-FCL class ratings (`easaClassRatings`: SEP(land),
+/// MEP(sea), ...). `sameTypeOrClass` uses the class where the reference
+/// aircraft has one and the type where it does not -- never either: a C172
+/// on floats shares its ICAO designator with a landplane but not its class.
+///
+/// `sameCategory` is `§61.57(c)(1)`'s "an airplane, powered-lift, helicopter,
+/// or airship, as appropriate, for the instrument rating privileges to be
+/// maintained".
 ///
 /// [classOrTypeIfRequired] is `§61.57(a)`'s own wording: "the same category
 /// and class of aircraft (if a class rating is required) and, if the
 /// aircraft is type-rated, ... the same type of aircraft" — same class
 /// ordinarily, but same *type* when [Aircraft.typeRatingDesignator] is set,
-/// since a type is always a subset of its class. A distinct value rather
+/// since a type is always a subset of its class. Class here means the FAA's
+/// (`§61.5(b)`): single- or multiengine, land or sea, with no split by engine
+/// type — not the EASA tuple [sameClass] compares. A distinct value rather
 /// than reusing [sameType]/[sameClass]: which one applies depends on the
 /// *reference* aircraft, not on a rule author's static choice, and only
 /// `§61.57(a)` needs that.
@@ -81,5 +151,6 @@ enum AircraftMatch {
   sameType,
   sameClass,
   sameTypeOrClass,
+  sameCategory,
   classOrTypeIfRequired,
 }

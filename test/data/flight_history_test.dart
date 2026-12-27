@@ -24,6 +24,8 @@ FlightRow _row({String remarks = 'current', int? tombstonedAt}) {
     landingsDayTouchAndGo: 0,
     landingsNightFullStop: 0,
     landingsNightTouchAndGo: 0,
+    landingTypesRecorded: true,
+    overflownPoints: '[]',
     ifrFlightPlanFiled: false,
     actualInstrumentMinutes: 0,
     simulatedInstrumentMinutes: 0,

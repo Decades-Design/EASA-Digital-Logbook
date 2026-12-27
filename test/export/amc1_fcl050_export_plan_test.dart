@@ -14,7 +14,9 @@ import 'package:easa_digital_log/domain/model/pilot_capacity.dart';
 import 'package:easa_digital_log/domain/model/utc_instant.dart';
 import 'package:easa_digital_log/domain/primitives/default_primitives.dart';
 import 'package:easa_digital_log/domain/projection/jurisdiction_projection.dart';
+import 'package:easa_digital_log/domain/totals/starting_totals.dart';
 import 'package:easa_digital_log/export/amc1_fcl050_export_plan.dart';
+import 'package:easa_digital_log/export/amc1_fcl050_totals.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'dart:io';
 
@@ -154,5 +156,113 @@ void main() {
       '09:00',
       '14:00',
     ]);
+  });
+
+  test('all dates runs from the first flight to the last, drafts included, and '
+      'is nothing in an empty logbook', () async {
+    Future<Object?> span() => flightDateSpan(
+      flightReadRepository: flightReads,
+      projection: easaProjection,
+    );
+    expect(await span(), isNull);
+
+    final committedId = await flights.createDraft(
+      _flightOn(DateTime.utc(2026, 1, 10, 9)),
+      aircraftId: aircraftId,
+    );
+    await flights.commit(committedId);
+    for (final day in [
+      DateTime.utc(2026, 3, 1, 9),
+      DateTime.utc(2021, 11, 4),
+    ]) {
+      await flights.createDraft(_flightOn(day), aircraftId: aircraftId);
+    }
+
+    expect(await span(), (
+      from: const CalendarDate(2021, 11, 4),
+      to: const CalendarDate(2026, 3, 1),
+    ));
+  });
+
+  group('with starting totals from a paper logbook', () {
+    const starting = StartingTotals(
+      upTo: CalendarDate(2020, 6, 30),
+      totalTime: FlightDuration(1200 * 60 + 30),
+      landingsDay: 900,
+      byJurisdiction: {
+        'eu.easa.part-fcl': {
+          'pic': FlightDuration(1000 * 60),
+          'singlePilotSingleEngine': FlightDuration(1200 * 60 + 30),
+        },
+        'us.faa.part61': {'loggedPic': FlightDuration(1100 * 60)},
+      },
+    );
+
+    test('they are brought forward, and flights they include are neither '
+        'printed, counted nor sealed', () async {
+      Future<String> draft(DateTime offBlocks) =>
+          flights.createDraft(_flightOn(offBlocks), aircraftId: aircraftId);
+      // On the last day covered, committed and draft alike.
+      await flights.commit(await draft(DateTime.utc(2020, 6, 30, 23)));
+      await draft(DateTime.utc(2020, 5, 1, 9));
+      // After it, but before the exported range.
+      await flights.commit(await draft(DateTime.utc(2020, 7, 1, 1)));
+      final inRange = await draft(DateTime.utc(2021, 1, 5, 9));
+
+      final all = await buildAmc1Fcl050ExportPlan(
+        flightReadRepository: flightReads,
+        easaProjection: easaProjection,
+        from: const CalendarDate(2000, 1, 1),
+        to: const CalendarDate(2021, 12, 31),
+        startingTotals: starting,
+      );
+      expect(all.contentRows.map((r) => r.date), ['01/07/20', '05/01/21']);
+      expect(all.draftFlightIds, [inRange]);
+      expect(all.openingBalance.totalTimeOfFlight, starting.totalTime);
+
+      final later = await buildAmc1Fcl050ExportPlan(
+        flightReadRepository: flightReads,
+        easaProjection: easaProjection,
+        from: const CalendarDate(2021, 1, 1),
+        to: const CalendarDate(2021, 12, 31),
+        startingTotals: starting,
+      );
+      final opening = later.openingBalance;
+      expect(opening.totalTimeOfFlight.toHoursMinutes(), '1201:30');
+      expect(opening.singlePilotSingleEngine.toHoursMinutes(), '1201:30');
+      // The EASA figure, never the FAA one.
+      expect(opening.pilotFunctionPic.toHoursMinutes(), '1001:00');
+      expect(opening.landingsDay, 901);
+
+      expect(
+        await flightDateSpan(
+          flightReadRepository: flightReads,
+          projection: easaProjection,
+          startingTotals: starting,
+        ),
+        (
+          from: const CalendarDate(2020, 7, 1),
+          to: const CalendarDate(2021, 1, 5),
+        ),
+      );
+    });
+
+    test('the columns they have no figure for are named', () {
+      expect(amc1Fcl050MissingStartingFigures(starting), [
+        'multi-engine',
+        'multi-pilot',
+        'night landings',
+        'night',
+        'IFR',
+        'co-pilot',
+        'dual',
+        'instructor',
+      ]);
+      expect(
+        amc1Fcl050StartingTotalsNote(starting),
+        'Totals brought forward from an earlier logbook, up to and including '
+        '30/06/2020',
+      );
+    });
   });
 }

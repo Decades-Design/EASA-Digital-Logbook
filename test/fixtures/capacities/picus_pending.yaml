@@ -6,7 +6,7 @@
 #                      projection must return it as *not creditable, with a
 #                      reason* — never silently 0 and never silently valid.
 #                      docs/entry-form.md §4B states the same requirement.
-#   EASA FCL.510(a)(2): no ATPL(A) credit while unsigned.
+#   EASA FCL.510.A(b)(2): no ATPL(A) credit while unsigned.
 #   FAA §61.51(e)(1)(i): PIC = full block time, unchanged. The FAA has no
 #                      countersignature requirement for this, so the two
 #                      jurisdictions answer differently for a reason that has

@@ -85,7 +85,6 @@ class _TestFixtureAdapter implements ImportAdapter {
             trackingPerformed: false,
             remarks: '',
           ),
-          unmappedFields: fields.length > 2 ? {'extra': fields[2]} : const {},
         ),
       );
     }
@@ -124,19 +123,4 @@ void main() {
       expect(result.rows[1].sourceRowNumber, 3);
     },
   );
-
-  test('unmapped vendor fields survive onto the canonical row, not lost', () {
-    final result = _TestFixtureAdapter().parse({
-      _TestFixtureAdapter.sourceKey: 'N12345,KABC-KDEF,some vendor note',
-    });
-
-    expect(result.rows.single.unmappedFields, {'extra': 'some vendor note'});
-    expect(
-      mergeUnmappedFieldsIntoRemarks(
-        result.rows.single.flight.remarks,
-        result.rows.single.unmappedFields,
-      ),
-      'extra: some vendor note',
-    );
-  });
 }

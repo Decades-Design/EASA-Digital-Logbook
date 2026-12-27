@@ -1,4 +1,5 @@
 import '../model/flight.dart';
+import '../model/incomplete_flight.dart';
 import '../model/utc_instant.dart';
 
 /// One flight to create as part of an import batch (#73), already resolved
@@ -99,17 +100,33 @@ abstract class FlightRepository {
   /// Creates every one of [flights] as a new draft, tagged as one import
   /// batch (#73) — CLAUDE.md's "every import is a transaction ... and must
   /// never partially apply". All-or-nothing: if any row fails, nothing
-  /// among [flights] is written and no batch is recorded. Returns the new
+  /// among [flights] or [incomplete] is written and no batch is recorded.
+  /// [incomplete] entries are stored apart, not as drafts. Returns the new
   /// batch's id.
   Future<String> applyImportBatch({
     required String sourceLabel,
     required List<ImportBatchFlight> flights,
+    List<IncompleteFlight> incomplete = const [],
   });
+
+  /// Turns the incomplete entry [incompleteId] into the draft [flight],
+  /// keeping its import batch, and removes the entry — in one transaction, so
+  /// it is never both or neither. Returns the draft's id. Throws [StateError]
+  /// if [incompleteId] is unknown.
+  Future<String> completeIncomplete(
+    String incompleteId,
+    Flight flight, {
+    required String aircraftId,
+  });
+
+  /// Discards an incomplete entry. Unlike a committed flight it was never
+  /// asserted to anyone, so nothing is kept.
+  Future<void> deleteIncomplete(String incompleteId);
 
   /// Every recorded import batch, most recent first.
   Future<List<ImportBatchSummary>> listImportBatches();
 
-  /// Undoes [batchId]: deletes every flight in it still a draft
+  /// Undoes [batchId]: deletes its incomplete entries and every flight in it still a draft
   /// ([deleteDraft]'s own clean-delete guarantee), tombstones every one
   /// already committed (rule 4: a committed flight is never hard-deleted),
   /// and marks the batch undone. Throws [StateError] if [batchId] is

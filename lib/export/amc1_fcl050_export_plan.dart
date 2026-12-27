@@ -2,6 +2,7 @@ import '../domain/model/calendar_date.dart';
 import '../domain/model/utc_instant.dart';
 import '../domain/projection/projection.dart';
 import '../domain/repository/flight_read_repository.dart';
+import '../domain/totals/starting_totals.dart';
 import 'amc1_fcl050_row.dart';
 import 'amc1_fcl050_row_mapper.dart';
 import 'amc1_fcl050_totals.dart';
@@ -21,7 +22,8 @@ class Amc1Fcl050ExportPlan {
   /// range, sorted chronologically by offBlocks — what the PDF prints.
   final List<Amc1Fcl050Row> contentRows;
 
-  /// The sum of every committed, non-tombstoned flight before the range
+  /// The starting totals from an earlier logbook, if any (#81), plus
+  /// the sum of every committed, non-tombstoned flight before the range
   /// — seeds [buildAmc1Fcl050Logbook]'s openingBalance so running totals
   /// continue across separate export runs.
   final Amc1Fcl050Totals openingBalance;
@@ -34,17 +36,45 @@ class Amc1Fcl050ExportPlan {
   int get draftCount => draftFlightIds.length;
 }
 
+/// The first and last days with a flight on them, committed or draft: what "all
+/// dates" exports. Null when there is nothing to export. Leaves out what
+/// [startingTotals] already includes, as [buildAmc1Fcl050ExportPlan] does.
+Future<({CalendarDate from, CalendarDate to})?> flightDateSpan({
+  required FlightReadRepository flightReadRepository,
+  required Projection projection,
+  StartingTotals? startingTotals,
+}) async {
+  final committed = await flightReadRepository
+      .watchFlights(projection: projection)
+      .first;
+  final drafts = await flightReadRepository.watchDrafts().first;
+  final days = [
+    for (final projected in committed)
+      if (!(startingTotals?.covers(projected.record.flight) ?? false))
+        CalendarDate.fromUtcInstant(projected.record.flight.offBlocks),
+    for (final draft in drafts)
+      if (!(startingTotals?.covers(draft.flight) ?? false))
+        CalendarDate.fromUtcInstant(draft.flight.offBlocks),
+  ]..sort();
+  return days.isEmpty ? null : (from: days.first, to: days.last);
+}
+
 /// Builds the plan for exporting [from]..[to] under [easaProjection].
 /// Fetches every committed flight with no date filter (`FlightReadRepository`
 /// has no one-shot "before a date" query — see its own dartdoc on
 /// `watchFlights`/`watchDrafts` being streams), then filters client-side
 /// by each flight's own offBlocks date, since `FlightQuery.from`/`to`
 /// only expresses "in this range", not "before it".
+///
+/// A flight [startingTotals] already includes is left out altogether, neither
+/// printed nor sealed: the earlier logbook is its record, and printing it as
+/// well would count it twice in the running totals.
 Future<Amc1Fcl050ExportPlan> buildAmc1Fcl050ExportPlan({
   required FlightReadRepository flightReadRepository,
   required Projection easaProjection,
   required CalendarDate from,
   required CalendarDate to,
+  StartingTotals? startingTotals,
 }) async {
   final allCommitted = await flightReadRepository
       .watchFlights(projection: easaProjection)
@@ -72,6 +102,7 @@ Future<Amc1Fcl050ExportPlan> buildAmc1Fcl050ExportPlan({
 
   for (final projected in allCommitted) {
     final flight = projected.record.flight;
+    if (startingTotals?.covers(flight) ?? false) continue;
     final date = CalendarDate.fromUtcInstant(flight.offBlocks);
     final row = buildAmc1Fcl050Row(
       flight: flight,
@@ -99,6 +130,7 @@ Future<Amc1Fcl050ExportPlan> buildAmc1Fcl050ExportPlan({
   for (final record in allDrafts) {
     final date = CalendarDate.fromUtcInstant(record.flight.offBlocks);
     if (date < from || date > to) continue;
+    if (startingTotals?.covers(record.flight) ?? false) continue;
     final row = buildAmc1Fcl050Row(
       flight: record.flight,
       aircraft: record.aircraft,
@@ -128,9 +160,11 @@ Future<Amc1Fcl050ExportPlan> buildAmc1Fcl050ExportPlan({
 
   return Amc1Fcl050ExportPlan(
     contentRows: [for (final entry in inRange) entry.row],
-    openingBalance: Amc1Fcl050Totals.fromRows([
-      for (final entry in beforeRange) entry.row,
-    ]),
+    openingBalance:
+        (startingTotals == null
+            ? Amc1Fcl050Totals.zero
+            : amc1Fcl050StartingTotals(startingTotals)) +
+        Amc1Fcl050Totals.fromRows([for (final entry in beforeRange) entry.row]),
     draftFlightIds: draftFlightIds,
   );
 }

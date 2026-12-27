@@ -135,46 +135,19 @@ void main() {
         );
       });
 
-      test('uses takeoff/landing in preference to offBlocks/onBlocks', () {
-        // Block times span the whole dark period; airborne times are wholly
-        // inside the daylight that follows. Only the takeoff/landing window
-        // should be used for night, not the wider block window.
+      // FCL.010 counts flight time from first moving to coming to rest.
+      test('taxiing in the dark counts, whatever the airborne times', () {
         final flight = _flight(
           route: const ['EGXX', 'EGXX'],
           offBlocks: UtcInstant.utc(2024, 6, 21, 22, 0),
           onBlocks: UtcInstant.utc(2024, 6, 21, 23, 0),
-          takeoff: UtcInstant.utc(2024, 6, 21, 22, 0),
-          landing: UtcInstant.utc(2024, 6, 21, 22, 0),
+          takeoff: UtcInstant.utc(2024, 6, 21, 22, 10),
+          landing: UtcInstant.utc(2024, 6, 21, 22, 50),
         );
 
         final result = easaNightTime(flight, aerodromes);
 
-        expect(
-          result['night']?.value,
-          FlightDuration.zero,
-          reason: 'a zero-length airborne window has no night time at all',
-        );
-        expect(
-          result['night']?.explanation,
-          isNot(contains('were not recorded')),
-          reason: 'real airborne instants were used, so no caveat is owed',
-        );
-      });
-
-      // #27: a missing takeoff/landing must not be silently blended into a
-      // reading that looks identical to one measured against real airborne
-      // instants.
-      test('discloses the block-time substitution when takeoff/landing are '
-          'not recorded', () {
-        final flight = _flight(
-          route: const ['EGXX', 'EGXX'],
-          offBlocks: UtcInstant.utc(2024, 6, 21, 22, 0),
-          onBlocks: UtcInstant.utc(2024, 6, 21, 23, 0),
-        );
-
-        final result = easaNightTime(flight, aerodromes);
-
-        expect(result['night']?.explanation, contains('were not recorded'));
+        expect(result['night']?.value, const FlightDuration(60));
       });
     },
   );

@@ -1,10 +1,16 @@
 import 'package:flutter/material.dart';
 
+import '../../../../domain/model/flight.dart';
+import '../../../widgets/date_field.dart';
+import '../../../widgets/licence_number_field.dart';
+import '../../../widgets/neu.dart';
+import '../../../widgets/neu_field.dart';
 import '../../entry_form_types.dart';
 import '../duration_field.dart';
 import '../entry_segmented_choice.dart';
 import '../entry_toggle_row.dart';
 import 'crew_form_data.dart';
+import 'rated_question.dart';
 
 /// §4B. Both arrangements share the same field set; only the arrangement
 /// choice itself changes what gets derived (Dual vs SPIC under EASA — see
@@ -19,136 +25,124 @@ class CrewWithInstructor extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final receiving =
         data.arrangement == InstructorArrangement.receivingInstruction;
+    final examined = purposeHasExaminer(data.purpose);
+    final person = examined ? 'Examiner' : 'Instructor';
+    const gap = SizedBox(height: 14);
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('What was the arrangement?', style: theme.textTheme.bodyMedium),
-          const SizedBox(height: 8),
-          EntrySegmentedChoice<InstructorArrangement>(
-            options: [
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        EntrySegmentedChoice<InstructorArrangement>(
+          question: examined
+              ? 'Who was in command?'
+              : 'What was the arrangement?',
+          options: [
+            for (final arrangement in [
+              InstructorArrangement.receivingInstruction,
+              if (data.spicOffered) InstructorArrangement.inCommandObserving,
+            ])
               (
-                InstructorArrangement.receivingInstruction,
-                InstructorArrangement.receivingInstruction.label,
+                arrangement,
+                !examined
+                    ? arrangement.label
+                    : arrangement == InstructorArrangement.inCommandObserving
+                    ? 'Me'
+                    : 'The examiner',
               ),
-              if (data.spicOffered)
-                (
-                  InstructorArrangement.inCommandObserving,
-                  InstructorArrangement.inCommandObserving.label,
-                ),
-            ],
-            selected: data.arrangement,
-            onChanged: data.onArrangementChanged,
-          ),
-          const SizedBox(height: 18),
-          TextField(
-            controller: data.instructorNameController,
-            decoration: const InputDecoration(labelText: 'Instructor name'),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: data.instructorLicenceController,
-            decoration: const InputDecoration(
-              labelText: 'Instructor licence / certificate number',
-            ),
-          ),
-          if (data.hasFaaLicence) ...[
-            const SizedBox(height: 12),
-            InkWell(
-              onTap: data.onPickInstructorCertExpiry,
-              child: InputDecorator(
-                decoration: const InputDecoration(
-                  labelText: 'Certificate expiry',
-                ),
-                child: Text(
-                  data.instructorCertExpiry != null
-                      ? _formatDate(data.instructorCertExpiry!)
-                      : '—',
-                ),
-              ),
-            ),
           ],
-          const SizedBox(height: 12),
-          DropdownButtonFormField<String>(
-            initialValue: data.purpose,
-            isExpanded: true,
-            decoration: const InputDecoration(labelText: 'Purpose of flight'),
-            items: [
-              for (final p in flightPurposes)
-                DropdownMenuItem(
-                  value: p,
-                  child: Text(p, overflow: TextOverflow.ellipsis),
-                ),
-            ],
-            onChanged: data.onPurposeChanged,
-          ),
-          if (flightPurposeNotes[data.purpose] != null) ...[
-            const SizedBox(height: 6),
-            Text(
-              flightPurposeNotes[data.purpose]!,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.secondary,
-              ),
-            ),
-          ],
-          if (purposeHasExaminer(data.purpose)) ...[
-            const SizedBox(height: 12),
-            TextField(
-              controller: data.examinerNoController,
-              decoration: const InputDecoration(
-                labelText: 'Examiner no.',
-                hintText: 'e.g. UK.FE.1284',
-              ),
-            ),
-            const SizedBox(height: 12),
-            Text('Result', style: theme.textTheme.bodyMedium),
-            const SizedBox(height: 8),
-            EntrySegmentedChoice<String>(
-              options: const [
-                ('Pass', 'Pass'),
-                ('Partial', 'Partial'),
-                ('Fail', 'Fail'),
-              ],
-              selected: data.result,
-              onChanged: data.onResultChanged,
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: data.ratingAffectedController,
-              decoration: const InputDecoration(
-                labelText: 'Rating affected',
-                hintText: 'e.g. SEP (land)',
-              ),
-            ),
-          ],
-          EntryToggleRow(
-            label: 'I was sole manipulator',
-            value: data.instructorSoleManipulator,
-            onChanged: (_) => data.onToggleInstructorSoleManipulator(),
-          ),
-          if (!data.instructorSoleManipulator && receiving) ...[
-            const SizedBox(height: 6),
-            DurationField(
-              label: 'My manipulation time',
-              hoursController: data.instructorManipHoursController,
-              minutesController: data.instructorManipMinutesController,
-            ),
-          ],
-          EntryToggleRow(
-            label: 'Passengers on board',
-            value: data.instructorPassengers,
-            onChanged: (_) => data.onToggleInstructorPassengers(),
+          selected: data.arrangement,
+          onChanged: data.onArrangementChanged,
+        ),
+        if (!receiving && !examined) ...[
+          gap,
+          EntrySegmentedChoice<bool>(
+            question: 'Were you flying as a student?',
+            options: const [(true, 'Yes, as a student'), (false, 'No')],
+            selected: data.studentPilot,
+            onChanged: data.onStudentPilotChanged,
           ),
         ],
-      ),
+        gap,
+        NeuMenuField<String>(
+          label: 'Purpose of flight',
+          value: data.purpose,
+          options: {for (final p in flightPurposes.keys) p: p},
+          onChanged: data.onPurposeChanged,
+        ),
+        if (flightPurposeNotes[data.purpose] case final note?) ...[
+          const SizedBox(height: 10),
+          NeuNote(note),
+        ],
+        gap,
+        NeuTextField(
+          label: '$person name',
+          controller: data.instructorNameController,
+          textCapitalization: TextCapitalization.words,
+        ),
+        gap,
+        LicenceNumberField(
+          controller: data.instructorLicenceController,
+          label: '$person licence or certificate number',
+        ),
+        if (data.hasFaaLicence) ...[
+          gap,
+          DateField(
+            label: 'Certificate expiry or recency end date',
+            value: data.instructorCertExpiry,
+            onChanged: data.onInstructorCertExpiryChanged,
+            onUnfinished: data.onInstructorCertExpiryUnfinished,
+          ),
+        ],
+        if (examined) ...[
+          gap,
+          EntrySegmentedChoice<AssessmentResult>(
+            question: 'Result',
+            options: const [
+              (AssessmentResult.passed, 'Pass'),
+              (AssessmentResult.partiallyPassed, 'Partial'),
+              (AssessmentResult.failed, 'Fail'),
+            ],
+            selected: data.result,
+            onChanged: data.onResultChanged,
+          ),
+          gap,
+          NeuTextField(
+            label: 'Rating tested',
+            hint: 'e.g. SEP (land)',
+            controller: data.ratingAffectedController,
+          ),
+        ],
+        if (purposeAsksForFaaExaminer(data.purpose))
+          EntryToggleRow(
+            label: 'They were an FAA examiner',
+            subtitle: 'The check then counts as your flight review too',
+            value: data.givenByFaaExaminer,
+            onChanged: (_) => data.onToggleGivenByFaaExaminer(),
+          ),
+        RatedQuestion(data: data),
+        const SizedBox(height: 8),
+        EntryToggleRow(
+          label: 'I was sole manipulator',
+          value: data.instructorSoleManipulator,
+          onChanged: (_) => data.onToggleInstructorSoleManipulator(),
+        ),
+        if (!data.instructorSoleManipulator && receiving) ...[
+          const SizedBox(height: 6),
+          DurationField(
+            label: 'My manipulation time',
+            hoursController: data.instructorManipHoursController,
+            minutesController: data.instructorManipMinutesController,
+          ),
+          const SizedBox(height: 6),
+        ],
+        EntryToggleRow(
+          label: 'Passengers on board',
+          value: data.instructorPassengers,
+          onChanged: (_) => data.onToggleInstructorPassengers(),
+        ),
+      ],
     );
   }
 }
-
-String _formatDate(DateTime d) =>
-    '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';

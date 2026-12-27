@@ -9,8 +9,11 @@ import '../../data/repositories/flight_read_repository_drift.dart';
 import '../../data/repositories/flight_repository_drift.dart';
 import '../../data/repositories/held_aircraft_qualification_repository.dart';
 import '../../data/repositories/held_rating_repository.dart';
+import '../../data/repositories/holder_address_repository.dart';
+import '../../data/repositories/licence_repository.dart';
 import '../../data/repositories/medical_certificate_repository.dart';
 import '../../data/repositories/pilot_profile_repository.dart';
+import '../../data/repositories/starting_totals_repository.dart';
 import '../../domain/repository/export_record_repository.dart';
 import '../../domain/repository/export_sealing_coordinator.dart';
 import '../../domain/repository/flight_read_repository.dart';
@@ -34,6 +37,18 @@ final aircraftRepositoryProvider = Provider<AircraftRepository>(
 
 final pilotProfileRepositoryProvider = Provider<PilotProfileRepository>(
   (ref) => PilotProfileRepository(ref.watch(databaseProvider)),
+);
+
+final holderAddressRepositoryProvider = Provider<HolderAddressRepository>(
+  (ref) => HolderAddressRepository(ref.watch(databaseProvider)),
+);
+
+final startingTotalsRepositoryProvider = Provider<StartingTotalsRepository>(
+  (ref) => StartingTotalsRepository(ref.watch(databaseProvider)),
+);
+
+final licenceRepositoryProvider = Provider<LicenceRepository>(
+  (ref) => LicenceRepository(ref.watch(databaseProvider)),
 );
 
 final heldRatingRepositoryProvider = Provider<HeldRatingRepository>(

@@ -106,4 +106,14 @@ void main() {
       );
     });
   });
+
+  test('§61.56(c): a flight review counts from the start of the 24th calendar '
+      'month before, whatever day it was flown on', () {
+    final range = RuleWindow.calendarMonths(
+      24,
+    ).rangeEndingAt(const CalendarDate(2026, 12, 26), heldRecords: const []);
+
+    expect(range.start, const CalendarDate(2024, 12, 1));
+    expect(range.end, const CalendarDate(2026, 12, 26));
+  });
 }

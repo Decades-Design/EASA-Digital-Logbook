@@ -1,18 +1,9 @@
 import '../model/aerodrome_directory.dart';
 import '../model/flight.dart';
 import '../model/flight_duration.dart';
-import '../model/flight_times.dart';
 import '../model/geo_coordinate.dart';
 import '../model/solar_position.dart';
 import '../model/utc_instant.dart';
-
-/// [civilTwilightNightPortion]'s result: the computed night duration, plus
-/// whether it was measured against the flight's real airborne instants or
-/// fell back to block times because [Flight.takeoff]/[Flight.landing]
-/// weren't both recorded (#27) — a fact the caller must disclose in its own
-/// explanation rather than silently produce the same shape of result either
-/// way, per #27's acceptance criteria.
-typedef NightPortion = ({FlightDuration value, bool airborneTimesUsed});
 
 /// Shared by the EASA (#21) and FAA (#22) night-time primitives: both
 /// define night, for *logging* purposes, identically — the period the sun
@@ -24,23 +15,25 @@ typedef NightPortion = ({FlightDuration value, bool airborneTimesUsed});
 /// Position during the flight is approximated per
 /// `docs/adr/0008-night-time-position-interpolation.md` — a straight
 /// great-circle line between the first and last resolvable route waypoints,
-/// walked in step with elapsed time between [Flight.takeoff]/
-/// [Flight.landing] (or [Flight.offBlocks]/[Flight.onBlocks] where airborne
-/// times aren't recorded — see [FlightTimes.airborneTime] and
-/// [NightPortion.airborneTimesUsed]).
+/// walked in step with elapsed time from off-blocks to on-blocks.
+///
+/// Block times, not take-off and landing: both authorities count flight time
+/// from first moving for the purpose of flight until coming to rest
+/// (`FCL.010`, `§1.1`), and night time is flight time at night. Taxiing out
+/// in the dark is therefore night time under both.
+///
+/// [start] replaces off-blocks where an authority's flight time begins later:
+/// `§1.1` excludes a pushback that `FCL.010` includes.
 ///
 /// Returns `null` if neither the departure nor the destination in
 /// [flight]'s route resolved to a position — the caller decides how to
 /// report that in its own jurisdiction's vocabulary, rather than this
 /// shared helper guessing at a shape that fits both.
-NightPortion? civilTwilightNightPortion(
+FlightDuration? civilTwilightNightPortion(
   Flight flight,
-  AerodromeDirectory aerodromes,
-) {
-  final airborneTimesUsed = flight.airborneTime != null;
-  final start = flight.takeoff ?? flight.offBlocks;
-  final end = flight.landing ?? flight.onBlocks;
-
+  AerodromeDirectory aerodromes, {
+  UtcInstant? start,
+}) {
   final departure = _resolvePosition(_firstOrNull(flight.route), aerodromes);
   final destination = _resolvePosition(_lastOrNull(flight.route), aerodromes);
 
@@ -51,13 +44,12 @@ NightPortion? civilTwilightNightPortion(
   final from = departure ?? destination!;
   final to = destination ?? departure!;
 
-  final value = _nightPortion(
-    start: start,
-    end: end,
+  return _nightPortion(
+    start: start ?? flight.offBlocks,
+    end: flight.onBlocks,
     positionAtFraction: (fraction) =>
         interpolateGreatCircle(from, to, fraction),
   );
-  return (value: value, airborneTimesUsed: airborneTimesUsed);
 }
 
 String? _firstOrNull(List<String> route) => route.isEmpty ? null : route.first;

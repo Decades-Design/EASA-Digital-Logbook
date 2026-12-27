@@ -1,31 +1,45 @@
-# FCL.060(b)(1): three take-offs, approaches and landings in the preceding
-# 90 days, in an aircraft of the same type or class (or an FFS representing
-# it -- the FFS case is not modelled here; see #11's FSTD session model,
-# which is a separate flight kind entirely).
+# FCL.060(b)(1): 3 take-offs, approaches and landings in the preceding 90
+# days as pilot flying, in an aircraft of the same type or class.
 #
-# Represented as a landing count alone, not three separate counts of
-# take-offs/approaches/landings: docs/entry-form.md 5 is explicit that this
-# is a recency *condition*, not a logging requirement, and an approach is
-# implicit in every landing -- unlike FAA 61.57(a), which genuinely needs
-# take-offs and landings counted independently (docs/entry-form.md 5,
-# "a pilot who took over in flight has zero take-offs and one landing").
+# Take-offs and landings are counted separately: a pilot who took over in
+# flight has a landing without a take-off. Approaches are not counted, since
+# one is implicit in every landing (docs/entry-form.md 5). Column 8 of the
+# logbook only holds landings made as pilot flying (AMC1 FCL.050(i)(6)), so
+# no further pilot-flying test is needed.
 #
-# Scope: FCL.060(b)(2), the multi-pilot variant with its own sole-manipulator
-# and countersignature conditions, is deliberately not covered by this rule
-# -- #45's own acceptance criteria allow scoping it out explicitly rather
-# than guessing at its shape.
+# The rating comes first because recent flying does not make up for a lapsed
+# one: FCL.040 ties the privileges to the ratings being valid.
+#
+# Not covered:
+# - simulator sessions. The regulation counts them, the app cannot enter them.
+# - (b)(3), cruise relief co-pilots, (b)(4) and (b)(5), types with similar
+#   handling, and (c), the 120-day extension in commercial air transport.
+#
+# effective_from is the date the text checked here (Regulation (EU) 2025/134)
+# applies from. Earlier versions were not checked.
 id: easa.fcl060.b1_passenger_recency
 jurisdiction: eu.easa.part-fcl
 citation: "FCL.060(b)(1)"
 title: "Passenger recency"
-effective_from: 2011-11-08
+effective_from: 2026-02-18
+applies_to:
+  any_held_record:
+    - rating.eu.easa.part-fcl.classRating
+    - rating.eu.easa.part-fcl.typeRating
 requirement:
-  kind: flight_event_count
-  event: landings
-  count: 3
-  window:
-    kind: rolling_days
-    days: 90
-  conditions:
-    - kind: aircraft_match
-      level: same_type_or_class
+  kind: all_of
+  of:
+    - kind: aircraft_rating_currently_valid
+      held_record_prefix: rating.eu.easa.part-fcl
+    - kind: flight_event_count
+      event: takeoffs
+      count: 3
+      window: &window { kind: rolling_days, days: 90 }
+      conditions: &same_type_or_class
+        - kind: aircraft_match
+          level: same_type_or_class
+    - kind: flight_event_count
+      event: landings
+      count: 3
+      window: *window
+      conditions: *same_type_or_class

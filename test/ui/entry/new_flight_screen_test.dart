@@ -1,8 +1,12 @@
+import 'package:drift/drift.dart' show DatabaseConnection;
+import 'package:easa_digital_log/domain/pilot_record/licence.dart';
+import 'package:easa_digital_log/data/repositories/licence_repository.dart';
 import 'package:drift/native.dart';
 import 'package:easa_digital_log/data/database.dart';
 import 'package:easa_digital_log/data/repositories/flight_read_repository_drift.dart';
 import 'package:easa_digital_log/data/repositories/held_aircraft_qualification_repository.dart';
 import 'package:easa_digital_log/data/repositories/held_rating_repository.dart';
+import 'package:easa_digital_log/data/repositories/pilot_profile_repository.dart';
 import 'package:easa_digital_log/domain/model/aircraft.dart';
 import 'package:easa_digital_log/domain/model/calendar_date.dart';
 import 'package:easa_digital_log/domain/model/flight.dart';
@@ -15,12 +19,24 @@ import 'package:easa_digital_log/domain/repository/flight_read_repository.dart';
 import 'package:easa_digital_log/ui/entry/new_flight_screen.dart';
 import 'package:easa_digital_log/ui/entry/widgets/approach_row.dart';
 import 'package:easa_digital_log/ui/entry/widgets/conditions_section.dart';
+import 'package:easa_digital_log/ui/entry/widgets/duration_field.dart';
+import 'package:easa_digital_log/ui/entry/widgets/entry_toggle_row.dart';
 import 'package:easa_digital_log/ui/entry/widgets/times_section.dart';
 import 'package:easa_digital_log/ui/providers/database_provider.dart';
 import 'package:easa_digital_log/ui/theme/app_theme.dart';
+import 'package:easa_digital_log/ui/entry/widgets/countersignature_block.dart';
+import 'package:easa_digital_log/ui/entry/widgets/entry_top_bar.dart';
+import 'package:easa_digital_log/ui/widgets/neu_field.dart';
+import 'package:easa_digital_log/ui/widgets/date_format.dart';
+import 'package:easa_digital_log/data/repositories/aircraft_repository.dart';
+import 'package:easa_digital_log/data/repositories/flight_repository_drift.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../../support/sample_currency_data.dart' show samplePilotProfile;
+import '../../support/sample_fleet.dart';
+import '../../support/preferences.dart';
 
 const _picCapacity = PilotCapacity(
   commandAuthority: true,
@@ -45,8 +61,8 @@ const _duplicateAircraft = Aircraft(
   requiresMultiCrew: false,
 );
 
-FlightRecord _duplicateSourceRecord() {
-  final offBlocks = UtcInstant.utc(2026, 6, 1, 9);
+FlightRecord _duplicateSourceRecord([UtcInstant? at]) {
+  final offBlocks = at ?? UtcInstant.utc(2026, 6, 1, 9);
   return FlightRecord(
     id: 'source-flight',
     aircraft: _duplicateAircraft,
@@ -99,8 +115,15 @@ void main() {
     // that doesn't pass its own qualification-related [overrides]: no held
     // ratings means the banner has nothing to compare against and stays
     // hidden, exactly like before this provider existed.
-    final db = AppDatabase(NativeDatabase.memory());
+    // `closeStreamsSynchronously`: see aircraft_list_screen_test.dart.
+    final db = AppDatabase(
+      DatabaseConnection(
+        NativeDatabase.memory(),
+        closeStreamsSynchronously: true,
+      ),
+    );
     addTearDown(db.close);
+    await seedSampleFleet(db);
     if (seed != null) await seed(db);
 
     // `_pickTime` (new_flight_screen.dart) already forces 24-hour entry on
@@ -109,7 +132,10 @@ void main() {
     // without a test-side MediaQuery override to match.
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [databaseProvider.overrideWithValue(db)],
+        overrides: [
+          databaseProvider.overrideWithValue(db),
+          await preferencesOverride(),
+        ],
         child: MaterialApp(
           theme: AppTheme.light(),
           home: const NewFlightScreen(),
@@ -128,13 +154,15 @@ void main() {
     await pumpScreen(tester);
 
     expect(find.text('New flight'), findsOneWidget);
-    expect(find.text('AIRCRAFT'), findsOneWidget);
-    expect(find.text('DATE & ROUTE'), findsOneWidget);
-    expect(find.text('TIMES'), findsOneWidget);
-    expect(find.text('WHO ELSE WAS ON BOARD?'), findsOneWidget);
-    expect(find.text('YOUR TAKE-OFFS AND LANDINGS'), findsOneWidget);
-    expect(find.text('CONDITIONS'), findsOneWidget);
-    expect(find.text('REMARKS AND ENDORSEMENTS'), findsOneWidget);
+    expect(find.text('Aircraft'), findsOneWidget);
+    expect(find.text('Date'), findsOneWidget);
+    expect(find.text('Route and time'), findsOneWidget);
+    expect(find.text('Crew'), findsOneWidget);
+    expect(find.text('Who else was on board?'), findsOneWidget);
+    expect(find.text('Take-offs and landings'), findsOneWidget);
+    expect(find.text('Conditions'), findsOneWidget);
+    expect(find.text('Instrument (FAA)'), findsOneWidget);
+    expect(find.text('Remarks'), findsOneWidget);
     expect(find.text('Save flight'), findsOneWidget);
 
     expect(tester.takeException(), isNull);
@@ -148,24 +176,30 @@ void main() {
     await tester.enterText(find.byType(TextField).first, 'G-ARRW');
     await tester.pump();
 
-    expect(find.textContaining('Piper PA-28-161 Warrior'), findsOneWidget);
-    expect(find.text('SEP land'), findsOneWidget);
+    expect(
+      find.textContaining(RegExp('Piper PA-28-161 Warrior.*SEP land.*SP')),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
   });
 
   group('#58/#105 qualification-gap warning', () {
-    // N456BD (sample_fleet_data.dart) is the one sample aircraft with a
+    // N456BD (sample_fleet.dart) is the one stored aircraft with a
     // `requiredQualifications` entry: FAA high-performance, under
     // 'us.faa.part61'.
-    Future<void> seedFaaClassRating(AppDatabase db) =>
-        HeldRatingRepository(db).upsert(
-          const HeldRating(
-            kind: HeldRatingKind.classRating,
-            designator: 'SEP land',
-            jurisdictionId: 'us.faa.part61',
-            issueDate: CalendarDate(2020, 1, 1),
-          ),
-        );
+    Future<void> seedFaaClassRating(AppDatabase db) async {
+      await LicenceRepository(
+        db,
+      ).save(const Licence(jurisdictionId: 'us.faa.part61'));
+      await HeldRatingRepository(db).upsert(
+        const HeldRating(
+          kind: HeldRatingKind.classRating,
+          designator: 'SEP land',
+          jurisdictionId: 'us.faa.part61',
+          issueDate: CalendarDate(2020, 1, 1),
+        ),
+      );
+    }
 
     testWidgets(
       'warns when the picked aircraft needs a qualification held under no '
@@ -180,7 +214,9 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(
-          find.textContaining('needs a qualification you have no record'),
+          find.textContaining(
+            'needs a qualification you have no current record',
+          ),
           findsOneWidget,
         );
         expect(
@@ -212,7 +248,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        find.textContaining('needs a qualification you have no record'),
+        find.textContaining('needs a qualification you have no current record'),
         findsNothing,
       );
       expect(tester.takeException(), isNull);
@@ -228,7 +264,9 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(
-          find.textContaining('needs a qualification you have no record'),
+          find.textContaining(
+            'needs a qualification you have no current record',
+          ),
           findsNothing,
         );
         expect(tester.takeException(), isNull);
@@ -244,7 +282,9 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(
-          find.textContaining('needs a qualification you have no record'),
+          find.textContaining(
+            'needs a qualification you have no current record',
+          ),
           findsNothing,
         );
         expect(tester.takeException(), isNull);
@@ -300,6 +340,150 @@ void main() {
         () => DriftFlightReadRepository(db).watchDrafts().first,
       ))!;
     }
+
+    testWidgets('saves the purpose, result, rating, touch-and-goes, IFR time '
+        'and planned route of a skill test', (tester) async {
+      final db = await pumpScreen(tester);
+      await fillEnoughToBuildAFlight(tester);
+
+      await tester.tap(find.text('With an instructor'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.widgetWithText(NeuMenuField<String>, 'Purpose of flight'),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Skill test').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Pass'));
+      await tester.enterText(
+        find.descendant(
+          of: find.widgetWithText(NeuTextField, 'Rating tested'),
+          matching: find.byType(TextField),
+        ),
+        'SEP(land)',
+      );
+      for (var i = 0; i < 2; i++) {
+        await tester.tap(find.byTooltip('Increase day landings'));
+        await tester.pumpAndSettle();
+      }
+      // Never more touch-and-goes than landings.
+      for (var i = 0; i < 3; i++) {
+        await tester.tap(find.byTooltip('Increase day touch-and-goes'));
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.byTooltip('Decrease day landings'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find
+            .descendant(
+              of: find.widgetWithText(DurationField, 'IFR time'),
+              matching: find.byType(TextField),
+            )
+            .at(1),
+        '40',
+      );
+      await tester.tap(
+        find.descendant(
+          of: find.widgetWithText(
+            EntryToggleRow,
+            'Navigated a pre-planned route',
+          ),
+          matching: find.byType(Switch),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pumpAndSettle();
+
+      final flight = (await currentDrafts(tester, db)).single.flight;
+      expect(flight.alternativeComplianceEvents, {
+        AlternativeComplianceEvent.easaSkillTest,
+      });
+      expect(flight.assessmentResult, AssessmentResult.passed);
+      expect(flight.assessedRating, 'SEP(land)');
+      expect(flight.landings, const CircuitCounts(dayTouchAndGo: 1));
+      expect(flight.ifrTime, const FlightDuration(40));
+      expect(flight.prePlannedNavigation, isTrue);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('asks which night landings were in the FAA window, and saves '
+        'the answer', (tester) async {
+      final db = await pumpScreen(
+        tester,
+        seed: (db) => PilotProfileRepository(db).save(samplePilotProfile),
+      );
+      await fillEnoughToBuildAFlight(tester);
+      expect(find.textContaining('1 hour after sunset'), findsNothing);
+      for (var i = 0; i < 3; i++) {
+        await tester.tap(find.byTooltip('Increase night landings'));
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.byTooltip('Increase night touch-and-goes'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('1 hour after sunset'), findsOneWidget);
+      await tester.tap(find.text('All'));
+      await tester.pumpAndSettle();
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pumpAndSettle();
+
+      final flight = (await currentDrafts(tester, db)).single.flight;
+      expect(flight.landingTypesRecorded, isTrue);
+      // The touch-and-go is not one of them.
+      expect(flight.nightCurrencyLandings, 2);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('an examiner in the cabin is saved as one, with the candidate '
+        'flying', (tester) async {
+      final db = await pumpScreen(tester);
+      await fillEnoughToBuildAFlight(tester);
+
+      await tester.tap(find.text('I was instructing or examining'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Examining'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('No').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Candidate').first);
+      await tester.pumpAndSettle();
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pumpAndSettle();
+
+      final flight = (await currentDrafts(tester, db)).single.flight;
+      expect(flight.capacity.actingAsExaminer, isTrue);
+      expect(flight.capacity.actingAsInstructor, isFalse);
+      expect(flight.capacity.examinerInPilotSeat, isFalse);
+      expect(flight.capacity.commandAuthority, isFalse);
+      expect(flight.capacity.soleManipulator, isFalse);
+      expect(flight.ifrTime, isNull);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets("asks whether a pilot an instructor only watched was a "
+        'student, and drops the signature when not', (tester) async {
+      final db = await pumpScreen(tester);
+      await fillEnoughToBuildAFlight(tester);
+
+      await tester.tap(find.text('With an instructor'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('In command, instructor observing'));
+      await tester.pumpAndSettle();
+      expect(find.byType(CountersignatureBlock), findsOneWidget);
+      await tester.tap(find.text('No').first);
+      await tester.pumpAndSettle();
+      expect(find.byType(CountersignatureBlock), findsNothing);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pumpAndSettle();
+
+      final flight = (await currentDrafts(tester, db)).single.flight;
+      expect(flight.capacity.studentPilot, isFalse);
+      expect(flight.capacity.countersignature, isNull);
+    });
 
     testWidgets(
       'autosaves a new entry as a draft once there is enough to build a '
@@ -390,13 +574,14 @@ void main() {
         'With an instructor',
         'With another pilot',
         'With passengers',
+        'I was instructing or examining',
       ]) {
         await tester.tap(find.text(label));
         await tester.pump();
         expect(tester.takeException(), isNull, reason: 'selecting "$label"');
       }
 
-      expect(find.text('IR CURRENCY AND PROFICIENCY'), findsOneWidget);
+      expect(find.text('Instrument (FAA)'), findsOneWidget);
     },
   );
 
@@ -407,27 +592,33 @@ void main() {
       await pumpScreen(tester);
 
       await tester.enterText(find.byType(TextField).first, 'G-VMPS');
-      await tester.tap(find.text('Change aircraft'));
+      await tester.tap(find.byTooltip('Change aircraft'));
       await tester.pump();
-      expect(find.text('MP'), findsOneWidget);
+      expect(find.textContaining(' · MP'), findsOneWidget);
 
       await tester.tap(find.text('With an instructor'));
       await tester.pump();
       await tester.tap(
-        find.widgetWithText(
-          DropdownButtonFormField<String>,
-          'Purpose of flight',
-        ),
+        find.widgetWithText(NeuMenuField<String>, 'Purpose of flight'),
       );
       await tester.pumpAndSettle();
       await tester.tap(find.text('Skill test').last);
       await tester.pumpAndSettle();
-      expect(find.text('Examiner no.'), findsOneWidget);
+      expect(
+        find.text('Examiner licence or certificate number'),
+        findsOneWidget,
+      );
 
-      expect(find.text('not signed'), findsOneWidget);
-      await tester.tap(find.text('Sign now'));
+      expect(find.textContaining('awaiting countersignature'), findsOneWidget);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(CountersignatureBlock),
+          matching: find.byType(Switch),
+        ),
+      );
       await tester.pump();
-      expect(find.text('not signed'), findsNothing);
+      expect(find.textContaining('awaiting countersignature'), findsNothing);
+      expect(find.textContaining(RegExp(r'^Signed .*Z\.$')), findsOneWidget);
 
       expect(tester.takeException(), isNull);
     },
@@ -480,11 +671,11 @@ void main() {
 
     await tester.tap(find.text('+ Add approach'));
     await tester.pump();
-    expect(find.text('Flown'), findsOneWidget);
+    expect(find.text('Times flown'), findsOneWidget);
 
-    await tester.tap(find.byIcon(Icons.close).last);
+    await tester.tap(find.text('Remove approach'));
     await tester.pump();
-    expect(find.text('Flown'), findsNothing);
+    expect(find.text('Times flown'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -532,7 +723,7 @@ void main() {
       // (flight_draft_mapper.dart) has nothing to project yet — the footer
       // must keep showing its placeholder, not a half-built breakdown.
       expect(
-        find.textContaining('jurisdiction breakdown appears once crew is'),
+        find.textContaining('to see what each licence logs'),
         findsOneWidget,
       );
       expect(tester.takeException(), isNull);
@@ -546,13 +737,11 @@ void main() {
     addTearDown(tester.view.resetPadding);
     await pumpScreen(tester);
 
-    final topBarBottom =
-        tester.getBottomLeft(find.text('New flight')).dy +
-        8; // EntryTopBar's own bottom padding
-    final aircraftLabelTop = tester.getTopLeft(find.text('AIRCRAFT')).dy;
+    final topBarBottom = tester.getBottomLeft(find.byType(EntryTopBar)).dy;
+    final aircraftLabelTop = tester.getTopLeft(find.text('Aircraft')).dy;
 
-    // EntrySection's own top padding (22px) is the only gap that should
-    // separate the two — not another ~30px status-bar inset on top of it.
+    // The first card's own margin and padding are the only gap that should
+    // separate the two — not another ~30px status-bar inset on top of them.
     expect(aircraftLabelTop - topBarBottom, lessThan(40));
   });
 
@@ -586,7 +775,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        find.textContaining('jurisdiction breakdown appears once crew is'),
+        find.textContaining('to see what each licence logs'),
         findsNothing,
       );
       expect(find.textContaining('EASA:'), findsOneWidget);
@@ -607,7 +796,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // Expand the breakdown so the new "IFR" row, if any, is visible.
-    await tester.tap(find.text('THIS ENTRY PRODUCES').first);
+    await tester.tap(find.textContaining('Show working'));
     await tester.pumpAndSettle();
     expect(find.text('IFR'), findsNothing);
 
@@ -642,8 +831,6 @@ void main() {
     );
     expect(tester.widget<TextField>(nightHours.first).controller!.text, '');
 
-    // Scoped to ConditionsSection — TimesSection has its own, unrelated
-    // static "BLOCK" caption above the block-time field.
     final blockShortcut = find.descendant(
       of: find.byType(ConditionsSection),
       matching: find.text('BLOCK'),
@@ -662,8 +849,7 @@ void main() {
     await pumpScreen(tester);
 
     // Off/on blocks are left unset — no block time to fill from yet.
-    // (TimesSection's own unrelated "BLOCK" caption is unaffected and
-    // stays visible regardless.)
+    // (The "Block" field itself is always there.)
     expect(
       find.descendant(
         of: find.byType(ConditionsSection),
@@ -680,7 +866,7 @@ void main() {
     (tester) async {
       await pumpScreen(tester);
 
-      await tester.tap(find.text('Change aircraft'));
+      await tester.tap(find.byTooltip('Change aircraft'));
       await tester.pump();
       expect(find.text('G-ARRW'), findsOneWidget);
       expect(find.text('G-HELI'), findsOneWidget);
@@ -727,7 +913,7 @@ void main() {
     (tester) async {
       await pumpScreen(tester);
 
-      await tester.tap(find.text('Change aircraft'));
+      await tester.tap(find.byTooltip('Change aircraft'));
       await tester.pump();
       await tester.enterText(
         find.widgetWithText(TextField, 'Search registration or type'),
@@ -764,6 +950,34 @@ void main() {
     },
   );
 
+  testWidgets('+ Leg adds a stop after the last one, and Remove takes the '
+      'chosen stop away', (tester) async {
+    await pumpScreen(tester);
+    final stops = find.byWidgetPredicate(
+      (w) => w is TextField && w.decoration?.hintText == 'ICAO',
+    );
+    List<String> route() => [
+      for (final field in tester.widgetList<TextField>(stops))
+        field.controller!.text,
+    ];
+    // Two stops are the least a flight can have.
+    expect(find.text('Remove'), findsNothing);
+    await tester.enterText(stops.at(0), 'EGKA');
+    await tester.enterText(stops.at(1), 'EGTB');
+
+    await tester.tap(find.text('+ Leg'));
+    await tester.pumpAndSettle();
+    await tester.enterText(stops.at(2), 'EGHH');
+    await tester.pumpAndSettle();
+    expect(route(), ['EGKA', 'EGTB', 'EGHH']);
+
+    await tester.tap(find.text('Remove').at(1));
+    await tester.pumpAndSettle();
+    expect(route(), ['EGKA', 'EGHH']);
+    expect(find.text('Remove'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('off/on blocks are entered and displayed as Zulu, not local', (
     tester,
   ) async {
@@ -780,31 +994,32 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets(
-    'the expanded derivation strip groups EASA and FAA separately and '
-    'drops the redundant inline summary',
-    (tester) async {
-      await pumpScreen(tester);
+  testWidgets('the expanded derivation strip shows the working under each '
+      'licence', (tester) async {
+    await pumpScreen(tester);
 
-      await setTime(tester, '09', '15');
-      await setTime(tester, '11', '30');
-      await tester.tap(find.text('Just me'));
-      await tester.pumpAndSettle();
+    await setTime(tester, '09', '15');
+    await setTime(tester, '11', '30');
+    await tester.tap(find.text('Just me'));
+    await tester.pumpAndSettle();
 
-      // Collapsed: the inline summary is present.
-      expect(find.textContaining('EASA:'), findsOneWidget);
+    // Collapsed: the inline summary is present.
+    expect(find.textContaining(RegExp('EASA:.*PIC 2:15')), findsOneWidget);
+    expect(find.text('PIC'), findsNothing);
 
-      await tester.tap(find.text('THIS ENTRY PRODUCES').first);
-      await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Show working'));
+    await tester.pumpAndSettle();
 
-      // Expanded: the inline "EASA: ..." summary is gone (superseded by
-      // the grouped breakdown below), but the group headers are present.
-      expect(find.textContaining('EASA:'), findsNothing);
-      expect(find.text('EASA'), findsOneWidget);
-      expect(find.text('FAA'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    },
-  );
+    // Expanded: every figure sits under its own licence's line, with the
+    // rule behind it.
+    final easa = tester.getTopLeft(find.textContaining('EASA:')).dy;
+    final faa = tester.getTopLeft(find.textContaining('FAA:')).dy;
+    final pic = tester.getTopLeft(find.text('PIC').first).dy;
+    expect(easa, lessThan(pic));
+    expect(pic, lessThan(faa));
+    expect(find.textContaining('Hide working'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   group('#65 duplicate', () {
     Future<void> pumpDuplicate(
@@ -816,12 +1031,20 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
-      final db = AppDatabase(NativeDatabase.memory());
+      final db = AppDatabase(
+        DatabaseConnection(
+          NativeDatabase.memory(),
+          closeStreamsSynchronously: true,
+        ),
+      );
       addTearDown(db.close);
 
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [databaseProvider.overrideWithValue(db)],
+          overrides: [
+            databaseProvider.overrideWithValue(db),
+            await preferencesOverride(),
+          ],
           child: MaterialApp(
             theme: AppTheme.light(),
             home: NewFlightScreen.duplicate(
@@ -835,7 +1058,7 @@ void main() {
     }
 
     testWidgets(
-      'carries aircraft, route and crew, but clears times, landings and '
+      'carries aircraft, route, crew and landings, but clears times and '
       'remarks',
       (tester) async {
         await pumpDuplicate(tester);
@@ -845,9 +1068,12 @@ void main() {
         expect(find.text('EGKA'), findsOneWidget);
         expect(find.text('EGTB'), findsOneWidget);
 
-        // Times, landings and remarks are NOT carried over — this is a
-        // new, unremarkable entry, not a copy of the specific occurrence.
-        expect(find.text('--:--'), findsNWidgets(2));
+        // One day take-off and one day landing, as on the flight repeated.
+        expect(find.text('1'), findsNWidgets(2));
+
+        // Times and remarks are NOT carried over — this is a new,
+        // unremarkable entry, not a copy of the specific occurrence.
+        expect(find.text('--:--'), findsNWidgets(5));
         expect(find.text('Diverted for weather en route'), findsNothing);
 
         // Crew arrangement carried over — "Just me" is pre-selected, not
@@ -886,12 +1112,20 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
-      final db = AppDatabase(NativeDatabase.memory());
+      final db = AppDatabase(
+        DatabaseConnection(
+          NativeDatabase.memory(),
+          closeStreamsSynchronously: true,
+        ),
+      );
       addTearDown(db.close);
 
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [databaseProvider.overrideWithValue(db)],
+          overrides: [
+            databaseProvider.overrideWithValue(db),
+            await preferencesOverride(),
+          ],
           child: MaterialApp(
             theme: AppTheme.light(),
             home: const NewFlightScreen(),
@@ -968,5 +1202,173 @@ void main() {
       expect(find.text('New flight'), findsNothing);
       expect(tester.takeException(), isNull);
     });
+  });
+
+  testWidgets('a new flight starts on the UTC date, and the calendar stops '
+      'there', (tester) async {
+    await pumpScreen(tester);
+    final today = utcToday();
+    expect(
+      find.text(AppDateFormat.dayFirstDashes.format(today)),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byTooltip('Pick a date'));
+    await tester.pumpAndSettle();
+    final dialog = tester.widget<DatePickerDialog>(
+      find.byType(DatePickerDialog),
+    );
+    expect(dialog.lastDate, DateTime(today.year, today.month, today.day));
+    expect(dialog.errorInvalidText, futureDateMessage);
+  });
+
+  testWidgets('a draft dated in the future is not saved until its date is '
+      'changed', (tester) async {
+    final tomorrow = utcToday().addDays(1);
+    final record = _duplicateSourceRecord(
+      UtcInstant.utc(tomorrow.year, tomorrow.month, tomorrow.day, 9),
+    );
+    tester.view.physicalSize = const Size(390, 9000);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    final db = AppDatabase(
+      DatabaseConnection(
+        NativeDatabase.memory(),
+        closeStreamsSynchronously: true,
+      ),
+    );
+    addTearDown(db.close);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          databaseProvider.overrideWithValue(db),
+          await preferencesOverride(),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          home: NewFlightScreen.edit(record: record, isDraft: true),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text(futureDateMessage), findsOneWidget);
+
+    await tester.tap(find.text('Save').last);
+    await tester.pump();
+    expect(find.textContaining('Change it to save'), findsOneWidget);
+    expect(find.byType(NewFlightScreen), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Pick a date'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    expect(find.text(futureDateMessage), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the date can be typed, and an unfinished, impossible or future '
+      'one is never saved as the date before it', (tester) async {
+    tester.view.physicalSize = const Size(390, 9000);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    final db = AppDatabase(
+      DatabaseConnection(
+        NativeDatabase.memory(),
+        closeStreamsSynchronously: true,
+      ),
+    );
+    addTearDown(db.close);
+    final source = _duplicateSourceRecord();
+    final flights = DriftFlightRepository(db);
+    final id = await flights.createDraft(
+      source.flight,
+      aircraftId: await AircraftRepository(db).upsert(source.aircraft),
+    );
+    Future<UtcInstant> storedOffBlocks() async =>
+        (await DriftFlightReadRepository(db).findDraft(id))!.flight.offBlocks;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          databaseProvider.overrideWithValue(db),
+          await preferencesOverride(),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          home: NewFlightScreen.edit(
+            record: (await DriftFlightReadRepository(db).findDraft(id))!,
+            isDraft: true,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final date = find.descendant(
+      of: find.widgetWithText(NeuField, 'Date'),
+      matching: find.byType(TextField),
+    );
+    expect(tester.widget<TextField>(date).controller!.text, '01-06-2026');
+
+    Future<void> typeAndSave(String text) async {
+      await tester.enterText(date, text);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save').last);
+      await tester.pumpAndSettle();
+    }
+
+    await typeAndSave('0205');
+    expect(find.text('Enter the date of the flight to save.'), findsOneWidget);
+    await typeAndSave('30022026');
+    expect(find.text('Not a valid date'), findsOneWidget);
+    await typeAndSave(
+      AppDateFormat.dayFirstDashes.format(utcToday().addDays(1)),
+    );
+    expect(find.text(futureDateMessage), findsOneWidget);
+    expect(await storedOffBlocks(), UtcInstant.utc(2026, 6, 1, 9));
+
+    await typeAndSave('02052026');
+    expect(await storedOffBlocks(), UtcInstant.utc(2026, 5, 2, 9));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets("an instructor's certificate expiry can be typed, past or "
+      'future', (tester) async {
+    await pumpScreen(
+      tester,
+      seed: (db) => LicenceRepository(
+        db,
+      ).save(const Licence(jurisdictionId: 'us.faa.part61')),
+    );
+    await tester.tap(find.text('With an instructor'));
+    await tester.pumpAndSettle();
+    final expiry = find.descendant(
+      of: find.widgetWithText(
+        NeuField,
+        'Certificate expiry or recency end date',
+      ),
+      matching: find.byType(TextField),
+    );
+    for (final typed in ['03042019', '03042039']) {
+      await tester.enterText(expiry, typed);
+      await tester.pumpAndSettle();
+      expect(find.text(futureDateMessage), findsNothing);
+      expect(find.text('Not a valid date'), findsNothing);
+    }
+    expect(tester.widget<TextField>(expiry).controller!.text, '03-04-2039');
+
+    // Half a date is not the same as none: it is not dropped on saving.
+    const refusal = 'Finish or clear the certificate expiry date to save.';
+    await tester.enterText(expiry, '03-04');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save flight'));
+    await tester.pumpAndSettle();
+    expect(find.text(refusal), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    await tester.enterText(expiry, '');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save flight'));
+    await tester.pumpAndSettle();
+    expect(find.text(refusal), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 }

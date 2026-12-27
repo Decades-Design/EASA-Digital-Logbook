@@ -1,5 +1,5 @@
 # MED.A.045: a Class 2 medical certificate must be currently valid to
-# exercise PPL privileges.
+# exercise PPL privileges. A Class 1 also counts as one (AMC1 MED.A.030(a)).
 #
 # Validity itself is computed by medical_certificate_validity.dart --
 # 60/24/12-month age bands, each of the first two additionally capped at a
@@ -9,7 +9,10 @@ id: eu.easa.med_a045.class2_validity
 jurisdiction: eu.easa.part-fcl
 citation: "MED.A.045"
 title: "Class 2 medical"
-effective_from: 2011-11-08
+effective_from: 2019-01-30
+applies_to:
+  any_held_record:
+    - medical_certificate.easaClass2
 requirement:
   kind: held_record_currently_valid
   held_record_kind: medical_certificate.easaClass2

@@ -5,19 +5,33 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/model/calendar_date.dart';
+import '../../domain/pilot_record/holder_address.dart';
+import '../../domain/pilot_record/licence.dart';
 import '../../domain/pilot_record/pilot_profile.dart';
 import '../../domain/repository/export_record_repository.dart';
+import '../../domain/totals/starting_totals.dart';
 import '../../export/amc1_fcl050_export_plan.dart';
 import '../../export/amc1_fcl050_layout.dart';
+import '../../export/amc1_fcl050_totals.dart';
+import '../../export/pilot_signature.dart';
+import '../logbook/incomplete_flights.dart';
 import '../providers/easa_export_providers.dart';
 import '../providers/pilot_profile_providers.dart';
 import '../providers/repository_providers.dart';
 import '../theme/app_colors.dart';
+import '../settings/pilot_record_screen.dart';
+import '../widgets/date_field.dart';
+import '../widgets/date_format.dart';
+import '../widgets/licence_number_field.dart';
+import '../entry/widgets/entry_section_label.dart';
+import '../widgets/neu.dart';
+import '../widgets/neu_field.dart';
+import 'signature_pad.dart';
 
-const _amc1Fcl050ExportFormatLabel = 'AMC1 FCL.050';
+typedef _DateRange = ({CalendarDate from, CalendarDate to});
 
-/// #83: exports and seals the AMC1 FCL.050 PDF logbook. A date range (same
-/// pattern as `ExportScreen`'s ForeFlight CSV flow), an inline
+/// #83: exports and seals the AMC1 FCL.050 PDF logbook. All dates or a chosen
+/// range, the addresses to print, an optional signature, an inline
 /// holder-identity editor (nothing else in the app can set this yet — see
 /// the #83 design spec's "Section 1"), and two actions: Preview (no state
 /// change, watermarked) and Export & Seal (commits every still-draft
@@ -32,10 +46,11 @@ class Amc1Fcl050ExportScreen extends ConsumerStatefulWidget {
 
 class _Amc1Fcl050ExportScreenState
     extends ConsumerState<Amc1Fcl050ExportScreen> {
+  bool _allDates = true;
   CalendarDate? _from;
   CalendarDate? _to;
-  Future<List<ExportRecord>>? _overlapCheck;
   bool _busy = false;
+  ({_DateRange range, PilotSignature signature})? _signed;
   final _holderNameController = TextEditingController();
   final _licenceNumberController = TextEditingController();
   bool _holderFieldsLoaded = false;
@@ -47,79 +62,93 @@ class _Amc1Fcl050ExportScreenState
     super.dispose();
   }
 
-  void _prefillHolderFieldsOnce(PilotProfile? profile) {
-    if (_holderFieldsLoaded || profile == null) return;
+  /// The licence this sheet belongs to: the layout is EASA's, whichever
+  /// licence is the pilot's primary one.
+  static Licence? _easaLicence(List<Licence> licences) =>
+      licences.where((l) => l.jurisdictionId == 'eu.easa.part-fcl').firstOrNull;
+
+  void _prefillHolderFieldsOnce(PilotProfile? profile, List<Licence> licences) {
+    if (_holderFieldsLoaded) return;
     _holderFieldsLoaded = true;
-    _holderNameController.text = profile.holderName ?? '';
-    _licenceNumberController.text = profile.primaryLicenceNumber ?? '';
+    _holderNameController.text = profile?.holderName ?? '';
+    _licenceNumberController.text = _easaLicence(licences)?.number ?? '';
   }
 
-  /// No-ops when [currentProfile] is null: a fresh install with no
-  /// `PilotProfile` row yet has no `dateOfBirth`/`primaryJurisdictionId` for
-  /// this screen to know — both feed real logic elsewhere (medical-validity
-  /// banding, which jurisdiction totals/currency key off), so fabricating a
-  /// placeholder profile just to attach the holder-identity edit onto would
-  /// be exactly the "never guess a missing discriminator" CLAUDE.md rules
-  /// out, and would contradict `PilotProfile.holderName`'s own doc comment
-  /// ("an export screen with nothing set here must ask, not guess"). The
-  /// PDF itself reads straight from the text controllers regardless, so
-  /// skipping persistence here doesn't affect this export's own output —
-  /// only whether the fields are pre-filled next time, until a real profile
-  /// exists via whatever path already creates one.
-  Future<void> _saveHolderFieldsIfChanged(PilotProfile? currentProfile) async {
-    if (currentProfile == null) return;
+  /// Remembers what was typed for next time, but only on a record that already
+  /// exists. A profile needs a date of birth, and a licence is the pilot's to
+  /// add: making up either to hold a name or a number would be a guess that
+  /// medical validity or Totals then reads. The PDF takes the typed text
+  /// either way.
+  Future<void> _saveHolderFieldsIfChanged() async {
     final name = _holderNameController.text.trim();
-    final licenceNumber = _licenceNumberController.text.trim();
-    if (currentProfile.holderName == name &&
-        currentProfile.primaryLicenceNumber == licenceNumber) {
-      return;
+    final profile = await ref.read(pilotProfileProvider.future);
+    if (profile != null && (profile.holderName ?? '') != name) {
+      await ref
+          .read(pilotProfileRepositoryProvider)
+          .save(profile.copyWith(holderName: name.isEmpty ? null : name));
+      ref.invalidate(pilotProfileProvider);
     }
-    await ref
-        .read(pilotProfileRepositoryProvider)
-        .save(
-          currentProfile.copyWith(
-            holderName: name.isEmpty ? null : name,
-            primaryLicenceNumber: licenceNumber.isEmpty ? null : licenceNumber,
-          ),
-        );
-    ref.invalidate(pilotProfileProvider);
+    final number = _licenceNumberController.text.trim();
+    final licence = _easaLicence(await ref.read(licencesProvider.future));
+    if (licence != null && (licence.number ?? '') != number) {
+      await ref
+          .read(licenceRepositoryProvider)
+          .save(licence.copyWith(number: number.isEmpty ? null : number));
+      ref.invalidate(licencesProvider);
+    }
   }
 
-  Future<void> _pickDate({required bool isFrom}) async {
-    final initial = (isFrom ? _from : _to) ?? _todayAsCalendarDate();
-    final picked = await showDatePicker(
+  /// What the buttons export, or null while there is nothing valid to.
+  _DateRange? get _range {
+    if (_allDates) return ref.read(flightDateSpanProvider).value;
+    final (from, to) = (_from, _to);
+    if (from == null || to == null || from > to) return null;
+    // Earlier flights are in the logbook the starting totals came from, and
+    // the export record must not claim to have printed them.
+    final startsAt = _firstDay(ref.read(startingTotalsProvider).value);
+    if (startsAt == null || from >= startsAt) return (from: from, to: to);
+    return startsAt <= to ? (from: startsAt, to: to) : null;
+  }
+
+  /// The first day this logbook covers, when an earlier one came before it.
+  static CalendarDate? _firstDay(StartingTotals? starting) =>
+      starting?.upTo.addDays(1);
+
+  /// Starts a chosen range from the whole logbook, so that narrowing it means
+  /// changing one date rather than typing both.
+  void _chooseAllDates(bool allDates) => setState(() {
+    _allDates = allDates;
+    final span = ref.read(flightDateSpanProvider).value;
+    if (allDates || _from != null || _to != null) return;
+    _from = span?.from;
+    _to = span?.to;
+  });
+
+  /// The signature drawn for exactly the dates now chosen. Changing them needs
+  /// a new one: it certified other entries.
+  PilotSignature? get _signature {
+    final signed = _signed;
+    return signed != null && signed.range == _range ? signed.signature : null;
+  }
+
+  Future<void> _sign(_DateRange range) async {
+    final format = context.dateFormat;
+    final signature = await showDialog<PilotSignature>(
       context: context,
-      initialDate: DateTime(initial.year, initial.month, initial.day),
-      firstDate: DateTime(1900),
-      lastDate: DateTime(2100),
+      builder: (_) => SignatureDialog(
+        covers:
+            'Flights from ${format.format(range.from)} to '
+            '${format.format(range.to)}',
+      ),
     );
-    if (picked == null) return;
-    setState(() {
-      final date = CalendarDate(picked.year, picked.month, picked.day);
-      if (isFrom) {
-        _from = date;
-      } else {
-        _to = date;
-      }
-      _overlapCheck = null;
-      final from = _from;
-      final to = _to;
-      if (from != null && to != null && from <= to) {
-        _overlapCheck = ref
-            .read(exportRecordRepositoryProvider)
-            .findOverlapping(
-              format: _amc1Fcl050ExportFormatLabel,
-              from: from,
-              to: to,
-            );
-      }
-    });
+    if (signature == null || !mounted) return;
+    setState(() => _signed = (range: range, signature: signature));
   }
 
-  CalendarDate _todayAsCalendarDate() {
-    final now = DateTime.now();
-    return CalendarDate(now.year, now.month, now.day);
-  }
+  Future<List<HolderAddress>> _addresses() async => [
+    for (final row in await ref.read(holderAddressRowsProvider.future))
+      row.record,
+  ];
 
   Future<Amc1Fcl050ExportPlan> _buildPlan(
     CalendarDate from,
@@ -131,13 +160,19 @@ class _Amc1Fcl050ExportScreenState
       easaProjection: easaProjection,
       from: from,
       to: to,
+      startingTotals: await ref.read(startingTotalsProvider.future),
     );
   }
 
+  Future<String?> _openingBalanceNote() async {
+    final starting = await ref.read(startingTotalsProvider.future);
+    return starting == null ? null : amc1Fcl050StartingTotalsNote(starting);
+  }
+
   Future<void> _preview() async {
-    final from = _from;
-    final to = _to;
-    if (from == null || to == null) return;
+    final range = _range;
+    if (range == null) return;
+    final (:from, :to) = range;
 
     setState(() => _busy = true);
     try {
@@ -147,6 +182,8 @@ class _Amc1Fcl050ExportScreenState
         holderLicenceNumber: _licenceNumberController.text.trim(),
         rows: plan.contentRows,
         openingBalance: plan.openingBalance,
+        openingBalanceNote: await _openingBalanceNote(),
+        addresses: await _addresses(),
         isDraftPreview: true,
       );
       final bytes = await document.save();
@@ -168,9 +205,10 @@ class _Amc1Fcl050ExportScreenState
   }
 
   Future<void> _exportAndSeal() async {
-    final from = _from;
-    final to = _to;
-    if (from == null || to == null) return;
+    final range = _range;
+    if (range == null) return;
+    final signature = _signature;
+    final (:from, :to) = range;
 
     setState(() => _busy = true);
     try {
@@ -182,12 +220,18 @@ class _Amc1Fcl050ExportScreenState
         builder: (context) => AlertDialog(
           title: const Text('Export & Seal'),
           content: Text(
-            plan.draftCount == 0
-                ? 'No new drafts in this range. This will still generate '
-                      'a PDF and record a new export entry, sealing '
-                      'nothing further.'
-                : 'This will seal ${plan.draftCount} draft flight(s) as '
-                      'committed and immutable. This cannot be undone.',
+            [
+              if (signature == null)
+                'The certification lines are left blank for you to sign by hand.'
+              else
+                'Your signature will be printed on every certification line.',
+              plan.draftCount == 0
+                  ? 'No unexported flights in this range. This will still '
+                        'generate a PDF and record a new export entry, sealing '
+                        'nothing further.'
+                  : 'This will seal ${plan.draftCount} flight(s) as '
+                        'exported and immutable. This cannot be undone.',
+            ].join('\n\n'),
           ),
           actions: [
             TextButton(
@@ -208,6 +252,9 @@ class _Amc1Fcl050ExportScreenState
         holderLicenceNumber: _licenceNumberController.text.trim(),
         rows: plan.contentRows,
         openingBalance: plan.openingBalance,
+        openingBalanceNote: await _openingBalanceNote(),
+        addresses: await _addresses(),
+        signature: signature,
       );
       final bytes = await document.save();
       final fileName = 'amc1_fcl050_${from}_to_$to.pdf';
@@ -216,14 +263,13 @@ class _Amc1Fcl050ExportScreenState
         fileName: fileName,
         bytes: Uint8List.fromList(bytes),
         mimeType: 'application/pdf',
-        dialogTitle: 'Save $_amc1Fcl050ExportFormatLabel export',
+        dialogTitle: 'Save $amc1Fcl050ExportFormatLabel export',
         type: FileType.custom,
         allowedExtensions: ['pdf'],
       );
       if (savedUri == null) return; // pilot cancelled -- nothing sealed.
 
-      final currentProfile = await ref.read(pilotProfileProvider.future);
-      await _saveHolderFieldsIfChanged(currentProfile);
+      await _saveHolderFieldsIfChanged();
 
       // recordExportAndSeal runs both the ledger insert and the seal in one
       // transaction: either both happened or neither did (#83's residual
@@ -231,11 +277,14 @@ class _Amc1Fcl050ExportScreenState
       await ref
           .read(exportSealingCoordinatorProvider)
           .recordExportAndSeal(
-            format: _amc1Fcl050ExportFormatLabel,
+            format: amc1Fcl050ExportFormatLabel,
             from: from,
             to: to,
             draftFlightIds: plan.draftFlightIds,
           );
+      ref.invalidate(overlappingExportsProvider);
+      // The next export is certified by its own signature.
+      if (mounted) setState(() => _signed = null);
 
       _showMessage(
         '${plan.contentRows.length} flight(s) exported to $fileName; '
@@ -269,76 +318,88 @@ class _Amc1Fcl050ExportScreenState
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final ink = context.inkTiers;
-    final semantic = context.semanticColors;
     final from = _from;
     final to = _to;
-    final rangeValid = from != null && to != null && from <= to;
-    final profileAsync = ref.watch(pilotProfileProvider);
-    profileAsync.whenData(_prefillHolderFieldsOnce);
+    final span = ref.watch(flightDateSpanProvider);
+    final range = _range;
+    final startingAsync = ref.watch(startingTotalsProvider);
+    final starting = startingAsync.value;
+    // Never print without starting totals that exist but could not be read.
+    final rangeValid = range != null && startingAsync.hasValue;
+    final signature = _signature;
+    final overlapping = range == null
+        ? const <ExportRecord>[]
+        : ref.watch(overlappingExportsProvider(range)).value ?? const [];
+    if ((ref.watch(pilotProfileProvider), ref.watch(licencesProvider)) case (
+      AsyncData(value: final profile),
+      AsyncData(value: final licences),
+    )) {
+      _prefillHolderFieldsOnce(profile, licences);
+    }
 
     return Scaffold(
       body: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(4, 4, 16, 4),
-              child: Row(
-                children: [
-                  IconButton(
-                    icon: const Icon(Icons.arrow_back),
-                    tooltip: 'Back',
-                    onPressed: () => Navigator.of(context).pop(),
-                  ),
-                  Expanded(
-                    child: Text(
-                      'Export to $_amc1Fcl050ExportFormatLabel',
-                      style: theme.textTheme.titleMedium,
-                    ),
-                  ),
-                ],
-              ),
-            ),
+            PushedScreenBar(title: 'Export to $amc1Fcl050ExportFormatLabel'),
             Expanded(
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(20, 0, 20, 96),
                 children: [
-                  TextField(
+                  const IncompleteFlightsNotice(
+                    consequence: 'Left out of this export until filled in.',
+                    margin: EdgeInsets.only(bottom: 16),
+                  ),
+                  NeuTextField(
+                    label: "Holder's name",
                     controller: _holderNameController,
-                    decoration: const InputDecoration(
-                      labelText: "Holder's name",
-                    ),
+                    textCapitalization: TextCapitalization.words,
                   ),
                   const SizedBox(height: 12),
-                  TextField(
+                  LicenceNumberField(
                     controller: _licenceNumberController,
-                    decoration: const InputDecoration(
-                      labelText: "Holder's licence number",
-                    ),
+                    label: "Holder's EASA licence number",
                   ),
                   const SizedBox(height: 16),
-                  Text(
-                    'Choose a date range to export.',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: ink.muted,
+                  NeuSegmented<bool>(
+                    expand: true,
+                    value: _allDates,
+                    options: const {true: 'All dates', false: 'Choose dates'},
+                    onChanged: _chooseAllDates,
+                  ),
+                  const SizedBox(height: 12),
+                  if (_allDates)
+                    Text(
+                      switch (span) {
+                        AsyncData(value: final span?) =>
+                          'Every flight, from '
+                              '${context.dateFormat.format(span.from)} to '
+                              '${context.dateFormat.format(span.to)}.',
+                        AsyncData() => 'There are no flights to export yet.',
+                        AsyncError() => 'Your flights could not be loaded.',
+                        _ => 'Finding your first and last flights…',
+                      },
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: ink.muted,
+                      ),
+                    )
+                  else
+                    EntryGrid(
+                      children: [
+                        DateField(
+                          label: 'From',
+                          value: from,
+                          onChanged: (date) => setState(() => _from = date),
+                        ),
+                        DateField(
+                          label: 'To',
+                          value: to,
+                          onChanged: (date) => setState(() => _to = date),
+                        ),
+                      ],
                     ),
-                  ),
-                  const SizedBox(height: 16),
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('From'),
-                    subtitle: Text(from?.toString() ?? 'Not set'),
-                    trailing: const Icon(Icons.calendar_today),
-                    onTap: () => _pickDate(isFrom: true),
-                  ),
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('To'),
-                    subtitle: Text(to?.toString() ?? 'Not set'),
-                    trailing: const Icon(Icons.calendar_today),
-                    onTap: () => _pickDate(isFrom: false),
-                  ),
-                  if (from != null && to != null && from > to)
+                  if (!_allDates && from != null && to != null && from > to)
                     Padding(
                       padding: const EdgeInsets.only(top: 8),
                       child: Text(
@@ -348,63 +409,127 @@ class _Amc1Fcl050ExportScreenState
                         ),
                       ),
                     ),
-                  if (_overlapCheck != null)
-                    FutureBuilder<List<ExportRecord>>(
-                      future: _overlapCheck,
-                      builder: (context, snapshot) {
-                        final overlapping = snapshot.data ?? const [];
-                        if (overlapping.isEmpty) return const SizedBox.shrink();
-                        return Container(
-                          margin: const EdgeInsets.only(top: 16),
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: semantic.currencyWarningSurface,
-                            borderRadius: BorderRadius.circular(8),
+                  if (starting != null) ...[
+                    const SizedBox(height: 16),
+                    _StartingTotalsNote(starting),
+                    if (!_allDates && to != null && to <= starting.upTo)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Text(
+                          'Choose a "To" date after your starting totals end.',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.error,
                           ),
-                          child: Text(
-                            'This range overlaps ${overlapping.length} '
-                            'previous export(s).',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: semantic.currencyWarning,
-                            ),
-                          ),
-                        );
-                      },
+                        ),
+                      ),
+                  ],
+                  if (overlapping.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 16),
+                      child: NeuNote(
+                        'This range overlaps ${overlapping.length} '
+                        'previous export(s).',
+                      ),
                     ),
+                  const SectionCaps(
+                    'ADDRESSES',
+                    padding: EdgeInsets.fromLTRB(4, 26, 4, 8),
+                  ),
+                  const HolderAddressList(),
+                  const SectionCaps(
+                    'SIGNATURE',
+                    padding: EdgeInsets.fromLTRB(4, 26, 4, 8),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
+                    child: Text(
+                      signature == null
+                          ? 'Optional. Draw your signature to have it printed '
+                                'on every certification line, or leave them '
+                                'blank to sign by hand. It is used for one '
+                                'export and never saved.'
+                          : 'For this export only. Previews are not signed.',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: ink.muted,
+                      ),
+                    ),
+                  ),
+                  if (signature != null) ...[
+                    NeuWell(
+                      edge: true,
+                      padding: const EdgeInsets.all(14),
+                      child: SizedBox(
+                        height: 70,
+                        width: double.infinity,
+                        child: SignatureView(signature),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  NeuButton(
+                    label: signature == null
+                        ? 'Draw signature'
+                        : 'Remove signature',
+                    onPressed: signature != null
+                        ? () => setState(() => _signed = null)
+                        : range == null || _busy
+                        ? null
+                        : () => _sign(range),
+                  ),
                 ],
               ),
             ),
           ],
         ),
       ),
-      bottomNavigationBar: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-          child: Row(
-            children: [
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: (rangeValid && !_busy) ? _preview : null,
-                  child: const Text('Preview'),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: FilledButton(
-                  onPressed: (rangeValid && !_busy) ? _exportAndSeal : null,
-                  child: _busy
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Text('Export & Seal'),
-                ),
-              ),
-            ],
+      bottomNavigationBar: PinnedActions(
+        children: [
+          NeuButton(
+            label: 'Preview',
+            onPressed: (rangeValid && !_busy) ? _preview : null,
           ),
-        ),
+          NeuButton(
+            label: 'Export & Seal',
+            style: NeuButtonStyle.accent,
+            busy: _busy,
+            onPressed: (rangeValid && !_busy) ? _exportAndSeal : null,
+          ),
+        ],
       ),
+    );
+  }
+}
+
+/// What the starting totals do to this export, and which of the sheet's columns
+/// they leave short.
+class _StartingTotalsNote extends StatelessWidget {
+  const _StartingTotalsNote(this.starting);
+
+  final StartingTotals starting;
+
+  @override
+  Widget build(BuildContext context) {
+    final upTo = context.dateFormat.format(starting.upTo);
+    final missing = amc1Fcl050MissingStartingFigures(starting);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          'Your starting totals up to $upTo are brought forward onto the first '
+          'page. Flights up to that date are left out: your earlier logbook '
+          'has them.',
+          style: Theme.of(
+            context,
+          ).textTheme.bodyMedium?.copyWith(color: context.inkTiers.muted),
+        ),
+        if (missing.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          NeuNote(
+            'Your starting totals have no figure for ${missing.join(', ')}. '
+            'The printed totals will count only the flights in the app there.',
+          ),
+        ],
+      ],
     );
   }
 }

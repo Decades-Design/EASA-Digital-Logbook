@@ -1,4 +1,7 @@
 import 'dart:io';
+import 'package:easa_digital_log/domain/pilot_record/licence.dart';
+import 'package:easa_digital_log/data/repositories/holder_address_repository.dart';
+import 'package:easa_digital_log/data/repositories/licence_repository.dart';
 
 import 'package:drift/native.dart';
 import 'package:easa_digital_log/data/database.dart';
@@ -6,6 +9,7 @@ import 'package:easa_digital_log/data/open_with_backup.dart';
 import 'package:easa_digital_log/data/repositories/held_rating_repository.dart';
 import 'package:easa_digital_log/data/repositories/medical_certificate_repository.dart';
 import 'package:easa_digital_log/data/repositories/pilot_profile_repository.dart';
+import 'package:easa_digital_log/data/repositories/starting_totals_repository.dart';
 import 'package:easa_digital_log/domain/model/calendar_date.dart';
 import 'package:easa_digital_log/domain/pilot_record/held_rating.dart';
 import 'package:easa_digital_log/domain/pilot_record/medical_certificate.dart';
@@ -13,6 +17,47 @@ import 'package:easa_digital_log/domain/pilot_record/pilot_profile.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart' as sqlite3;
+
+/// The `medical_certificates` table's shape from v2, which created it, through
+/// v11. Every seed from v2 on needs it: the v12 step alters it.
+const String _createMedicalCertificatesTableV2ThroughV11 = '''
+  CREATE TABLE medical_certificates (
+    id TEXT NOT NULL,
+    certificate_class TEXT NOT NULL,
+    jurisdiction_id TEXT NOT NULL,
+    issue_date TEXT NOT NULL,
+    PRIMARY KEY (id)
+  )
+''';
+
+/// The `held_ratings` table's shape from v3, which created it. Every seed from
+/// v3 on needs it: the v14 step reads it.
+const String _createHeldRatingsTableV3 = '''
+  CREATE TABLE held_ratings (
+    id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    designator TEXT NOT NULL,
+    jurisdiction_id TEXT NOT NULL,
+    issue_date TEXT NOT NULL,
+    expiry_date TEXT NULL,
+    language_proficiency_level INTEGER NULL,
+    PRIMARY KEY (id)
+  )
+''';
+
+/// The `flight_approaches` table's shape from v1 through v12. Every seed needs
+/// it: the v13 step alters it.
+const String _createFlightApproachesTableV1ThroughV12 = '''
+  CREATE TABLE flight_approaches (
+    id TEXT NOT NULL,
+    flight_id TEXT NOT NULL REFERENCES flights (id) ON DELETE CASCADE,
+    type TEXT NOT NULL,
+    aerodrome_icao TEXT NOT NULL,
+    runway TEXT NOT NULL,
+    count INTEGER NOT NULL,
+    PRIMARY KEY (id)
+  )
+''';
 
 /// The `flights` table's shape from v1 through v3 -- unchanged by #51/#52,
 /// only altered by #121 (v4). Column names mirror
@@ -193,6 +238,7 @@ void _seedV1Database(String path) {
       ],
     );
     db.execute(_createFlightsTableV1ThroughV3);
+    db.execute(_createFlightApproachesTableV1ThroughV12);
     db.execute('PRAGMA user_version = 1');
   } finally {
     db.close();
@@ -226,6 +272,8 @@ void _seedV2Database(String path) {
     // later addColumn that applies regardless of starting version).
     db.execute(_createFlightsTableV1ThroughV3);
     db.execute(_createAircraftTableV1ThroughV6);
+    db.execute(_createMedicalCertificatesTableV2ThroughV11);
+    db.execute(_createFlightApproachesTableV1ThroughV12);
     db.execute('PRAGMA user_version = 2');
   } finally {
     db.close();
@@ -325,6 +373,9 @@ void _seedV3Database(String path) {
         0,
       ],
     );
+    db.execute(_createMedicalCertificatesTableV2ThroughV11);
+    db.execute(_createHeldRatingsTableV3);
+    db.execute(_createFlightApproachesTableV1ThroughV12);
     db.execute('PRAGMA user_version = 3');
   } finally {
     db.close();
@@ -357,6 +408,9 @@ void _seedV5Database(String path) {
     );
     db.execute(_createAircraftTableV1ThroughV6);
     db.execute(_createFlightsTableV4ThroughV6);
+    db.execute(_createMedicalCertificatesTableV2ThroughV11);
+    db.execute(_createHeldRatingsTableV3);
+    db.execute(_createFlightApproachesTableV1ThroughV12);
     db.execute('PRAGMA user_version = 5');
   } finally {
     db.close();
@@ -403,6 +457,9 @@ void _seedV6Database(String path) {
       ],
     );
     db.execute(_createFlightsTableV4ThroughV6);
+    db.execute(_createMedicalCertificatesTableV2ThroughV11);
+    db.execute(_createHeldRatingsTableV3);
+    db.execute(_createFlightApproachesTableV1ThroughV12);
     db.execute('PRAGMA user_version = 6');
   } finally {
     db.close();
@@ -542,6 +599,15 @@ void _seedV9Database(String path) {
         5000,
       ],
     );
+    db.execute(_createMedicalCertificatesTableV2ThroughV11);
+    db.execute(_createHeldRatingsTableV3);
+    db.execute(
+      'INSERT INTO medical_certificates '
+      '(id, certificate_class, jurisdiction_id, issue_date) '
+      'VALUES (?, ?, ?, ?)',
+      ['medical-1', 'easaClass1', 'eu.easa.part-fcl', '2024-01-15'],
+    );
+    db.execute(_createFlightApproachesTableV1ThroughV12);
     db.execute('PRAGMA user_version = 9');
   } finally {
     db.close();
@@ -577,10 +643,7 @@ void main() {
       expect(aircraftRows.single.registration, 'G-ABCD');
 
       final pilotProfiles = PilotProfileRepository(db);
-      const profile = PilotProfile(
-        dateOfBirth: CalendarDate(1990, 1, 1),
-        primaryJurisdictionId: 'eu.easa.part-fcl',
-      );
+      const profile = PilotProfile(dateOfBirth: CalendarDate(1990, 1, 1));
       await pilotProfiles.save(profile);
       expect(await pilotProfiles.find(), profile);
 
@@ -611,13 +674,7 @@ void main() {
       final pilotProfiles = PilotProfileRepository(db);
       expect(
         await pilotProfiles.find(),
-        // primaryJurisdictionId didn't exist at v2 -- the v4->v5 addColumn
-        // step backfills its default, same proof-of-backfill shape as
-        // #121's alternativeComplianceEvents column above.
-        const PilotProfile(
-          dateOfBirth: CalendarDate(1990, 1, 1),
-          primaryJurisdictionId: 'eu.easa.part-fcl',
-        ),
+        const PilotProfile(dateOfBirth: CalendarDate(1990, 1, 1)),
       );
 
       final heldRatings = HeldRatingRepository(db);
@@ -662,13 +719,101 @@ void main() {
     });
     addTearDown(db.close);
 
+    // v5's primary authority now lives in the licences table.
+    expect(await LicenceRepository(db).findAll(), const [
+      Licence(jurisdictionId: 'us.faa.part61'),
+    ]);
+
     final pilotProfiles = PilotProfileRepository(db);
     expect(
       await pilotProfiles.find(),
-      const PilotProfile(
-        dateOfBirth: CalendarDate(1990, 1, 1),
-        primaryJurisdictionId: 'us.faa.part61',
-      ),
+      const PilotProfile(dateOfBirth: CalendarDate(1990, 1, 1)),
+    );
+  });
+
+  group('v13 to v14 turns what was entered into licences', () {
+    /// v13 is today's schema without the tables added since.
+    Future<AppDatabase> migrate(List<String> inserts) async {
+      final current = AppDatabase(NativeDatabase(dbFile));
+      await current.customStatement('DROP TABLE licences');
+      await current.customStatement('DROP TABLE holder_addresses');
+      await current.customStatement('DROP TABLE starting_total_figures');
+      await current.customStatement('DROP TABLE starting_totals');
+      for (final sql in inserts) {
+        await current.customStatement(sql);
+      }
+      await current.customStatement('PRAGMA user_version = 13');
+      await current.close();
+
+      final db = await openWithBackup(dbFile, () async {
+        final database = AppDatabase(NativeDatabase(dbFile));
+        await database.customStatement('SELECT 1');
+        return database;
+      });
+      addTearDown(db.close);
+      return db;
+    }
+
+    String profile(String primary, {String number = 'NULL'}) =>
+        'INSERT INTO pilot_profile (id, date_of_birth, '
+        'primary_jurisdiction_id, holder_name, primary_licence_number) '
+        "VALUES ('singleton', '1990-01-01', '$primary', 'A Pilot', $number)";
+    String rating(String id, String authority) =>
+        'INSERT INTO held_ratings (id, kind, designator, jurisdiction_id, '
+        "issue_date) VALUES ('$id', 'classRating', 'X', '$authority', "
+        "'2024-01-01')";
+    String medical(String authority) =>
+        'INSERT INTO medical_certificates (id, certificate_class, '
+        "jurisdiction_id, issue_date) VALUES ('m', 'faaThirdClass', "
+        "'$authority', '2024-01-01')";
+
+    test('the primary authority keeps its number and stays first', () async {
+      final db = await migrate([
+        profile('us.faa.part61', number: "'1234567'"),
+        rating('r1', 'eu.easa.part-fcl'),
+        rating('r2', 'us.faa.part61'),
+      ]);
+      expect(await LicenceRepository(db).findAll(), const [
+        Licence(jurisdictionId: 'us.faa.part61', number: '1234567'),
+        Licence(jurisdictionId: 'eu.easa.part-fcl'),
+      ]);
+      expect(
+        await PilotProfileRepository(db).find(),
+        const PilotProfile(
+          dateOfBirth: CalendarDate(1990, 1, 1),
+          holderName: 'A Pilot',
+        ),
+      );
+      expect(await HeldRatingRepository(db).findAll(), hasLength(2));
+    });
+
+    test('a primary authority with nothing under it still counts, and so does '
+        'a medical on its own', () async {
+      final db = await migrate([
+        profile('eu.easa.part-fcl', number: "'DE.FCL.12345'"),
+        medical('us.faa.part61'),
+      ]);
+      expect(await LicenceRepository(db).findAll(), const [
+        Licence(jurisdictionId: 'eu.easa.part-fcl', number: 'DE.FCL.12345'),
+        Licence(jurisdictionId: 'us.faa.part61'),
+      ]);
+    });
+
+    test('ratings entered without a profile are kept', () async {
+      final db = await migrate([rating('r1', 'us.faa.part61')]);
+      expect(await LicenceRepository(db).findAll(), const [
+        Licence(jurisdictionId: 'us.faa.part61'),
+      ]);
+    });
+
+    test(
+      'an empty logbook gets no licence, address or starting totals',
+      () async {
+        final db = await migrate([]);
+        expect(await StartingTotalsRepository(db).history(), isEmpty);
+        expect(await HolderAddressRepository(db).findAllWithIds(), isEmpty);
+        expect(await LicenceRepository(db).findAll(), isEmpty);
+      },
     );
   });
 
@@ -707,9 +852,40 @@ void main() {
     expect(flightRows.single.committedAt, 5000);
     expect(flightRows.single.sealedByExportId, isNull);
 
+    // v11's own step runs on the same upgrade.
+    expect(await db.select(db.incompleteFlightsTable).get(), isEmpty);
+
+    // So does v12's, which asks for facts nobody recorded at the time.
+    expect(flightRows.single.ifrTimeMinutes, isNull);
+    expect(flightRows.single.assessmentResult, isNull);
+    expect(flightRows.single.assessedRating, isNull);
+    expect(flightRows.single.capacityExaminerInPilotSeat, isNull);
+    expect(flightRows.single.capacityStudentPilot, isNull);
+
+    // And v13's: nobody said which of the old landings were full stops.
+    expect(flightRows.single.landingTypesRecorded, isFalse);
+    expect(flightRows.single.nightCurrencyLandings, isNull);
+    expect(flightRows.single.ownPowerMovement, isNull);
+    expect(flightRows.single.overflownPoints, '[]');
+    expect(flightRows.single.capacityRatedForAircraft, isNull);
+
     final pilotProfiles = PilotProfileRepository(db);
     final profile = await pilotProfiles.find();
     expect(profile?.holderName, isNull);
-    expect(profile?.primaryLicenceNumber, isNull);
+
+    // And v14's: the authority on the profile becomes a licence, with no
+    // number, since none was ever entered.
+    expect(await LicenceRepository(db).findAll(), const [
+      Licence(jurisdictionId: 'eu.easa.part-fcl'),
+    ]);
+
+    expect(
+      await MedicalCertificateRepository(db).find('medical-1'),
+      const MedicalCertificate(
+        certificateClass: MedicalCertificateClass.easaClass1,
+        jurisdictionId: 'eu.easa.part-fcl',
+        issueDate: CalendarDate(2024, 1, 15),
+      ),
+    );
   });
 }

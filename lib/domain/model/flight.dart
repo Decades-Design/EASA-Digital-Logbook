@@ -68,9 +68,15 @@ abstract class Flight with _$Flight {
     /// Unbackfillable: nobody can reconstruct in five years whether a
     /// given circuit-pattern-looking flight was actually flown as a
     /// planned navigation exercise. The FAA has no equivalent concept —
-    /// `§61.1(b)(3)(i)` explicitly requires a landing away from departure,
+    /// `§61.1(b)` "Cross-country time" (i) explicitly requires a landing away from departure,
     /// so `faa_cross_country_time.dart` never reads this field.
     required bool prePlannedNavigation,
+
+    /// Points the flight reached without landing there, identified as in
+    /// [route]. `§61.1(b)` "Cross-country time" (vi) and (vii) measure how far
+    /// a flight went from departure and need no landing, so a turning point is
+    /// a fact [route] cannot hold.
+    @Default(<String>[]) List<String> overflownPoints,
 
     // ---- Times. All UTC — rule 3, ADR-0002.
     /// `AMC1 FCL.050(g)(1)`: first movement for the purpose of taking off.
@@ -91,6 +97,12 @@ abstract class Flight with _$Flight {
     UtcInstant? takeoff,
     UtcInstant? landing,
 
+    /// When the aircraft first moved *under its own power*, where that was
+    /// later than [offBlocks] because it was pushed or towed back. `§1.1`
+    /// starts flight time there; `FCL.010` starts it at [offBlocks]. Null when
+    /// the two were the same moment.
+    UtcInstant? ownPowerMovement,
+
     // ---- This pilot's capacity, and the other pilot's identity.
     /// This pilot's command authority, manipulation, instructor presence,
     /// countersignature and the other pilot's *role* — see [PilotCapacity].
@@ -110,7 +122,7 @@ abstract class Flight with _$Flight {
     /// Whether passengers were aboard. `docs/entry-form.md` §4: a role, not
     /// a headcount — no jurisdiction derives a logged quantity from how
     /// many people were aboard, only from whether anyone was. Feeds
-    /// `FCL.060(b)(1)`/(b)(3) and `§61.57(a)`/(b) passenger-carrying
+    /// `FCL.060(b)(1)`/(b)(2) and `§61.57(a)`/(b) passenger-carrying
     /// recency, evaluated by the currency engine, never computed here.
     required bool carryingPassengers,
 
@@ -121,13 +133,38 @@ abstract class Flight with _$Flight {
     required CircuitCounts takeoffs,
     required CircuitCounts landings,
 
+    /// Whether the full-stop / touch-and-go split in [takeoffs] and [landings]
+    /// was actually recorded. False where the source never said — an import
+    /// with one landing figure, or an entry saved before the form kept the
+    /// split — and the full-stop counts are then only a place to hold the
+    /// total. `§61.57(a)(1)(ii)` and `(b)(1)` accept nothing but full stops, so
+    /// such landings count towards neither until the pilot confirms them.
+    @Default(true) bool landingTypesRecorded,
+
+    /// Take-offs made, and landings made to a full stop, between 1 hour after
+    /// sunset and 1 hour before sunrise — `§61.57(b)(1)`'s window, which is
+    /// shorter than the civil-twilight night the `night` counts above record.
+    /// Null when nobody has said: the two windows cannot be converted into one
+    /// another without knowing when each landing happened.
+    int? nightCurrencyTakeoffs,
+    int? nightCurrencyLandings,
+
     // ---- IFR / instrument facts.
-    /// Whether an IFR flight plan was filed. `AMC1 FCL.050` column 9 — an
-    /// operational condition, independent of actual meteorological
-    /// conditions and of [actualInstrumentTime]. A flight conducted under
-    /// IFR entirely in VMC produces full EASA IFR time and zero FAA
-    /// instrument time; conflating the two loses that.
+    /// Whether an IFR flight plan was filed. Independent of the actual
+    /// meteorological conditions, of [actualInstrumentTime], and of how much
+    /// of the flight was operated under IFR, which is what `AMC1 FCL.050`
+    /// column 9 holds and is recorded separately below.
     required bool ifrFlightPlanFiled,
+
+    /// How much of the flight was operated under IFR, as the pilot recorded
+    /// it. `FCL.010` counts only the time "during which the aircraft is being
+    /// operated under the Instrument Flight Rules", so a flight that was part
+    /// VFR has less than its block time here, whatever plan was filed.
+    ///
+    /// Null when nobody recorded it, which is not the same as zero: nobody
+    /// can reconstruct later where the IFR part began, so a filed plan with
+    /// no figure is reported as unknown and never filled in with block time.
+    FlightDuration? ifrTime,
 
     /// Time solely by reference to instruments in actual conditions.
     /// `§61.51(g)(1)`. Zero, not null, when none — this is a duration that
@@ -180,7 +217,7 @@ abstract class Flight with _$Flight {
     /// proficiency check. A set, not a single nullable value: one flight
     /// can be flown specifically to serve more than one purpose at once —
     /// an IPC that is also used to satisfy the flight review requirement
-    /// under `§61.56(a)`, for instance.
+    /// under `§61.56(d)`, for instance.
     ///
     /// Unbackfillable, the same way [seriesGroupId] is: nobody can
     /// reconstruct in five years whether a given flight was flown *as* a
@@ -192,6 +229,16 @@ abstract class Flight with _$Flight {
     /// flight has one examiner, not one per event it happens to satisfy.
     @Default(<AlternativeComplianceEvent>{})
     Set<AlternativeComplianceEvent> alternativeComplianceEvents,
+
+    /// How the test or check in [alternativeComplianceEvents] ended; null
+    /// when the flight was not one, or the result was not recorded.
+    /// `AMC1 FCL.050(b)(1)(ii)` allows PIC time only for a "successfully
+    /// completed" one, and `FCL.740.A` needs it passed.
+    AssessmentResult? assessmentResult,
+
+    /// The class or type rating the test or check was for, as the pilot wrote
+    /// it. `AMC1 FCL.050(i)(10)(ii)` wants the details of every one.
+    String? assessedRating,
 
     /// `§61.51(j)`: which of the four categories of aircraft qualify for
     /// FAA-loggable flight time by registry and airworthiness basis. Null
@@ -256,6 +303,11 @@ abstract class Approach with _$Approach {
     /// and [runway] — was flown on this flight. "2x ILS 36 LIML" is
     /// `count: 2`, not two separate list entries.
     @Default(1) int count,
+
+    /// Whether it was flown in actual instrument weather, or simulated with a
+    /// view-limiting device — the only approaches `§61.57(c)(1)` counts. Null
+    /// when nobody has said.
+    bool? flownOnInstruments,
   }) = _Approach;
 }
 
@@ -321,6 +373,10 @@ enum AirworthinessBasis {
   /// `§61.51(j)(4)`: a public aircraft operation under 49 U.S.C.
   /// 40102(a)(41) and 40125.
   publicAircraftOperation,
+
+  /// None of the four, so `§61.51(j)` lets none of the time be logged — a
+  /// foreign microlight on a national permit, for instance.
+  notQualifying,
 }
 
 /// An event a flight can constitute that substitutes for ordinary
@@ -332,11 +388,41 @@ enum AlternativeComplianceEvent {
   faaFlightReview,
 
   /// `§61.57(c)`: an instrument proficiency check — also a qualifying
-  /// alternative to [faaFlightReview] under `§61.56(a)`.
+  /// alternative to [faaFlightReview] under `§61.56(d)(1)`, but only when an
+  /// examiner gave it.
   faaInstrumentProficiencyCheck,
 
-  /// `FCL.740.A`: a class-rating proficiency check, the alternative to the
-  /// hours/landings/training-flight revalidation route for SEP, MEP and
-  /// TMG class ratings.
+  /// `§61.56(d)`: a pilot proficiency check or practical test for a
+  /// certificate, rating or operating privilege, given by an FAA examiner, an
+  /// approved check airman or a U.S. Armed Force. Stands in for
+  /// [faaFlightReview] once passed ([Flight.assessmentResult]). A test under
+  /// another authority is not one of these.
+  faaPracticalTest,
+
+  /// `§61.56(e)`: the flight that completed a phase of an FAA-sponsored pilot
+  /// proficiency programme (WINGS). Stands in for [faaFlightReview].
+  faaProficiencyProgramPhase,
+
+  /// `FCL.740.A`: a class or type rating proficiency check. The alternative
+  /// to the hours route for SEP and TMG, and the only route for the rest.
   easaClassRatingProficiencyCheck,
+
+  /// `FCL.625.A`: an instrument rating proficiency check. Kept apart from
+  /// [easaClassRatingProficiencyCheck] because it revalidates no class rating.
+  easaInstrumentProficiencyCheck,
+
+  /// An Appendix 9 skill test. A pass exempts the pilot from the
+  /// `FCL.740.A(b)(1)(ii)(C)` refresher training.
+  easaSkillTest,
+
+  /// An instructor or examiner assessment of competence (`FCL.935`,
+  /// `FCL.1020`). Exempts from the refresher in the same way.
+  easaAssessmentOfCompetence,
+
+  /// `FCL.740.A(b)(1)(ii)(C)`: refresher training flown for an SEP or TMG
+  /// revalidation, which `AMC1 FCL.050(i)(10)(iv)` wants signed for.
+  easaRefresherTraining,
 }
+
+/// How a skill test, proficiency check or assessment of competence ended.
+enum AssessmentResult { passed, partiallyPassed, failed }

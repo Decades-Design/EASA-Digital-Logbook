@@ -4,11 +4,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../domain/model/calendar_date.dart';
 import '../../domain/repository/flight_read_repository.dart';
 import '../aerodromes/aerodrome_picker_screen.dart';
-import '../entry/widgets/entry_card.dart';
 import '../entry/widgets/entry_section_label.dart';
 import '../entry/widgets/entry_top_bar.dart';
 import '../providers/aircraft_providers.dart';
+import '../widgets/date_format.dart';
 import 'logbook_filter.dart';
+import '../widgets/neu.dart';
+import '../widgets/neu_field.dart';
 
 /// #64: the structured side of Logbook's search/filter — date range,
 /// aircraft, aerodrome, capacity dimensions, day/night, IFR. Free text
@@ -38,7 +40,7 @@ class _LogbookFiltersScreenState extends ConsumerState<LogbookFiltersScreen> {
   Future<void> _pickDate({required bool isFrom}) async {
     final now = DateTime.now();
     final current = isFrom ? _filter.from : _filter.to;
-    final picked = await showDatePicker(
+    final picked = await showAppDatePicker(
       context: context,
       initialDate: current == null
           ? now
@@ -112,12 +114,17 @@ class _LogbookFiltersScreenState extends ConsumerState<LogbookFiltersScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final capacity = _filter.capacity ?? const CapacityFilter();
 
     void setCapacity(CapacityFilter Function(CapacityFilter) update) {
       setState(() => _filter = _filter.copyWith(capacity: update(capacity)));
     }
+
+    Widget field(String label, String value, VoidCallback onTap) => NeuField(
+      label: label,
+      onTap: onTap,
+      child: Text(value, overflow: TextOverflow.ellipsis),
+    );
 
     return Scaffold(
       body: SafeArea(
@@ -132,188 +139,129 @@ class _LogbookFiltersScreenState extends ConsumerState<LogbookFiltersScreen> {
               child: ListView(
                 padding: EdgeInsets.zero,
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 22, 16, 0),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                  EntrySection(
+                    label: 'Date range',
+                    child: EntryGrid(
                       children: [
-                        const EntrySectionLabel('Date range'),
-                        const SizedBox(height: 8),
-                        EntryCard(
-                          child: Column(
-                            children: [
-                              EntryCardRow(
-                                label: 'From',
-                                onTap: () => _pickDate(isFrom: true),
-                                child: Text(
-                                  _formatDate(_filter.from),
-                                  style: theme.textTheme.bodyMedium,
-                                ),
-                              ),
-                              const EntryCardDivider(),
-                              EntryCardRow(
-                                label: 'To',
-                                onTap: () => _pickDate(isFrom: false),
-                                child: Text(
-                                  _formatDate(_filter.to),
-                                  style: theme.textTheme.bodyMedium,
-                                ),
-                              ),
-                            ],
+                        field(
+                          'From',
+                          _formatDate(context, _filter.from),
+                          () => _pickDate(isFrom: true),
+                        ),
+                        field(
+                          'To',
+                          _formatDate(context, _filter.to),
+                          () => _pickDate(isFrom: false),
+                        ),
+                      ],
+                    ),
+                  ),
+                  EntrySection(
+                    label: 'Aircraft and aerodrome',
+                    child: EntryGrid(
+                      children: [
+                        field(
+                          'Aircraft',
+                          _filter.aircraftLabel ?? 'Any',
+                          _pickAircraft,
+                        ),
+                        field(
+                          'Aerodrome',
+                          _filter.aerodromeIdentifier ?? 'Any',
+                          _pickAerodrome,
+                        ),
+                      ],
+                    ),
+                  ),
+                  EntrySection(
+                    label: 'Conditions',
+                    child: Column(
+                      children: [
+                        _TriStateRow(
+                          label: 'Night flying',
+                          value: _filter.hasNightFlying,
+                          onChanged: (v) => setState(
+                            () => _filter = v == null
+                                ? _filter.copyWith(clearNight: true)
+                                : _filter.copyWith(hasNightFlying: v),
+                          ),
+                        ),
+                        _TriStateRow(
+                          label: 'IFR flight plan filed',
+                          value: _filter.ifrFlightPlanFiled,
+                          onChanged: (v) => setState(
+                            () => _filter = v == null
+                                ? _filter.copyWith(clearIfr: true)
+                                : _filter.copyWith(ifrFlightPlanFiled: v),
                           ),
                         ),
                       ],
                     ),
                   ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 22, 16, 0),
+                  EntrySection(
+                    label: 'Crew and capacity',
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const EntrySectionLabel('Aircraft & aerodrome'),
-                        const SizedBox(height: 8),
-                        EntryCard(
-                          child: Column(
-                            children: [
-                              EntryCardRow(
-                                label: 'Aircraft',
-                                onTap: _pickAircraft,
-                                child: Text(
-                                  _filter.aircraftLabel ?? 'Any',
-                                  style: theme.textTheme.bodyMedium,
-                                ),
-                              ),
-                              const EntryCardDivider(),
-                              EntryCardRow(
-                                label: 'Aerodrome',
-                                onTap: _pickAerodrome,
-                                child: Text(
-                                  _filter.aerodromeIdentifier ?? 'Any',
-                                  style: theme.textTheme.bodyMedium,
-                                ),
-                              ),
-                            ],
+                        _TriStateRow(
+                          label: 'Command authority',
+                          value: capacity.commandAuthority,
+                          onChanged: (v) => setCapacity(
+                            (c) => c.copyWith(commandAuthority: v),
                           ),
                         ),
-                      ],
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 22, 16, 0),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const EntrySectionLabel('Conditions'),
-                        const SizedBox(height: 8),
-                        EntryCard(
-                          child: Column(
-                            children: [
-                              _TriStateRow(
-                                label: 'Night flying',
-                                value: _filter.hasNightFlying,
-                                onChanged: (v) => setState(
-                                  () => _filter = v == null
-                                      ? _filter.copyWith(clearNight: true)
-                                      : _filter.copyWith(hasNightFlying: v),
-                                ),
-                              ),
-                              const EntryCardDivider(),
-                              _TriStateRow(
-                                label: 'IFR flight plan filed',
-                                value: _filter.ifrFlightPlanFiled,
-                                onChanged: (v) => setState(
-                                  () => _filter = v == null
-                                      ? _filter.copyWith(clearIfr: true)
-                                      : _filter.copyWith(ifrFlightPlanFiled: v),
-                                ),
-                              ),
-                            ],
+                        _TriStateRow(
+                          label: 'Sole manipulator',
+                          value: capacity.soleManipulator,
+                          onChanged: (v) => setCapacity(
+                            (c) => c.copyWith(soleManipulator: v),
                           ),
                         ),
-                      ],
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 22, 16, 0),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const EntrySectionLabel('Crew & capacity'),
-                        const SizedBox(height: 8),
-                        EntryCard(
-                          child: Column(
-                            children: [
-                              _TriStateRow(
-                                label: 'Command authority',
-                                value: capacity.commandAuthority,
-                                onChanged: (v) => setCapacity(
-                                  (c) => c.copyWith(commandAuthority: v),
-                                ),
-                              ),
-                              const EntryCardDivider(),
-                              _TriStateRow(
-                                label: 'Sole manipulator',
-                                value: capacity.soleManipulator,
-                                onChanged: (v) => setCapacity(
-                                  (c) => c.copyWith(soleManipulator: v),
-                                ),
-                              ),
-                              const EntryCardDivider(),
-                              _TriStateRow(
-                                label: 'Sole occupant',
-                                value: capacity.soleOccupant,
-                                onChanged: (v) => setCapacity(
-                                  (c) => c.copyWith(soleOccupant: v),
-                                ),
-                              ),
-                              const EntryCardDivider(),
-                              _TriStateRow(
-                                label: 'Multi-pilot operation',
-                                value: capacity.multiPilotOperation,
-                                onChanged: (v) => setCapacity(
-                                  (c) => c.copyWith(multiPilotOperation: v),
-                                ),
-                              ),
-                              const EntryCardDivider(),
-                              _TriStateRow(
-                                label: 'Acting as instructor',
-                                value: capacity.actingAsInstructor,
-                                onChanged: (v) => setCapacity(
-                                  (c) => c.copyWith(actingAsInstructor: v),
-                                ),
-                              ),
-                              const EntryCardDivider(),
-                              _TriStateRow(
-                                label: 'Acting as examiner',
-                                value: capacity.actingAsExaminer,
-                                onChanged: (v) => setCapacity(
-                                  (c) => c.copyWith(actingAsExaminer: v),
-                                ),
-                              ),
-                              const EntryCardDivider(),
-                              _TriStateRow(
-                                label: 'PICUS claimed',
-                                value: capacity.picusClaimed,
-                                onChanged: (v) => setCapacity(
-                                  (c) => c.copyWith(picusClaimed: v),
-                                ),
-                              ),
-                            ],
+                        _TriStateRow(
+                          label: 'Sole occupant',
+                          value: capacity.soleOccupant,
+                          onChanged: (v) =>
+                              setCapacity((c) => c.copyWith(soleOccupant: v)),
+                        ),
+                        _TriStateRow(
+                          label: 'Multi-pilot operation',
+                          value: capacity.multiPilotOperation,
+                          onChanged: (v) => setCapacity(
+                            (c) => c.copyWith(multiPilotOperation: v),
                           ),
+                        ),
+                        _TriStateRow(
+                          label: 'Acting as instructor',
+                          value: capacity.actingAsInstructor,
+                          onChanged: (v) => setCapacity(
+                            (c) => c.copyWith(actingAsInstructor: v),
+                          ),
+                        ),
+                        _TriStateRow(
+                          label: 'Acting as examiner',
+                          value: capacity.actingAsExaminer,
+                          onChanged: (v) => setCapacity(
+                            (c) => c.copyWith(actingAsExaminer: v),
+                          ),
+                        ),
+                        _TriStateRow(
+                          label: 'PICUS claimed',
+                          value: capacity.picusClaimed,
+                          onChanged: (v) =>
+                              setCapacity((c) => c.copyWith(picusClaimed: v)),
                         ),
                       ],
                     ),
                   ),
                   if (!_filter.isEmpty)
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 22, 16, 0),
-                      child: OutlinedButton(
+                      padding: const EdgeInsets.fromLTRB(18, 8, 18, 0),
+                      child: NeuButton(
+                        label: 'Clear all filters',
                         onPressed: () => setState(
                           () => _filter = LogbookFilter(
                             searchText: _filter.searchText,
                           ),
                         ),
-                        child: const Text('Clear all filters'),
                       ),
                     ),
                   const SizedBox(height: 32),
@@ -342,84 +290,23 @@ class _TriStateRow extends StatelessWidget {
   final ValueChanged<bool?> onChanged;
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-
-    Widget pill(String text, bool? forValue) {
-      final selected = value == forValue;
-      return InkWell(
-        onTap: () => onChanged(forValue),
-        borderRadius: BorderRadius.circular(6),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          decoration: BoxDecoration(
-            color: selected ? scheme.surface : null,
-            borderRadius: BorderRadius.circular(6),
-            boxShadow: selected
-                ? [
-                    BoxShadow(
-                      color: scheme.onSurface.withValues(alpha: 0.14),
-                      blurRadius: 3,
-                      offset: const Offset(0, 1),
-                    ),
-                  ]
-                : null,
-          ),
-          child: Text(
-            text,
-            style: theme.textTheme.labelMedium?.copyWith(
-              color: scheme.onSurface,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 6),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(label, style: Theme.of(context).textTheme.bodyLarge),
         ),
-      );
-    }
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Expanded(child: Text(label, style: theme.textTheme.bodyMedium)),
-          Container(
-            padding: const EdgeInsets.all(3),
-            decoration: BoxDecoration(
-              color: scheme.surfaceContainerLowest,
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                pill('Any', null),
-                pill('Yes', true),
-                pill('No', false),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+        const SizedBox(width: 8),
+        NeuSegmented<bool?>(
+          value: value,
+          options: const {null: 'Any', true: 'Yes', false: 'No'},
+          onChanged: onChanged,
+        ),
+      ],
+    ),
+  );
 }
 
-const _months = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'May',
-  'Jun',
-  'Jul',
-  'Aug',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dec',
-];
-
-String _formatDate(CalendarDate? date) {
-  if (date == null) return 'Any';
-  return '${date.day} ${_months[date.month - 1]} ${date.year}';
-}
+String _formatDate(BuildContext context, CalendarDate? date) =>
+    date == null ? 'Any' : context.dateFormat.format(date);

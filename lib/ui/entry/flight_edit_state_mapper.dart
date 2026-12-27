@@ -5,8 +5,7 @@
 ///
 /// **This is necessarily partial.** The wizard's crew model doesn't cover
 /// every [PilotCapacity] shape the domain can represent — there is no
-/// "I was the instructor/examiner" question, no "refused" countersignature
-/// choice, and no way to enter an overnight flight (one calendar-date field
+/// "refused" countersignature choice, and no way to enter an overnight flight (one calendar-date field
 /// serves every time on the screen). [resolveEditFormState] returns
 /// [EditFormUnsupported] rather than guessing for any of these, since a
 /// wrong guess here would silently rewrite a stored raw fact the next time
@@ -14,11 +13,14 @@
 /// rule applies exactly as hard in reverse as it does going forward.
 library;
 
+import 'dart:math' show min;
+
 import '../../domain/model/aircraft.dart';
 import '../../domain/model/calendar_date.dart';
 import '../../domain/model/countersignature.dart';
 import '../../domain/model/flight.dart';
 import '../../domain/model/flight_duration.dart';
+import '../../domain/model/incomplete_flight.dart';
 import '../../domain/model/instructor_presence.dart';
 import '../../domain/model/pilot_capacity.dart';
 import '../../domain/model/utc_instant.dart';
@@ -26,21 +28,28 @@ import 'entry_form_types.dart';
 import 'widgets/crew/crew_selection.dart';
 
 /// The wizard's own answers, reconstructed from a stored [Flight] — one
-/// field per piece of state `NewFlightScreen` needs to prefill.
+/// field per piece of state `NewFlightScreen` needs to prefill. The date,
+/// block times and crew are null only for an [IncompleteFlight].
 class EditFormState {
   const EditFormState({
-    required this.date,
+    this.date,
     required this.route,
-    required this.offBlocks,
-    required this.onBlocks,
+    this.offBlocks,
+    this.onBlocks,
     this.takeoff,
     this.landing,
-    required this.crew,
+    this.crew,
     required this.arrangement,
     required this.instructorName,
     required this.instructorLicence,
     this.instructorCredentialExpiry,
     required this.purpose,
+    this.assessmentResult,
+    this.assessedRating = '',
+    this.studentPilot,
+    this.instructingRole = InstructingRole.instructor,
+    this.examinerInPilotSeat,
+    this.prePlannedNavigation,
     required this.instructorSoleManipulator,
     this.instructorManipulationTime,
     required this.instructorPassengers,
@@ -57,6 +66,7 @@ class EditFormState {
     required this.sign,
     this.signedAt,
     required this.ifrFlightPlanFiled,
+    this.ifrTime,
     required this.actualInstrumentTime,
     required this.simulatedInstrumentTime,
     required this.approaches,
@@ -66,23 +76,42 @@ class EditFormState {
     required this.takeoffsNight,
     required this.landingsDay,
     required this.landingsNight,
+    required this.touchAndGoDay,
+    required this.touchAndGoNight,
+    required this.landingTypesRecorded,
+    this.nightCurrencyTakeoffs,
+    this.nightCurrencyLandings,
+    this.ownPowerMovement,
+    this.overflownPoints = const [],
+    this.givenByFaaExaminer = false,
+    this.ratedForAircraft,
+    this.safetyPilotTime,
+    this.airworthinessBasis,
     required this.remarks,
   });
 
-  final CalendarDate date;
+  final CalendarDate? date;
   final List<String> route;
-  final DateTimeComponents offBlocks;
-  final DateTimeComponents onBlocks;
+  final DateTimeComponents? offBlocks;
+  final DateTimeComponents? onBlocks;
   final DateTimeComponents? takeoff;
   final DateTimeComponents? landing;
 
-  final CrewSelection crew;
+  final CrewSelection? crew;
 
   final InstructorArrangement arrangement;
   final String instructorName;
   final String instructorLicence;
   final CalendarDate? instructorCredentialExpiry;
   final String? purpose;
+  final AssessmentResult? assessmentResult;
+  final String assessedRating;
+  final bool? studentPilot;
+  final InstructingRole instructingRole;
+  final bool? examinerInPilotSeat;
+
+  /// Null for an [IncompleteFlight]: its source never said.
+  final bool? prePlannedNavigation;
   final bool instructorSoleManipulator;
   final FlightDuration? instructorManipulationTime;
   final bool instructorPassengers;
@@ -102,6 +131,7 @@ class EditFormState {
   final DateTimeComponents? signedAt;
 
   final bool ifrFlightPlanFiled;
+  final FlightDuration? ifrTime;
   final FlightDuration actualInstrumentTime;
   final FlightDuration simulatedInstrumentTime;
   final List<Approach> approaches;
@@ -113,6 +143,21 @@ class EditFormState {
   final int landingsDay;
   final int landingsNight;
 
+  /// How many of the landings were touch-and-goes.
+  final int touchAndGoDay;
+  final int touchAndGoNight;
+
+  /// False while nobody has said which landings were full stops.
+  final bool landingTypesRecorded;
+  final int? nightCurrencyTakeoffs;
+  final int? nightCurrencyLandings;
+  final DateTimeComponents? ownPowerMovement;
+  final List<String> overflownPoints;
+  final bool givenByFaaExaminer;
+  final bool? ratedForAircraft;
+  final FlightDuration? safetyPilotTime;
+  final AirworthinessBasis? airworthinessBasis;
+
   final String remarks;
 }
 
@@ -123,10 +168,6 @@ typedef DateTimeComponents = (int hour, int minute);
 /// Why [resolveEditFormState] declined to produce an [EditFormState] — shown
 /// to the pilot verbatim rather than as a raw enum name.
 enum EditUnsupportedReason {
-  actingAsInstructorOrExaminer(
-    "This flight is logged with you acting as the instructor or examiner — "
-    'the edit form doesn\'t have a path for that crew arrangement yet.',
-  ),
   countersignatureRefused(
     'This flight\'s countersignature was refused — the edit form can only '
     'represent pending or signed.',
@@ -163,26 +204,59 @@ class EditFormUnsupported extends EditFormResolution {
 /// (`buildDraftFlight`) produces when a committed or draft entry is
 /// re-saved — never silently defaulted away. See this file's own dartdoc.
 Flight preserveWizardBlindSpots(Flight mapped, Flight original) {
+  // The form shows one purpose. Any other event on the flight stays, and so
+  // does who was aboard while the purpose is the one that was shown: an
+  // imported entry can have an examiner aboard and no test recorded.
+  final shown = original.capacity.instructor == null
+      ? null
+      : flightPurposes[purposeOfEvents(original.alternativeComplianceEvents)];
+  final chosen = mapped.alternativeComplianceEvents.firstOrNull;
+  final instructor = mapped.capacity.instructor;
+  final originalInstructor = original.capacity.instructor;
+
   return mapped.copyWith(
-    prePlannedNavigation: original.prePlannedNavigation,
+    takeoffs: _keepTouchAndGoes(mapped.takeoffs, original.takeoffs),
     seriesGroupId: original.seriesGroupId,
-    alternativeComplianceEvents: original.alternativeComplianceEvents,
-    airworthinessBasis: original.airworthinessBasis,
+    alternativeComplianceEvents: {
+      ...mapped.alternativeComplianceEvents,
+      for (final event in original.alternativeComplianceEvents)
+        if (event != shown) event,
+    },
     capacity: mapped.capacity.copyWith(
+      instructor:
+          instructor != null && originalInstructor != null && chosen == shown
+          ? instructor.copyWith(
+              capacity: originalInstructor.capacity,
+              influencedFlight:
+                  originalInstructor.capacity ==
+                          InstructorCapacity.flightExaminer &&
+                      !originalInstructor.influencedFlight
+                  ? false
+                  : instructor.influencedFlight,
+            )
+          : instructor,
       soloEndorsementHeld: original.capacity.soloEndorsementHeld,
       endorsingInstructorName: original.capacity.endorsingInstructorName,
     ),
   );
 }
 
+/// The form asks for take-offs by day and night only, so [mapped] has them all
+/// as full stops. Keeps as many of [original]'s touch-and-goes as still fit.
+CircuitCounts _keepTouchAndGoes(CircuitCounts mapped, CircuitCounts original) {
+  final day = min(original.dayTouchAndGo, mapped.dayFullStop);
+  final night = min(original.nightTouchAndGo, mapped.nightFullStop);
+  return CircuitCounts(
+    dayFullStop: mapped.dayFullStop - day,
+    dayTouchAndGo: day,
+    nightFullStop: mapped.nightFullStop - night,
+    nightTouchAndGo: night,
+  );
+}
+
 EditFormResolution resolveEditFormState(Flight flight, Aircraft aircraft) {
   final capacity = flight.capacity;
 
-  if (capacity.actingAsInstructor || capacity.actingAsExaminer) {
-    return EditFormUnsupported(
-      EditUnsupportedReason.actingAsInstructorOrExaminer,
-    );
-  }
   if (capacity.countersignature?.status == CountersignatureStatus.refused) {
     return EditFormUnsupported(EditUnsupportedReason.countersignatureRefused);
   }
@@ -198,7 +272,12 @@ EditFormResolution resolveEditFormState(Flight flight, Aircraft aircraft) {
     }
   }
 
-  final resolution = _resolveCrew(flight, capacity);
+  final resolution = _resolveCrew(
+    capacity,
+    otherPilotName: flight.otherPilotName,
+    carryingPassengers: flight.carryingPassengers,
+    events: flight.alternativeComplianceEvents,
+  );
   if (resolution == null) {
     return EditFormUnsupported(EditUnsupportedReason.unrecognisedCapacityShape);
   }
@@ -234,6 +313,12 @@ EditFormResolution resolveEditFormState(Flight flight, Aircraft aircraft) {
       instructorLicence: capacity.instructor?.credentialNumber ?? '',
       instructorCredentialExpiry: capacity.instructor?.credentialExpiry,
       purpose: purpose,
+      assessmentResult: flight.assessmentResult,
+      assessedRating: flight.assessedRating ?? '',
+      studentPilot: capacity.studentPilot,
+      instructingRole: _instructingRole(capacity),
+      examinerInPilotSeat: capacity.examinerInPilotSeat,
+      prePlannedNavigation: flight.prePlannedNavigation,
       instructorSoleManipulator: instructorSoleManipulator,
       instructorManipulationTime: instructorManipulationTime,
       instructorPassengers: instructorPassengers,
@@ -254,6 +339,7 @@ EditFormResolution resolveEditFormState(Flight flight, Aircraft aircraft) {
           ? null
           : _components(capacity.countersignature!.signedAt!),
       ifrFlightPlanFiled: flight.ifrFlightPlanFiled,
+      ifrTime: flight.ifrTime,
       actualInstrumentTime: flight.actualInstrumentTime,
       simulatedInstrumentTime: flight.simulatedInstrumentTime,
       approaches: List.of(flight.approaches),
@@ -265,10 +351,98 @@ EditFormResolution resolveEditFormState(Flight flight, Aircraft aircraft) {
       landingsDay: flight.landings.dayFullStop + flight.landings.dayTouchAndGo,
       landingsNight:
           flight.landings.nightFullStop + flight.landings.nightTouchAndGo,
+      touchAndGoDay: flight.landings.dayTouchAndGo,
+      touchAndGoNight: flight.landings.nightTouchAndGo,
+      landingTypesRecorded: flight.landingTypesRecorded,
+      nightCurrencyTakeoffs: flight.nightCurrencyTakeoffs,
+      nightCurrencyLandings: flight.nightCurrencyLandings,
+      ownPowerMovement: flight.ownPowerMovement == null
+          ? null
+          : _components(flight.ownPowerMovement!),
+      overflownPoints: flight.overflownPoints,
+      givenByFaaExaminer: _givenByExaminer(capacity),
+      ratedForAircraft: capacity.ratedForAircraft,
+      safetyPilotTime: capacity.safetyPilotTime,
+      airworthinessBasis: flight.airworthinessBasis,
       remarks: flight.remarks,
     ),
   );
 }
+
+/// [resolveEditFormState] for an entry that is still missing facts: whatever
+/// it has, with the rest left null for the pilot. Always possible, unlike for
+/// a stored flight, because a crew arrangement the wizard has no question for
+/// just leaves [EditFormState.crew] unanswered — `NewFlightScreen` then keeps
+/// the imported capacity unless the pilot answers it.
+EditFormState incompleteFormState(IncompleteFlight flight) {
+  final capacity = flight.capacity;
+  final crew = capacity == null
+      ? null
+      : _resolveCrew(
+          capacity,
+          otherPilotName: flight.otherPilotName,
+          carryingPassengers: false,
+          events: const {},
+        );
+  DateTimeComponents? time(UtcInstant? instant) =>
+      instant == null ? null : _components(instant);
+
+  return EditFormState(
+    date: flight.date,
+    route: flight.route,
+    offBlocks: time(flight.offBlocks),
+    onBlocks: time(flight.onBlocks),
+    takeoff: time(flight.takeoff),
+    landing: time(flight.landing),
+    crew: crew?.$1,
+    arrangement: crew?.$2 ?? InstructorArrangement.receivingInstruction,
+    instructorName: capacity?.instructor?.name ?? '',
+    instructorLicence: capacity?.instructor?.credentialNumber ?? '',
+    instructorCredentialExpiry: capacity?.instructor?.credentialExpiry,
+    command: crew?.$3 ?? CommandChoice.me,
+    flying: crew?.$4 ?? FlyingChoice.me,
+    multiPilotOperation: crew?.$5 ?? false,
+    otherPilotRole: crew?.$6,
+    picusClaimed: crew?.$7 ?? false,
+    picInterventionNotRequired: crew?.$8 ?? false,
+    otherManipulationTime: crew?.$9,
+    otherPilotPassengers: crew?.$10 ?? false,
+    instructorSoleManipulator: crew?.$11 ?? true,
+    instructorManipulationTime: crew?.$12,
+    instructorPassengers: crew?.$13 ?? false,
+    purpose: crew?.$14,
+    studentPilot: capacity?.studentPilot,
+    instructingRole: capacity == null
+        ? InstructingRole.instructor
+        : _instructingRole(capacity),
+    examinerInPilotSeat: capacity?.examinerInPilotSeat,
+    otherPilotName: flight.otherPilotName ?? '',
+    otherPilotLicence: '',
+    sign: SignChoice.defer,
+    ifrFlightPlanFiled: false,
+    actualInstrumentTime: flight.actualInstrumentTime,
+    simulatedInstrumentTime: flight.simulatedInstrumentTime,
+    approaches: List.of(flight.approaches),
+    holdingProceduresCount: flight.holdingProceduresCount,
+    trackingPerformed: flight.trackingPerformed,
+    takeoffsDay: flight.takeoffs.dayFullStop + flight.takeoffs.dayTouchAndGo,
+    takeoffsNight:
+        flight.takeoffs.nightFullStop + flight.takeoffs.nightTouchAndGo,
+    landingsDay: flight.landings.dayFullStop + flight.landings.dayTouchAndGo,
+    landingsNight:
+        flight.landings.nightFullStop + flight.landings.nightTouchAndGo,
+    touchAndGoDay: flight.landings.dayTouchAndGo,
+    touchAndGoNight: flight.landings.nightTouchAndGo,
+    landingTypesRecorded: flight.landingTypesRecorded,
+    givenByFaaExaminer: capacity != null && _givenByExaminer(capacity),
+    ratedForAircraft: capacity?.ratedForAircraft,
+    safetyPilotTime: capacity?.safetyPilotTime,
+    remarks: flight.remarks,
+  );
+}
+
+bool _givenByExaminer(PilotCapacity capacity) =>
+    capacity.instructor?.capacity == InstructorCapacity.flightExaminer;
 
 typedef _CrewResolution = (
   CrewSelection,
@@ -287,27 +461,65 @@ typedef _CrewResolution = (
   String?, // purpose
 );
 
-/// Works out which of the wizard's four [CrewSelection] branches produced
+InstructingRole _instructingRole(PilotCapacity capacity) =>
+    capacity.actingAsExaminer
+    ? InstructingRole.examiner
+    : InstructingRole.instructor;
+
+/// Works out which of the wizard's [CrewSelection] branches produced
 /// [capacity] — see this file's own dartdoc for the one genuine ambiguity
 /// (a passenger-carrying flight and a "with another pilot, no role picked,
 /// not counted as passengers" flight can collapse to near-identical stored
 /// facts) and how it's resolved.
-_CrewResolution? _resolveCrew(Flight flight, PilotCapacity capacity) {
+_CrewResolution? _resolveCrew(
+  PilotCapacity capacity, {
+  required String? otherPilotName,
+  required bool carryingPassengers,
+  required Set<AlternativeComplianceEvent> events,
+}) {
   const defaultArrangement = InstructorArrangement.receivingInstruction;
   const defaultCommand = CommandChoice.me;
   const defaultFlying = FlyingChoice.me;
 
+  if (capacity.actingAsInstructor || capacity.actingAsExaminer) {
+    // The form asks for one role, and has no question for the rest of these
+    // while instructing. Declining keeps them.
+    if ((capacity.actingAsInstructor && capacity.actingAsExaminer) ||
+        capacity.instructor != null ||
+        capacity.otherPilotRole != null ||
+        capacity.picusClaimed ||
+        capacity.countersignature != null) {
+      return null;
+    }
+    return (
+      CrewSelection.asInstructor,
+      defaultArrangement,
+      capacity.commandAuthority ? CommandChoice.me : CommandChoice.otherPilot,
+      capacity.manipulationTime != null
+          ? FlyingChoice.bothSplit
+          : (capacity.soleManipulator
+                ? FlyingChoice.me
+                : FlyingChoice.otherPilot),
+      capacity.multiPilotOperation,
+      null,
+      false,
+      false,
+      capacity.manipulationTime,
+      carryingPassengers,
+      true,
+      null,
+      false,
+      null,
+    );
+  }
+
   if (capacity.instructor != null) {
     final instructor = capacity.instructor!;
-    final receiving = instructor.influencedFlight;
-    final purpose = instructor.capacity == InstructorCapacity.flightExaminer
-        // The specific purpose (Skill test vs Proficiency check) isn't a
-        // stored raw fact at all — `flight_draft_mapper.dart` never writes
-        // it anywhere on `Flight`. Picking one is only about landing the
-        // form on the right question group; nothing is lost that the
-        // domain model ever actually held.
-        ? 'Skill test'
-        : null;
+    // An examiner never instructs, so there the question is who commanded.
+    final receiving = instructor.capacity == InstructorCapacity.flightExaminer
+        ? !capacity.commandAuthority
+        : instructor.influencedFlight;
+    final purpose = purposeOfEvents(events);
     return (
       CrewSelection.withInstructor,
       receiving
@@ -323,7 +535,7 @@ _CrewResolution? _resolveCrew(Flight flight, PilotCapacity capacity) {
       false,
       receiving ? capacity.soleManipulator : true,
       receiving ? capacity.manipulationTime : null,
-      flight.carryingPassengers,
+      carryingPassengers,
       purpose,
     );
   }
@@ -331,8 +543,8 @@ _CrewResolution? _resolveCrew(Flight flight, PilotCapacity capacity) {
   final looksLikeOtherPilot =
       capacity.otherPilotRole != null ||
       capacity.picusClaimed ||
-      (flight.otherPilotName?.isNotEmpty ?? false) ||
-      (!capacity.soleOccupant && !flight.carryingPassengers);
+      (otherPilotName?.isNotEmpty ?? false) ||
+      (!capacity.soleOccupant && !carryingPassengers);
   if (looksLikeOtherPilot) {
     return (
       CrewSelection.withOtherPilot,
@@ -348,7 +560,7 @@ _CrewResolution? _resolveCrew(Flight flight, PilotCapacity capacity) {
       capacity.picusClaimed,
       capacity.picInterventionNotRequired,
       capacity.manipulationTime,
-      flight.carryingPassengers,
+      carryingPassengers,
       true,
       null,
       false,

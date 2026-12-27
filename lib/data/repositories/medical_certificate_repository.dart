@@ -37,6 +37,16 @@ class MedicalCertificateRepository {
     return [for (final row in rows) medicalCertificateFromRow(row)];
   }
 
+  /// [findAll] with each row's id, for a screen that edits or removes one.
+  Future<List<({String id, domain.MedicalCertificate record})>>
+  findAllWithIds() async {
+    final rows = await _db.select(_db.medicalCertificatesTable).get();
+    return [
+      for (final row in rows)
+        (id: row.id, record: medicalCertificateFromRow(row)),
+    ];
+  }
+
   Future<void> delete(String id) => (_db.delete(
     _db.medicalCertificatesTable,
   )..where((t) => t.id.equals(id))).go();

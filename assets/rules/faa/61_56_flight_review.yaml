@@ -1,22 +1,29 @@
-# Sec.61.56: a flight review within the preceding 24 calendar months, or a
-# qualifying alternative -- here, an instrument proficiency check, which
-# Sec.61.56(a)(1) accepts in place of a flight review.
+# Sec.61.56(c): a flight review since the beginning of the 24th calendar month
+# before the month of the flight. Calendar months, not 730 days: a review on any
+# day of a month is good to the end of the same month two years on.
 #
-# Calendar-month semantics, not 730 days: valid through the end of the 24th
-# month regardless of which day of the month the review fell on (#49's own
-# acceptance criterion, and RuleWindow.calendarMonths' whole reason for
-# existing as a distinct window kind from rolling_days).
+# Sec.61.56(d)(1) accepts a proficiency check or practical test instead, if an
+# examiner, an approved check airman or a U.S. Armed Force gave it. An
+# instrument proficiency check given by an instructor is not one of those, so it
+# counts here only with an examiner aboard; an instructor who also gives a
+# flight review on the same flight (Sec.61.56(h)) endorses it as one, and the
+# flight carries both events.
 #
-# Scope: completion of an FAA WINGS pilot proficiency program phase is
-# also a qualifying alternative under Sec.61.56(a)(1), but is deliberately
-# not modelled here -- it is a multi-flight program completion tracked by
-# FAASTeam, not a fact any single Flight can carry the way a flight review
-# or an IPC can. No raw fact captures it anywhere in this app yet.
+# Sec.61.56(e) accepts a completed phase of an FAA pilot proficiency programme
+# (WINGS).
+#
+# Checked against eCFR as of 22 December 2026; the section was last amended on
+# 2 December 2024. effective_from is when this part 61 took effect, not the date
+# of the current wording: older wordings have not been transcribed.
 id: us.faa.61_56.flight_review
 jurisdiction: us.faa.part61
-citation: "§61.56"
+citation: "§61.56(c)-(e)"
 title: "Flight review"
 effective_from: 1997-08-04
+applies_to:
+  any_held_record:
+    - rating.us.faa.part61.classRating
+    - rating.us.faa.part61.typeRating
 requirement:
   kind: any_of
   of:
@@ -28,6 +35,20 @@ requirement:
         months: 24
     - kind: flight_event_count
       event: faa_instrument_proficiency_check
+      count: 1
+      window:
+        kind: calendar_months
+        months: 24
+      conditions:
+        - kind: examiner_aboard
+    - kind: flight_event_count
+      event: faa_practical_test_passed
+      count: 1
+      window:
+        kind: calendar_months
+        months: 24
+    - kind: flight_event_count
+      event: faa_proficiency_program_phase
       count: 1
       window:
         kind: calendar_months

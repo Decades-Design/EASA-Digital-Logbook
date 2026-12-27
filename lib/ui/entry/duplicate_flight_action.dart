@@ -14,15 +14,8 @@ Future<void> showDuplicateFlightMenu(
   BuildContext context,
   FlightRecord record,
 ) async {
-  final route = record.flight.route;
-  final reversedRoute = route.reversed.toList();
-  final reversedDiffers = !_sameRoute(route, reversedRoute);
-  if (!reversedDiffers) {
-    Navigator.of(context).push<void>(
-      MaterialPageRoute(
-        builder: (_) => NewFlightScreen.duplicate(record: record),
-      ),
-    );
+  if (!reversingChangesRoute(record)) {
+    openRepeatedFlight(context, record);
     return;
   }
 
@@ -34,13 +27,13 @@ Future<void> showDuplicateFlightMenu(
         mainAxisSize: MainAxisSize.min,
         children: [
           ListTile(
-            title: const Text('Duplicate'),
+            title: const Text('Repeat'),
             subtitle: Text(record.flight.route.join(' → ')),
             onTap: () => Navigator.of(context).pop(false),
           ),
           ListTile(
-            title: const Text('Duplicate return leg'),
-            subtitle: Text(reversedRoute.join(' → ')),
+            title: const Text('Repeat reversed'),
+            subtitle: Text(record.flight.route.reversed.join(' → ')),
             onTap: () => Navigator.of(context).pop(true),
           ),
         ],
@@ -49,6 +42,16 @@ Future<void> showDuplicateFlightMenu(
   );
   if (reversed == null || !context.mounted) return;
 
+  openRepeatedFlight(context, record, reversed: reversed);
+}
+
+/// Opens a new entry pre-filled from [record], with the route the other way
+/// round when [reversed].
+void openRepeatedFlight(
+  BuildContext context,
+  FlightRecord record, {
+  bool reversed = false,
+}) {
   Navigator.of(context).push<void>(
     MaterialPageRoute(
       builder: (_) => NewFlightScreen.duplicate(
@@ -57,6 +60,12 @@ Future<void> showDuplicateFlightMenu(
       ),
     ),
   );
+}
+
+/// False for a round trip shaped `[A, B, A]`, or a single aerodrome.
+bool reversingChangesRoute(FlightRecord record) {
+  final route = record.flight.route;
+  return !_sameRoute(route, route.reversed.toList());
 }
 
 bool _sameRoute(List<String> a, List<String> b) {

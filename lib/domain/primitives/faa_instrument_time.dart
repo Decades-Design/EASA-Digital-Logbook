@@ -1,6 +1,7 @@
 import '../model/flight.dart';
 import '../model/flight_duration.dart';
 import '../projection/derived_quantity.dart';
+import 'faa_flight_time.dart';
 
 /// FAA `instrument_rule` primitive: `§61.51(g)(1)` actual instrument time and
 /// `§61.51(b)(3)(iii)` simulated instrument time, kept as two independent
@@ -18,6 +19,11 @@ Map<String, DerivedQuantity> faaInstrumentTime(
   Flight flight,
   FlightDuration blockTime,
 ) {
+  final exclusion = faaAircraftExclusion(flight);
+  if (exclusion != null) {
+    final nothing = DerivedQuantity.zero(exclusion);
+    return {'actualInstrument': nothing, 'simulatedInstrument': nothing};
+  }
   return {
     'actualInstrument': DerivedQuantity.creditable(
       flight.actualInstrumentTime,

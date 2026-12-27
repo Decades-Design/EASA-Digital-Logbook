@@ -1,0 +1,173 @@
+import 'dart:io';
+
+import 'package:easa_digital_log/domain/currency/currency_rule_loader.dart';
+import 'package:easa_digital_log/domain/currency/recency_group.dart';
+import 'package:easa_digital_log/domain/model/aircraft.dart';
+import 'package:easa_digital_log/domain/model/calendar_date.dart';
+import 'package:easa_digital_log/ui/currency/rule_asset_paths.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+const _easa = 'eu.easa.part-fcl';
+const _faa = 'us.faa.part61';
+
+/// Set up for the FAA with nothing required, so nothing about it is assumed.
+const _sep = Aircraft(
+  registration: 'G-SEPL',
+  manufacturer: 'Cessna',
+  model: '172',
+  icaoTypeDesignator: 'C172',
+  category: AircraftCategory.aeroplane,
+  engineType: EngineType.piston,
+  engineCount: 1,
+  operatingSurface: OperatingSurface.land,
+  requiresMultiCrew: false,
+  requiredQualifications: {_faa: {}},
+);
+
+void main() {
+  final rules = CurrencyRuleLoader.fromYaml([
+    for (final path in ruleAssetPaths) File(path).readAsStringSync(),
+  ]).allInForce(const CalendarDate(2026, 12, 27));
+
+  List<RecencyGroup> groups(String jurisdiction, List<Aircraft> flown) =>
+      recencyGroups(flown: flown, jurisdictionId: jurisdiction, rules: rules);
+
+  Map<String, List<String>> members(String jurisdiction, List<Aircraft> a) => {
+    for (final group in groups(jurisdiction, a))
+      group.key: [for (final aircraft in group.aircraft) aircraft.registration],
+  };
+
+  test('a class is one entry however many of its aircraft were flown', () {
+    final flown = [
+      _sep,
+      _sep.copyWith(registration: 'G-PIPR', icaoTypeDesignator: 'P28A'),
+      _sep,
+    ];
+    expect(members(_easa, flown), {
+      'SEP(land)': ['G-SEPL', 'G-PIPR'],
+    });
+    expect(members(_faa, flown), {
+      'ASEL': ['G-SEPL', 'G-PIPR'],
+    });
+  });
+
+  test('tailwheel is its own entry for the FAA, §61.57(a)(1)(ii), and not for '
+      'EASA', () {
+    final flown = [
+      _sep,
+      _sep.copyWith(
+        registration: 'G-CUBB',
+        requiredQualifications: const {
+          _faa: {AircraftQualification.faaTailwheel},
+          _easa: {AircraftQualification.easaTailwheel},
+        },
+      ),
+    ];
+    expect(members(_faa, flown), {
+      'ASEL': ['G-SEPL'],
+      'ASEL+faaTailwheel': ['G-CUBB'],
+    });
+    expect(members(_easa, flown).keys, ['SEP(land)']);
+  });
+
+  test('a single-engine turboprop is another class for EASA only', () {
+    final flown = [
+      _sep,
+      _sep.copyWith(registration: 'G-TURB', engineType: EngineType.turboprop),
+    ];
+    expect(members(_easa, flown).keys, ['SEP(land)', 'SET(land)']);
+    expect(members(_faa, flown).keys, ['ASEL']);
+  });
+
+  test('a type rating is its own entry for both', () {
+    final flown = [
+      for (final registration in ['G-JETA', 'G-JETB'])
+        _sep.copyWith(
+          registration: registration,
+          engineType: EngineType.turbofan,
+          engineCount: 2,
+          requiresMultiCrew: true,
+          typeRatingDesignator: 'A320',
+        ),
+    ];
+    for (final jurisdiction in [_easa, _faa]) {
+      final group = groups(jurisdiction, flown).single;
+      expect(group.name, 'A320');
+      expect(group.aircraft, hasLength(2));
+      expect(group.unconfirmedClass, isEmpty);
+    }
+  });
+
+  test('an amphibian is in both EASA classes, each asked about alone, and '
+      'apart for the FAA', () {
+    final flown = [
+      _sep.copyWith(operatingSurface: OperatingSurface.amphibian),
+      _sep.copyWith(registration: 'G-LAND'),
+    ];
+    final easa = groups(_easa, flown);
+    expect(easa.map((g) => g.name), ['SEP(land)', 'SEP(sea)']);
+    expect(easa.map((g) => g.reference.operatingSurface), [
+      OperatingSurface.land,
+      OperatingSurface.sea,
+    ]);
+    expect(easa.first.aircraft, hasLength(2));
+    expect(members(_faa, flown).keys, ['Single-engine amphibian', 'ASEL']);
+  });
+
+  group('details never filled in', () {
+    test('an import without an engine is not put in an EASA class or type, and '
+        'its FAA class is marked as assumed', () {
+      final blank = _sep.copyWith(
+        registration: 'G-BLNK',
+        engineType: EngineType.none,
+      );
+      final easa = groups(_easa, [_sep, blank]);
+      expect(easa.map((g) => (g.name, g.unplaced)), [
+        ('SEP(land)', false),
+        ('G-BLNK', true),
+      ]);
+      expect(groups(_faa, [_sep, blank]).single.unconfirmedClass, [blank]);
+    });
+
+    test('a jet without a type rating is marked, §61.31(a)(2)', () {
+      final jet = _sep.copyWith(
+        engineType: EngineType.turbofan,
+        engineCount: 2,
+      );
+      expect(groups(_faa, [jet]).single.unconfirmedClass, [jet]);
+      expect(groups(_easa, [jet]).single.unplaced, isTrue);
+    });
+
+    test('FAA requirements nobody entered differ from none required', () {
+      final unknown = _sep.copyWith(
+        registration: 'G-UNKN',
+        requiredQualifications: const {},
+      );
+      expect(groups(_faa, [_sep, unknown]).single.unconfirmedQualifications, [
+        unknown,
+      ]);
+      expect(
+        groups(_easa, [unknown]).single.unconfirmedQualifications,
+        isEmpty,
+      );
+    });
+  });
+
+  test('a jurisdiction whose rules ask about no class has no groups', () {
+    expect(groups('ca.tc.cars', [_sep]), isEmpty);
+  });
+
+  test('knows which rules are answered for a class', () {
+    final asking = {
+      for (final rule in rules)
+        if (asksAboutClass(rule)) rule.id,
+    };
+    expect(asking, {
+      'easa.fcl060.b1_passenger_recency',
+      'eu.easa.fcl060.b3_night_passenger_recency',
+      'us.faa.61_57_a.takeoff_landing_currency',
+      'us.faa.61_57_a2.tailwheel_takeoff_landing_currency',
+      'us.faa.61_57_b.night_takeoff_landing_currency',
+    });
+  });
+}

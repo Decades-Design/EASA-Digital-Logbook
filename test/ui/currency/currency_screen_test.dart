@@ -1,41 +1,257 @@
+import 'package:drift/drift.dart' show DatabaseConnection;
+import 'package:easa_digital_log/data/repositories/licence_repository.dart';
+import 'package:drift/native.dart';
+import 'package:easa_digital_log/data/database.dart';
+import 'package:easa_digital_log/data/repositories/aircraft_repository.dart';
+import 'package:easa_digital_log/data/repositories/flight_repository_drift.dart';
+import 'package:easa_digital_log/data/repositories/held_rating_repository.dart';
+import 'package:easa_digital_log/data/repositories/medical_certificate_repository.dart';
+import 'package:easa_digital_log/data/repositories/pilot_profile_repository.dart';
+import 'package:easa_digital_log/domain/model/aircraft.dart';
+import 'package:easa_digital_log/domain/model/calendar_date.dart';
+import 'package:easa_digital_log/domain/model/flight.dart';
+import 'package:easa_digital_log/domain/model/incomplete_flight.dart';
+import 'package:easa_digital_log/domain/model/utc_instant.dart';
+import 'package:easa_digital_log/domain/pilot_record/held_rating.dart';
+import 'package:easa_digital_log/domain/pilot_record/licence.dart';
 import 'package:easa_digital_log/ui/currency/currency_screen.dart';
+import 'package:easa_digital_log/ui/logbook/flight_detail_screen.dart';
+import 'package:easa_digital_log/ui/providers/currency_providers.dart';
+import 'package:easa_digital_log/ui/providers/database_provider.dart';
+import 'package:easa_digital_log/ui/providers/flight_records_providers.dart';
 import 'package:easa_digital_log/ui/theme/app_theme.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// Regression coverage for the hero-card row overflowing at larger system
-/// text sizes (found on-device: a fixed-height `SizedBox` around the
-/// horizontal hero list clipped its content once "Due soon"/"Expired"
-/// cards grew past the pixel height the box was tuned for at default
-/// text scale).
+import '../../support/sample_currency_data.dart';
+import '../../support/preferences.dart';
+
 void main() {
-  Future<void> pumpScreen(WidgetTester tester, {double textScale = 1.0}) async {
+  Future<void> seedPilot(AppDatabase db, {bool withFlights = true}) async {
+    final today = CalendarDate.fromUtcInstant(
+      UtcInstant.fromDateTime(DateTime.now().toUtc()),
+    );
+    await PilotProfileRepository(db).save(samplePilotProfile);
+    for (final licence in sampleLicences) {
+      await LicenceRepository(db).save(licence);
+    }
+    for (final rating in sampleHeldRatings(today)) {
+      await HeldRatingRepository(db).upsert(rating);
+    }
+    for (final medical in sampleMedicalCertificates(today)) {
+      await MedicalCertificateRepository(db).upsert(medical);
+    }
+    if (!withFlights) return;
+    final aircraftId = await AircraftRepository(db).upsert(sampleAircraft);
+    // Left as drafts, exactly as an import leaves them.
+    for (final record in sampleCurrencyFlights(today)) {
+      await DriftFlightRepository(
+        db,
+      ).createDraft(record.flight, aircraftId: aircraftId);
+    }
+  }
+
+  Future<void> pumpScreen(
+    WidgetTester tester, {
+    double textScale = 1.0,
+    Future<void> Function(AppDatabase db)? seed,
+  }) async {
     tester.view.physicalSize = const Size(390, 3000);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
+    // See aircraft_list_screen_test.dart's own note on this flag.
+    final db = AppDatabase(
+      DatabaseConnection(
+        NativeDatabase.memory(),
+        closeStreamsSynchronously: true,
+      ),
+    );
+    addTearDown(db.close);
+    if (seed != null) await seed(db);
+    final container = ProviderContainer(
+      overrides: [
+        databaseProvider.overrideWithValue(db),
+        await preferencesOverride(),
+      ],
+    );
+    addTearDown(container.dispose);
+    await tester.runAsync(() async {
+      // Listened to rather than only read, since Riverpod pauses a stream
+      // nobody listens to; and inside `runAsync`, so the streams start on
+      // the real clock.
+      container.listen(allFlightRecordsProvider, (_, _) {});
+      await container.read(allFlightRecordsProvider.future);
+      await container.read(currencyRuleLoaderProvider.future);
+    });
+
     await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.light(),
-        builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(
-            context,
-          ).copyWith(textScaler: TextScaler.linear(textScale)),
-          child: child!,
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: TextScaler.linear(textScale)),
+            child: child!,
+          ),
+          home: const CurrencyScreen(),
         ),
-        home: const CurrencyScreen(),
       ),
     );
     await tester.pumpAndSettle();
   }
 
-  testWidgets(
-    'renders the dashboard without overflowing at default text scale',
-    (tester) async {
-      await pumpScreen(tester);
+  testWidgets('a fresh install shows no currency at all, only the way to add '
+      'a licence', (tester) async {
+    await pumpScreen(tester);
 
-      expect(find.text('Currency'), findsOneWidget);
+    expect(find.text('No licence on file yet'), findsOneWidget);
+    expect(find.text('Add your licence'), findsOneWidget);
+    expect(find.text('Passenger recency'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  group('with no flights logged', () {
+    for (final (label, licences, aircraft, incomplete) in [
+      ('licences only', true, false, false),
+      ('licences and an aircraft', true, true, false),
+      ('licences and only incomplete drafts', true, true, true),
+      ('an aircraft only', false, true, false),
+      ('only incomplete drafts', false, false, true),
+    ]) {
+      testWidgets('$label: says what is missing', (tester) async {
+        await pumpScreen(
+          tester,
+          seed: (db) async {
+            if (licences) await seedPilot(db, withFlights: false);
+            if (aircraft) await AircraftRepository(db).upsert(sampleAircraft);
+            if (incomplete) {
+              await DriftFlightRepository(db).applyImportBatch(
+                sourceLabel: 'Test importer',
+                flights: const [],
+                incomplete: const [
+                  IncompleteFlight(aircraftRegistration: 'G-ABCD', route: []),
+                ],
+              );
+            }
+          },
+        );
+
+        expect(tester.takeException(), isNull);
+        expect(
+          find.text(
+            licences ? 'No flights logged yet' : 'No licence on file yet',
+          ),
+          findsOneWidget,
+        );
+        if (licences) {
+          expect(
+            find.textContaining('Not counted'),
+            incomplete ? findsOneWidget : findsNothing,
+          );
+        }
+      });
+    }
+  });
+
+  testWidgets("evaluates the pilot's own draft flights, and only the rules "
+      'for what they hold', (tester) async {
+    await pumpScreen(tester, seed: seedPilot);
+
+    expect(find.text('Passengers in SEP(land)'), findsOneWidget);
+    // Neither the ratings held nor the aircraft flown are listed.
+    expect(find.text('SEP(land)'), findsNothing);
+    expect(find.textContaining('G-ABCD'), findsNothing);
+    expect(find.text('Passenger recency'), findsWidgets);
+    // 12 landings but only 4 take-offs: the tighter of the two shows.
+    expect(find.text('4 / 3'), findsWidgets);
+    expect(find.text('Class 2 medical'), findsWidgets);
+    expect(find.text('Third-class medical'), findsNothing);
+
+    // Each licence has its own page. No FAA rating is held in this fixture,
+    // only an FAA medical.
+    await tester.tap(find.text('FAA'));
+    await tester.pumpAndSettle();
+    expect(find.text('Third-class medical'), findsWidgets);
+    expect(find.text('Flight review'), findsNothing);
+    expect(find.textContaining('Passengers in ASEL'), findsNothing);
+    expect(find.text('Class 2 medical'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'asks about a class or type, chosen separately for each licence',
+    (tester) async {
+      await pumpScreen(
+        tester,
+        seed: (db) async {
+          await seedPilot(db);
+          final today = CalendarDate.fromUtcInstant(
+            UtcInstant.fromDateTime(DateTime.now().toUtc()),
+          );
+          await HeldRatingRepository(db).upsert(
+            HeldRating(
+              jurisdictionId: 'us.faa.part61',
+              kind: HeldRatingKind.classRating,
+              designator: 'ASEL',
+              issueDate: CalendarDate(2020, 1, 1),
+            ),
+          );
+          // Flown longer ago than the 172, so neither is where a page starts.
+          for (final (days, aircraft) in [
+            (
+              11,
+              sampleAircraft.copyWith(
+                registration: 'G-CUBB',
+                requiredQualifications: const {
+                  'us.faa.part61': {AircraftQualification.faaTailwheel},
+                },
+              ),
+            ),
+            (
+              12,
+              sampleAircraft.copyWith(registration: 'G-TWIN', engineCount: 2),
+            ),
+          ]) {
+            final id = await AircraftRepository(db).upsert(aircraft);
+            final flight = sampleCurrencyFlights(today).first.flight;
+            await DriftFlightRepository(db).createDraft(
+              flight.copyWith(
+                aircraftRegistration: aircraft.registration,
+                offBlocks: flight.offBlocks.add(Duration(days: 10 - days)),
+                onBlocks: flight.onBlocks.add(Duration(days: 10 - days)),
+              ),
+              aircraftId: id,
+            );
+          }
+        },
+      );
+
+      // One EASA class for both: tailwheel is differences training there.
+      await tester.tap(find.text('Passengers in SEP(land)'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('MEP(land)'));
+      await tester.pumpAndSettle();
+      expect(find.text('Passengers in MEP(land)'), findsOneWidget);
+      expect(find.text('NOT CURRENT · EASA · MEP(land)'), findsWidgets);
+
+      await tester.tap(find.text('FAA').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Passengers in ASEL'), findsOneWidget);
+      expect(
+        find.textContaining('Assuming no tailwheel on G-ABCD'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Passengers in ASEL'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('ASEL · Tailwheel'));
+      await tester.pumpAndSettle();
+      expect(find.text('Tailwheel take-off & landing currency'), findsWidgets);
+      expect(find.textContaining('Assuming'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
@@ -45,10 +261,57 @@ void main() {
     'a fixed-height SizedBox around it used to clip at anything above '
     'default)',
     (tester) async {
-      await pumpScreen(tester, textScale: 1.6);
+      await pumpScreen(tester, textScale: 1.6, seed: seedPilot);
 
       expect(find.text('Currency'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('says why night landings nobody described do not count for the '
+      'FAA, and opens them', (tester) async {
+    late CalendarDate today;
+    await pumpScreen(
+      tester,
+      seed: (db) async {
+        today = CalendarDate.fromUtcInstant(
+          UtcInstant.fromDateTime(DateTime.now().toUtc()),
+        );
+        await PilotProfileRepository(db).save(samplePilotProfile);
+        await LicenceRepository(db).save(
+          // Not one based on an EASA licence, which follows its night rating.
+          const Licence(jurisdictionId: 'us.faa.part61'),
+        );
+        await HeldRatingRepository(db).upsert(
+          HeldRating(
+            jurisdictionId: 'us.faa.part61',
+            kind: HeldRatingKind.classRating,
+            designator: 'ASEL',
+            issueDate: CalendarDate(2020, 1, 1),
+          ),
+        );
+        final aircraftId = await AircraftRepository(db).upsert(sampleAircraft);
+        await DriftFlightRepository(db).createDraft(
+          sampleCurrencyFlights(today).first.flight.copyWith(
+            takeoffs: const CircuitCounts(nightFullStop: 3),
+            landings: const CircuitCounts(nightFullStop: 3),
+            landingTypesRecorded: false,
+          ),
+          aircraftId: aircraftId,
+        );
+      },
+    );
+
+    final note = find.textContaining('1 flight not counted');
+    expect(note, findsOneWidget);
+    expect(find.textContaining('1 hour after sunset'), findsOneWidget);
+
+    await tester.tap(note);
+    await tester.pumpAndSettle();
+    expect(find.text('Flights to confirm'), findsOneWidget);
+    await tester.tap(find.text('EGKA → EGKA'));
+    await tester.pumpAndSettle();
+    expect(find.byType(FlightDetailScreen), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }

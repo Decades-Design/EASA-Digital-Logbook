@@ -1,27 +1,23 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'data/app_database_bootstrap.dart';
 import 'data/crash_recovery_snapshot.dart';
-import 'data/seed_sample_data.dart';
 import 'ui/preferences/app_preferences.dart';
 import 'ui/providers/database_provider.dart';
 import 'ui/recovery/database_recovery_screen.dart';
 import 'ui/shell/app_shell.dart';
 import 'ui/theme/app_theme.dart';
+import 'ui/widgets/date_format.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final prefs = await SharedPreferences.getInstance();
-  runApp(
-    ProviderScope(
-      overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
-      child: const RootApp(),
-    ),
-  );
+  runApp(RootApp(prefs: prefs));
 }
 
 /// #90 AC5: owns the one decision that has to happen before the rest of the
@@ -30,8 +26,22 @@ Future<void> main() async {
 /// once it's already committed to a widget tree, so this stays a
 /// `StatefulWidget` at the root and re-bootstraps in place after a restore,
 /// rather than main() picking one branch once and being stuck with it.
+///
+/// It also owns the app's only [ProviderScope]. Don't split the overrides
+/// across an outer and a nested scope: a provider that isn't itself
+/// overridden lives in the outermost scope, so every repository would read
+/// `databaseProvider` from there and miss the nested override.
 class RootApp extends StatefulWidget {
-  const RootApp({super.key});
+  const RootApp({
+    required this.prefs,
+    this.bootstrap = bootstrapRealAppDatabase,
+    super.key,
+  });
+
+  final SharedPreferences prefs;
+
+  /// Replaced in tests, which have no platform app-support directory.
+  final Future<DatabaseBootstrapResult> Function() bootstrap;
 
   @override
   State<RootApp> createState() => _RootAppState();
@@ -47,10 +57,8 @@ class _RootAppState extends State<RootApp> {
   }
 
   Future<void> _bootstrap() async {
-    final result = await bootstrapRealAppDatabase();
+    final result = await widget.bootstrap();
     if (result is DatabaseBootstrapReady) {
-      // First-run only — see seed_sample_data.dart's own dartdoc for why.
-      await seedSampleDataIfEmpty(result.db);
       await takeCrashRecoverySnapshot(result.db, result.appSupportDirectory);
     }
     if (mounted) {
@@ -92,13 +100,30 @@ class _RootAppState extends State<RootApp> {
     }
 
     return ProviderScope(
+      observers: const [if (kDebugMode) _FailureLogger()],
       overrides: [
+        sharedPreferencesProvider.overrideWithValue(widget.prefs),
         databaseProvider.overrideWithValue(
           (result as DatabaseBootstrapReady).db,
         ),
       ],
       child: const MainApp(),
     );
+  }
+}
+
+/// Screens show a plain "could not be loaded" message when a provider fails;
+/// this puts the actual error in the `flutter run` output.
+final class _FailureLogger extends ProviderObserver {
+  const _FailureLogger();
+
+  @override
+  void providerDidFail(
+    ProviderObserverContext context,
+    Object error,
+    StackTrace stackTrace,
+  ) {
+    debugPrint('${context.provider} failed: $error\n$stackTrace');
   }
 }
 
@@ -113,6 +138,9 @@ class MainApp extends ConsumerWidget {
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
       themeMode: ref.watch(themeModeProvider),
+      // Above the navigator, so dialogs and pushed screens get it too.
+      builder: (context, child) =>
+          DateFormatScope(format: ref.watch(dateFormatProvider), child: child!),
       home: const AppShell(),
     );
   }

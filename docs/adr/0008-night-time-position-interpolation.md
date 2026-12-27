@@ -24,8 +24,7 @@ than one approach is defensible.
 
 Position during the flight is approximated as a single straight line — in the great-circle
 sense, via `interpolateGreatCircle` — between the first and last **resolvable** route waypoints,
-walked linearly in step with elapsed time between `takeoff`/`landing` (or `offBlocks`/`onBlocks`
-where airborne times are not recorded). Intermediate route waypoints are not used for
+walked linearly in step with elapsed time between `offBlocks` and `onBlocks`. Intermediate route waypoints are not used for
 positioning, even when they resolve to a real position.
 
 If only one endpoint resolves, that single position is used for the whole flight (no
@@ -36,6 +35,11 @@ duration is real flight time, but its night/day split could not be determined.
 Each minute of the flight is classified atomically as day or night from the sun's elevation at
 that minute's midpoint (`FlightDuration`'s own granularity — ADR-0007 — so no sub-minute
 precision is ever needed downstream).
+
+**Amended 2026-12-27.** This used to measure from take-off to landing where those times were
+recorded, which left out night taxi time. `FCL.010` defines flight time from first movement to
+coming to rest, and night time is the part of flight time flown at night, so it runs block to
+block. Take-offs and landings are still classified by their own times.
 
 ## Alternatives considered
 

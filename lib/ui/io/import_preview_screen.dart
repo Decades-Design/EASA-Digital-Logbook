@@ -6,16 +6,13 @@ import '../../domain/repository/flight_read_repository.dart';
 import '../../io/duplicate_matcher.dart';
 import '../../io/import_adapter.dart';
 import '../../io/import_pipeline.dart';
+import '../entry/missing_facts_label.dart';
+import '../logbook/incomplete_flights.dart';
 import '../providers/flight_records_providers.dart';
 import '../providers/repository_providers.dart';
 import '../theme/app_colors.dart';
-
-String _formatUtcDate(UtcInstant instant) {
-  final d = instant.asUtcDateTime;
-  return '${d.year.toString().padLeft(4, '0')}-'
-      '${d.month.toString().padLeft(2, '0')}-'
-      '${d.day.toString().padLeft(2, '0')}';
-}
+import '../widgets/date_format.dart';
+import '../widgets/neu.dart';
 
 String _formatUtcTime(UtcInstant instant) {
   final d = instant.asUtcDateTime;
@@ -51,16 +48,22 @@ class _ImportPreviewScreenState extends ConsumerState<ImportPreviewScreen> {
   bool _importing = false;
   bool _unreadableRowsAcknowledged = false;
 
-  ImportPreview _buildPreview(List<FlightRecord> existingFlights) {
+  ImportPreview _buildPreview(
+    List<FlightRecord> existingFlights,
+    List<IncompleteFlightRecord> existingIncomplete,
+  ) {
     final preview = buildImportPreview(
       parseResult: widget.parseResult,
       existingFlights: existingFlights,
+      existingIncomplete: existingIncomplete,
     );
     // Default a flagged duplicate to skipped, everything else to imported
     // — computed once, the first time the existing-flights data resolves,
     // never recomputed just because the pilot toggled a checkbox.
     _excludedRowNumbers = {
       for (final row in preview.rows)
+        if (row.duplicate != null) row.row.sourceRowNumber,
+      for (final row in preview.incomplete)
         if (row.duplicate != null) row.row.sourceRowNumber,
     };
     return preview;
@@ -71,12 +74,17 @@ class _ImportPreviewScreenState extends ConsumerState<ImportPreviewScreen> {
       for (final row in preview.rows)
         if (!_excludedRowNumbers.contains(row.row.sourceRowNumber)) row.row,
     ];
-    if (selected.isEmpty) return;
+    final incomplete = [
+      for (final row in preview.incomplete)
+        if (!_excludedRowNumbers.contains(row.row.sourceRowNumber)) row.row,
+    ];
+    if (selected.isEmpty && incomplete.isEmpty) return;
 
     setState(() => _importing = true);
     try {
       final batchId = await applyImport(
         rows: selected,
+        incomplete: incomplete,
         sourceLabel: widget.sourceLabel,
         aircraftRepository: ref.read(aircraftRepositoryProvider),
         flightRepository: ref.read(flightRepositoryProvider),
@@ -88,10 +96,14 @@ class _ImportPreviewScreenState extends ConsumerState<ImportPreviewScreen> {
       // own follow-up report, both need to post after this screen is gone.
       final messenger = ScaffoldMessenger.of(context);
       final flightRepository = ref.read(flightRepositoryProvider);
-      Navigator.of(context).pop();
+      // `true` tells the screen below that the import went through.
+      Navigator.of(context).pop(true);
       messenger.showSnackBar(
         SnackBar(
-          content: Text('${selected.length} flight(s) imported as drafts.'),
+          content: Text(
+            '${selected.length} flight(s) imported.'
+            '${incomplete.isEmpty ? '' : ' ${incomplete.length} need information: see the Logbook.'}',
+          ),
           action: SnackBarAction(
             label: 'Undo',
             onPressed: () async {
@@ -132,30 +144,14 @@ class _ImportPreviewScreenState extends ConsumerState<ImportPreviewScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final existingAsync = ref.watch(allFlightRecordsProvider);
+    final incompleteAsync = ref.watch(incompleteFlightsProvider);
 
     return Scaffold(
       body: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(4, 4, 16, 4),
-              child: Row(
-                children: [
-                  IconButton(
-                    icon: const Icon(Icons.arrow_back),
-                    tooltip: 'Back',
-                    onPressed: () => Navigator.of(context).pop(),
-                  ),
-                  Expanded(
-                    child: Text(
-                      'Preview import',
-                      style: theme.textTheme.titleMedium,
-                    ),
-                  ),
-                ],
-              ),
-            ),
+            const PushedScreenBar(title: 'Preview import'),
             Expanded(
               child: existingAsync.when(
                 loading: () => const Center(child: CircularProgressIndicator()),
@@ -167,7 +163,13 @@ class _ImportPreviewScreenState extends ConsumerState<ImportPreviewScreen> {
                   ),
                 ),
                 data: (existingFlights) {
-                  final preview = _preview ??= _buildPreview(existingFlights);
+                  if (incompleteAsync.isLoading) {
+                    return const Center(child: CircularProgressIndicator());
+                  }
+                  final preview = _preview ??= _buildPreview(
+                    existingFlights,
+                    incompleteAsync.value ?? const [],
+                  );
                   return _PreviewBody(
                     preview: preview,
                     excludedRowNumbers: _excludedRowNumbers,
@@ -208,12 +210,29 @@ class _PreviewBody extends StatelessWidget {
   final ValueChanged<bool> onUnreadableRowsAcknowledgedChanged;
   final VoidCallback onImport;
 
-  int get _selectedCount => preview.rows
-      .where((r) => !excludedRowNumbers.contains(r.row.sourceRowNumber))
-      .length;
+  int get _selectedCount => [
+    for (final r in preview.rows) r.row.sourceRowNumber,
+    for (final r in preview.incomplete) r.row.sourceRowNumber,
+  ].where((number) => !excludedRowNumbers.contains(number)).length;
 
-  int get _duplicateCount =>
-      preview.rows.where((r) => r.duplicate != null).length;
+  Set<int> get _duplicateRowNumbers => {
+    for (final r in preview.rows)
+      if (r.duplicate != null) r.row.sourceRowNumber,
+    for (final r in preview.incomplete)
+      if (r.duplicate != null) r.row.sourceRowNumber,
+  };
+
+  int get _duplicateCount => _duplicateRowNumbers.length;
+
+  void _toggle(int rowNumber, bool selected) {
+    final updated = Set<int>.of(excludedRowNumbers);
+    if (selected) {
+      updated.remove(rowNumber);
+    } else {
+      updated.add(rowNumber);
+    }
+    onExcludedChanged(updated);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -226,7 +245,8 @@ class _PreviewBody extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
           child: Text(
-            '${preview.rows.length} flight(s) found'
+            '${preview.rows.length + preview.incomplete.length} flight(s) found'
+            '${preview.incomplete.isNotEmpty ? ' · ${preview.incomplete.length} need information' : ''}'
             '${_duplicateCount > 0 ? ' · $_duplicateCount possible duplicate(s)' : ''}'
             '${preview.errors.isNotEmpty ? ' · ${preview.errors.length} row(s) could not be read' : ''}.',
             style: theme.textTheme.bodySmall?.copyWith(color: ink.muted),
@@ -239,10 +259,7 @@ class _PreviewBody extends StatelessWidget {
               spacing: 8,
               children: [
                 TextButton(
-                  onPressed: () => onExcludedChanged({
-                    for (final row in preview.rows)
-                      if (row.duplicate != null) row.row.sourceRowNumber,
-                  }),
+                  onPressed: () => onExcludedChanged(_duplicateRowNumbers),
                   child: const Text('Skip all duplicates'),
                 ),
                 TextButton(
@@ -254,7 +271,7 @@ class _PreviewBody extends StatelessWidget {
           ),
         Expanded(
           child: ListView(
-            padding: const EdgeInsets.only(bottom: 96),
+            padding: const EdgeInsets.only(top: 6, bottom: 24),
             children: [
               for (final row in preview.rows)
                 _PreviewRowTile(
@@ -262,26 +279,35 @@ class _PreviewBody extends StatelessWidget {
                   selected: !excludedRowNumbers.contains(
                     row.row.sourceRowNumber,
                   ),
-                  onChanged: (selected) {
-                    final updated = Set<int>.of(excludedRowNumbers);
-                    if (selected) {
-                      updated.remove(row.row.sourceRowNumber);
-                    } else {
-                      updated.add(row.row.sourceRowNumber);
-                    }
-                    onExcludedChanged(updated);
-                  },
+                  onChanged: (selected) =>
+                      _toggle(row.row.sourceRowNumber, selected),
                 ),
-              if (preview.errors.isNotEmpty) ...[
+              if (preview.incomplete.isNotEmpty) ...[
+                const SectionCaps('NEEDS INFORMATION'),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
+                  padding: const EdgeInsets.fromLTRB(20, 2, 20, 4),
                   child: Text(
-                    'ROWS THAT COULD NOT BE READ',
-                    style: theme.textTheme.labelSmall?.copyWith(
+                    'These are imported too, but not counted until you fill '
+                    'in what is missing.',
+                    style: theme.textTheme.bodySmall?.copyWith(
                       color: ink.muted,
                     ),
                   ),
                 ),
+                for (final row in preview.incomplete)
+                  _SelectableTile(
+                    title: incompleteFlightTitle(context, row.row.flight),
+                    subtitle: missingFactsLabel(row.row.missing),
+                    duplicate: row.duplicate,
+                    selected: !excludedRowNumbers.contains(
+                      row.row.sourceRowNumber,
+                    ),
+                    onChanged: (selected) =>
+                        _toggle(row.row.sourceRowNumber, selected),
+                  ),
+              ],
+              if (preview.errors.isNotEmpty) ...[
+                const SectionCaps('ROWS THAT COULD NOT BE READ'),
                 for (final error in preview.errors) _ErrorRowTile(error: error),
                 CheckboxListTile(
                   contentPadding: const EdgeInsets.symmetric(horizontal: 20),
@@ -298,30 +324,21 @@ class _PreviewBody extends StatelessWidget {
             ],
           ),
         ),
-        SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-            child: SizedBox(
-              width: double.infinity,
-              child: FilledButton(
-                onPressed:
-                    (_selectedCount == 0 ||
-                        importing ||
-                        (preview.errors.isNotEmpty &&
-                            !unreadableRowsAcknowledged))
-                    ? null
-                    : onImport,
-                child: importing
-                    ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : Text('Import $_selectedCount flight(s)'),
-              ),
+        PinnedActions(
+          children: [
+            NeuButton(
+              label: 'Import $_selectedCount flight(s)',
+              style: NeuButtonStyle.accent,
+              busy: importing,
+              onPressed:
+                  (_selectedCount == 0 ||
+                      importing ||
+                      (preview.errors.isNotEmpty &&
+                          !unreadableRowsAcknowledged))
+                  ? null
+                  : onImport,
             ),
-          ),
+          ],
         ),
       ],
     );
@@ -341,66 +358,90 @@ class _PreviewRowTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final flight = row.row.flight;
+    return _SelectableTile(
+      title:
+          '${context.dateFormat.formatInstant(flight.offBlocks)} · '
+          '${row.row.aircraft.registration} · '
+          '${flight.route.join(" → ")}',
+      subtitle:
+          '${_formatUtcTime(flight.offBlocks)}–'
+          '${_formatUtcTime(flight.onBlocks)}'
+          '${row.row.reviewNotes.isNotEmpty ? ' · ${row.row.reviewNotes.length} note(s) to verify' : ''}',
+      duplicate: row.duplicate,
+      selected: selected,
+      onChanged: onChanged,
+    );
+  }
+}
+
+class _SelectableTile extends StatelessWidget {
+  const _SelectableTile({
+    required this.title,
+    required this.subtitle,
+    required this.duplicate,
+    required this.selected,
+    required this.onChanged,
+  });
+
+  final String title;
+  final String subtitle;
+  final DuplicateMatch? duplicate;
+  final bool selected;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final ink = context.inkTiers;
     final semantic = context.semanticColors;
-    final flight = row.row.flight;
-    final duplicate = row.duplicate;
+    final duplicate = this.duplicate;
 
-    return InkWell(
+    return NeuCard(
+      radius: 18,
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 11),
+      padding: const EdgeInsets.fromLTRB(6, 8, 14, 10),
       onTap: () => onChanged(!selected),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Checkbox(value: selected, onChanged: (v) => onChanged(v ?? false)),
-            const SizedBox(width: 4),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '${_formatUtcDate(flight.offBlocks)} · '
-                    '${row.row.aircraft.registration} · '
-                    '${flight.route.join(" → ")}',
-                    style: theme.textTheme.bodyMedium,
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    '${_formatUtcTime(flight.offBlocks)}–'
-                    '${_formatUtcTime(flight.onBlocks)}'
-                    '${row.row.reviewNotes.isNotEmpty ? ' · ${row.row.reviewNotes.length} note(s) to verify' : ''}',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: ink.muted,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Checkbox(value: selected, onChanged: (v) => onChanged(v ?? false)),
+          const SizedBox(width: 4),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: theme.textTheme.bodyMedium),
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  style: theme.textTheme.bodySmall?.copyWith(color: ink.muted),
+                ),
+                if (duplicate != null) ...[
+                  const SizedBox(height: 4),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: semantic.currencyWarningSurface,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      duplicate.confidence == DuplicateConfidence.exact
+                          ? 'Exact duplicate — ${duplicate.reason}'
+                          : 'Possible duplicate — ${duplicate.reason}',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: semantic.currencyWarning,
+                      ),
                     ),
                   ),
-                  if (duplicate != null) ...[
-                    const SizedBox(height: 4),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: semantic.currencyWarningSurface,
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        duplicate.confidence == DuplicateConfidence.exact
-                            ? 'Exact duplicate — ${duplicate.reason}'
-                            : 'Possible duplicate — ${duplicate.reason}',
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: semantic.currencyWarning,
-                        ),
-                      ),
-                    ),
-                  ],
                 ],
-              ),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

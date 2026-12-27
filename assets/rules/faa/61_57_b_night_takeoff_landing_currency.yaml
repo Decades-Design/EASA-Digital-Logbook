@@ -1,27 +1,33 @@
-# Sec.61.57(b): for night passenger carriage, three takeoffs and three
-# landings to a full stop within the preceding 90 days, during the period
-# from one hour after sunset to one hour before sunrise, in an aircraft of
-# the same category and class, and the same type if a type rating is
-# required.
+# Sec.61.57(b)(1): to carry persons at night, three takeoffs and three
+# landings to a full stop within the preceding 90 days, made between one hour
+# after sunset and one hour before sunrise, in an aircraft of the same
+# category and class, and type if a type rating is required.
 #
-# The full-stop condition is the divergence from EASA's FCL.060(b)(3) (#46,
-# not yet implemented): EASA's night passenger recency needs one night
-# take-off and landing of any kind, full-stop or touch-and-go
-# (docs/jurisdiction-matrix.md 5, "Landings must be full-stop? No" for EASA,
-# "yes" for FAA). A night touch-and-go can satisfy the EASA rule and not
-# this one.
+# Two differences from EASA's FCL.060 night rule: the landings must be full-stop,
+# and the period is shorter than civil-twilight night. Both are read from
+# Flight.nightCurrencyTakeoffs and .nightCurrencyLandings, which the pilot
+# enters. A night landing nobody has placed inside that period is reported as
+# unconfirmed and not counted.
 #
-# The day/night split read here is Flight.landings/.takeoffs'
-# CircuitCounts.night* fields -- the pilot-entered raw fact, not a
-# recomputed civil-twilight or sunset-based window. See
-# faa_night_time.dart's own dartdoc: that field already carries the
-# currency-relevant day/night split and must not be reconciled against a
-# projection's own night-time figure.
+# The FAA has no night rating, so an ordinary certificate always gets this
+# rule. One issued on the basis of a foreign licence is subject to that
+# licence's limitations as well (Sec.61.75(e)(3)), so with an EASA licence that
+# has no night rating there is no night flying to be current for.
+#
+# Checked against eCFR as of 22 December 2026; the section was last amended on
+# 21 January 2025. effective_from is when this part 61 took effect, not the date
+# of the current wording: older wordings have not been transcribed.
 id: us.faa.61_57_b.night_takeoff_landing_currency
 jurisdiction: us.faa.part61
-citation: "§61.57(b)"
+citation: "§61.57(b)(1)"
 title: "Night take-off & landing currency"
 effective_from: 1997-08-04
+applies_to:
+  any_held_record:
+    - rating.us.faa.part61.classRating
+    - rating.us.faa.part61.typeRating
+  basis_must_hold:
+    eu.easa.part-fcl: rating.eu.easa.part-fcl.nightRating
 requirement:
   kind: all_of
   of:
@@ -32,10 +38,7 @@ requirement:
         kind: rolling_days
         days: 90
       conditions:
-        - kind: day_night
-          value: night
-        - kind: landing_type
-          value: full_stop
+        - kind: faa_night_currency_window
         - kind: aircraft_match
           level: class_or_type_if_required
     - kind: flight_event_count
@@ -45,9 +48,6 @@ requirement:
         kind: rolling_days
         days: 90
       conditions:
-        - kind: day_night
-          value: night
-        - kind: landing_type
-          value: full_stop
+        - kind: faa_night_currency_window
         - kind: aircraft_match
           level: class_or_type_if_required

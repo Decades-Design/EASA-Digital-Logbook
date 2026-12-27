@@ -9,9 +9,14 @@ import '../../domain/model/calendar_date.dart';
 import '../../domain/repository/export_record_repository.dart';
 import '../../domain/repository/flight_read_repository.dart';
 import '../../io/export_formats.dart';
+import '../logbook/incomplete_flights.dart';
 import '../providers/foreflight_export_providers.dart';
 import '../providers/repository_providers.dart';
 import '../theme/app_colors.dart';
+import '../widgets/date_format.dart';
+import '../entry/widgets/entry_section_label.dart';
+import '../widgets/neu.dart';
+import '../widgets/neu_field.dart';
 
 /// #70's export screen: a mandatory date range (never inferred — CLAUDE.md's
 /// "Export asks which jurisdiction explicitly" spirit applied to a range
@@ -37,7 +42,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
 
   Future<void> _pickDate({required bool isFrom}) async {
     final initial = (isFrom ? _from : _to) ?? _todayAsCalendarDate();
-    final picked = await showDatePicker(
+    final picked = await showAppDatePicker(
       context: context,
       initialDate: DateTime(initial.year, initial.month, initial.day),
       firstDate: DateTime(1900),
@@ -72,6 +77,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
   }
 
   Future<void> _export() async {
+    final dateFormat = context.dateFormat;
     final from = _from;
     final to = _to;
     if (from == null || to == null) return;
@@ -89,7 +95,10 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
       final flights = [for (final p in projected) p.record];
 
       if (flights.isEmpty) {
-        _showMessage('No committed flights between $from and $to.');
+        _showMessage(
+          'No exported flights between ${dateFormat.format(from)} '
+          'and ${dateFormat.format(to)}.',
+        );
         return;
       }
 
@@ -130,7 +139,6 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final ink = context.inkTiers;
-    final semantic = context.semanticColors;
     final from = _from;
     final to = _to;
     final rangeValid = from != null && to != null && from <= to;
@@ -140,49 +148,35 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(4, 4, 16, 4),
-              child: Row(
-                children: [
-                  IconButton(
-                    icon: const Icon(Icons.arrow_back),
-                    tooltip: 'Back',
-                    onPressed: () => Navigator.of(context).pop(),
-                  ),
-                  Expanded(
-                    child: Text(
-                      'Export to $faaCsvExportFormatLabel',
-                      style: theme.textTheme.titleMedium,
-                    ),
-                  ),
-                ],
-              ),
-            ),
+            PushedScreenBar(title: 'Export to $faaCsvExportFormatLabel'),
             Expanded(
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(20, 0, 20, 96),
                 children: [
+                  const IncompleteFlightsNotice(
+                    consequence: 'Left out of this export until filled in.',
+                    margin: EdgeInsets.only(bottom: 16),
+                  ),
                   Text(
-                    'Choose a date range to export. Only committed flights '
-                    'are included.',
+                    'Choose a date range to export. Only flights already '
+                    'exported to a logbook PDF are included.',
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: ink.muted,
                     ),
                   ),
                   const SizedBox(height: 16),
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('From'),
-                    subtitle: Text(from?.toString() ?? 'Not set'),
-                    trailing: const Icon(Icons.calendar_today),
-                    onTap: () => _pickDate(isFrom: true),
-                  ),
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('To'),
-                    subtitle: Text(to?.toString() ?? 'Not set'),
-                    trailing: const Icon(Icons.calendar_today),
-                    onTap: () => _pickDate(isFrom: false),
+                  EntryGrid(
+                    children: [
+                      for (final isFrom in const [true, false])
+                        NeuField(
+                          label: isFrom ? 'From' : 'To',
+                          onTap: () => _pickDate(isFrom: isFrom),
+                          child: Text(switch (isFrom ? from : to) {
+                            null => 'Not set',
+                            final date => context.dateFormat.format(date),
+                          }),
+                        ),
+                    ],
                   ),
                   if (from != null && to != null && from > to)
                     Padding(
@@ -200,21 +194,13 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
                       builder: (context, snapshot) {
                         final overlapping = snapshot.data ?? const [];
                         if (overlapping.isEmpty) return const SizedBox.shrink();
-                        return Container(
-                          margin: const EdgeInsets.only(top: 16),
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: semantic.currencyWarningSurface,
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Text(
+                        return Padding(
+                          padding: const EdgeInsets.only(top: 16),
+                          child: NeuNote(
                             'This range overlaps ${overlapping.length} '
                             'previous export(s) — re-importing this file '
                             'into $faaCsvExportFormatLabel may create '
                             'duplicates there.',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: semantic.currencyWarning,
-                            ),
                           ),
                         );
                       },
@@ -225,23 +211,15 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
           ],
         ),
       ),
-      bottomNavigationBar: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-          child: SizedBox(
-            width: double.infinity,
-            child: FilledButton(
-              onPressed: (rangeValid && !_exporting) ? _export : null,
-              child: _exporting
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Text('Export'),
-            ),
+      bottomNavigationBar: PinnedActions(
+        children: [
+          NeuButton(
+            label: 'Export',
+            style: NeuButtonStyle.accent,
+            busy: _exporting,
+            onPressed: (rangeValid && !_exporting) ? _export : null,
           ),
-        ),
+        ],
       ),
     );
   }

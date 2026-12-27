@@ -28,12 +28,9 @@ final jurisdictionRegistryProvider = FutureProvider<JurisdictionRegistry>((
   ]);
 });
 
-/// The jurisdiction Totals/Currency/Logbook default to — the pilot's
-/// [PilotProfile.primaryJurisdictionId] once one exists, else `null` (no
-/// profile saved yet; a screen falls back to its own sensible default
-/// rather than this provider guessing one, per CLAUDE.md's "never guess a
-/// missing discriminator" rule applied one level up).
+/// The jurisdiction Totals/Currency/Logbook default to: the pilot's first
+/// licence, or `null` while none is on file rather than a guess.
 final primaryJurisdictionIdProvider = FutureProvider<String?>((ref) async {
-  final profile = await ref.watch(pilotProfileProvider.future);
-  return profile?.primaryJurisdictionId;
+  final licences = await ref.watch(licencesProvider.future);
+  return licences.firstOrNull?.jurisdictionId;
 });

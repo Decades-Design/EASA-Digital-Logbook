@@ -1,6 +1,8 @@
 import 'dart:io';
 
+import 'package:easa_digital_log/domain/model/calendar_date.dart';
 import 'package:easa_digital_log/domain/model/flight.dart';
+import 'package:easa_digital_log/domain/model/incomplete_flight.dart';
 import 'package:easa_digital_log/domain/model/instructor_presence.dart';
 import 'package:easa_digital_log/domain/model/pilot_capacity.dart';
 import 'package:easa_digital_log/io/garmin/garmin_adapter.dart';
@@ -10,8 +12,8 @@ import 'package:flutter_test/flutter_test.dart';
 /// Exercises [GarminAdapter] against a pair of anonymised fixtures built to
 /// mirror the real structural shape of a Garmin Pilot export (an
 /// aircraft-types file keyed by type name, joined against a separate
-/// flight-log file; decimal-only and edit-artifact rows that must be
-/// rejected rather than given a fabricated block time; a safety-pilot-style
+/// flight-log file; decimal-only, wheels-only and edit-artifact rows that must
+/// be kept as incomplete rather than given a fabricated block time; a safety-pilot-style
 /// SIC arrangement; an evaluator flight; Garmin's quoted approach format)
 /// without carrying anyone's real name or flight history — see the
 /// fixture files' own header for provenance.
@@ -34,11 +36,12 @@ void main() {
         GarminAdapter.logEntriesKey: logEntries ?? logEntriesCsv,
       });
 
-  test('maps every clean row and reports every unmappable one', () {
+  test('keeps every row but the simulator one', () {
     final result = parse();
 
     expect(result.rows, hasLength(7));
-    expect(result.errors, hasLength(4));
+    expect(result.incomplete, hasLength(5));
+    expect(result.errors, hasLength(1));
     expect(result.hasErrors, isTrue);
   });
 
@@ -55,7 +58,7 @@ void main() {
     expect(row.flight.approaches.single.aerodromeIcao, 'LIRZ');
     expect(row.aircraft.registration, 'N100AB');
     expect(row.reviewNotes, isEmpty);
-    expect(row.unmappedFields['Remarks'], 'Great VFR day');
+    expect(row.flight.remarks, 'Great VFR day');
   });
 
   test('dual received is mapped with commandAuthority false and a review '
@@ -111,12 +114,15 @@ void main() {
     );
   });
 
-  test('an Aircraft Type with no matching aircraft-types row becomes an error, '
-      'never a guess', () {
-    final result = parse();
-    final error = result.errors.firstWhere((e) => e.rowNumber == 7);
+  test('an aircraft the types file does not describe is left for the pilot, '
+      'never guessed', () {
+    final row = parse().incomplete.firstWhere((r) => r.sourceRowNumber == 7);
 
-    expect(error.message, contains('GHOSTTYPE'));
+    expect(row.missing, [RequiredFact.aircraft]);
+    expect(row.aircraft, isNull);
+    expect(row.flight.aircraftRegistration, 'N400GH');
+    expect(row.flight.offBlocks, isNotNull);
+    expect(row.flight.notes, contains(contains('GHOSTTYPE')));
   });
 
   test('an Aircraft Type that is a simulator becomes an error, never '
@@ -127,20 +133,42 @@ void main() {
     expect(error.message, contains('simulator/FTD device'));
   });
 
-  test('a row with only a decimal Total Duration and no Time Out/Time In '
-      'becomes an error rather than a fabricated block time', () {
-    final result = parse();
-    final error = result.errors.firstWhere((e) => e.rowNumber == 9);
+  test('a row with only a decimal Total Duration has no times, and says what '
+      'the total was', () {
+    final row = parse().incomplete.firstWhere((r) => r.sourceRowNumber == 9);
 
-    expect(error.message, contains('duration-only'));
+    expect(row.missing, [RequiredFact.offBlocks, RequiredFact.onBlocks]);
+    expect(row.flight.date, const CalendarDate(2026, 1, 8));
+    expect(row.flight.notes, contains(contains('0.50 h')));
+  });
+
+  test('a row with only take-off and landing times keeps them, and does not '
+      'use them as block times', () {
+    final row = parse().incomplete.firstWhere((r) => r.sourceRowNumber == 13);
+
+    expect(row.missing, [RequiredFact.offBlocks, RequiredFact.onBlocks]);
+    expect(row.flight.offBlocks, isNull);
+    expect(row.flight.onBlocks, isNull);
+    expect(row.flight.takeoff!.toIso8601String(), '2026-01-11T10:07:00.000Z');
+    expect(row.flight.landing!.toIso8601String(), '2026-01-11T10:58:00.000Z');
+    expect(row.flight.remarks, 'Wheels times only');
+    expect(row.flight.capacity!.soleOccupant, isTrue);
+  });
+
+  test('one good block time is kept when the other is missing', () {
+    final row = parse().incomplete.firstWhere((r) => r.sourceRowNumber == 14);
+
+    expect(row.missing, [RequiredFact.route, RequiredFact.onBlocks]);
+    expect(row.flight.offBlocks, isNotNull);
+    expect(row.flight.capacity!.actingAsInstructor, isTrue);
   });
 
   test('Time Out/Time In stamped with an edit-session date far from the '
-      "flight's own Date becomes an error rather than a wrong block time", () {
-    final result = parse();
-    final error = result.errors.firstWhere((e) => e.rowNumber == 10);
+      "flight's own Date are not used, and are quoted", () {
+    final row = parse().incomplete.firstWhere((r) => r.sourceRowNumber == 10);
 
-    expect(error.message, contains('edit-session'));
+    expect(row.missing, [RequiredFact.offBlocks, RequiredFact.onBlocks]);
+    expect(row.flight.notes, contains(contains('2023-10-29T11:00:00Z')));
   });
 
   test('a flight crossing midnight Zulu rolls the on-blocks date forward '

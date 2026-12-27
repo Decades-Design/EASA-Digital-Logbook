@@ -1,3 +1,4 @@
+import 'package:drift/drift.dart' show DatabaseConnection;
 import 'package:drift/native.dart';
 import 'package:easa_digital_log/data/database.dart';
 import 'package:easa_digital_log/domain/model/aircraft.dart';
@@ -12,6 +13,8 @@ import 'package:easa_digital_log/ui/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../../support/preferences.dart';
 
 const _picCapacity = PilotCapacity(
   commandAuthority: true,
@@ -76,12 +79,20 @@ void main() {
     // this pushes) reads real repository providers, which need a working
     // `databaseProvider` override — same fix as new_flight_screen_test
     // .dart's own pumpScreen.
-    final db = AppDatabase(NativeDatabase.memory());
+    final db = AppDatabase(
+      DatabaseConnection(
+        NativeDatabase.memory(),
+        closeStreamsSynchronously: true,
+      ),
+    );
     addTearDown(db.close);
 
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [databaseProvider.overrideWithValue(db)],
+        overrides: [
+          databaseProvider.overrideWithValue(db),
+          await preferencesOverride(),
+        ],
         child: MaterialApp(
           theme: AppTheme.light(),
           home: Builder(
@@ -111,7 +122,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
 
-      expect(find.text('Duplicate return leg'), findsNothing);
+      expect(find.text('Repeat reversed'), findsNothing);
       expect(find.text('New flight'), findsOneWidget);
     },
   );
@@ -125,7 +136,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
-    expect(find.text('Duplicate return leg'), findsNothing);
+    expect(find.text('Repeat reversed'), findsNothing);
     expect(find.text('New flight'), findsOneWidget);
   });
 
@@ -137,11 +148,11 @@ void main() {
     await tester.tap(find.text('trigger'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Duplicate'), findsOneWidget);
-    expect(find.text('Duplicate return leg'), findsOneWidget);
+    expect(find.text('Repeat'), findsOneWidget);
+    expect(find.text('Repeat reversed'), findsOneWidget);
     expect(find.text('EGTB → EGKA'), findsOneWidget);
 
-    await tester.tap(find.text('Duplicate return leg'));
+    await tester.tap(find.text('Repeat reversed'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 

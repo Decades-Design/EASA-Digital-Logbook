@@ -1,11 +1,17 @@
-# Sec.61.23(d): a third-class medical certificate must be currently valid
-# to exercise the corresponding privileges. Private/recreational/student
-# tier only -- see 61_23_first_class_medical_validity.yaml's comment.
+# Sec.61.23(d)(3): a third-class medical certificate exercising private,
+# recreational or student privileges.
+#
+# Checked against eCFR as of 22 December 2026; the section was last amended on
+# 22 October 2025. effective_from is when this part 61 took effect, not the date
+# of the current wording: older wordings have not been transcribed.
 id: us.faa.61_23.third_class_medical_validity
 jurisdiction: us.faa.part61
-citation: "§61.23(d)"
+citation: "§61.23(d)(3)"
 title: "Third-class medical"
 effective_from: 1997-08-04
+applies_to:
+  any_held_record:
+    - medical_certificate.faaThirdClass
 requirement:
   kind: held_record_currently_valid
   held_record_kind: medical_certificate.faaThirdClass

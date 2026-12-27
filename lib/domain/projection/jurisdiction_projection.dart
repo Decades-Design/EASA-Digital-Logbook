@@ -37,7 +37,7 @@ class JurisdictionProjection implements Projection {
   ProjectionResult project(Flight flight, Aircraft aircraft) {
     final profile = registry.resolve(jurisdictionId);
     final quantities = <String, DerivedQuantity>{
-      ..._pilotFunctionTime(profile, flight),
+      ..._pilotFunctionTime(profile, flight, aircraft),
       ..._nightTime(profile, flight),
       ..._crossCountry(profile, flight, aircraft),
       ..._instrumentTime(profile, flight),
@@ -56,13 +56,14 @@ class JurisdictionProjection implements Projection {
   Map<String, DerivedQuantity> _pilotFunctionTime(
     ResolvedJurisdictionProfile profile,
     Flight flight,
+    Aircraft aircraft,
   ) {
     final ruleId = profile['pic_rule'];
     if (ruleId == null) {
       return const {};
     }
     final rule = primitives.pilotFunctionTime(ruleId);
-    return rule(flight, flight.blockTime);
+    return rule(flight, aircraft, flight.blockTime);
   }
 
   /// `night_rule` quantities, or nothing if the profile hasn't set one yet.

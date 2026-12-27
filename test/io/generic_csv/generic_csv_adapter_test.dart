@@ -106,12 +106,11 @@ void main() {
   });
 
   test('a mapped Notes column becomes remarks, and an unmapped Fuel column '
-      'is preserved rather than dropped', () {
+      'is left out', () {
     final result = parse();
     final row = result.rows.firstWhere((r) => r.sourceRowNumber == 7);
 
     expect(row.flight.remarks, 'Great flight');
-    expect(row.unmappedFields['Fuel'], '12.0');
   });
 
   test('a flight crossing midnight Zulu rolls the on-blocks date forward '

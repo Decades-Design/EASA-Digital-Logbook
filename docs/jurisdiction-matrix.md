@@ -11,9 +11,10 @@ authorities this app must support. Written as a working reference for building t
 > or authority-dependent.
 >
 > The one exception is the column layout in §2, which is transcribed from the sheet EASA
-> publishes and lives in [`docs/amc1-fcl050-layout.md`](amc1-fcl050-layout.md). ⚠️ That sheet is
-> marked **ED Decision 2020/005/R**, not the 2022/014/R or 2025/002/R this document previously
-> cited for it — confirm which decision governs before M6 hardens the printed layout.
+> publishes and lives in [`docs/amc1-fcl050-layout.md`](amc1-fcl050-layout.md).
+>
+> The EASA rules the app implements were checked on 2026-12-27 against EASA's Easy Access Rules
+> for Aircrew. The UK CAA columns were not.
 
 ---
 
@@ -43,7 +44,7 @@ authority, so acceptance practice varies by member state. Known example: Ireland
 
 **Twelve** groups, not thirteen. Transcribed in full — including the front matter, page totals
 and certification block — in [`docs/amc1-fcl050-layout.md`](amc1-fcl050-layout.md), from the
-EASA-published template (ED Decision 2020/005/R). That file is the authority for every
+EASA-published template (ED Decision 2025/022/R). That file is the authority for every
 "column N" citation in this codebase; this table is a summary of it.
 
 | # | Column group | Subfields |
@@ -83,30 +84,30 @@ single canonical model satisfies both, but the print/export layouts must be per 
 | Concept | EASA / UK | FAA | Divergence impact |
 |---|---|---|---|
 | **Flight time (aeroplane)** | From when the aircraft **first moves** for the purpose of taking off until it finally comes to rest (FCL.010; AMC1 FCL.050(g)(1)) | From when the aircraft **moves under its own power** for the purpose of flight until it comes to rest after landing (§1.1) | Pushback/tow counts under EASA, not FAA. Material for airline ops, negligible for GA. |
-| **Flight time (helicopter)** | Rotor start to rotor stop | Same practical effect via §1.1 | Aligned |
+| **Flight time (helicopter)** | Rotor start to rotor stop | §1.1 has no separate rotorcraft rule: from when the aircraft moves under its own power, as for an aeroplane | Rotors turning on the ground before moving count under EASA, not FAA. |
 | **Night (logging)** | End of evening civil twilight to beginning of morning civil twilight | Same — §1.1 defines night by the sun's position, not a fixed clock time | **Aligned for logging** |
-| **Night (currency)** | Same civil-twilight window (FCL.060) | 1 hour after sunset to 1 hour before sunrise (§61.57(b)) | **Two different night windows under FAA alone.** A landing can be night-for-logging but not night-for-currency. |
-| **Cross-country** | Single definition: flight time navigating to a destination away from the departure aerodrome following a pre-planned route using standard navigation procedures — no minimum distance in the definition itself; specific distances sit in the individual experience requirements | A general logging definition with no minimum distance (§61.1(b)(3)(i)), plus six purpose-specific credit tests at 50, 25 or 15 nm depending on the certificate or rating being credited (§61.1(b)(3)(ii)–(vii)) | **Largest divergence.** Store the route; never store an `isCrossCountry` boolean — FAA alone needs several simultaneously live answers per flight. |
-| **Instrument time** | Column 9 records **IFR time** — an operational condition | Only time operating the aircraft solely by reference to instruments under actual or simulated instrument conditions (§61.51(g)(1)) | An IFR flight entirely in VMC = full EASA IFR time, **zero** FAA instrument time. |
+| **Night (currency)** | Same civil-twilight window (FCL.010) | 1 hour after sunset to 1 hour before sunrise (§61.57(b)(1)) | **Two different night windows under FAA alone.** A landing can be night-for-logging but not night-for-currency. |
+| **Cross-country** | Single definition: a flight between a point of departure and a point of arrival following a pre-planned route, using standard navigation procedures (FCL.010) — no minimum distance in the definition itself; specific distances sit in the individual experience requirements | A general logging definition with no minimum distance (§61.1(b), "Cross-country time" (i)), plus six purpose-specific credit tests at 50, 25 or 15 nm depending on the certificate or rating being credited ((ii)–(vii) of the same definition) | **Largest divergence.** Store the route; never store an `isCrossCountry` boolean — FAA alone needs several simultaneously live answers per flight. |
+| **Instrument time** | Column 9 records **IFR time** — the time operated under IFR (FCL.010), which can be less than the whole flight | Only time operating the aircraft solely by reference to instruments under actual or simulated instrument conditions (§61.51(g)(1)) | A flight wholly under IFR in VMC = full EASA IFR time, **zero** FAA instrument time. |
 | **Simulated instrument** | Not separately columned | Separate condition (§61.51(b)(3)(iii)) | FAA needs actual/simulated split; EASA does not |
 | **FSTD time** | Column 11, separated from flight time (group 6) | Logged, but not flight time | Aligned in principle |
 
 ### Cross-country, expanded
 
-**FAA — §61.1(b)(3).** Seven sub-paragraphs, not one. (i) is what cross-country *time* actually
+**FAA — §61.1(b), "Cross-country time".** Seven sub-paragraphs, not one. (i) is what cross-country *time* actually
 is — no minimum distance — and is what gets logged as such; (ii)–(vii) are purpose-specific
 *credit* tests layered on top, each gating whether a cross-country flight counts toward one
 particular certificate or rating's aeronautical experience requirement.
 
-| § | Applies to | Minimum landing distance | Notes |
+| § | Applies to | Minimum distance from departure | Notes |
 |---|---|---|---|
 | (i) | General definition — any certificated pilot, any aircraft | None | A landing anywhere other than the point of departure, navigated to by dead reckoning, pilotage, or an electronic/radio/other nav system. This is the loggable definition, not a credit test. |
 | (ii) | Private (except powered-parachute rating), commercial, instrument rating; recreational privileges except rotorcraft | > 50 nm straight-line | The threshold most people mean by "the 50 nm rule" |
 | (iii) | Sport pilot, except powered-parachute privileges | > 25 nm straight-line | |
 | (iv) | Sport pilot with powered-parachute privileges; private pilot with powered-parachute category rating | > 15 nm straight-line | |
 | (v) | Any certificate with rotorcraft category rating; instrument–helicopter rating; recreational privileges in a rotorcraft | > 25 nm straight-line | Rotorcraft takes the sport-pilot distance, not the private-pilot one |
-| (vi) | Airline transport pilot, except rotorcraft category rating | > 50 nm straight-line | |
-| (vii) | Military pilot qualifying for a commercial certificate under §61.73, except rotorcraft | > 50 nm straight-line | |
+| (vi) | Airline transport pilot, except rotorcraft category rating | > 50 nm straight-line | **No landing needed**, only reaching that distance. Needs `Flight.overflownPoints`, since the route holds landings |
+| (vii) | Military pilot qualifying for a commercial certificate under §61.73, except rotorcraft | > 50 nm straight-line | No landing needed, as (vi) |
 
 **Consequence for the model:** a single flight can be cross-country under the general definition
 (i) — and loggable as such — while failing every credit test that applies to the certificate the
@@ -134,10 +135,11 @@ evaluated over the stored route.
 | **PIC (command)** | Designated before flight by the operator; may delegate conduct of the flight to another qualified pilot | Acting PIC under §91.3 — final authority and responsibility | Concept aligned |
 | **PIC (logging)** | Only where command authority is held, plus the specific cases below | Sole manipulator of the controls of an aircraft for which the pilot is rated; or sole occupant; or acting PIC of an aircraft requiring more than one pilot; or performing PIC duties under an approved supervised programme (§61.51(e)) | **The core divergence.** FAA separates *logging* PIC from *acting* PIC; EASA does not. |
 | **SPIC** | A student pilot acting as PIC on a flight with an instructor where the instructor only observes and does not influence or control the flight | **No analogue** | Closest FAA concept is §61.87 solo, which is a different situation. Logged in the PIC column, countersigned. |
-| **PICUS** | A co-pilot performing, under supervision of the PIC, the duties and functions of a PIC; logged as PIC provided the PIC's intervention in the interest of safety was not required, and countersigned by the PIC | **No analogue** | Up to 500 hours creditable toward the ATPL(A) PIC requirement under FCL.510(a)(2). |
+| **PICUS** | A co-pilot performing, under supervision of the PIC, the duties and functions of a PIC; logged as PIC provided the PIC's intervention in the interest of safety was not required, and countersigned by the PIC | **No analogue** | Up to 500 hours creditable toward the ATPL(A) PIC requirement under FCL.510.A(b)(2). |
 | **Co-pilot** | Column 10 co-pilot time; multi-pilot operations only | SIC — requires §61.55 qualification and a crewmember station in an aircraft requiring more than one pilot by type certificate, or equivalent under §135.99(c) | ⚠️ Second pilot in a single-pilot aeroplane logs **nothing** under EASA |
 | **Dual instruction** | Flight time during which a person is receiving flight instruction from a properly authorised instructor | Training received from an authorised instructor | SPIC and dual are mutually exclusive under FCL.010 — they cannot be recorded concurrently. |
-| **Instructor** | Recorded as instructor time and also entered as PIC | A CFI may log PIC for all time serving as the authorised instructor if rated to act as PIC of that aircraft (§61.51(e)(3)) | Broadly aligned |
+| **Instructor** | Recorded as instructor time and also entered as PIC | A CFI may log PIC for all time serving as the authorised instructor if rated to act as PIC of that aircraft (§61.51(e)(3)) | Broadly aligned. An examiner logs PIC under EASA only when occupying a pilot's seat (AMC1 FCL.050(b)(1)(iv)) |
+| **Skill test, proficiency check, assessment of competence** | The candidate logs PIC if it was passed and the examiner countersigned (AMC1 FCL.050(b)(1)(ii)) | No separate rule; §61.51(e) applies as usual | Needs the result and the signature stored |
 | **Safety pilot** | No defined category ⚠️ | Name must be recorded when required by §91.109; logs PIC or SIC depending on the arrangement | FAA-only field. Store it anyway. |
 | **Solo** | Logged as PIC | Only time when the pilot is the sole occupant (§61.51(d)) | Aligned |
 | **Student PIC** | SPIC (above) | Only when sole occupant, holding a §61.87 solo endorsement, and undergoing training (§61.51(e)(4)) | Different mechanisms, similar effect |
@@ -164,12 +166,12 @@ different `picTime` under each profile.
 
 | Requirement | EASA | UK CAA | FAA |
 |---|---|---|---|
-| **Passenger carrying** | 3 take-offs, approaches and landings in preceding 90 days, in same type or class or an FFS representing it (FCL.060(b)(1)) | Same, FCL.060(b)(2) — sole manipulator, same class or type | 3 take-offs and landings in preceding 90 days, same category/class/type (§61.57(a)) |
+| **Passenger carrying** | 3 take-offs, approaches and landings in preceding 90 days, in same type or class or an FFS representing it (FCL.060(b)(1)) | Same, FCL.060(b)(2) — sole manipulator, same class or type | 3 take-offs and landings in preceding 90 days, same category/class/type (§61.57(a)(1)). To a full stop, in a tailwheel aeroplane, if that is what is to be flown (§61.57(a)(1)(ii)) |
 | Landings must be full-stop? | No | No | No by day; **yes** at night |
-| **Night passenger** | ⚠️ 1 take-off and landing at night in 90 days unless IR held (FCL.060(b)(3)) | Same — one night take-off and landing in the 90-day window unless holding a valid IR | 3 take-offs and 3 landings **to a full stop**, in the 90 days, in the 1-hour-after-sunset to 1-hour-before-sunrise window, as sole manipulator (§61.57(b)) |
-| **Instrument** | IR revalidation by proficiency check, annually | Same structure | 6 approaches, holding, and intercepting/tracking courses within preceding 6 calendar months (§61.57(c)) |
-| **Periodic check** | Class/type rating revalidation | Same | Flight review every 24 calendar months, minimum 1 hour ground + 1 hour flight (§61.56) |
-| **SEP revalidation** | Proficiency check within 3 months preceding expiry; **or** within the **12 months preceding expiry**, 12 hours in the class including 6 hours PIC, 12 take-offs and 12 landings, and ≥1 hour refresher training with an FI or CRI (FCL.740.A(b)(1)) | **Diverged.** 12 hours across the **whole 2-year validity period**, of which 6 hours in the 12 months preceding expiry; 12 take-offs and landings; ≥1 hour refresher training | No direct equivalent — flight review serves the role |
+| **Night passenger** | As PIC: 1 take-off, approach and landing at night as pilot flying in 90 days, unless an IR is held (FCL.060(b)(2)) | Same — one night take-off and landing in the 90-day window unless holding a valid IR | 3 take-offs and 3 landings **to a full stop**, in the 90 days, in the 1-hour-after-sunset to 1-hour-before-sunrise window, as sole manipulator (§61.57(b)) |
+| **Instrument** | IR revalidation by proficiency check, annually | Same structure | 6 approaches, holding, and intercepting/tracking courses within preceding 6 calendar months, in actual or simulated instrument conditions (§61.57(c)(1)). Once unmet for more than 6 calendar months, only a proficiency check restores it (§61.57(d)(1)) |
+| **Periodic check** | Class/type rating revalidation | Same | Flight review every 24 calendar months, minimum 1 hour ground + 1 hour flight (§61.56(a), (c)). A practical test or an examiner's proficiency check (§61.56(d)) or a WINGS phase (§61.56(e)) replaces it |
+| **SEP revalidation** | Proficiency check within 3 months preceding expiry; **or** within the **12 months preceding expiry**, 12 hours in the class including 6 hours PIC, 12 take-offs and 12 landings, and ≥1 hour refresher training with an FI or CRI (FCL.740.A(b)(1)). A passed check, skill test or assessment of competence in any aeroplane replaces the refresher. SEP(land) can be combined with TMG (b)(2) or SEP(sea) (b)(4) | **Diverged.** 12 hours across the **whole 2-year validity period**, of which 6 hours in the 12 months preceding expiry; 12 take-offs and landings; ≥1 hour refresher training | No direct equivalent — flight review serves the role |
 
 ### Notable UK-specific divergences
 
@@ -209,8 +211,8 @@ the only version that satisfies both — consistent with the raw-facts rule.
 | Paper medium | Ink or indelible pencil | Not specified |
 | Page totals | Accumulated time entered per page and certified by the pilot in the remarks column | Not required |
 | SPIC / PICUS | Countersigned by the aircraft PIC or FI in column 12 | N/A |
-| Instruction received | Each flight certified by the instructor responsible for the flight (AMC1 FCL.050(b)(1)(ii)) | Endorsed legibly by the instructor, with description of training, lesson length, signature, certificate number and expiry (§61.51(h)) |
-| Always-required remarks | Instrument flight time as part of licence/rating training; details of all skill tests and proficiency checks; name and signature of PIC for SPIC or PICUS; name and signature of instructor for an SEP or TMG revalidation flight | N/A |
+| Instruction received | Each flight certified by the instructor responsible for the flight (AMC1 FCL.050(b)(4)) | Endorsed legibly by the instructor, with description of training, lesson length, signature, certificate number, and expiry or recent-experience end date (§61.51(h)(2)) |
+| Always-required remarks | Instrument flight time as part of licence/rating training; details of all skill tests and proficiency checks; name and signature of PIC for SPIC or PICUS; name and signature of instructor for an SEP or TMG revalidation flight. Full list in [`docs/amc1-fcl050-layout.md`](amc1-fcl050-layout.md) §5 | N/A |
 
 **FAA instructor endorsements carry expiry-dated credentials.** The EASA countersignature model
 is a signature plus licence number. These are different data shapes — store signatory identity,
@@ -249,7 +251,18 @@ any of these makes a jurisdiction's numbers unrecoverable for historical flights
 | Full route with waypoints | Cross-country, all profiles | Distance thresholds differ |
 | Take-offs and landings, split full-stop / touch-and-go **and** day / night | FAA night currency, EASA column 8 | Four counts, not one |
 | Timestamps precise enough to resolve civil twilight and sunset±1h | Both night definitions | Two windows |
-| IFR flight plan filed (bool) | EASA column 9 | Distinct from actual conditions |
+| IFR flight plan filed (bool) | Distinct from the time under IFR | Filing a plan does not say how much of the flight was flown under IFR |
+| Time operated under IFR | EASA column 9 | FCL.010 counts only the part flown under IFR. Unknown until the pilot enters it |
+| Navigated a pre-planned route (bool) | EASA cross-country | FCL.010 needs it, and a landing elsewhere does not prove it |
+| Test, check or assessment, its result and the rating tested | EASA PIC, FCL.740.A(b) | Only a passed and signed one counts |
+| Examiner occupied a pilot's seat (bool) | EASA PIC | AMC1 FCL.050(b)(1)(iv) |
+| Student's name when instructing | Both | Who was taught or tested |
+| Full-stop split actually recorded (bool) | FAA night and tailwheel currency | §61.57(a)(1)(ii), (b)(1). An import with one landing figure has not said |
+| Take-offs and landings inside 1 h after sunset to 1 h before sunrise | FAA night currency | §61.57(b)(1). Not derivable from civil-twilight night counts |
+| Whether each approach was flown on instruments | FAA §61.57(c)(1) | Null when not recorded, never assumed |
+| First movement under own power, if later than off-blocks | FAA flight time | §1.1 |
+| Points reached without landing | FAA ATP cross-country | §61.1(b), "Cross-country time" (vi), (vii) |
+| Time as safety pilot; rated for the aircraft on the day | FAA PIC and SIC | §91.109(c), §61.51(e), (f) |
 | Actual instrument time | FAA | §61.51(g)(1) |
 | Simulated instrument time | FAA | §61.51(b)(3)(iii) |
 | Approach type, aerodrome, runway and count per procedure | FAA §61.57(c) only | §61.51(g)(3) requires type and location per approach; runway distinguishes two procedures at the same aerodrome. **No EASA equivalent** — AMC1 FCL.050 has no approach column and FCL.060's "approaches" wording is a recency condition, not a logging obligation |
@@ -267,19 +280,18 @@ any of these makes a jurisdiction's numbers unrecoverable for historical flights
 1. Exact current wording of UK FCL.060 sub-paragraphs post-repeal of (a).
 2. Whether EASA's cross-country definition permits same-aerodrome return in your competent
    authority's interpretation — this materially changes IR/CPL hour credit.
-3. AMC1 FCL.050 as amended by ED Decision 2025/002/R — this document reflects the 2022/014/R
-   column structure; confirm no columns were added or renumbered.
-4. Cruise-relief co-pilot handling (called out separately in recent AMC1 FCL.050 amendments).
-5. Whether the app should attempt FAA §61.57(c) approach logging at all in v1, given it needs
+3. Cruise-relief co-pilot handling: logged as co-pilot time when occupying a pilot's seat
+   (AMC1 FCL.050(b)(3)) and marked "CRCP" in remarks. The app does not model it yet.
+4. Whether the app should attempt FAA §61.57(c) approach logging at all in v1, given it needs
    approach type and location per approach.
 
 ---
 
 ## Sources
 
-Primary: 14 CFR §1.1, §61.1, §61.51, §61.57 (eCFR, current to 30 July 2026); Reg. (EU)
-1178/2011 Annex I Part-FCL FCL.010, FCL.050, FCL.060, FCL.740.A; AMC1 FCL.050 (ED Decision
-2022/014/R, amended 2025/002/R); UK Part-FCL via CAA Regulatory Library and CAA GA licensing
+Primary: 14 CFR §1.1, §61.1, §61.51, §61.57 (eCFR, current to 22 December 2026); Reg. (EU)
+1178/2011 Annex I Part-FCL FCL.010, FCL.050, FCL.060, FCL.740.A; AMC1 FCL.050 (ED Decisions
+2025/002/R and 2025/022/R); UK Part-FCL via CAA Regulatory Library and CAA GA licensing
 pages; CAP3155 (UK licensing changes, October 2025).
 
 Secondary and interpretive: EASA Brexit FAQ; Irish Aviation Authority logbook FAQ and PLAM 024;

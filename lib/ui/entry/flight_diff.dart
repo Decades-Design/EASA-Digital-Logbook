@@ -9,6 +9,10 @@ library;
 import '../../domain/model/countersignature.dart';
 import '../../domain/model/flight.dart';
 import '../../domain/model/flight_times.dart';
+import '../../domain/model/utc_instant.dart';
+import '../widgets/date_format.dart';
+import '../widgets/duration_text.dart';
+import 'entry_form_types.dart';
 
 class FlightFieldChange {
   const FlightFieldChange(this.label, this.before, this.after);
@@ -17,8 +21,17 @@ class FlightFieldChange {
   final String after;
 }
 
-List<FlightFieldChange> diffFlightsForDisplay(Flight before, Flight after) {
+List<FlightFieldChange> diffFlightsForDisplay(
+  Flight before,
+  Flight after, {
+  AppDateFormat dateFormat = AppDateFormat.dayFirstDashes,
+}) {
   final changes = <FlightFieldChange>[];
+
+  String utc(UtcInstant instant) {
+    final time = instant.toIso8601String().substring(11, 16);
+    return '${dateFormat.formatInstant(instant)} ${time}Z';
+  }
 
   void add(String label, String beforeValue, String afterValue) {
     if (beforeValue != afterValue) {
@@ -27,20 +40,33 @@ List<FlightFieldChange> diffFlightsForDisplay(Flight before, Flight after) {
   }
 
   add('Route', before.route.join(' → '), after.route.join(' → '));
+  add('Off-blocks', utc(before.offBlocks), utc(after.offBlocks));
+  add('On-blocks', utc(before.onBlocks), utc(after.onBlocks));
+  add('Block time', before.blockTime.text, after.blockTime.text);
   add(
-    'Off-blocks',
-    _utc(before.offBlocks.toIso8601String()),
-    _utc(after.offBlocks.toIso8601String()),
+    'Own power movement',
+    before.ownPowerMovement == null ? '—' : utc(before.ownPowerMovement!),
+    after.ownPowerMovement == null ? '—' : utc(after.ownPowerMovement!),
   );
   add(
-    'On-blocks',
-    _utc(before.onBlocks.toIso8601String()),
-    _utc(after.onBlocks.toIso8601String()),
+    'Flown over',
+    _list(before.overflownPoints),
+    _list(after.overflownPoints),
   );
   add(
-    'Block time',
-    before.blockTime.toHoursMinutes(),
-    after.blockTime.toHoursMinutes(),
+    'Rated for the aircraft',
+    _yesNoUnknown(before.capacity.ratedForAircraft),
+    _yesNoUnknown(after.capacity.ratedForAircraft),
+  );
+  add(
+    'Time as safety pilot',
+    before.capacity.safetyPilotTime?.toHoursMinutes() ?? '—',
+    after.capacity.safetyPilotTime?.toHoursMinutes() ?? '—',
+  );
+  add(
+    'Airworthiness',
+    airworthinessLabels[before.airworthinessBasis] ?? '—',
+    airworthinessLabels[after.airworthinessBasis] ?? '—',
   );
   add(
     'Command authority',
@@ -66,6 +92,37 @@ List<FlightFieldChange> diffFlightsForDisplay(Flight before, Flight after) {
     'PICUS claimed',
     _yesNo(before.capacity.picusClaimed),
     _yesNo(after.capacity.picusClaimed),
+  );
+  add(
+    'Acting as instructor',
+    _yesNo(before.capacity.actingAsInstructor),
+    _yesNo(after.capacity.actingAsInstructor),
+  );
+  add(
+    'Acting as examiner',
+    _yesNo(before.capacity.actingAsExaminer),
+    _yesNo(after.capacity.actingAsExaminer),
+  );
+  add(
+    "Examiner in a pilot's seat",
+    _yesNoUnknown(before.capacity.examinerInPilotSeat),
+    _yesNoUnknown(after.capacity.examinerInPilotSeat),
+  );
+  add(
+    'Flying as a student',
+    _yesNoUnknown(before.capacity.studentPilot),
+    _yesNoUnknown(after.capacity.studentPilot),
+  );
+  add('Purpose', _purposes(before), _purposes(after));
+  add(
+    'Result',
+    before.assessmentResult?.name ?? '—',
+    after.assessmentResult?.name ?? '—',
+  );
+  add(
+    'Rating tested',
+    before.assessedRating ?? '—',
+    after.assessedRating ?? '—',
   );
   add(
     'Instructor aboard',
@@ -98,20 +155,46 @@ List<FlightFieldChange> diffFlightsForDisplay(Flight before, Flight after) {
         '${after.landings.nightFullStop + after.landings.nightTouchAndGo}',
   );
   add(
+    'Touch-and-go landings (day/night)',
+    '${before.landings.dayTouchAndGo}/${before.landings.nightTouchAndGo}',
+    '${after.landings.dayTouchAndGo}/${after.landings.nightTouchAndGo}',
+  );
+  add(
+    'Full stops confirmed',
+    _yesNo(before.landingTypesRecorded),
+    _yesNo(after.landingTypesRecorded),
+  );
+  add(
+    'FAA night currency (take-offs/landings)',
+    _nightCurrency(before),
+    _nightCurrency(after),
+  );
+  add(
+    'Pre-planned navigation',
+    _yesNo(before.prePlannedNavigation),
+    _yesNo(after.prePlannedNavigation),
+  );
+  add(
+    'IFR time',
+    before.ifrTime?.toHoursMinutes() ?? '—',
+    after.ifrTime?.toHoursMinutes() ?? '—',
+  );
+  add(
     'IFR flight plan filed',
     _yesNo(before.ifrFlightPlanFiled),
     _yesNo(after.ifrFlightPlanFiled),
   );
   add(
     'Actual instrument',
-    before.actualInstrumentTime.toHoursMinutes(),
-    after.actualInstrumentTime.toHoursMinutes(),
+    before.actualInstrumentTime.text,
+    after.actualInstrumentTime.text,
   );
   add(
     'Simulated instrument',
-    before.simulatedInstrumentTime.toHoursMinutes(),
-    after.simulatedInstrumentTime.toHoursMinutes(),
+    before.simulatedInstrumentTime.text,
+    after.simulatedInstrumentTime.text,
   );
+  add('Approaches', _approaches(before), _approaches(after));
   add(
     'Holding procedures',
     '${before.holdingProceduresCount}',
@@ -133,12 +216,33 @@ List<FlightFieldChange> diffFlightsForDisplay(Flight before, Flight after) {
 
 String _yesNo(bool value) => value ? 'Yes' : 'No';
 
-String _utc(String iso) {
-  // "2026-03-01T09:00:00.000Z" -> "2026-03-01 09:00Z" -- readable, not raw.
-  final datePart = iso.substring(0, 10);
-  final timePart = iso.substring(11, 16);
-  return '$datePart $timePart'
-      'Z';
+String _yesNoUnknown(bool? value) => value == null ? '—' : _yesNo(value);
+
+String _list(List<String> values) => values.isEmpty ? '—' : values.join(', ');
+
+String _nightCurrency(Flight flight) {
+  final (takeoffs, landings) = (
+    flight.nightCurrencyTakeoffs,
+    flight.nightCurrencyLandings,
+  );
+  return takeoffs == null && landings == null
+      ? '—'
+      : '${takeoffs ?? '—'}/${landings ?? '—'}';
+}
+
+String _approaches(Flight flight) => _list([
+  for (final a in flight.approaches)
+    '${a.count}x ${a.type.name.toUpperCase()} ${a.runway} ${a.aerodromeIcao}'
+        '${switch (a.flownOnInstruments) {
+          true => ' on instruments',
+          false => ' visually',
+          null => '',
+        }}',
+]);
+
+String _purposes(Flight flight) {
+  final names = purposesOfEvents(flight.alternativeComplianceEvents);
+  return names.isEmpty ? '—' : names.join(', ');
 }
 
 String _countersignature(Countersignature? c) => switch (c?.status) {

@@ -53,6 +53,9 @@ not. It is nil for GA and material for airline operations. Model it as a per-pro
 (`block_start: easa.first_movement` vs `faa.own_power`) rather than two different time fields,
 and only surface the distinction when the aircraft record indicates pushback operations.
 
+**Own power** is an optional time beside the block times: when the aircraft first moved under its
+own power, if it was pushed or towed first. Left empty, FAA time starts at off blocks.
+
 ### Field labels vary by aircraft category
 
 Read the labels from the aircraft record, because EASA defines the boundaries differently per
@@ -91,6 +94,10 @@ Off blocks  [ 09:15 ]      On blocks  [ 10:45 ]        1:30
 
 A flight can always be saved incomplete.
 
+- An **imported** entry can lack facts a stored flight must have (block times, most often). It is
+  kept apart as an `IncompleteFlight`, listed under "Needs information", and becomes a draft once
+  completed. Missing times are never inferred from take-off and landing.
+
 - **Save draft** is a peer of **Save**, not a hidden option.
 - Drafts appear in the flight list with a distinct marker and are excluded from all totals,
   currency evaluation and exports.
@@ -107,7 +114,12 @@ One question: **who else was on board?**
 
 ```
 [ Just me ]  [ With an instructor ]  [ With another pilot ]  [ With passengers ]
+[ I was instructing or examining ]
 ```
+
+The last choice is for a flight where this pilot is the instructor or examiner. It asks for the
+student's name, whether this pilot gave instruction or examined, and, for an examiner, whether
+they occupied a pilot's seat, since an examiner logs PIC only then (AMC1 FCL.050(b)(1)(iv)).
 
 Each selection expands inline. The expanded contents below are the complete field sets. Every
 one of these fields exists to resolve a discriminator in `docs/jurisdiction-matrix.md` §9 — none
@@ -174,7 +186,7 @@ flight. If the pilot picks it, show that condition as an explicit affirmation, n
 |---|---|---|
 | Instructor name | autocomplete | Persisted; recent instructors pinned |
 | Instructor licence / certificate number | text | Required for EASA countersignature and FAA endorsements |
-| Certificate expiry | date | FAA §61.51(h)(2)(ii) requires expiry or recent-experience end date on endorsements. Not required by EASA — hide when no FAA licence is held |
+| Certificate expiry or recent-experience end date | date | FAA §61.51(h)(2)(ii) requires expiry or recent-experience end date on endorsements. Not required by EASA — hide when no FAA licence is held |
 | Purpose of flight | select | See list below. Drives the mandatory column 12 entries |
 | I was sole manipulator | toggle, default on | FAA PIC hinges on this; the instructor may have flown part of the flight |
 | Manipulation time | duration | Shown only when the toggle is off. Enables a partial FAA PIC claim |
@@ -183,11 +195,14 @@ flight. If the pilot picks it, show that condition as an explicit affirmation, n
 **Purpose options** (each triggers its own downstream behaviour):
 
 - Training — general
-- Skill test → adds examiner number, result, and forces a remarks entry
-- Proficiency check → same, plus rating affected
+- Skill test, proficiency check, assessment of competence → ask the result and the rating
+  tested, and print both in remarks. The candidate's time is PIC only once it is passed and
+  signed (AMC1 FCL.050(b)(1)(ii)); a missing result is reported, never assumed
 - SEP/TMG revalidation refresher → mandatory instructor name and signature in remarks per
   AMC1 FCL.050; also flags the entry to the SEP currency rule
 - FAA flight review (§61.56)
+- FAA practical test or check, with its result. A pass replaces the flight review (§61.56(d))
+- WINGS phase completed, which also replaces it (§61.56(e))
 - FAA IPC (§61.57(d))
 - Instrument training toward a licence or rating → mandatory remarks entry per AMC1 FCL.050
 
@@ -202,7 +217,7 @@ Mark deferred entries visibly. Uncountersigned SPIC or PICUS time is not defensi
 under AMC1 FCL.050, so the projection must return it as *not creditable, with reason* — never
 silently as zero, and never silently as valid.
 
-Derives, for "receiving instruction": EASA dual = block, EASA PIC = 0. FAA dual received =
+Derives, once signed by the instructor (§61.51(h)(2)), for "receiving instruction": EASA dual = block, EASA PIC = 0. FAA dual received =
 block, FAA PIC = manipulation time if rated. For "in command, observing only": EASA logs SPIC in
 the PIC column pending countersignature; FAA logs PIC.
 
@@ -229,6 +244,8 @@ Who was flying?          [ Me ]  [ Other pilot ]  [ Both — split ]
 | PIC intervention was not required | affirmation | Shown when PICUS is claimed — this is the substantive condition |
 | Safety pilot for my simulated instrument | toggle | Shown when simulated instrument time > 0. Records the name per §61.51(b)(1)(v) |
 | Passengers on board | toggle, default off | Required crew are not passengers |
+| Rated for this aircraft | Yes / No, no default | FAA licence held. §61.51(e)(1)(i) gives a sole manipulator PIC only when rated. Asked for every crew arrangement, and left unanswered rather than guessed |
+| Time as safety pilot | duration | Safety pilot only. The part of the flight the other pilot was under the hood, which is all §61.51 lets a safety pilot log |
 
 **Divergence warning.** When the combination produces materially different results, show it
 inline rather than leaving the pilot to discover it in the totals:
@@ -253,7 +270,7 @@ pilot was aboard; command is self by definition.
 
 Night passenger carriage is **derived**, not asked — passengers aboard plus night time greater
 than zero. Do not add a toggle for something already implied by two values the form has. It
-feeds FCL.060(b)(3) and §61.57(b), both of which the currency engine evaluates on its own.
+feeds FCL.060(b)(2) and §61.57(b), both of which the currency engine evaluates on its own.
 
 **Soft currency check** — applies here and to 4B/4C whenever the passengers toggle is on. On
 save, if the pilot was not passenger-current at the flight date,
@@ -274,6 +291,8 @@ are ordinary situations and both are currently mis-recorded by most logbook soft
 They are separately required by FAA §61.57(a), which counts take-offs and landings, and by EASA
 column 8, which counts landings as pilot flying by day and night.
 
+Touch-and-go landings have their own day and night counts within the landings above.
+
 ```
 Take-offs      Day [ − 1 + ]      Night [ − 0 + ]
 Landings       Day [ − 1 + ]      Night [ − 0 + ]
@@ -291,9 +310,14 @@ concern and belongs in §6, gated accordingly.
   steppers are the primary interface, not an override buried behind a disclosure triangle.
 - Label them as the pilot's own — "your landings" — because AMC1 FCL.050 column 8 counts
   landings as pilot flying, not landings the aircraft made.
-- Full-stop count appears as a sub-row when an FAA licence is held and night landings > 0, since
-  FAA night currency requires full-stop landings specifically. Pre-fill with 1 (the final
-  landing at the arrival aerodrome is necessarily full-stop) and let the pilot correct it.
+- Touch-and-goes are counted out of the landings, by day and by night. The rest are full stops,
+  which FAA night (§61.57(b)) and tailwheel (§61.57(a)(1)(ii)) currency need.
+- An imported or older entry never said which landings were full stops. It shows a "Touch-and-goes
+  are right" switch, off until the pilot confirms. Until then its landings do not count for those
+  two rules, and the Currency page says how many flights are waiting and opens them.
+- With an FAA licence and night take-offs or full stops, the form asks how many were between 1 hour
+  after sunset and 1 hour before sunrise: All, None or Some with counts. That window is narrower
+  than night time, so it cannot be read from the night count (§61.57(b)(1)).
 - When the pilot edits a pre-filled value, store both the inferred and the entered value. The
   divergence is diagnostic information, not an error.
 
@@ -307,11 +331,14 @@ licences held.
 | Field | Shown when | Notes |
 |---|---|---|
 | Night time | Always | Pre-filled from twilight computation; editable |
-| IFR time | EASA licence held | Operational condition — time under IFR, regardless of meteorological conditions |
+| IFR time | EASA licence held | Time operated under IFR (FCL.010), regardless of meteorological conditions. Entered by the pilot, never assumed from a filed plan |
+| Navigated a pre-planned route | Always | EASA cross-country needs it (FCL.010). Only the pilot knows |
 | Actual instrument | FAA licence held | Time solely by reference to instruments, §61.51(g)(1) |
 | Simulated instrument | FAA licence held | Separate condition; reveals the safety pilot field in 4C |
 | Approaches flown | FAA IR held, or FAA IR training in progress | One row per distinct procedure: type (picker — ILS, RNAV, GPS, VOR, LOC, NDB, back course, LDA, SDF, TACAN, PAR, ASR, MLS, roughly most to least common), aerodrome ICAO identifier (pre-filled from the flight's destination, editable), runway (`01`-`36`, plus `L`/`C`/`R` for parallel runways), and a repeat count. §61.51(g)(3) requires type and location per approach for §61.57(c) currency. Not shown to an EASA-only pilot |
 | Holding procedures | FAA IR held, or FAA IR training in progress | Count, not a toggle — holding is repeatable within one flight |
+| On instruments, per approach | With each approach row | Yes / No, no default. §61.57(c)(1) counts only approaches in actual or simulated instrument conditions |
+| Aircraft certificate (FAA) | FAA licence held | Optional. US registered, foreign, military, public aircraft or none of these. Time in an aircraft with none of these cannot be logged (§61.51(j)) |
 | Course tracking | FAA IR held, or FAA IR training in progress | A single toggle, independent of the holding count — intercepting and tracking a course via a nav system either happened or didn't |
 
 **Approaches, holding and tracking are FAA-only fields**, and belong together as an **IR Currency
@@ -320,13 +347,11 @@ facts behind one recency requirement (§61.57(c)) and a pilot filling them in is
 that requirement as a whole. EASA IR revalidation is by annual proficiency check, not by counting
 approaches, so an EASA-only pilot never needs any of the group. If an EASA pilot wants to record
 approaches for their own purposes, that belongs in remarks — AMC1 FCL.050 permits column 12 to be
-used at the holder's discretion, and recent amendments reference recording PBN and RNP APCH
-approaches there. Optional, free-text, never a structured requirement. ⚠️ Verify the current AMC1
-wording on this before implementing; the PBN remarks provision appeared in draft amendment
-material and its status in the adopted text needs checking.
+used at the holder's discretion, and GM1 FCL.050 suggests recording PBN approaches
+there. Optional, free-text, never a structured requirement.
 
 **Do not conflate IFR time with instrument time.** They are different quantities and a flight
-conducted under IFR entirely in VMC produces full EASA IFR time and zero FAA instrument time.
+conducted wholly under IFR in VMC produces full EASA IFR time and zero FAA instrument time.
 Two fields, two primitives, never one field rendered twice.
 
 ---
@@ -371,7 +396,7 @@ greyed out — it is a different entry that happens to live in the same logbook.
 
 `AMC1 FCL.050` column 11 makes this explicit: an FSTD session has **its own date column**,
 separate from column 1, and its total sits outside total time of flight (column 6). See
-`docs/amc1-fcl050-layout.md`. Under `§61.51(b)(1)(ii)` the FAA records the *location of the
+`docs/amc1-fcl050-layout.md`. Under `§61.51(b)(1)(iii)` the FAA records the *location of the
 lesson* where a flight would carry departure and arrival.
 
 **Fields that do not appear:** route, aircraft registration, off/on blocks, landings, night
@@ -385,7 +410,7 @@ class or type.
 |---|---|
 | Device qualification level | FFS A–D, FTD 1–2, ATD/BATD/AATD. Determines what the session is creditable toward, and differs between EASA and FAA. CLAUDE.md rule 2: "FSTD qualification level, not just sim: yes" |
 | Device identity / approval number | Which specific device. Unbackfillable — nobody reconstructs this years later |
-| Device operator and location | `§61.51(b)(1)(ii)` records the location of the lesson |
+| Device operator and location | `§61.51(b)(1)(iii)` records the location of the lesson |
 | Represented aircraft type | An FFS represents a specific type; credit follows the type it represents, not the device |
 | Session type | Training, proficiency check, skill test, IPC |
 

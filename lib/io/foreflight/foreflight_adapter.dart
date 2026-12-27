@@ -69,7 +69,6 @@ class ForeFlightAdapter implements ImportAdapter {
           sourceRowNumber: sourceRowNumber,
           flight: mapped.flight!,
           aircraft: aircraftMapping!.aircraft,
-          unmappedFields: mapped.unmappedFields,
           // Aircraft-level review notes (e.g. an engine count that had to
           // be defaulted) apply once per aircraft, not once per flight —
           // repeating them on every one of that aircraft's rows would

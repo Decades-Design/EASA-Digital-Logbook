@@ -1,13 +1,13 @@
 import '../currency/held_record.dart';
-import '../currency/rule_window.dart';
 import '../model/calendar_date.dart';
 import 'held_aircraft_qualification.dart';
 import 'held_rating.dart';
 
 /// [HeldAircraftQualification] projected to the generic [HeldRecord] shape
-/// the currency engine consumes — #52. Never expires, on either authority
-/// (see the class dartdoc), so this is a straight field copy with no
-/// computation at all.
+/// the currency engine consumes — #52. No expiry date on either authority
+/// (see the class dartdoc), so this is a straight field copy. The EASA lapse
+/// for not flying a variant depends on flights, so `qualificationGaps`
+/// checks it.
 HeldRecord heldAircraftQualificationHeldRecord(HeldAircraftQualification held) {
   return HeldRecord(
     kind:
@@ -52,5 +52,5 @@ CalendarDate? _languageProficiencyExpiry(CalendarDate issueDate, int? level) {
   if (months == null) {
     return null; // Level 6, or an unrecognised level -- never expires.
   }
-  return RuleWindow.calendarMonths(months).expiryFrom(issueDate);
+  return issueDate.addMonths(months);
 }

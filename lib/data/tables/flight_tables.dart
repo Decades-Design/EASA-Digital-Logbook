@@ -34,7 +34,21 @@ class FlightsTable extends Table {
   IntColumn get landingsNightFullStop => integer()();
   IntColumn get landingsNightTouchAndGo => integer()();
 
+  /// False on every flight saved before v13 -- see
+  /// [Flight.landingTypesRecorded].
+  BoolColumn get landingTypesRecorded =>
+      boolean().withDefault(const Constant(false))();
+  IntColumn get nightCurrencyTakeoffs => integer().nullable()();
+  IntColumn get nightCurrencyLandings => integer().nullable()();
+  IntColumn get ownPowerMovement => integer().nullable()();
+
+  /// JSON array of identifiers, in the order flown over.
+  TextColumn get overflownPoints => text().withDefault(const Constant('[]'))();
+
   BoolColumn get ifrFlightPlanFiled => boolean()();
+
+  /// Null where nobody recorded it, never backfilled -- see [Flight.ifrTime].
+  IntColumn get ifrTimeMinutes => integer().nullable()();
   IntColumn get actualInstrumentMinutes => integer()();
   IntColumn get simulatedInstrumentMinutes => integer()();
   IntColumn get holdingProceduresCount => integer()();
@@ -48,10 +62,13 @@ class FlightsTable extends Table {
   /// `'faaFlightReview,faaInstrumentProficiencyCheck'`. Empty string, not
   /// null, when the set is empty — matches [Flight.remarks]'s "empty
   /// string, not null, when there is nothing to say" convention, and the
-  /// set is small enough (three possible values) that a comma-joined
+  /// set is small enough that a comma-joined
   /// column is simpler than a child table.
   TextColumn get alternativeComplianceEvents =>
       text().withDefault(const Constant(''))();
+
+  TextColumn get assessmentResult => text().nullable()();
+  TextColumn get assessedRating => text().nullable()();
 
   // Flattened PilotCapacity.
   BoolColumn get capacityCommandAuthority => boolean()();
@@ -61,9 +78,13 @@ class FlightsTable extends Table {
   BoolColumn get capacityAdditionalCrewRequiredByRule => boolean()();
   BoolColumn get capacityActingAsInstructor => boolean()();
   BoolColumn get capacityActingAsExaminer => boolean()();
+  BoolColumn get capacityExaminerInPilotSeat => boolean().nullable()();
+  BoolColumn get capacityStudentPilot => boolean().nullable()();
   BoolColumn get capacityPicusClaimed => boolean()();
   BoolColumn get capacityPicInterventionNotRequired => boolean()();
   IntColumn get capacityManipulationTimeMinutes => integer().nullable()();
+  IntColumn get capacitySafetyPilotTimeMinutes => integer().nullable()();
+  BoolColumn get capacityRatedForAircraft => boolean().nullable()();
   BoolColumn get capacitySoloEndorsementHeld => boolean().nullable()();
   TextColumn get capacityEndorsingInstructorName => text().nullable()();
 
@@ -136,6 +157,9 @@ class FlightApproachesTable extends Table {
   TextColumn get aerodromeIcao => text()();
   TextColumn get runway => text()();
   IntColumn get count => integer()();
+
+  /// Null where nobody recorded it, never defaulted.
+  BoolColumn get flownOnInstruments => boolean().nullable()();
 
   @override
   Set<Column> get primaryKey => {id};

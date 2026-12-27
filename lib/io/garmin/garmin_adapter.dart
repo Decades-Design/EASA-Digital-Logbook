@@ -14,16 +14,52 @@ import 'garmin_flight_mapper.dart';
 /// quantities rather than this app's raw facts — see
 /// `garmin_flight_mapper.dart` for the reverse-projection judgement calls
 /// and why each one appends a review note. Garmin also allows a flight to
-/// be logged with only a decimal total duration and no block times at
-/// all; per the project owner's own call on #71, such a row is rejected
-/// outright rather than given a fabricated off/on-blocks time that never
-/// happened — see `garmin_flight_mapper.dart`'s `_blockTimes`.
+/// be logged with only take-off and landing times, or only a decimal total
+/// duration. Such a row is imported as incomplete, for the pilot to finish,
+/// rather than given an off/on-blocks time that never happened — see
+/// `garmin_flight_mapper.dart`'s `_times`. A simulator row is still an error:
+/// it is not a flight with something missing.
 class GarminAdapter implements ImportAdapter {
   /// Key for the aircraft-types export in [parse]'s `sources`.
   static const aircraftTypesKey = 'aircraftTypes';
 
   /// Key for the flight-log export in [parse]'s `sources`.
   static const logEntriesKey = 'logEntries';
+
+  /// How many aircraft types [csv] lists. Throws [FormatException] if it is
+  /// not an aircraft-types export or lists none, so a wrong file is caught
+  /// when it is picked rather than after both are.
+  static int countAircraftTypes(String csv) =>
+      _requireRows(_aircraftTypeRows(csv), 'aircraft types');
+
+  /// How many entries [csv] holds — [countAircraftTypes]'s counterpart for
+  /// the flight log.
+  static int countLogEntries(String csv) =>
+      _requireRows(_logEntryRows(csv), 'flights');
+
+  static int _requireRows(List<Map<String, String>> rows, String noun) {
+    if (rows.isEmpty) throw FormatException('This file has no $noun in it.');
+    return rows.length;
+  }
+
+  static List<Map<String, String>> _aircraftTypeRows(String csv) =>
+      parseGarminCsvTable(
+        csv,
+        requiredColumns: const ['Name', 'Simulator'],
+        formatDescription: 'a Garmin Pilot aircraft-types export',
+      );
+
+  static List<Map<String, String>> _logEntryRows(String csv) =>
+      parseGarminCsvTable(
+        csv,
+        requiredColumns: const [
+          'Aircraft ID',
+          'Aircraft Type',
+          'Time Out',
+          'Time In',
+        ],
+        formatDescription: 'a Garmin Pilot logbook export',
+      );
 
   @override
   String get displayName => 'Garmin Pilot (aircraft types + logbook CSV)';
@@ -39,29 +75,17 @@ class GarminAdapter implements ImportAdapter {
       );
     }
 
-    final typeRows = parseGarminCsvTable(
-      aircraftTypesCsv,
-      requiredColumns: const ['Name', 'Simulator'],
-      formatDescription: 'a Garmin Pilot aircraft-types export',
-    );
+    final typeRows = _aircraftTypeRows(aircraftTypesCsv);
     final typesByName = <String, Map<String, String>>{
       for (final row in typeRows)
         if ((row['Name'] ?? '').isNotEmpty) row['Name']!: row,
     };
 
-    final flightRows = parseGarminCsvTable(
-      logEntriesCsv,
-      requiredColumns: const [
-        'Aircraft ID',
-        'Aircraft Type',
-        'Time Out',
-        'Time In',
-      ],
-      formatDescription: 'a Garmin Pilot logbook export',
-    );
+    final flightRows = _logEntryRows(logEntriesCsv);
 
     final aircraftByRegistration = <String, GarminAircraftMapping>{};
     final rows = <CanonicalImportRow>[];
+    final incomplete = <IncompleteImportRow>[];
     final errors = <ImportRowError>[];
 
     for (var i = 0; i < flightRows.length; i++) {
@@ -71,10 +95,22 @@ class GarminAdapter implements ImportAdapter {
       final registration = row['Aircraft ID'] ?? '';
 
       var aircraftMapping = aircraftByRegistration[registration];
-      if (aircraftMapping == null && registration.isNotEmpty) {
-        final typeRow = typesByName[row['Aircraft Type'] ?? ''];
+      if (aircraftMapping == null) {
+        final type = row['Aircraft Type'] ?? '';
+        final typeRow = typesByName[type];
+        if (isGarminSimulator(typeRow)) {
+          errors.add(
+            ImportRowError(
+              rowNumber: sourceRowNumber,
+              message:
+                  'Aircraft Type "$type" is a simulator/FTD device. FSTD '
+                  'sessions are not supported by this app yet.',
+            ),
+          );
+          continue;
+        }
         final mapped = typeRow == null ? null : mapGarminAircraft(typeRow);
-        if (mapped != null) {
+        if (mapped != null && registration.isNotEmpty) {
           aircraftMapping = GarminAircraftMapping(
             aircraft: mapped.aircraft.copyWith(registration: registration),
             reviewNotes: mapped.reviewNotes,
@@ -88,9 +124,13 @@ class GarminAdapter implements ImportAdapter {
         aircraft: aircraftMapping?.aircraft,
       );
 
-      if (mapped.error != null) {
-        errors.add(
-          ImportRowError(rowNumber: sourceRowNumber, message: mapped.error!),
+      if (mapped.incomplete case final flight?) {
+        incomplete.add(
+          IncompleteImportRow(
+            sourceRowNumber: sourceRowNumber,
+            flight: flight,
+            aircraft: aircraftMapping?.aircraft,
+          ),
         );
         continue;
       }
@@ -100,7 +140,6 @@ class GarminAdapter implements ImportAdapter {
           sourceRowNumber: sourceRowNumber,
           flight: mapped.flight!,
           aircraft: aircraftMapping!.aircraft,
-          unmappedFields: mapped.unmappedFields,
           // Aircraft-level review notes apply once per aircraft, not once
           // per flight — see foreflight_adapter.dart's identical note.
           reviewNotes: mapped.reviewNotes,
@@ -108,6 +147,10 @@ class GarminAdapter implements ImportAdapter {
       );
     }
 
-    return ImportParseResult(rows: rows, errors: errors);
+    return ImportParseResult(
+      rows: rows,
+      incomplete: incomplete,
+      errors: errors,
+    );
   }
 }

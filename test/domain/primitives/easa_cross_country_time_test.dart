@@ -42,35 +42,39 @@ Aircraft _aircraft() => const Aircraft(
   requiresMultiCrew: false,
 );
 
-Flight _flight(List<String> route, {bool prePlannedNavigation = false}) =>
-    Flight(
-      aircraftRegistration: 'G-TEST',
-      route: route,
-      prePlannedNavigation: prePlannedNavigation,
-      offBlocks: UtcInstant.utc(2026, 1, 1, 9, 0),
-      onBlocks: UtcInstant.utc(2026, 1, 1, 11, 0),
-      capacity: const PilotCapacity(
-        commandAuthority: true,
-        soleManipulator: true,
-        soleOccupant: true,
-        multiPilotOperation: false,
-        additionalCrewRequiredByRule: false,
-        actingAsInstructor: false,
-        actingAsExaminer: false,
-        picusClaimed: false,
-        picInterventionNotRequired: false,
-      ),
-      carryingPassengers: false,
-      takeoffs: const CircuitCounts(dayFullStop: 1),
-      landings: const CircuitCounts(dayFullStop: 1),
-      ifrFlightPlanFiled: false,
-      actualInstrumentTime: FlightDuration.zero,
-      simulatedInstrumentTime: FlightDuration.zero,
-      approaches: const [],
-      holdingProceduresCount: 0,
-      trackingPerformed: false,
-      remarks: '',
-    );
+Flight _flight(
+  List<String> route, {
+  bool prePlannedNavigation = false,
+  bool solo = true,
+  CircuitCounts landings = const CircuitCounts(dayFullStop: 3),
+}) => Flight(
+  aircraftRegistration: 'G-TEST',
+  route: route,
+  prePlannedNavigation: prePlannedNavigation,
+  offBlocks: UtcInstant.utc(2026, 1, 1, 9, 0),
+  onBlocks: UtcInstant.utc(2026, 1, 1, 11, 0),
+  capacity: PilotCapacity(
+    commandAuthority: true,
+    soleManipulator: true,
+    soleOccupant: solo,
+    multiPilotOperation: false,
+    additionalCrewRequiredByRule: false,
+    actingAsInstructor: false,
+    actingAsExaminer: false,
+    picusClaimed: false,
+    picInterventionNotRequired: false,
+  ),
+  carryingPassengers: false,
+  takeoffs: const CircuitCounts(dayFullStop: 1),
+  landings: landings,
+  ifrFlightPlanFiled: false,
+  actualInstrumentTime: FlightDuration.zero,
+  simulatedInstrumentTime: FlightDuration.zero,
+  approaches: const [],
+  holdingProceduresCount: 0,
+  trackingPerformed: false,
+  remarks: '',
+);
 
 void main() {
   group(
@@ -106,7 +110,7 @@ void main() {
       expect(result['crossCountry']?.creditable, isTrue);
     });
 
-    test('still does not qualify for licence issue — AMC1 FCL.210 requires '
+    test('still does not qualify for licence issue — FCL.210.A(a)(2) requires '
         'actual landings at two other aerodromes, not just planned '
         'navigation', () {
       expect(result['qualifyingCrossCountry']?.value, FlightDuration.zero);
@@ -116,12 +120,21 @@ void main() {
   group(
     'easaCrossCountryTime — a short navigation flight (one other aerodrome)',
     () {
-      final flight = _flight(const ['DEP', 'A60']);
+      final flight = _flight(const ['DEP', 'A60'], prePlannedNavigation: true);
       final result = easaCrossCountryTime(flight, _aircraft(), _aerodromes);
 
-      test('is cross-country — it landed away from departure', () {
+      test('is cross-country', () {
         expect(result['crossCountry']?.value, const FlightDuration(120));
         expect(result['crossCountry']?.creditable, isTrue);
+      });
+
+      test('landing away without a pre-planned route is not credited', () {
+        final unplanned = easaCrossCountryTime(
+          _flight(const ['DEP', 'A60']),
+          _aircraft(),
+          _aerodromes,
+        );
+        expect(unplanned['crossCountry']?.creditable, isFalse);
       });
 
       test('does not qualify for licence issue — one other aerodrome and too '
@@ -135,14 +148,15 @@ void main() {
   group('easaCrossCountryTime — a qualifying cross-country flight', () {
     // DEP -> A60 -> B60 -> DEP: full-stop landings at two aerodromes other
     // than departure, roughly 240nm total (well past 150nm/270km).
-    final flight = _flight(const ['DEP', 'A60', 'B60', 'DEP']);
+    const route = ['DEP', 'A60', 'B60', 'DEP'];
+    final flight = _flight(route, prePlannedNavigation: true);
     final result = easaCrossCountryTime(flight, _aircraft(), _aerodromes);
 
     test('is cross-country', () {
       expect(result['crossCountry']?.value, const FlightDuration(120));
     });
 
-    test('qualifies for licence issue under AMC1 FCL.210', () {
+    test('qualifies for licence issue under FCL.210.A(a)(2)', () {
       expect(
         result['qualifyingCrossCountry']?.value,
         const FlightDuration(120),
@@ -152,6 +166,32 @@ void main() {
         result['qualifyingCrossCountry']?.explanation,
         contains('qualifying cross-country flight'),
       );
+    });
+
+    test('needs it flown solo, planned, and with two full stops away', () {
+      for (final (flight, reason) in [
+        (
+          _flight(route, prePlannedNavigation: true, solo: false),
+          'not flown solo',
+        ),
+        (_flight(route), 'pre-planned'),
+        (
+          _flight(
+            route,
+            prePlannedNavigation: true,
+            landings: const CircuitCounts(dayFullStop: 2, dayTouchAndGo: 1),
+          ),
+          'full stops',
+        ),
+      ]) {
+        final quantity = easaCrossCountryTime(
+          flight,
+          _aircraft(),
+          _aerodromes,
+        )['qualifyingCrossCountry'];
+        expect(quantity?.value, FlightDuration.zero, reason: reason);
+        expect(quantity?.explanation, contains(reason));
+      }
     });
   });
 
@@ -163,7 +203,12 @@ void main() {
         () {
           // DEP -> A60 -> DEP -> A60: ~180nm total, but A60 is the only
           // distinct aerodrome other than departure.
-          final flight = _flight(const ['DEP', 'A60', 'DEP', 'A60']);
+          final flight = _flight(const [
+            'DEP',
+            'A60',
+            'DEP',
+            'A60',
+          ], prePlannedNavigation: true);
           final result = easaCrossCountryTime(flight, _aircraft(), _aerodromes);
 
           expect(result['qualifyingCrossCountry']?.value, FlightDuration.zero);
@@ -175,7 +220,12 @@ void main() {
           'qualify', () {
         // DEP -> N1 -> N2 -> DEP: two distinct other aerodromes, but well
         // under 10nm total.
-        final flight = _flight(const ['DEP', 'N1', 'N2', 'DEP']);
+        final flight = _flight(const [
+          'DEP',
+          'N1',
+          'N2',
+          'DEP',
+        ], prePlannedNavigation: true);
         final result = easaCrossCountryTime(flight, _aircraft(), _aerodromes);
 
         expect(result['qualifyingCrossCountry']?.value, FlightDuration.zero);
@@ -187,7 +237,7 @@ void main() {
   group('easaCrossCountryTime — position resolution', () {
     test('an unresolvable route reports the qualifying flag as unknown, but '
         'the general definition still works from route identifiers alone', () {
-      final flight = _flight(const ['DEP', 'ZZZZ']);
+      final flight = _flight(const ['DEP', 'ZZZZ'], prePlannedNavigation: true);
       final result = easaCrossCountryTime(flight, _aircraft(), _aerodromes);
 
       expect(

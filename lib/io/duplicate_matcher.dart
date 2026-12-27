@@ -1,4 +1,6 @@
+import '../domain/model/calendar_date.dart';
 import '../domain/model/flight.dart';
+import '../domain/model/incomplete_flight.dart';
 import '../domain/model/utc_instant.dart';
 import '../domain/repository/flight_read_repository.dart';
 import 'canonical_import_row.dart';
@@ -161,6 +163,72 @@ DuplicateMatch? findDuplicate({
     existingFlightId: bestMatch.id,
     reason: reason,
   );
+}
+
+/// [findDuplicate] for an entry with facts missing, so importing the same file
+/// again does not pile up a second copy. An identical waiting entry is
+/// [DuplicateConfidence.exact], or [DuplicateConfidence.likely] when only its
+/// remarks or notes differ: those follow what the importer chose to keep. A flight already in the logbook is only ever
+/// [DuplicateConfidence.likely]: same aircraft, date, departure and
+/// destination, and not contradicted by any time the entry does have.
+DuplicateMatch? findIncompleteDuplicate({
+  required IncompleteFlight candidate,
+  required List<FlightRecord> existingFlights,
+  required List<IncompleteFlightRecord> existingIncomplete,
+}) {
+  for (final existing in existingIncomplete) {
+    if (existing.flight == candidate) {
+      return DuplicateMatch(
+        confidence: DuplicateConfidence.exact,
+        existingFlightId: existing.id,
+        reason: 'Already imported and waiting for more information.',
+      );
+    }
+  }
+
+  IncompleteFlight withoutText(IncompleteFlight flight) =>
+      flight.copyWith(remarks: '', notes: const []);
+  for (final existing in existingIncomplete) {
+    if (withoutText(existing.flight) == withoutText(candidate)) {
+      return DuplicateMatch(
+        confidence: DuplicateConfidence.likely,
+        existingFlightId: existing.id,
+        reason:
+            'Already imported and waiting for more information, with '
+            'different remarks. Compare before deciding.',
+      );
+    }
+  }
+
+  final date = candidate.date;
+  final route = candidate.route;
+  if (date == null || route.isEmpty) return null;
+  for (final existing in existingFlights) {
+    final other = existing.flight;
+    if (_normalize(candidate.aircraftRegistration) !=
+            _normalize(other.aircraftRegistration) ||
+        other.route.isEmpty ||
+        _normalize(route.first) != _normalize(other.route.first) ||
+        _normalize(route.last) != _normalize(other.route.last) ||
+        CalendarDate.fromUtcInstant(other.offBlocks) != date) {
+      continue;
+    }
+    final contradicted = [
+      candidate.offBlocks,
+      candidate.takeoff,
+      candidate.landing,
+      candidate.onBlocks,
+    ].nonNulls.any((time) => time < other.offBlocks || time > other.onBlocks);
+    if (contradicted) continue;
+    return DuplicateMatch(
+      confidence: DuplicateConfidence.likely,
+      existingFlightId: existing.id,
+      reason:
+          'Same aircraft, date and departure/destination as a flight already '
+          'in your logbook. Compare before deciding.',
+    );
+  }
+  return null;
 }
 
 /// Runs [findDuplicate] for every row in [incoming] against the same

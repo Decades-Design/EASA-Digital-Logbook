@@ -5,7 +5,7 @@ import '../model/calendar_date.dart';
 part 'medical_certificate.freezed.dart';
 
 /// A medical certificate the pilot holds, as issued — class, issuing
-/// authority and issue date only.
+/// authority and the dates its validity is counted from.
 ///
 /// Validity is computed, never stored: see
 /// `medical_certificate_validity.dart`. The duration depends on the
@@ -27,7 +27,20 @@ abstract class MedicalCertificate with _$MedicalCertificate {
     /// `eu.easa.part-fcl`, `us.faa.part61`.
     required String jurisdictionId,
 
+    /// The date of the medical examination, which is what every period is
+    /// counted from (`MED.A.045(a)(5)`, `§61.23(d)`).
     required CalendarDate issueDate,
+
+    /// EASA only: when the certificate this one revalidated ran out. An
+    /// examination up to 45 days before that date starts the new period on
+    /// it instead of on [issueDate] (`MED.A.045(a)(5)`, (b)). Null for an
+    /// initial issue or a renewal.
+    CalendarDate? previousExpiryDate,
+
+    /// EASA Class 1 only: whether the holder flies single-pilot commercial
+    /// air transport with passengers, which halves the period from age 40
+    /// (`MED.A.045(a)(2)(i)`).
+    @Default(false) bool singlePilotCommercialPassengers,
   }) = _MedicalCertificate;
 }
 

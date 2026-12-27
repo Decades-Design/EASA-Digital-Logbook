@@ -165,14 +165,14 @@ List<_Scenario> _scenarios() => [
     aircraft: aircraftFromFixture('g_abcd'),
     aerodromes: _multiLegAerodromes,
     verify: (easa, faa) {
-      // AMC1 FCL.210 needs >= 150NM *total route distance* (30 + 42 =
+      // FCL.210.A(a)(2) needs >= 150NM *total route distance* (30 + 42 =
       // 72NM here) and full-stop landings at two other aerodromes. Two
       // aerodromes, but nowhere near 150NM, so this does not qualify for
       // licence issue — reliably computed and reliably zero, not merely
       // "unable to compute."
       expect(easa['qualifyingCrossCountry']?.value, FlightDuration.zero);
       expect(easa['qualifyingCrossCountry']?.creditable, isTrue);
-      // §61.1(b)(3)(ii) needs the *furthest point from the original
+      // §61.1(b) "Cross-country time" (ii) needs the *furthest point from the original
       // departure* over 50NM — FAR72 is 72NM from DEP, even though
       // neither individual leg (30NM, then 42NM) exceeds 50NM alone.
       expect(

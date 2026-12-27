@@ -3,11 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/model/aerodrome.dart';
 import '../../domain/model/geo_coordinate.dart';
-import '../entry/widgets/entry_card.dart';
 import '../entry/widgets/entry_section_label.dart';
 import '../entry/widgets/entry_top_bar.dart';
 import '../providers/repository_providers.dart';
-import '../theme/app_colors.dart';
+import '../widgets/neu.dart';
+import '../widgets/neu_field.dart';
 
 /// #63: "User-defined aerodromes for strips absent from the dataset, with
 /// manual coordinates." Only [name] and a position are required — an ICAO
@@ -98,8 +98,6 @@ class _AddCustomAerodromeScreenState
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
     return Scaffold(
       body: SafeArea(
         child: Column(
@@ -115,108 +113,83 @@ class _AddCustomAerodromeScreenState
                 children: [
                   if (_error != null)
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                      child: Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: context.semanticColors.currencyWarningSurface,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text(
-                          _error!,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: context.semanticColors.currencyWarning,
-                          ),
-                        ),
-                      ),
+                      padding: const EdgeInsets.fromLTRB(18, 0, 18, 10),
+                      child: NeuNote(_error!),
                     ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 22, 16, 0),
+                  EntrySection(
+                    label: 'Identity',
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        const EntrySectionLabel('Identity'),
-                        const SizedBox(height: 8),
-                        EntryCard(
-                          child: Column(
-                            children: [
-                              _TextRow(
-                                label: 'Name',
-                                controller: _nameController,
-                                hint: "Wicker's Field",
-                              ),
-                              const EntryCardDivider(),
-                              _TextRow(
-                                label: 'ICAO code',
-                                controller: _icaoController,
-                                hint: 'optional',
-                                textCapitalization:
-                                    TextCapitalization.characters,
-                              ),
-                              const EntryCardDivider(),
-                              _TextRow(
-                                label: 'IATA code',
-                                controller: _iataController,
-                                hint: 'optional',
-                                textCapitalization:
-                                    TextCapitalization.characters,
-                              ),
-                              const EntryCardDivider(),
-                              _TextRow(
-                                label: 'Country',
-                                controller: _countryController,
-                                hint: 'GB (optional)',
-                                textCapitalization:
-                                    TextCapitalization.characters,
-                              ),
-                            ],
-                          ),
+                        NeuTextField(
+                          label: 'Name',
+                          controller: _nameController,
+                          hint: "Wicker's Field",
+                        ),
+                        const SizedBox(height: 14),
+                        EntryGrid(
+                          columns: 3,
+                          children: [
+                            NeuTextField(
+                              label: 'ICAO code',
+                              controller: _icaoController,
+                              hint: 'optional',
+                              mono: true,
+                              autocorrect: false,
+                              textCapitalization: TextCapitalization.characters,
+                            ),
+                            NeuTextField(
+                              label: 'IATA code',
+                              controller: _iataController,
+                              hint: 'optional',
+                              mono: true,
+                              autocorrect: false,
+                              textCapitalization: TextCapitalization.characters,
+                            ),
+                            NeuTextField(
+                              label: 'Country',
+                              controller: _countryController,
+                              hint: 'e.g. GB',
+                              mono: true,
+                              autocorrect: false,
+                              textCapitalization: TextCapitalization.characters,
+                            ),
+                          ],
                         ),
                       ],
                     ),
                   ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 22, 16, 0),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                  EntrySection(
+                    label: 'Position',
+                    child: EntryGrid(
                       children: [
-                        const EntrySectionLabel('Position'),
-                        const SizedBox(height: 8),
-                        EntryCard(
-                          child: Column(
-                            children: [
-                              _TextRow(
-                                label: 'Latitude',
-                                controller: _latController,
-                                hint: '51.4706',
-                                keyboardType:
-                                    const TextInputType.numberWithOptions(
-                                      signed: true,
-                                      decimal: true,
-                                    ),
-                              ),
-                              const EntryCardDivider(),
-                              _TextRow(
-                                label: 'Longitude',
-                                controller: _lonController,
-                                hint: '-0.461941',
-                                keyboardType:
-                                    const TextInputType.numberWithOptions(
-                                      signed: true,
-                                      decimal: true,
-                                    ),
-                              ),
-                              const EntryCardDivider(),
-                              _TextRow(
-                                label: 'Elevation (ft)',
-                                controller: _elevationController,
-                                hint: 'optional',
-                                keyboardType:
-                                    const TextInputType.numberWithOptions(
-                                      signed: true,
-                                    ),
-                              ),
-                            ],
+                        NeuTextField(
+                          label: 'Latitude',
+                          controller: _latController,
+                          hint: '51.4706',
+                          mono: true,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            signed: true,
+                            decimal: true,
+                          ),
+                        ),
+                        NeuTextField(
+                          label: 'Longitude',
+                          controller: _lonController,
+                          hint: '-0.461941',
+                          mono: true,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            signed: true,
+                            decimal: true,
+                          ),
+                        ),
+                        NeuTextField(
+                          label: 'Elevation (ft)',
+                          controller: _elevationController,
+                          hint: 'optional',
+                          mono: true,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            signed: true,
                           ),
                         ),
                       ],
@@ -228,58 +201,6 @@ class _AddCustomAerodromeScreenState
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _TextRow extends StatelessWidget {
-  const _TextRow({
-    required this.label,
-    required this.controller,
-    required this.hint,
-    this.textCapitalization = TextCapitalization.none,
-    this.keyboardType,
-  });
-
-  final String label;
-  final TextEditingController controller;
-  final String hint;
-  final TextCapitalization textCapitalization;
-  final TextInputType? keyboardType;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final ink = context.inkTiers;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 120,
-            child: Text(
-              label,
-              style: theme.textTheme.bodyMedium?.copyWith(color: ink.medium),
-            ),
-          ),
-          Expanded(
-            child: TextField(
-              controller: controller,
-              textCapitalization: textCapitalization,
-              keyboardType: keyboardType,
-              textAlign: TextAlign.right,
-              decoration: InputDecoration(
-                hintText: hint,
-                filled: false,
-                border: InputBorder.none,
-                enabledBorder: InputBorder.none,
-                focusedBorder: InputBorder.none,
-                isDense: true,
-              ),
-            ),
-          ),
-        ],
       ),
     );
   }

@@ -97,7 +97,7 @@ attributes.
 | **High performance** | Engine of more than 200 horsepower | §61.31(f) |
 | **Pressurized / high altitude** | Service ceiling or maximum operating altitude, whichever is lower, above 25,000 ft MSL | §61.31(g) |
 | **Tailwheel** | Tailwheel-equipped aeroplane | §61.31(i) |
-| **Night vision goggles** | NVG operations | §61.31, ⚠️ confirm sub-paragraph |
+| **Night vision goggles** | NVG operations | §61.31(k) |
 | **Towing (glider or banner)** | Towing operations | §61.69 |
 
 Three points that catch people out:
@@ -182,7 +182,8 @@ the entry — the pilot is the authority.
 
 - **Night is a rating under EASA/UK and not a thing at all under the FAA.** An EASA pilot without
   a night rating cannot fly at night; an FAA private pilot can, subject only to §61.57(b)
-  currency. This is the single most likely source of a false "you're not qualified" warning for
+  currency. The exception is an FAA certificate issued on the basis of a foreign licence, which is
+  also subject to that licence's limitations (§61.75(e)(3)). This is the single most likely source of a false "you're not qualified" warning for
   a dual-licence holder.
 - **Aerobatics require a rating under EASA/UK and nothing under the FAA.**
 - **IR(R) has no analogue anywhere else** and is geographically restricted to UK airspace.
@@ -213,15 +214,17 @@ carries both a `Complex` and an `SP HPA / MP` column for this reason.
 
 | Qualification | EASA / UK validity | FAA |
 |---|---|---|
-| SEP / TMG class rating | 24 months | n/a — no class rating expiry |
+| SEP / TMG / SET class rating (single-pilot, single-engine) | 2 years (FCL.740(a)(1)) | n/a — no class rating expiry |
 | MEP class rating | 12 months | n/a |
 | Type rating | 12 months | Does not expire |
 | IR | 12 months | Does not expire; §61.57(c) currency instead |
-| BIR | ⚠️ Verify — believed 12 months by proficiency check | n/a |
+| BIR | 1 year (FCL.835(g)(1)) | n/a |
 | IR(R) | n/a | n/a — 25 months, UK only ⚠️ verify |
 | Night rating | Does not expire | n/a |
 | Aerobatic / towing / flight test | Does not expire (CAA) | n/a |
-| Mountain rating | 24 months | n/a |
+| Mountain rating | Does not expire, but using it needs 6 landings on such surfaces, or a passed check, in the last 2 years (FCL.815(d)) | n/a |
+| Variant within a class or type rating | Lapses after 2 years without flying it (FCL.710(d)). SEP variants with the same type of engine, and TMG variants, are exempt (da) | n/a |
+| Medical certificate | Depends on class and age (MED.A.045). Runs from the examination, or from the previous expiry when revalidated in its last 45 days | See 14 CFR §61.23 |
 | §61.31 endorsements | n/a | Never expire |
 | Flight review | n/a | 24 calendar months |
 
@@ -267,7 +270,7 @@ entry form's information popups draw on.
 | Tailwheel | bool | FAA tailwheel; EASA TW |
 | EFIS fitted | bool | EASA EFIS |
 | Single lever power control | bool | EASA SLPC |
-| MTOW | int (lb and kg) | FAA type rating (>12,500 lb); EASA complex thresholds |
+| MTOW | int (lb and kg) | FAA type rating (large aircraft; turbojets and powered-lift need one at any weight, §61.31(a)); EASA complex thresholds |
 | Multi-pilot by type certificate | bool | EASA type rating; FAA SIC logging |
 | Cruise speed | int (kt) | ⚠️ UK NPPL SSEA differences only |
 
@@ -290,7 +293,7 @@ and surface the difference as a non-blocking warning at entry time. Never block 
 pilot may be logging a flight flown under a different licence, on a permit aircraft, or under an
 exemption the app doesn't model.
 
-Be especially careful with the night case: an EASA-primary pilot with an FAA certificate and no
+Be especially careful with the night case: an EASA-primary pilot with a standalone FAA certificate and no
 EASA night rating is perfectly legal flying at night on the FAA ticket in an N-registered
 aircraft. A naive check would flag it as an offence.
 
@@ -304,7 +307,7 @@ aircraft. A naive check would flag it as an offence.
 4. The current NPPL SSEA differences training list, direct from CAA guidance.
 5. Whether the app should model UK national licences (NPPL, SSEA, SLMG) at all, or restrict to
    Part-FCL and Part 61.
-6. Sub-paragraph reference for the FAA NVG endorsement.
+6. ~~Sub-paragraph reference for the FAA NVG endorsement.~~ §61.31(k), confirmed against eCFR.
 
 ---
 

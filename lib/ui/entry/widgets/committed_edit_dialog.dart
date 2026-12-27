@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../theme/app_colors.dart';
 import '../../theme/app_typography.dart';
+import '../../widgets/neu.dart';
+import '../../widgets/neu_field.dart';
 import '../flight_diff.dart';
 
 /// #59: what editing a *committed* entry looks like — a diff of what will
@@ -61,19 +63,11 @@ class _CommittedEditDialogState extends State<_CommittedEditDialog> {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (widget.showFirstTimeExplanation) ...[
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.surfaceContainerLowest,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  'This flight has already been exported, so — unlike a '
-                  'draft — the previous version is kept rather than '
-                  'overwritten: editing it appends a dated revision to its '
-                  'history instead.',
-                  style: theme.textTheme.bodySmall?.copyWith(color: ink.medium),
-                ),
+              NeuNote(
+                'This flight has already been exported, so — unlike one '
+                'that has not — the previous version is kept rather than '
+                'overwritten: editing it appends a dated revision to its '
+                'history instead.',
               ),
               const SizedBox(height: 12),
             ],
@@ -90,14 +84,11 @@ class _CommittedEditDialogState extends State<_CommittedEditDialog> {
             else
               for (final change in widget.changes) _ChangeRow(change: change),
             const SizedBox(height: 16),
-            TextField(
+            NeuTextField(
+              label: 'Reason (optional)',
               controller: _reasonController,
-              decoration: const InputDecoration(
-                labelText: 'Reason (optional)',
-                border: OutlineInputBorder(),
-                isDense: true,
-              ),
               maxLines: 2,
+              textCapitalization: TextCapitalization.sentences,
             ),
           ],
         ),

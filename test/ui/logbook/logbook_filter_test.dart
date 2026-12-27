@@ -2,6 +2,7 @@ import 'package:easa_digital_log/domain/model/aircraft.dart';
 import 'package:easa_digital_log/domain/model/calendar_date.dart';
 import 'package:easa_digital_log/domain/model/flight.dart';
 import 'package:easa_digital_log/domain/model/flight_duration.dart';
+import 'package:easa_digital_log/domain/model/incomplete_flight.dart';
 import 'package:easa_digital_log/domain/model/instructor_presence.dart';
 import 'package:easa_digital_log/domain/model/pilot_capacity.dart';
 import 'package:easa_digital_log/domain/model/utc_instant.dart';
@@ -318,6 +319,63 @@ void main() {
       final updated = filter.copyWith(ifrFlightPlanFiled: true);
       expect(updated.searchText, 'abc');
       expect(updated.ifrFlightPlanFiled, isTrue);
+    });
+  });
+
+  group('LogbookFilter.matchesIncomplete', () {
+    const entry = IncompleteFlight(
+      aircraftRegistration: 'G-ABCD',
+      route: ['EGKA', 'EGKB'],
+      remarks: 'Crosswind practice',
+    );
+
+    test('searches the text it does have', () {
+      expect(
+        const LogbookFilter(searchText: 'crosswind').matchesIncomplete(entry),
+        isTrue,
+      );
+      expect(
+        const LogbookFilter(searchText: 'egkb').matchesIncomplete(entry),
+        isTrue,
+      );
+      expect(
+        const LogbookFilter(searchText: 'G-ZZZZ').matchesIncomplete(entry),
+        isFalse,
+      );
+    });
+
+    test('a fact it lacks satisfies neither side of a filter on it', () {
+      for (final wanted in [true, false]) {
+        expect(
+          LogbookFilter(ifrFlightPlanFiled: wanted).matchesIncomplete(entry),
+          isFalse,
+        );
+        expect(
+          LogbookFilter(
+            capacity: CapacityFilter(commandAuthority: wanted),
+          ).matchesIncomplete(entry),
+          isFalse,
+        );
+      }
+      expect(
+        const LogbookFilter(
+          from: CalendarDate(1950, 1, 1),
+        ).matchesIncomplete(entry),
+        isFalse,
+      );
+    });
+
+    test('is dated by a time it has when the source gave no date', () {
+      final wheelsOnly = entry.copyWith(
+        takeoff: UtcInstant.utc(2026, 6, 1, 10),
+      );
+      expect(
+        const LogbookFilter(
+          from: CalendarDate(2026, 6, 1),
+          to: CalendarDate(2026, 6, 1),
+        ).matchesIncomplete(wheelsOnly),
+        isTrue,
+      );
     });
   });
 }

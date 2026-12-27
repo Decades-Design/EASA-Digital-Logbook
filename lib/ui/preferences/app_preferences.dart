@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../widgets/date_format.dart';
+
 /// The app's first real Riverpod state (`ProviderScope` has wrapped
 /// `main.dart` since M0, but nothing used it until Settings). Overridden in
 /// `main()` with the real instance from `SharedPreferences.getInstance()`
@@ -86,6 +88,28 @@ final timeDisplayProvider =
       TimeDisplayNotifier.new,
     );
 
+const _dateFormatKey = 'settings.date_format';
+
+/// The date format chosen in Settings, stored by enum name. Screens read it
+/// through `context.dateFormat`, not this provider.
+class DateFormatNotifier extends Notifier<AppDateFormat> {
+  @override
+  AppDateFormat build() =>
+      AppDateFormat.values.asNameMap()[ref
+          .watch(sharedPreferencesProvider)
+          .getString(_dateFormatKey)] ??
+      AppDateFormat.dayFirstDashes;
+
+  void set(AppDateFormat format) {
+    state = format;
+    ref.read(sharedPreferencesProvider).setString(_dateFormatKey, format.name);
+  }
+}
+
+final dateFormatProvider = NotifierProvider<DateFormatNotifier, AppDateFormat>(
+  DateFormatNotifier.new,
+);
+
 const _hasEditedCommittedEntryKey = 'entry.has_edited_committed';
 
 /// Whether the pilot has ever gone through editing a committed flight
@@ -112,4 +136,29 @@ class HasEditedCommittedEntryNotifier extends Notifier<bool> {
 final hasEditedCommittedEntryProvider =
     NotifierProvider<HasEditedCommittedEntryNotifier, bool>(
       HasEditedCommittedEntryNotifier.new,
+    );
+
+/// The entries needing information that the pilot has waved away on one screen,
+/// by id, so a notice about them comes back when a later import adds another.
+class DismissedIncompleteNotifier extends Notifier<Set<String>> {
+  DismissedIncompleteNotifier(this.screen);
+
+  final String screen;
+
+  String get _key => 'notices.incomplete_flights_dismissed.$screen';
+
+  @override
+  Set<String> build() => {
+    ...?ref.watch(sharedPreferencesProvider).getStringList(_key),
+  };
+
+  void dismiss(Iterable<String> ids) {
+    state = ids.toSet();
+    ref.read(sharedPreferencesProvider).setStringList(_key, state.toList());
+  }
+}
+
+final dismissedIncompleteProvider =
+    NotifierProvider.family<DismissedIncompleteNotifier, Set<String>, String>(
+      DismissedIncompleteNotifier.new,
     );

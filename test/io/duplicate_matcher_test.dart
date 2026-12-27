@@ -1,6 +1,7 @@
 import 'package:easa_digital_log/domain/model/aircraft.dart';
 import 'package:easa_digital_log/domain/model/flight.dart';
 import 'package:easa_digital_log/domain/model/flight_duration.dart';
+import 'package:easa_digital_log/domain/model/incomplete_flight.dart';
 import 'package:easa_digital_log/domain/model/pilot_capacity.dart';
 import 'package:easa_digital_log/domain/model/utc_instant.dart';
 import 'package:easa_digital_log/domain/repository/flight_read_repository.dart';
@@ -297,5 +298,29 @@ void main() {
     expect(matches, hasLength(2));
     expect(matches[0]?.confidence, DuplicateConfidence.exact);
     expect(matches[1], isNull);
+  });
+
+  test('an incomplete entry already waiting is a likely duplicate when only '
+      'its remarks differ, exact when nothing does', () {
+    const waiting = IncompleteFlight(
+      aircraftRegistration: 'N100AB',
+      route: ['LIQB', 'LIRZ'],
+      notes: ['Fuel in the source: 12.0.'],
+    );
+    DuplicateMatch? match(IncompleteFlight candidate) =>
+        findIncompleteDuplicate(
+          candidate: candidate,
+          existingFlights: const [],
+          existingIncomplete: [
+            const IncompleteFlightRecord(id: 'waiting-1', flight: waiting),
+          ],
+        );
+
+    expect(match(waiting)?.confidence, DuplicateConfidence.exact);
+    expect(
+      match(waiting.copyWith(remarks: 'Fuel: 12.0', notes: []))?.confidence,
+      DuplicateConfidence.likely,
+    );
+    expect(match(waiting.copyWith(route: ['LIQB', 'LIMJ'])), isNull);
   });
 }

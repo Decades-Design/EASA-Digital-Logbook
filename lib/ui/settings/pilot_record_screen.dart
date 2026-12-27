@@ -1,0 +1,1092 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../domain/model/calendar_date.dart';
+import '../../domain/pilot_record/held_rating.dart';
+import '../../domain/pilot_record/holder_address.dart';
+import '../../domain/pilot_record/licence.dart';
+import '../../domain/pilot_record/medical_certificate.dart';
+import '../../domain/pilot_record/pilot_profile.dart';
+import '../entry/widgets/entry_toggle_row.dart';
+import '../jurisdiction_display.dart';
+import '../providers/pilot_profile_providers.dart';
+import '../providers/repository_providers.dart';
+import '../theme/app_colors.dart';
+import '../widgets/date_field.dart';
+import '../widgets/date_format.dart';
+import '../widgets/licence_number_field.dart';
+import '../widgets/neu.dart';
+import '../widgets/neu_field.dart';
+
+const _easa = 'eu.easa.part-fcl';
+const _faa = 'us.faa.part61';
+
+/// Class rating designators per authority
+/// (`docs/ratings-and-endorsements.md` §2). Fixed choices rather than free
+/// text because currency rules match on the exact string.
+const _classRatings = {
+  _easa: [
+    'SEP(land)',
+    'SEP(sea)',
+    'MEP(land)',
+    'MEP(sea)',
+    'SET(land)',
+    'SET(sea)',
+    'TMG',
+  ],
+  _faa: ['ASEL', 'ASES', 'AMEL', 'AMES'],
+};
+
+const _easaInstrumentRatings = {
+  'IR': 'Instrument rating (IR)',
+  'BIR': 'Basic instrument rating (BIR)',
+};
+
+const _medicalClasses = {
+  _easa: [
+    MedicalCertificateClass.easaClass1,
+    MedicalCertificateClass.easaClass2,
+  ],
+  _faa: [
+    MedicalCertificateClass.faaFirstClass,
+    MedicalCertificateClass.faaSecondClass,
+    MedicalCertificateClass.faaThirdClass,
+  ],
+};
+
+const _medicalLabels = {
+  MedicalCertificateClass.easaClass1: 'Class 1',
+  MedicalCertificateClass.easaClass2: 'Class 2',
+  MedicalCertificateClass.faaFirstClass: 'First class',
+  MedicalCertificateClass.faaSecondClass: 'Second class',
+  MedicalCertificateClass.faaThirdClass: 'Third class',
+};
+
+const _ratingKindLabels = {
+  HeldRatingKind.classRating: 'Class rating',
+  HeldRatingKind.typeRating: 'Type rating',
+  HeldRatingKind.instrumentRating: 'Instrument rating',
+  HeldRatingKind.nightRating: 'Night rating',
+  HeldRatingKind.instructorCertificate: 'Instructor certificate',
+  HeldRatingKind.languageProficiency: 'Language proficiency',
+};
+
+/// The kinds this screen can add per authority: the ones Totals and Currency
+/// read today. The FAA has no night rating.
+const _addableKinds = {
+  _easa: [
+    HeldRatingKind.classRating,
+    HeldRatingKind.typeRating,
+    HeldRatingKind.instrumentRating,
+    HeldRatingKind.nightRating,
+  ],
+  _faa: [
+    HeldRatingKind.classRating,
+    HeldRatingKind.typeRating,
+    HeldRatingKind.instrumentRating,
+  ],
+};
+
+/// The pilot's own details and licences, each with the ratings and medicals
+/// held under it: what decides which authorities Totals can show and which
+/// currency rules apply. Nothing here is prefilled with a guess: a blank field
+/// means "not entered".
+class PilotRecordScreen extends ConsumerWidget {
+  const PilotRecordScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final profileAsync = ref.watch(pilotProfileProvider);
+    final licencesAsync = ref.watch(licencesProvider);
+    final licences = licencesAsync.value ?? const [];
+
+    return Scaffold(
+      body: SafeArea(
+        child: Column(
+          children: [
+            const PushedScreenBar(title: 'Profile and licences'),
+            Expanded(
+              child: profileAsync.hasError || licencesAsync.hasError
+                  ? const Center(
+                      child: Text('Your profile could not be loaded.'),
+                    )
+                  : !profileAsync.hasValue || !licencesAsync.hasValue
+                  ? const Center(child: CircularProgressIndicator())
+                  // Not a lazy list: scrolling the form away would drop what
+                  // was typed in it.
+                  : SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(16, 6, 16, 32),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _ProfileForm(profile: profileAsync.value),
+                          const SectionCaps(
+                            'LICENCES',
+                            padding: EdgeInsets.fromLTRB(4, 26, 4, 12),
+                          ),
+                          for (final licence in licences)
+                            _LicenceCard(
+                              key: ValueKey(licence.jurisdictionId),
+                              licence: licence,
+                              licences: licences,
+                              dateOfBirthKnown: profileAsync.value != null,
+                            ),
+                          AddAnotherLicence(licences: licences),
+                          const SectionCaps(
+                            'ADDRESSES',
+                            padding: EdgeInsets.fromLTRB(4, 26, 4, 12),
+                          ),
+                          const HolderAddressList(),
+                        ],
+                      ),
+                    ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Everything a licence decides is read through these.
+void _refreshLicences(WidgetRef ref) {
+  ref.invalidate(licencesProvider);
+  _refreshRatings(ref);
+  _refreshMedicals(ref);
+  ref.invalidate(heldAircraftQualificationsProvider);
+}
+
+void _refreshRatings(WidgetRef ref) {
+  ref.invalidate(heldRatingsProvider);
+  ref.invalidate(heldRatingRowsProvider);
+}
+
+void _refreshMedicals(WidgetRef ref) {
+  ref.invalidate(medicalCertificatesProvider);
+  ref.invalidate(medicalCertificateRowsProvider);
+}
+
+String _authorityLabel(String jurisdictionId) =>
+    jurisdictionLabels[jurisdictionId] ?? jurisdictionId;
+
+/// The "+ Add a licence" button, or a line saying there is no other authority
+/// left to add one from.
+class AddAnotherLicence extends ConsumerWidget {
+  const AddAnotherLicence({super.key, required this.licences});
+
+  final List<Licence> licences;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final held = {for (final licence in licences) licence.jurisdictionId};
+    if (jurisdictionLabels.keys.every(held.contains)) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        child: Text(
+          'You have added a licence from every authority the app supports.',
+          style: Theme.of(
+            context,
+          ).textTheme.bodySmall?.copyWith(color: context.inkTiers.muted),
+        ),
+      );
+    }
+    return NeuButton(
+      label: '+ Add a licence',
+      onPressed: () => _editLicence(context, ref, licences: licences),
+    );
+  }
+}
+
+Future<void> _editLicence(
+  BuildContext context,
+  WidgetRef ref, {
+  required List<Licence> licences,
+  Licence? current,
+}) async {
+  final licence = await showDialog<Licence>(
+    context: context,
+    builder: (_) => _LicenceDialog(licences: licences, current: current),
+  );
+  if (licence == null) return;
+  await ref.read(licenceRepositoryProvider).save(licence);
+  _refreshLicences(ref);
+}
+
+/// One licence with everything held under it.
+class _LicenceCard extends ConsumerWidget {
+  const _LicenceCard({
+    super.key,
+    required this.licence,
+    required this.licences,
+    required this.dateOfBirthKnown,
+  });
+
+  final Licence licence;
+
+  /// Every licence held, this one included, in the pilot's order.
+  final List<Licence> licences;
+  final bool dateOfBirthKnown;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final muted = theme.textTheme.bodySmall?.copyWith(
+      color: context.inkTiers.muted,
+    );
+    final id = licence.jurisdictionId;
+    final label = _authorityLabel(id);
+    final ratings = [
+      for (final row
+          in ref.watch(heldRatingRowsProvider).value ??
+              const <({String id, HeldRating record})>[])
+        if (row.record.jurisdictionId == id) row,
+    ];
+    final medicals = [
+      for (final row
+          in ref.watch(medicalCertificateRowsProvider).value ??
+              const <({String id, MedicalCertificate record})>[])
+        if (row.record.jurisdictionId == id) row,
+    ];
+    final isPrimary = licence == licences.first;
+
+    return NeuCard(
+      margin: const EdgeInsets.only(bottom: 18),
+      padding: const EdgeInsets.fromLTRB(18, 14, 18, 18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          NeuRowContent(
+            title: label,
+            subtitle: [
+              licence.number ?? 'No number entered',
+              if (isPrimary && licences.length > 1) 'primary',
+            ].join(' · '),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  icon: const Icon(Icons.edit_outlined),
+                  tooltip: 'Edit $label',
+                  onPressed: () => _editLicence(
+                    context,
+                    ref,
+                    licences: licences,
+                    current: licence,
+                  ),
+                ),
+                _RemoveButton(
+                  title: label,
+                  consequence: _removalConsequence(
+                    ratings.length,
+                    medicals.length,
+                  ),
+                  onRemove: () async {
+                    await ref.read(licenceRepositoryProvider).delete(id);
+                    _refreshLicences(ref);
+                  },
+                ),
+              ],
+            ),
+          ),
+          if (licence.basedOnJurisdictionId case final basis?)
+            Text(
+              'Based on your ${_authorityLabel(basis)} licence',
+              style: muted,
+            ),
+          const _GroupLabel('Ratings'),
+          for (final row in ratings)
+            _RecordTile(
+              title: row.record.designator,
+              subtitle:
+                  '${_ratingKindLabels[row.record.kind]} · '
+                  'issued ${context.dateFormat.format(row.record.issueDate)}'
+                  '${row.record.expiryDate == null ? '' : ' · expires ${context.dateFormat.format(row.record.expiryDate!)}'}',
+              onEdit: _addableKinds[id]!.contains(row.record.kind)
+                  ? () => _editRating(context, ref, row)
+                  : null,
+              onRemove: () async {
+                await ref.read(heldRatingRepositoryProvider).delete(row.id);
+                _refreshRatings(ref);
+              },
+            ),
+          NeuButton(
+            label: '+ Add a rating',
+            onPressed: () => _editRating(context, ref, null),
+          ),
+          const _GroupLabel('Medicals'),
+          for (final row in medicals)
+            _RecordTile(
+              title: _medicalLabels[row.record.certificateClass]!,
+              subtitle:
+                  'Examined ${context.dateFormat.format(row.record.issueDate)}',
+              onEdit: () => _editMedical(context, ref, row),
+              onRemove: () async {
+                await ref
+                    .read(medicalCertificateRepositoryProvider)
+                    .delete(row.id);
+                _refreshMedicals(ref);
+              },
+            ),
+          if (medicals.isNotEmpty && !dateOfBirthKnown)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Text(
+                'Currency leaves medicals out until your date of birth is '
+                'saved above, because how long they last depends on your age.',
+                style: muted,
+              ),
+            ),
+          NeuButton(
+            label: '+ Add a medical',
+            onPressed: () => _editMedical(context, ref, null),
+          ),
+        ],
+      ),
+    );
+  }
+
+  static String _removalConsequence(int ratings, int medicals) {
+    String count(int n, String noun) => '$n $noun${n == 1 ? '' : 's'}';
+    final lost = [
+      if (ratings > 0) count(ratings, 'rating'),
+      if (medicals > 0) count(medicals, 'medical'),
+    ].join(' and ');
+    return '${lost.isEmpty ? '' : 'This also removes the $lost under it. '}'
+        'Your flights are not affected.';
+  }
+
+  Future<void> _editRating(
+    BuildContext context,
+    WidgetRef ref,
+    ({String id, HeldRating record})? current,
+  ) async {
+    final rating = await showDialog<HeldRating>(
+      context: context,
+      builder: (_) => _RatingDialog(
+        authority: licence.jurisdictionId,
+        current: current?.record,
+      ),
+    );
+    if (rating == null) return;
+    await ref
+        .read(heldRatingRepositoryProvider)
+        .upsert(rating, id: current?.id);
+    _refreshRatings(ref);
+  }
+
+  Future<void> _editMedical(
+    BuildContext context,
+    WidgetRef ref,
+    ({String id, MedicalCertificate record})? current,
+  ) async {
+    final medical = await showDialog<MedicalCertificate>(
+      context: context,
+      builder: (_) => _MedicalDialog(
+        authority: licence.jurisdictionId,
+        current: current?.record,
+      ),
+    );
+    if (medical == null) return;
+    await ref
+        .read(medicalCertificateRepositoryProvider)
+        .upsert(medical, id: current?.id);
+    _refreshMedicals(ref);
+  }
+}
+
+/// Where the pilot has lived, for the address page of the printed logbook.
+/// Also shown on the export screen, which is where an empty one is noticed.
+class HolderAddressList extends ConsumerWidget {
+  const HolderAddressList({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final rows = ref.watch(holderAddressRowsProvider).value ?? const [];
+    final until = HolderAddress.untilDates([
+      for (final row in rows) row.record,
+    ]);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
+          child: Text(
+            rows.isEmpty
+                ? 'Optional. Printed on page 2 of the logbook, which is left '
+                      'blank to fill in by hand if you add none.'
+                : 'Printed on page 2 of the logbook, oldest first. Each one ends '
+                      'on the day the next one starts.',
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(color: context.inkTiers.muted),
+          ),
+        ),
+        for (final (i, row) in rows.indexed)
+          _RecordTile(
+            title: row.record.lines.join(', '),
+            subtitle: _dates(context.dateFormat, row.record.from, until[i]),
+            onEdit: () => _edit(context, ref, rows, row),
+            onRemove: () async {
+              await ref.read(holderAddressRepositoryProvider).delete(row.id);
+              ref.invalidate(holderAddressRowsProvider);
+            },
+          ),
+        NeuButton(
+          label: '+ Add an address',
+          onPressed: () => _edit(context, ref, rows, null),
+        ),
+      ],
+    );
+  }
+
+  static String _dates(
+    AppDateFormat format,
+    CalendarDate? from,
+    CalendarDate? to,
+  ) => switch ((from, to)) {
+    (null, null) => 'No start date',
+    (final from?, null) => 'From ${format.format(from)}',
+    (null, final to?) => 'Until ${format.format(to)}',
+    (final from?, final to?) =>
+      '${format.format(from)} to ${format.format(to)}',
+  };
+
+  Future<void> _edit(
+    BuildContext context,
+    WidgetRef ref,
+    List<({String id, HolderAddress record})> rows,
+    ({String id, HolderAddress record})? current,
+  ) async {
+    final address = await showDialog<HolderAddress>(
+      context: context,
+      builder: (_) => _AddressDialog(
+        current: current?.record,
+        startRequired: rows.any(
+          (row) => row.id != current?.id && row.record.from == null,
+        ),
+      ),
+    );
+    if (address == null) return;
+    await ref
+        .read(holderAddressRepositoryProvider)
+        .upsert(address, id: current?.id);
+    ref.invalidate(holderAddressRowsProvider);
+  }
+}
+
+class _AddressDialog extends StatefulWidget {
+  const _AddressDialog({this.current, required this.startRequired});
+
+  /// The address being edited, or null to add one.
+  final HolderAddress? current;
+
+  /// Whether another address already has no start date. Only one can, the
+  /// oldest: with two there would be no telling their order.
+  final bool startRequired;
+
+  @override
+  State<_AddressDialog> createState() => _AddressDialogState();
+}
+
+class _AddressDialogState extends State<_AddressDialog> {
+  late final _address = TextEditingController(text: widget.current?.address);
+  late CalendarDate? _from = widget.current?.from;
+  bool _fromUnfinished = false;
+
+  @override
+  void dispose() {
+    _address.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final from = _from;
+    final valid =
+        _address.text.trim().isNotEmpty &&
+        !_fromUnfinished &&
+        (from == null ? !widget.startRequired : _happened(from));
+    return _RecordDialog(
+      title: widget.current == null ? 'Add an address' : 'Edit address',
+      confirmLabel: widget.current == null ? 'Add' : 'Save',
+      result: valid
+          ? HolderAddress(address: _address.text.trim(), from: from)
+          : null,
+      children: [
+        NeuTextField(
+          label: 'Address, up to ${HolderAddress.maxLines} lines',
+          controller: _address,
+          maxLines: HolderAddress.maxLines,
+          keyboardType: TextInputType.multiline,
+          textCapitalization: TextCapitalization.words,
+          onChanged: (_) => setState(() {}),
+        ),
+        DateField(
+          label: widget.startRequired
+              ? 'Lived here from'
+              : 'Lived here from (optional for your first address)',
+          latest: localToday(),
+          value: from,
+          error: _fromUnfinished ? 'Finish this date, or clear it' : null,
+          onUnfinished: (value) => setState(() => _fromUnfinished = value),
+          onChanged: (date) => setState(() => _from = date),
+        ),
+      ],
+    );
+  }
+}
+
+class _GroupLabel extends StatelessWidget {
+  const _GroupLabel(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 18, bottom: 10),
+    child: Text(
+      text,
+      style: Theme.of(
+        context,
+      ).textTheme.labelLarge?.copyWith(color: context.inkTiers.muted),
+    ),
+  );
+}
+
+/// The way in from an empty Logbook, Totals or Currency screen.
+class AddLicenceButton extends StatelessWidget {
+  const AddLicenceButton({super.key});
+
+  @override
+  Widget build(BuildContext context) => FilledButton(
+    onPressed: () => Navigator.of(
+      context,
+    ).push<void>(MaterialPageRoute(builder: (_) => const PilotRecordScreen())),
+    child: const Text('Add your licence'),
+  );
+}
+
+class _ProfileForm extends ConsumerStatefulWidget {
+  const _ProfileForm({required this.profile});
+
+  final PilotProfile? profile;
+
+  @override
+  ConsumerState<_ProfileForm> createState() => _ProfileFormState();
+}
+
+class _ProfileFormState extends ConsumerState<_ProfileForm> {
+  late final _name = TextEditingController(text: widget.profile?.holderName);
+  late final _homeBase = TextEditingController(
+    text: widget.profile?.homeBaseIcao,
+  );
+  late CalendarDate? _dateOfBirth = widget.profile?.dateOfBirth;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _homeBase.dispose();
+    super.dispose();
+  }
+
+  String? _textOrNull(TextEditingController controller) {
+    final text = controller.text.trim();
+    return text.isEmpty ? null : text;
+  }
+
+  Future<void> _save() async {
+    await ref
+        .read(pilotProfileRepositoryProvider)
+        .save(
+          PilotProfile(
+            dateOfBirth: _dateOfBirth!,
+            homeBaseIcao: _textOrNull(_homeBase)?.toUpperCase(),
+            holderName: _textOrNull(_name),
+          ),
+        );
+    ref.invalidate(pilotProfileProvider);
+    if (!mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('Details saved.')));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return NeuCard(
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          NeuTextField(
+            label: 'Name on your licence',
+            controller: _name,
+            textCapitalization: TextCapitalization.words,
+          ),
+          const SizedBox(height: 14),
+          DateField(
+            label: 'Date of birth',
+            latest: localToday(),
+            value: _dateOfBirth,
+            onChanged: (date) => setState(() => _dateOfBirth = date),
+          ),
+          const SizedBox(height: 14),
+          NeuTextField(
+            label: 'Home aerodrome, ICAO code (optional)',
+            controller: _homeBase,
+            textCapitalization: TextCapitalization.characters,
+          ),
+          const SizedBox(height: 16),
+          NeuButton(
+            label: 'Save details',
+            style: NeuButtonStyle.accent,
+            onPressed: _happened(_dateOfBirth) ? _save : null,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _LicenceDialog extends StatefulWidget {
+  const _LicenceDialog({required this.licences, this.current});
+
+  /// Every licence already held.
+  final List<Licence> licences;
+
+  /// The licence being edited, or null to add one.
+  final Licence? current;
+
+  @override
+  State<_LicenceDialog> createState() => _LicenceDialogState();
+}
+
+class _LicenceDialogState extends State<_LicenceDialog> {
+  late final _number = TextEditingController(text: widget.current?.number);
+  late String? _authority = widget.current?.jurisdictionId;
+  late String? _basedOn = widget.current?.basedOnJurisdictionId;
+
+  @override
+  void dispose() {
+    _number.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final current = widget.current;
+    final held = {for (final l in widget.licences) l.jurisdictionId};
+    // Not one that is itself based on this licence: neither could then stand.
+    final bases = [
+      for (final l in widget.licences)
+        if (l.jurisdictionId != current?.jurisdictionId &&
+            (current == null ||
+                l.basedOnJurisdictionId != current.jurisdictionId))
+          l.jurisdictionId,
+    ];
+    final authority = _authority;
+    final number = _number.text.trim();
+    return _RecordDialog(
+      title: current == null
+          ? 'Add a licence'
+          : 'Edit ${_authorityLabel(current.jurisdictionId)}',
+      confirmLabel: current == null ? 'Add' : 'Save',
+      result: authority == null
+          ? null
+          : Licence(
+              jurisdictionId: authority,
+              number: number.isEmpty ? null : number,
+              basedOnJurisdictionId: _basedOn,
+            ),
+      children: [
+        // Fixed once added: ratings and medicals hang off the authority.
+        if (current == null)
+          _Choice<String>(
+            label: 'Authority',
+            value: authority,
+            options: {
+              for (final MapEntry(:key, :value) in jurisdictionLabels.entries)
+                if (!held.contains(key)) key: value,
+            },
+            onChanged: (id) => setState(() => _authority = id),
+          ),
+        LicenceNumberField(
+          controller: _number,
+          label: 'Licence number (optional)',
+          onChanged: (_) => setState(() {}),
+        ),
+        if (bases.isNotEmpty)
+          _Choice<String?>(
+            label: 'Based on another licence?',
+            value: _basedOn,
+            options: {
+              null: 'No, it stands on its own',
+              for (final id in bases) id: 'Yes, ${_authorityLabel(id)}',
+            },
+            onChanged: (id) => setState(() => _basedOn = id),
+          ),
+      ],
+    );
+  }
+}
+
+class _RatingDialog extends StatefulWidget {
+  const _RatingDialog({required this.authority, this.current});
+
+  /// The licence the rating is held under.
+  final String authority;
+
+  /// The rating being edited, or null to add one.
+  final HeldRating? current;
+
+  @override
+  State<_RatingDialog> createState() => _RatingDialogState();
+}
+
+class _RatingDialogState extends State<_RatingDialog> {
+  String get _authority => widget.authority;
+  late HeldRatingKind? _kind = widget.current?.kind;
+  late String? _classRating = _currentIf(HeldRatingKind.classRating);
+  late String? _instrumentRating = _currentIf(HeldRatingKind.instrumentRating);
+  late final _type = TextEditingController(
+    text: _currentIf(HeldRatingKind.typeRating),
+  );
+  late CalendarDate? _issued = widget.current?.issueDate;
+  late CalendarDate? _expires = widget.current?.expiryDate;
+
+  String? _currentIf(HeldRatingKind kind) =>
+      widget.current?.kind == kind ? widget.current?.designator : null;
+
+  @override
+  void initState() {
+    super.initState();
+    _type.addListener(() => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _type.dispose();
+    super.dispose();
+  }
+
+  /// `IR` is the exact designator `FCL.060(b)(2)(ii)`'s instrument-rating
+  /// alternative looks for. EASA's basic instrument rating is a rating of its
+  /// own (`FCL.835`) which that alternative does not name.
+  String? get _designator => switch (_kind) {
+    HeldRatingKind.classRating => _classRating,
+    HeldRatingKind.typeRating =>
+      _type.text.trim().isEmpty ? null : _type.text.trim().toUpperCase(),
+    HeldRatingKind.instrumentRating =>
+      _authority == _easa ? _instrumentRating : 'IR',
+    HeldRatingKind.nightRating => 'Night',
+    _ => null,
+  };
+
+  /// EASA ratings expire, except the night rating, and FAA ones never do
+  /// (`docs/ratings-and-endorsements.md` §1, §6).
+  bool get _needsExpiry =>
+      _authority == _easa && _kind != HeldRatingKind.nightRating;
+
+  HeldRating? get _result {
+    final kind = _kind;
+    final designator = _designator;
+    final issued = _issued;
+    if (kind == null || designator == null) return null;
+    if (issued == null || !_happened(issued)) return null;
+    final expires = _expires;
+    if (_needsExpiry && (expires == null || expires < issued)) return null;
+    return HeldRating(
+      kind: kind,
+      designator: designator,
+      jurisdictionId: _authority,
+      issueDate: issued,
+      expiryDate: _needsExpiry ? expires : null,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final expires = _expires;
+    final issued = _issued;
+    return _RecordDialog(
+      title:
+          '${widget.current == null ? 'Add a rating' : 'Edit rating'} · '
+          '${jurisdictionShortLabels[_authority] ?? _authority}',
+      confirmLabel: widget.current == null ? 'Add' : 'Save',
+      result: _result,
+      children: [
+        _Choice<HeldRatingKind>(
+          label: 'Kind',
+          value: _kind,
+          options: {
+            for (final k in _addableKinds[_authority]!)
+              k: _ratingKindLabels[k]!,
+          },
+          onChanged: (kind) => setState(() => _kind = kind),
+        ),
+        if (_kind == HeldRatingKind.classRating)
+          _Choice<String>(
+            label: 'Class',
+            value: _classRating,
+            options: {for (final c in _classRatings[_authority]!) c: c},
+            onChanged: (value) => setState(() => _classRating = value),
+          ),
+        if (_kind == HeldRatingKind.instrumentRating && _authority == _easa)
+          _Choice<String>(
+            label: 'Instrument rating',
+            value: _instrumentRating,
+            options: _easaInstrumentRatings,
+            onChanged: (value) => setState(() => _instrumentRating = value),
+          ),
+        if (_kind == HeldRatingKind.typeRating)
+          NeuTextField(
+            label: 'Type, e.g. A320',
+            controller: _type,
+            textCapitalization: TextCapitalization.characters,
+          ),
+        DateField(
+          label: _kind == HeldRatingKind.nightRating
+              ? 'Issued'
+              : 'Issued or last revalidated',
+          latest: localToday(),
+          value: _issued,
+          onChanged: (date) => setState(() => _issued = date),
+        ),
+        if (_needsExpiry)
+          DateField(
+            label: 'Expires',
+            value: _expires,
+            error: expires != null && issued != null && expires < issued
+                ? 'Must be after the issue date'
+                : null,
+            onChanged: (date) => setState(() => _expires = date),
+          ),
+      ],
+    );
+  }
+}
+
+class _MedicalDialog extends StatefulWidget {
+  const _MedicalDialog({required this.authority, this.current});
+
+  /// The licence the medical is held under.
+  final String authority;
+
+  /// The medical being edited, or null to add one.
+  final MedicalCertificate? current;
+
+  @override
+  State<_MedicalDialog> createState() => _MedicalDialogState();
+}
+
+class _MedicalDialogState extends State<_MedicalDialog> {
+  late MedicalCertificateClass? _class = widget.current?.certificateClass;
+  late CalendarDate? _issued = widget.current?.issueDate;
+  late CalendarDate? _previousExpiry = widget.current?.previousExpiryDate;
+  bool _previousUnfinished = false;
+  late bool _singlePilotCommercial =
+      widget.current?.singlePilotCommercialPassengers ?? false;
+
+  @override
+  Widget build(BuildContext context) {
+    final authority = widget.authority;
+    final easa = authority == _easa;
+    final previousExpiry = easa ? _previousExpiry : null;
+    final certificateClass = _class;
+    final issued = _issued;
+    return _RecordDialog(
+      title:
+          '${widget.current == null ? 'Add a medical' : 'Edit medical'} · '
+          '${jurisdictionShortLabels[authority] ?? authority}',
+      confirmLabel: widget.current == null ? 'Add' : 'Save',
+      result:
+          certificateClass == null ||
+              issued == null ||
+              !_happened(issued) ||
+              _previousUnfinished
+          ? null
+          : MedicalCertificate(
+              certificateClass: certificateClass,
+              jurisdictionId: authority,
+              issueDate: issued,
+              previousExpiryDate: previousExpiry,
+              singlePilotCommercialPassengers:
+                  certificateClass == MedicalCertificateClass.easaClass1 &&
+                  _singlePilotCommercial,
+            ),
+      children: [
+        _Choice<MedicalCertificateClass>(
+          label: 'Class',
+          value: certificateClass,
+          options: {
+            for (final c in _medicalClasses[authority]!) c: _medicalLabels[c]!,
+          },
+          onChanged: (value) => setState(() => _class = value),
+        ),
+        DateField(
+          label: 'Date of examination',
+          latest: localToday(),
+          value: issued,
+          onChanged: (date) => setState(() => _issued = date),
+        ),
+        if (easa)
+          DateField(
+            label: 'Previous certificate expired or expires (optional)',
+            value: _previousExpiry,
+            onChanged: (date) => setState(() => _previousExpiry = date),
+            onUnfinished: (unfinished) => _previousUnfinished = unfinished,
+          ),
+        if (certificateClass == MedicalCertificateClass.easaClass1)
+          EntryToggleRow(
+            label: 'I fly single-pilot commercial flights with passengers',
+            subtitle: 'Valid for 6 months instead of 12 from age 40',
+            value: _singlePilotCommercial,
+            onChanged: (value) =>
+                setState(() => _singlePilotCommercial = value),
+          ),
+      ],
+    );
+  }
+}
+
+/// Shared dialog frame: its button stays disabled until [result] is complete.
+class _RecordDialog extends StatelessWidget {
+  const _RecordDialog({
+    required this.title,
+    required this.confirmLabel,
+    required this.result,
+    required this.children,
+  });
+
+  final String title;
+  final String confirmLabel;
+  final Object? result;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(title),
+    scrollable: true,
+    content: SizedBox(
+      width: 360,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 12,
+        children: children,
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(
+        onPressed: result == null
+            ? null
+            : () => Navigator.of(context).pop(result),
+        child: Text(confirmLabel),
+      ),
+    ],
+  );
+}
+
+/// A rating or medical inside a licence's card, or an address. Tapping it edits
+/// it.
+class _RecordTile extends StatelessWidget {
+  const _RecordTile({
+    required this.title,
+    required this.subtitle,
+    required this.onEdit,
+    required this.onRemove,
+  });
+
+  final String title;
+  final String subtitle;
+
+  /// Null for a kind of rating this screen has no form for.
+  final VoidCallback? onEdit;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) => NeuCard(
+    radius: 16,
+    depth: NeuDepth.small,
+    margin: const EdgeInsets.only(bottom: 12),
+    padding: const EdgeInsets.fromLTRB(14, 8, 4, 8),
+    onTap: onEdit,
+    child: NeuRowContent(
+      title: title,
+      subtitle: subtitle,
+      trailing: _RemoveButton(
+        title: title,
+        consequence: 'Your flights are not affected.',
+        onRemove: onRemove,
+      ),
+    ),
+  );
+}
+
+/// A bin that asks before it removes anything.
+class _RemoveButton extends StatelessWidget {
+  const _RemoveButton({
+    required this.title,
+    required this.consequence,
+    required this.onRemove,
+  });
+
+  final String title;
+  final String consequence;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    icon: const Icon(Icons.delete_outline),
+    tooltip: 'Remove $title',
+    onPressed: () async {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text('Remove $title?'),
+          content: Text(consequence),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: const Text('Remove'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed == true) onRemove();
+    },
+  );
+}
+
+class _Choice<T> extends StatelessWidget {
+  const _Choice({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.options,
+    required this.onChanged,
+  });
+
+  final String label;
+  final T? value;
+  final Map<T, String> options;
+  final ValueChanged<T?> onChanged;
+
+  @override
+  Widget build(BuildContext context) => NeuMenuField<T>(
+    label: label,
+    value: value,
+    options: options,
+    onChanged: onChanged,
+  );
+}
+
+bool _happened(CalendarDate? date) => date != null && date <= localToday();

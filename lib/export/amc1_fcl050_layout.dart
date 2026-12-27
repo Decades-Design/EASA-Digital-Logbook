@@ -2,9 +2,12 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
+import '../domain/model/calendar_date.dart';
 import '../domain/model/flight_duration.dart';
+import '../domain/pilot_record/holder_address.dart';
 import 'amc1_fcl050_row.dart';
 import 'amc1_fcl050_totals.dart';
+import 'pilot_signature.dart';
 
 /// One value slot within a header cell: a plain single column ([weight]
 /// its own printed width), or a duration that must print as two physical
@@ -191,9 +194,6 @@ const _headerHeight =
 // line.
 const _dataRowHeight = 16.0;
 const _dataCellFontSize = 9.0;
-// A standard typographic approximation for single-spaced text — a line's
-// own height is roughly 1.2x its font size.
-const _textLineHeightFactor = 1.2;
 const _totalsFontSize = 10.0;
 // 1.5x a normal entry row's height, per the reference logbook design and
 // the pilot's own print review — enough room to actually sign, not just
@@ -456,9 +456,10 @@ pw.Widget _cellHeadingContent(
   // share — 10pt wrapped mid-word ("SINGLE-PILO" / "T") before this was
   // reduced.
   final headingStyle = pw.TextStyle(font: fonts.openSansRegular, fontSize: 6.5);
-  final subHeadingStyle = pw.TextStyle(
+  // Two lines at 9pt are taller than the row and run into the rule below it.
+  pw.TextStyle subHeadingStyle(String label) => pw.TextStyle(
     font: fonts.openSansRegular,
-    fontSize: 9,
+    fontSize: label.contains('\n') ? 7.5 : 9,
   );
 
   if (cell is _Leaf) {
@@ -516,7 +517,9 @@ pw.Widget _cellHeadingContent(
                 child: pw.Text(
                   cellColumns[group.first].subHeadingLabel ?? '',
                   textAlign: pw.TextAlign.center,
-                  style: subHeadingStyle,
+                  style: subHeadingStyle(
+                    cellColumns[group.first].subHeadingLabel ?? '',
+                  ),
                 ),
               ),
           ],
@@ -560,18 +563,17 @@ pw.Widget _headingBand(
 }
 
 /// [minHeight] is a *shared* row height, not a per-cell default — see
-/// [_entryRowHeights]: page-one and page-two are built as two separate
-/// `pw.Table`s, so without a height computed once (from whichever page's
-/// content needs it, in practice only page-two's REMARKS AND
-/// ENDORSEMENTS column ever wraps) and applied to both, a long remark
-/// would grow that row on page-two alone and the facing pages would fall
-/// out of alignment for every entry after it.
+/// [_RowMeasurer]: page-one and page-two are built as two separate
+/// `pw.Table`s, so without a height computed once and applied to both, a
+/// wrapped aircraft name or remark would grow that row on its own page alone
+/// and the facing pages would fall out of alignment for every entry after it.
 pw.Widget _dataCell(
   _Fonts fonts,
   String text,
   double width, {
   required pw.Border border,
   required double minHeight,
+  required double fontSize,
 }) => pw.Container(
   width: width,
   constraints: pw.BoxConstraints(minHeight: minHeight),
@@ -581,7 +583,12 @@ pw.Widget _dataCell(
   child: pw.Text(
     text,
     textAlign: pw.TextAlign.center,
-    style: pw.TextStyle(font: fonts.monospace, fontSize: _dataCellFontSize),
+    style: pw.TextStyle(
+      font: fonts.monospace,
+      // Courier covers Latin-1 only; remarks and names go beyond it.
+      fontFallback: [fonts.openSansRegular],
+      fontSize: fontSize,
+    ),
   ),
 );
 
@@ -679,6 +686,7 @@ List<pw.Widget> _pageOneDataCells(
   required pw.BorderSide topWeight,
   required pw.BorderSide bottomWeight,
   required double rowHeight,
+  double fontSize = _dataCellFontSize,
 }) {
   final values = row == null
       ? List.filled(widths.length, '')
@@ -696,6 +704,7 @@ List<pw.Widget> _pageOneDataCells(
           bottomWeight: bottomWeight,
         ),
         minHeight: rowHeight,
+        fontSize: fontSize,
       ),
   ];
 }
@@ -710,6 +719,7 @@ List<pw.Widget> _pageTwoDataCells(
   required pw.BorderSide topWeight,
   required pw.BorderSide bottomWeight,
   required double rowHeight,
+  double fontSize = _dataCellFontSize,
 }) {
   final values = row == null
       ? List.filled(widths.length, '')
@@ -727,94 +737,103 @@ List<pw.Widget> _pageTwoDataCells(
           bottomWeight: bottomWeight,
         ),
         minHeight: rowHeight,
+        fontSize: fontSize,
       ),
   ];
 }
 
-/// The number of wrapped lines [text] takes at [fontSize] within
-/// [availableWidth] under [font] — a greedy, space-separated word-wrap
-/// mirroring how `pw.Text` itself measures and breaks a line (word
-/// widths via [PdfFont.stringMetrics], normalized to the em square and
-/// scaled by [fontSize]), used to size a whole entry *row* — see
-/// [_entryRowHeights] — before either page's `pw.Table` is built. A
-/// single word wider than [availableWidth] is left to overflow its own
-/// line rather than force-split, since REMARKS AND ENDORSEMENTS is
-/// ordinary prose, not unbroken runs of text.
-int _wrappedLineCount(
-  PdfFont font,
-  String text,
-  double fontSize,
-  double availableWidth,
-) {
-  if (text.isEmpty) return 1;
-  var lineCount = 0;
-  for (final paragraph in text.split('\n')) {
-    if (paragraph.isEmpty) {
-      lineCount += 1;
-      continue;
-    }
-    final spaceWidth = font.stringMetrics(' ').width * fontSize;
-    var linesInParagraph = 1;
-    var lineWidth = 0.0;
-    for (final word in paragraph.split(' ')) {
-      final wordWidth = font.stringMetrics(word).width * fontSize;
-      if (lineWidth == 0) {
-        lineWidth = wordWidth;
-      } else if (lineWidth + spaceWidth + wordWidth <= availableWidth) {
-        lineWidth += spaceWidth + wordWidth;
-      } else {
-        linesInParagraph++;
-        lineWidth = wordWidth;
-      }
-    }
-    lineCount += linesInParagraph;
+/// Measures entry rows by laying out their real cells, in a scratch document
+/// that is never saved. Every cell counts: the pages are packed to the last
+/// point, and `pw.Column` drops the table and all that follows it when they
+/// don't fit, so one row a line taller than planned blanks a whole page.
+class _RowMeasurer {
+  _RowMeasurer(this._fonts) {
+    final document = pw.Document().document;
+    final page = PdfPage(document, pageFormat: _pageFormat.landscape);
+    _context = pw.Context(
+      document: document,
+      page: page,
+      canvas: page.getGraphics(),
+    ).inheritFromAll([pw.ThemeData.base()]);
   }
-  return lineCount;
-}
 
-/// [row]'s own required height — [_dataRowHeight] unless
-/// [_remarksCellText] (remarks plus any countersignature line, #78) wraps
-/// past one line within [remarksColumnWidth] (REMARKS AND ENDORSEMENTS,
-/// page-two's own last column, is the only page-one/page-two cell
-/// realistically long enough to wrap). Shared by [_packEntrySpreads] (to
-/// decide how many rows fit a page *before* either page is built) and,
-/// transitively, by both [_buildEntryPageOne] and [_buildEntryPageTwo]
-/// via the heights [_packEntrySpreads] hands them — see [_dataCell]'s own
-/// dartdoc for why both pages must agree on one shared value per row
-/// rather than each measuring its own content.
-double _entryRowHeight(
-  PdfFont monospaceFont,
-  Amc1Fcl050Row row,
-  double remarksColumnWidth,
-) {
-  final availableWidth = remarksColumnWidth - 4; // _dataCell's own padding.
-  final lineHeight = _dataCellFontSize * _textLineHeightFactor;
-  final wrapped =
-      _wrappedLineCount(
-            monospaceFont,
-            _remarksCellText(row),
-            _dataCellFontSize,
-            availableWidth,
-          ) *
-          lineHeight +
-      4; // _dataCell's own vertical padding.
-  return wrapped > _dataRowHeight ? wrapped : _dataRowHeight;
+  final _Fonts _fonts;
+  late final pw.Context _context;
+
+  static final _pageOneWidths = _columnWidths(_pageOneGroups);
+  static final _pageTwoWidths = _columnWidths(_pageTwoGroups);
+  static final _pageOneBoundaries = _columnBoundaries(
+    _physicalColumns(_pageOneGroups),
+  );
+  static final _pageTwoBoundaries = _columnBoundaries(
+    _physicalColumns(_pageTwoGroups),
+  );
+
+  /// The height [row] needs on whichever of the two facing pages needs more,
+  /// so that its two halves stay level — see [_dataCell].
+  double height(Amc1Fcl050Row row, double fontSize) {
+    double tallest(List<pw.Widget> cells, List<double> widths) {
+      var height = _dataRowHeight;
+      for (final (i, cell) in cells.indexed) {
+        final size = pw.Widget.measure(
+          cell,
+          context: _context,
+          constraints: pw.BoxConstraints.tightFor(width: widths[i]),
+        );
+        if (size.y > height) height = size.y;
+      }
+      return height;
+    }
+
+    final pageOne = tallest(
+      _pageOneDataCells(
+        _fonts,
+        _pageOneWidths,
+        _pageOneBoundaries,
+        row,
+        topWeight: _thinBorderSide,
+        bottomWeight: _thinBorderSide,
+        rowHeight: _dataRowHeight,
+        fontSize: fontSize,
+      ),
+      _pageOneWidths,
+    );
+    final pageTwo = tallest(
+      _pageTwoDataCells(
+        _fonts,
+        _pageTwoWidths,
+        _pageTwoBoundaries,
+        row,
+        topWeight: _thinBorderSide,
+        bottomWeight: _thinBorderSide,
+        rowHeight: _dataRowHeight,
+        fontSize: fontSize,
+      ),
+      _pageTwoWidths,
+    );
+    return pageOne > pageTwo ? pageOne : pageTwo;
+  }
 }
 
 /// One two-page entry spread's real flights plus the blank rows padding
 /// it out to fill the page — see [_packEntrySpreads].
 class _EntrySpread {
-  const _EntrySpread(this.rows, this.rowHeights);
+  const _EntrySpread(this.rows, this.fontSizes, this.rowHeights);
 
   final List<Amc1Fcl050Row> rows;
+
+  /// One per row of [rows].
+  final List<double> fontSizes;
+
+  /// One per row of [rows], then one per blank row.
   final List<double> rowHeights;
 }
 
 /// Packs [rows] into two-page entry spreads by each spread's own entry-row
 /// height *budget* — the usable page height minus the fixed header,
 /// bottom-band and footer heights — rather than a fixed row count that
-/// assumes every row is [_dataRowHeight] tall. A row grown by a long
-/// remark (see [_entryRowHeight]) eats into that budget like any other
+/// assumes every row is [_dataRowHeight] tall. A row grown by wrapped
+/// text (see [_RowMeasurer]) eats into that budget like any other
 /// row, so the grid this spread renders never overruns the physical page
 /// and pushes the totals/certification band (`docs/amc1-fcl050-
 /// layout.md` §3-4, required on *every* page) or the page-number footer
@@ -823,20 +842,17 @@ class _EntrySpread {
 /// fill whatever budget its real rows didn't use, per #76's own
 /// print-review instruction that the grid always fills the page. An
 /// empty [rows] still produces exactly one blank spread. A single row
-/// whose own required height exceeds the *entire* budget is still given
-/// a spread of its own rather than dropped — flowing one remark's text
-/// across multiple pages is out of scope here.
-List<_EntrySpread> _packEntrySpreads(
-  List<Amc1Fcl050Row> rows,
-  PdfFont monospaceFont,
-  double remarksColumnWidth,
-) {
+/// too tall for even an empty page gets a spread of its own, in type small
+/// enough to fit: a remark is never cut short, and never costs the page.
+List<_EntrySpread> _packEntrySpreads(List<Amc1Fcl050Row> rows, _Fonts fonts) {
+  final measurer = _RowMeasurer(fonts);
   final usableHeight = _pageFormat.landscape.height - _pageMargin * 2;
   final budget =
       usableHeight - _headerHeight - _bottomBandHeight - _footerHeight;
 
   final spreads = <_EntrySpread>[];
   var currentRows = <Amc1Fcl050Row>[];
+  var currentFontSizes = <double>[];
   var currentHeights = <double>[];
   var currentHeight = 0.0;
 
@@ -844,22 +860,29 @@ List<_EntrySpread> _packEntrySpreads(
     final remaining = budget - currentHeight;
     final padding = remaining > 0 ? (remaining / _dataRowHeight).floor() : 0;
     spreads.add(
-      _EntrySpread(List.of(currentRows), [
+      _EntrySpread(currentRows, currentFontSizes, [
         ...currentHeights,
         for (var i = 0; i < padding; i++) _dataRowHeight,
       ]),
     );
     currentRows = [];
+    currentFontSizes = [];
     currentHeights = [];
     currentHeight = 0.0;
   }
 
   for (final row in rows) {
-    final rowHeight = _entryRowHeight(monospaceFont, row, remarksColumnWidth);
+    var fontSize = _dataCellFontSize;
+    var rowHeight = measurer.height(row, fontSize);
+    while (rowHeight > budget) {
+      fontSize *= 0.9;
+      rowHeight = measurer.height(row, fontSize);
+    }
     if (currentRows.isNotEmpty && currentHeight + rowHeight > budget) {
       closeSpread();
     }
     currentRows.add(row);
+    currentFontSizes.add(fontSize);
     currentHeights.add(rowHeight);
     currentHeight += rowHeight;
   }
@@ -871,9 +894,8 @@ List<_EntrySpread> _packEntrySpreads(
 /// One two-page entry spread's own running totals (#77): [thisPage] sums
 /// only [rows] — the flights printed on this spread — [broughtForward] is
 /// the running total accumulated over every *prior* spread ([zero
-/// Amc1Fcl050Totals] on the first, since an opening balance from a prior
-/// paper logbook is issue #81's job, not this one's), and [totalToDate]
-/// is their sum. Public so a test can assert reconciliation directly
+/// Amc1Fcl050Totals] on the first, unless an opening balance is given), and
+/// [totalToDate] is their sum. Public so a test can assert reconciliation directly
 /// against plain Dart values, without parsing rendered PDF content back
 /// out.
 class Amc1Fcl050SpreadTotals {
@@ -920,17 +942,13 @@ List<Amc1Fcl050SpreadTotals> _spreadTotals(
 
 /// [rows] split into the same two-page entry spreads
 /// [buildAmc1Fcl050Logbook] renders, each with its own running totals —
-/// see [_spreadTotals]. Async only because pagination needs a [PdfFont]
-/// for remarks text-wrap measurement, exactly like [_packEntrySpreads]
-/// itself; this function does not render or return any PDF bytes.
+/// see [_spreadTotals]. Async only because [_packEntrySpreads] measures with
+/// the bundled fonts; this function does not return any PDF bytes.
 Future<List<Amc1Fcl050SpreadTotals>> amc1Fcl050SpreadTotals(
   List<Amc1Fcl050Row> rows, {
   Amc1Fcl050Totals openingBalance = Amc1Fcl050Totals.zero,
 }) async {
-  final document = pw.Document();
-  final monospaceFont = PdfFont.courier(document.document);
-  final remarksColumnWidth = _columnWidths(_pageTwoGroups).last;
-  final spreads = _packEntrySpreads(rows, monospaceFont, remarksColumnWidth);
+  final spreads = _packEntrySpreads(rows, await _loadFonts());
   return _spreadTotals(spreads, openingBalance: openingBalance);
 }
 
@@ -982,14 +1000,20 @@ pw.Widget _bottomBandCell(
   child: text == null
       ? null
       : pw.Padding(
-          padding: const pw.EdgeInsets.only(left: 3),
+          padding: const pw.EdgeInsets.only(left: 3, right: 2),
           child: pw.Align(
             alignment: pw.Alignment.centerLeft,
-            child: pw.Text(
-              text,
-              style: pw.TextStyle(
-                font: fonts.openSansRegular,
-                fontSize: _totalsFontSize,
+            // SE and ME print a whole `HHH:MM` in one narrow column, which
+            // from 100 hours on would run into the next.
+            child: pw.FittedBox(
+              fit: pw.BoxFit.scaleDown,
+              alignment: pw.Alignment.centerLeft,
+              child: pw.Text(
+                text,
+                style: pw.TextStyle(
+                  font: fonts.openSansRegular,
+                  fontSize: _totalsFontSize,
+                ),
               ),
             ),
           ),
@@ -1105,18 +1129,27 @@ pw.Widget _totalsGrid(
 /// cell spanning [_bottomBandHeight] (every totals row's combined
 /// height), not a separately-sized band of its own. `Ubuntu`, 9pt — the
 /// reference's own explicit choice for this text, distinct from every
-/// other label on the page.
-pw.Widget _certificationBlock(_Fonts fonts) {
+/// other label on the page. A [signature] is drawn on the line; without one the
+/// room stays blank to sign by hand.
+pw.Widget _certificationBlock(_Fonts fonts, PilotSignature? signature) {
   final style = pw.TextStyle(font: fonts.ubuntuRegular, fontSize: 9);
   return pw.Padding(
     padding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 4),
     child: pw.Column(
       crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-      mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
       children: [
         pw.Text(
           'I certify that the entries in this log are true.',
           style: style,
+        ),
+        pw.Expanded(
+          child: signature == null
+              ? pw.SizedBox()
+              : pw.CustomPaint(
+                  size: const PdfPoint(double.infinity, double.infinity),
+                  painter: (canvas, size) =>
+                      _drawSignature(canvas, size, signature),
+                ),
         ),
         pw.Column(
           crossAxisAlignment: pw.CrossAxisAlignment.stretch,
@@ -1136,6 +1169,28 @@ pw.Widget _certificationBlock(_Fonts fonts) {
   );
 }
 
+void _drawSignature(
+  PdfGraphics canvas,
+  PdfPoint size,
+  PilotSignature signature,
+) {
+  const inset = 3.0; // Keeps the pen's width off the text and the edges.
+  canvas
+    ..setStrokeColor(PdfColors.black)
+    ..setLineWidth(1)
+    ..setLineCap(PdfLineCap.round)
+    ..setLineJoin(PdfLineJoin.round);
+  final height = size.y - inset * 2;
+  for (final stroke in signature.fittedTo(size.x - inset * 2, height)) {
+    canvas.moveTo(inset + stroke.first.x, inset + height - stroke.first.y);
+    // Back to the first point too, so that a single tap leaves a dot.
+    for (final point in stroke) {
+      canvas.lineTo(inset + point.x, inset + height - point.y);
+    }
+    canvas.strokePath();
+  }
+}
+
 /// The three-row band beneath the grid — see [_bottomBandRowCount]'s own
 /// dartdoc for the certification block's merge. [hasRemarksColumn] is
 /// true only for the right-hand page, the one page with a column 12 to
@@ -1149,6 +1204,7 @@ pw.Widget _bottomBand(
   List<List<String>> rowValues, {
   required bool withLabels,
   required bool hasRemarksColumn,
+  PilotSignature? signature,
 }) {
   final gridWidths = hasRemarksColumn
       ? widths.sublist(0, widths.length - 1)
@@ -1177,7 +1233,7 @@ pw.Widget _bottomBand(
         decoration: const pw.BoxDecoration(
           border: pw.Border.fromBorderSide(_mediumBorderSide),
         ),
-        child: _certificationBlock(fonts),
+        child: _certificationBlock(fonts, signature),
       ),
     ],
   );
@@ -1243,6 +1299,8 @@ pw.Widget _pageNumberFooter(int pageNumber, int totalPages) => pw.Align(
 /// published template's own front matter exactly, rather than sharing a
 /// page with the entry table.
 pw.Page _buildFrontMatterPage({
+  required _Fonts fonts,
+  required String? openingBalanceNote,
   required String holderName,
   required String holderLicenceNumber,
   required int pageNumber,
@@ -1276,6 +1334,17 @@ pw.Page _buildFrontMatterPage({
                   "Holder's licence number          $holderLicenceNumber",
                   style: const pw.TextStyle(fontSize: 12),
                 ),
+                if (openingBalanceNote != null) ...[
+                  pw.SizedBox(height: 60),
+                  pw.Text(
+                    openingBalanceNote,
+                    textAlign: pw.TextAlign.center,
+                    style: pw.TextStyle(
+                      font: fonts.openSansRegular,
+                      fontSize: 10,
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -1287,85 +1356,142 @@ pw.Page _buildFrontMatterPage({
   ),
 );
 
-/// One of the six address blocks on page 2 — three blank rules to write
-/// on, captioned `[space for address change]` for every block but the
-/// first (the original address, per `docs/amc1-fcl050-layout.md` §1).
-/// This app has no stored pilot address (out of scope for #76), so every
-/// block renders blank, same as the official template's own unfilled
-/// form.
-pw.Widget _addressBlock({required bool showChangeCaption}) => pw.Padding(
-  padding: const pw.EdgeInsets.all(10),
-  child: pw.Column(
-    crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-    children: [
-      for (var i = 0; i < 3; i++)
-        pw.Container(
-          margin: const pw.EdgeInsets.only(bottom: 16),
-          decoration: const pw.BoxDecoration(
-            border: pw.Border(bottom: _thinBorderSide),
+/// Address blocks on one page: `docs/amc1-fcl050-layout.md` §1's 2×3 grid.
+const _addressBlocksPerPage = 6;
+
+/// When the holder lived at an address, or null when neither date is known.
+/// The sheet's own day-first order, with the year in full because an address
+/// can go back decades. Public so a test can read it without parsing a PDF.
+String? amc1Fcl050AddressDates({CalendarDate? from, CalendarDate? to}) {
+  String format(CalendarDate date) =>
+      '${date.day.toString().padLeft(2, '0')}/'
+      '${date.month.toString().padLeft(2, '0')}/${date.year}';
+  return switch ((from, to)) {
+    (null, null) => null,
+    (final from?, null) => 'From ${format(from)}',
+    (null, final to?) => 'Until ${format(to)}',
+    (final from?, final to?) => '${format(from)} to ${format(to)}',
+  };
+}
+
+/// One of the six address blocks on an address page — three rules to write on,
+/// captioned `[space for address change]` for every block but the very first
+/// (the original address, per `docs/amc1-fcl050-layout.md` §1). Left blank to
+/// fill in by hand without an [address].
+pw.Widget _addressBlock(
+  _Fonts fonts,
+  HolderAddress? address, {
+  required CalendarDate? until,
+  required bool showChangeCaption,
+}) {
+  final lines = address?.lines ?? const [];
+  final dates = amc1Fcl050AddressDates(from: address?.from, to: until);
+  return pw.Padding(
+    padding: const pw.EdgeInsets.all(10),
+    child: pw.Column(
+      crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+      children: [
+        for (var i = 0; i < HolderAddress.maxLines; i++)
+          pw.Container(
+            margin: const pw.EdgeInsets.only(bottom: 16),
+            decoration: const pw.BoxDecoration(
+              border: pw.Border(bottom: _thinBorderSide),
+            ),
+            height: 16,
+            child: i < lines.length
+                ? pw.FittedBox(
+                    fit: pw.BoxFit.scaleDown,
+                    alignment: pw.Alignment.bottomLeft,
+                    child: pw.Text(
+                      lines[i],
+                      style: pw.TextStyle(
+                        font: fonts.openSansRegular,
+                        fontSize: 11,
+                      ),
+                    ),
+                  )
+                : null,
           ),
-          height: 16,
-        ),
-      if (showChangeCaption)
-        pw.Text(
-          '[space for address change]',
-          style: pw.TextStyle(fontSize: 8, fontStyle: pw.FontStyle.italic),
-        ),
-    ],
-  ),
-);
+        if (showChangeCaption || dates != null)
+          pw.Row(
+            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+            children: [
+              pw.Text(
+                showChangeCaption ? '[space for address change]' : '',
+                style: pw.TextStyle(
+                  fontSize: 8,
+                  fontStyle: pw.FontStyle.italic,
+                ),
+              ),
+              if (dates != null)
+                pw.Text(
+                  dates,
+                  style: pw.TextStyle(font: fonts.openSansRegular, fontSize: 9),
+                ),
+            ],
+          ),
+      ],
+    ),
+  );
+}
 
 /// Page 2: `HOLDER'S ADDRESS`, six blocks in a 2×3 grid — a career-long
-/// address history the printed template absorbs without a reissue.
+/// address history the printed template absorbs without a reissue. [addresses]
+/// fills the blocks in order, continuing from [firstBlock] when a pilot has
+/// more than fit on the pages before.
 pw.Page _buildAddressPage({
+  required _Fonts fonts,
+  required List<HolderAddress> addresses,
+  required int firstBlock,
   required int pageNumber,
   required int totalPages,
   required bool isDraftPreview,
-}) => pw.Page(
-  pageFormat: _pageFormat.landscape,
-  margin: const pw.EdgeInsets.all(30),
-  build: (context) => _withDraftWatermark(
-    pw.Column(
-      crossAxisAlignment: pw.CrossAxisAlignment.start,
-      children: [
-        pw.Text(
-          "HOLDER'S ADDRESS:",
-          style: pw.TextStyle(fontSize: 11, fontStyle: pw.FontStyle.italic),
-        ),
-        pw.SizedBox(height: 8),
-        pw.Table(
-          columnWidths: const {
-            0: pw.FlexColumnWidth(),
-            1: pw.FlexColumnWidth(),
-          },
-          children: [
-            pw.TableRow(
-              children: [
-                _addressBlock(showChangeCaption: false),
-                _addressBlock(showChangeCaption: true),
-              ],
-            ),
-            pw.TableRow(
-              children: [
-                _addressBlock(showChangeCaption: true),
-                _addressBlock(showChangeCaption: true),
-              ],
-            ),
-            pw.TableRow(
-              children: [
-                _addressBlock(showChangeCaption: true),
-                _addressBlock(showChangeCaption: true),
-              ],
-            ),
-          ],
-        ),
-        pw.Expanded(child: pw.SizedBox()),
-        _pageNumberFooter(pageNumber, totalPages),
-      ],
+}) {
+  final until = HolderAddress.untilDates(addresses);
+  return pw.Page(
+    pageFormat: _pageFormat.landscape,
+    margin: const pw.EdgeInsets.all(30),
+    build: (context) => _withDraftWatermark(
+      pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.start,
+        children: [
+          pw.Text(
+            "HOLDER'S ADDRESS:",
+            style: pw.TextStyle(fontSize: 11, fontStyle: pw.FontStyle.italic),
+          ),
+          pw.SizedBox(height: 8),
+          pw.Table(
+            columnWidths: const {
+              0: pw.FlexColumnWidth(),
+              1: pw.FlexColumnWidth(),
+            },
+            children: [
+              for (
+                var block = firstBlock;
+                block < firstBlock + _addressBlocksPerPage;
+                block += 2
+              )
+                pw.TableRow(
+                  children: [
+                    for (final i in [block, block + 1])
+                      _addressBlock(
+                        fonts,
+                        i < addresses.length ? addresses[i] : null,
+                        until: i < addresses.length ? until[i] : null,
+                        showChangeCaption: i > 0,
+                      ),
+                  ],
+                ),
+            ],
+          ),
+          pw.Expanded(child: pw.SizedBox()),
+          _pageNumberFooter(pageNumber, totalPages),
+        ],
+      ),
+      isDraftPreview: isDraftPreview,
     ),
-    isDraftPreview: isDraftPreview,
-  ),
-);
+  );
+}
 
 /// The left-hand page of one entry spread: groups 1–8, [pageRows] flights
 /// (padded to [_rowsPerEntryPage] with blanks), and the labelled bottom
@@ -1376,6 +1502,7 @@ pw.Page _buildEntryPageOne({
   required List<Amc1Fcl050Row> pageRows,
   required int rowsPerPage,
   required List<double> rowHeights,
+  required List<double> fontSizes,
   required Amc1Fcl050SpreadTotals spreadTotals,
   required int pageNumber,
   required int totalPages,
@@ -1415,6 +1542,9 @@ pw.Page _buildEntryPageOne({
                         ? _mediumBorderSide
                         : _thinBorderSide,
                     rowHeight: rowHeights[i],
+                    fontSize: i < pageRows.length
+                        ? fontSizes[i]
+                        : _dataCellFontSize,
                   ),
                 ),
             ],
@@ -1446,9 +1576,11 @@ pw.Page _buildEntryPageTwo({
   required List<Amc1Fcl050Row> pageRows,
   required int rowsPerPage,
   required List<double> rowHeights,
+  required List<double> fontSizes,
   required Amc1Fcl050SpreadTotals spreadTotals,
   required int pageNumber,
   required int totalPages,
+  required PilotSignature? signature,
   required bool isDraftPreview,
 }) {
   final columns = _physicalColumns(_pageTwoGroups);
@@ -1483,6 +1615,9 @@ pw.Page _buildEntryPageTwo({
                         ? _mediumBorderSide
                         : _thinBorderSide,
                     rowHeight: rowHeights[i],
+                    fontSize: i < pageRows.length
+                        ? fontSizes[i]
+                        : _dataCellFontSize,
                   ),
                 ),
             ],
@@ -1494,6 +1629,7 @@ pw.Page _buildEntryPageTwo({
             totalsRowValues,
             withLabels: false,
             hasRemarksColumn: true,
+            signature: signature,
           ),
           pw.Expanded(child: pw.SizedBox()),
           _pageNumberFooter(pageNumber, totalPages),
@@ -1513,15 +1649,20 @@ pw.Page _buildEntryPageTwo({
 ///
 /// Running totals (`TOTAL THIS PAGE` / `FROM PREVIOUS PAGES` / `TOTAL
 /// TIME`, #77) print real, reconciling figures — see
-/// [Amc1Fcl050SpreadTotals] — computed from an opening balance of zero,
-/// since carrying one in from a prior paper logbook is issue #81's job.
+/// [Amc1Fcl050SpreadTotals] — starting from [openingBalance], which covers
+/// flights before [rows] and any earlier logbook (#81). [openingBalanceNote]
+/// says on the front page where that part came from.
 /// The certification block's wording (#78) is rendered now because the
 /// AMC itself requires it on every page regardless of layout concerns;
-/// an interactive signature is still out of scope.
+/// [signature] goes on that line on every spread, and never on a draft preview,
+/// which certifies nothing.
 ///
 /// [isDraftPreview] (#83) overlays [_draftWatermark] on every page when
 /// true — for previewing layout before a flight is sealed for export;
 /// defaults to false so every existing call site is unaffected.
+///
+/// [addresses], oldest first, fills the address page; empty leaves it blank to
+/// write on.
 ///
 /// Async: loads and embeds [_Fonts] once per call (see its own dartdoc).
 Future<pw.Document> buildAmc1Fcl050Logbook({
@@ -1529,26 +1670,30 @@ Future<pw.Document> buildAmc1Fcl050Logbook({
   required String holderLicenceNumber,
   required List<Amc1Fcl050Row> rows,
   Amc1Fcl050Totals openingBalance = Amc1Fcl050Totals.zero,
+  String? openingBalanceNote,
+  List<HolderAddress> addresses = const [],
+  PilotSignature? signature,
   bool isDraftPreview = false,
 }) async {
   final fonts = await _loadFonts();
   final document = pw.Document();
   var pageNumber = 1;
 
-  // Courier's own low-level metrics, not `fonts.monospace` (a `pw.Font`
-  // wrapper that only resolves against a page's own build `Context`) —
-  // needed up front, before any page is built, to pack spreads and size
-  // every row once for both of a spread's pages — see [_packEntrySpreads].
-  final monospaceFont = PdfFont.courier(document.document);
-  final remarksColumnWidth = _columnWidths(_pageTwoGroups).last;
-  final spreads = _packEntrySpreads(rows, monospaceFont, remarksColumnWidth);
+  // Packed before any page is built, so that both of a spread's pages use the
+  // same row heights.
+  final spreads = _packEntrySpreads(rows, fonts);
   final spreadTotals = _spreadTotals(spreads, openingBalance: openingBalance);
+  final addressPages = addresses.isEmpty
+      ? 1
+      : (addresses.length / _addressBlocksPerPage).ceil();
   // Front matter + address, then two pages per spread (#78) — known up
   // front since every spread is already packed before any page is built.
-  final totalPages = 2 + spreads.length * 2;
+  final totalPages = 1 + addressPages + spreads.length * 2;
 
   document.addPage(
     _buildFrontMatterPage(
+      fonts: fonts,
+      openingBalanceNote: openingBalanceNote,
       holderName: holderName,
       holderLicenceNumber: holderLicenceNumber,
       pageNumber: pageNumber++,
@@ -1556,13 +1701,18 @@ Future<pw.Document> buildAmc1Fcl050Logbook({
       isDraftPreview: isDraftPreview,
     ),
   );
-  document.addPage(
-    _buildAddressPage(
-      pageNumber: pageNumber++,
-      totalPages: totalPages,
-      isDraftPreview: isDraftPreview,
-    ),
-  );
+  for (var page = 0; page < addressPages; page++) {
+    document.addPage(
+      _buildAddressPage(
+        fonts: fonts,
+        addresses: addresses,
+        firstBlock: page * _addressBlocksPerPage,
+        pageNumber: pageNumber++,
+        totalPages: totalPages,
+        isDraftPreview: isDraftPreview,
+      ),
+    );
+  }
 
   for (var s = 0; s < spreads.length; s++) {
     final spread = spreads[s];
@@ -1573,6 +1723,7 @@ Future<pw.Document> buildAmc1Fcl050Logbook({
         pageRows: spread.rows,
         rowsPerPage: rowsPerPage,
         rowHeights: spread.rowHeights,
+        fontSizes: spread.fontSizes,
         spreadTotals: spreadTotals[s],
         pageNumber: pageNumber++,
         totalPages: totalPages,
@@ -1585,9 +1736,11 @@ Future<pw.Document> buildAmc1Fcl050Logbook({
         pageRows: spread.rows,
         rowsPerPage: rowsPerPage,
         rowHeights: spread.rowHeights,
+        fontSizes: spread.fontSizes,
         spreadTotals: spreadTotals[s],
         pageNumber: pageNumber++,
         totalPages: totalPages,
+        signature: isDraftPreview ? null : signature,
         isDraftPreview: isDraftPreview,
       ),
     );

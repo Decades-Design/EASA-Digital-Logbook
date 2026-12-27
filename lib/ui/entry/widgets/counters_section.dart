@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 
-import '../../theme/app_colors.dart';
+import '../entry_form_types.dart';
 import 'counter_stepper.dart';
-import 'entry_card.dart';
 import 'entry_section_label.dart';
+import 'entry_segmented_choice.dart';
+import 'entry_toggle_row.dart';
 
 /// §5 of docs/entry-form.md: take-offs and landings are four independent
 /// counts (day/night × take-off/landing), never one derived from another —
@@ -24,9 +25,22 @@ class CountersSection extends StatelessWidget {
     required this.onChangeTakeoffsNight,
     required this.onChangeLandingsDay,
     required this.onChangeLandingsNight,
-    required this.showFullStop,
-    required this.fullStop,
-    required this.onChangeFullStop,
+    required this.touchAndGoDay,
+    required this.touchAndGoNight,
+    required this.onChangeTouchAndGoDay,
+    required this.onChangeTouchAndGoNight,
+    required this.asksLandingTypes,
+    required this.landingTypesConfirmed,
+    required this.onLandingTypesConfirmed,
+    required this.hasFaaLicence,
+    required this.nightWindow,
+    required this.onNightWindowChanged,
+    required this.windowTakeoffs,
+    required this.windowLandings,
+    required this.onChangeWindowTakeoffs,
+    required this.onChangeWindowLandings,
+    required this.holdingProceduresCount,
+    required this.onChangeHoldingProcedures,
   });
 
   final int takeoffsDay;
@@ -38,166 +52,149 @@ class CountersSection extends StatelessWidget {
   final ValueChanged<int> onChangeLandingsDay;
   final ValueChanged<int> onChangeLandingsNight;
 
-  /// FAA night currency (§61.57(b)) requires full-stop landings
-  /// specifically — shown when an FAA licence is held and night landings
-  /// are greater than zero.
-  final bool showFullStop;
-  final int fullStop;
-  final ValueChanged<int> onChangeFullStop;
+  /// How many of the landings were touch-and-goes. Asked because some
+  /// currency rules count only full stops, and nobody can say afterwards.
+  final int touchAndGoDay;
+  final int touchAndGoNight;
+  final ValueChanged<int> onChangeTouchAndGoDay;
+  final ValueChanged<int> onChangeTouchAndGoNight;
+
+  /// Whether this entry arrived without saying which landings were full stops,
+  /// so that leaving the touch-and-goes at zero is not taken as an answer.
+  final bool asksLandingTypes;
+  final bool landingTypesConfirmed;
+  final ValueChanged<bool> onLandingTypesConfirmed;
+
+  final bool hasFaaLicence;
+
+  /// Null until answered.
+  final NightWindowAnswer? nightWindow;
+  final ValueChanged<NightWindowAnswer> onNightWindowChanged;
+  final int windowTakeoffs;
+  final int windowLandings;
+  final ValueChanged<int> onChangeWindowTakeoffs;
+  final ValueChanged<int> onChangeWindowLandings;
+
+  int get _fullStopsNight => landingsNight - touchAndGoNight;
+
+  /// Waits for the full stops to be confirmed, because it asks about them.
+  bool get _asksNightWindow =>
+      hasFaaLicence &&
+      takeoffsNight + _fullStopsNight > 0 &&
+      (landingTypesConfirmed || landingsNight == 0);
+
+  final int holdingProceduresCount;
+  final ValueChanged<int> onChangeHoldingProcedures;
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final ink = context.inkTiers;
-
-    return EntrySection(
-      label: 'Your take-offs and landings',
-      child: EntryCard(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+  Widget build(BuildContext context) => EntrySection(
+    label: 'Take-offs and landings',
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        EntryGrid(
           children: [
-            Row(
-              children: [
-                const Expanded(flex: 3, child: SizedBox()),
-                Expanded(
-                  flex: 5,
-                  child: Text(
-                    'DAY',
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: ink.faint,
-                    ),
-                  ),
-                ),
-                Expanded(
-                  flex: 5,
-                  child: Text(
-                    'NIGHT',
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: ink.faint,
-                    ),
-                  ),
-                ),
-              ],
+            CounterStepper(
+              title: 'Day take-offs',
+              label: 'day take-offs',
+              value: takeoffsDay,
+              onChanged: onChangeTakeoffsDay,
             ),
-            const SizedBox(height: 6),
-            _CounterRow(
-              label: 'Take-offs',
-              dayValue: takeoffsDay,
-              nightValue: takeoffsNight,
-              onDayChanged: onChangeTakeoffsDay,
-              onNightChanged: onChangeTakeoffsNight,
+            CounterStepper(
+              title: 'Night take-offs',
+              label: 'night take-offs',
+              value: takeoffsNight,
+              onChanged: onChangeTakeoffsNight,
             ),
-            const SizedBox(height: 8),
-            _CounterRow(
-              label: 'Landings',
-              dayValue: landingsDay,
-              nightValue: landingsNight,
-              onDayChanged: onChangeLandingsDay,
-              onNightChanged: onChangeLandingsNight,
+            CounterStepper(
+              title: 'Day landings',
+              label: 'day landings',
+              value: landingsDay,
+              onChanged: onChangeLandingsDay,
             ),
-            if (showFullStop) ...[
-              const SizedBox(height: 10),
-              const EntryCardDivider(),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text.rich(
-                      TextSpan(
-                        children: [
-                          const TextSpan(text: 'of which full-stop '),
-                          TextSpan(
-                            text: 'FAA night',
-                            style: TextStyle(color: ink.faint),
-                          ),
-                        ],
-                      ),
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: ink.medium,
-                      ),
-                    ),
-                  ),
-                  CounterStepper(
-                    width: 128,
-                    value: fullStop,
-                    label: 'full-stop landings',
-                    onIncrement: () => onChangeFullStop(fullStop + 1),
-                    onDecrement: fullStop > 0
-                        ? () => onChangeFullStop(fullStop - 1)
-                        : null,
-                  ),
-                ],
+            CounterStepper(
+              title: 'Night landings',
+              label: 'night landings',
+              value: landingsNight,
+              onChanged: onChangeLandingsNight,
+            ),
+            // Both together, so each stays under its own landing counter.
+            if (landingsDay + landingsNight > 0) ...[
+              CounterStepper(
+                title: 'Day touch-and-goes',
+                label: 'day touch-and-goes',
+                value: touchAndGoDay,
+                maximum: landingsDay,
+                onChanged: onChangeTouchAndGoDay,
+              ),
+              CounterStepper(
+                title: 'Night touch-and-goes',
+                label: 'night touch-and-goes',
+                value: touchAndGoNight,
+                maximum: landingsNight,
+                onChanged: onChangeTouchAndGoNight,
               ),
             ],
-            const SizedBox(height: 9),
-            Text(
-              'Counted as landings you flew, not landings the aircraft '
-              'made.',
-              style: theme.textTheme.bodySmall?.copyWith(color: ink.faint),
+            CounterStepper(
+              title: 'Holds',
+              label: 'holding procedures',
+              value: holdingProceduresCount,
+              onChanged: onChangeHoldingProcedures,
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _CounterRow extends StatelessWidget {
-  const _CounterRow({
-    required this.label,
-    required this.dayValue,
-    required this.nightValue,
-    required this.onDayChanged,
-    required this.onNightChanged,
-  });
-
-  final String label;
-  final int dayValue;
-  final int nightValue;
-  final ValueChanged<int> onDayChanged;
-  final ValueChanged<int> onNightChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Row(
-      children: [
-        Expanded(
-          flex: 3,
-          child: Text(label, style: theme.textTheme.bodyMedium),
+        const SizedBox(height: 12),
+        const EntryHint(
+          'Count every landing you flew, then how many of them were '
+          'touch-and-goes.',
         ),
-        Expanded(
-          flex: 5,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: CounterStepper(
-              value: dayValue,
-              label: 'day ${label.toLowerCase()}',
-              onIncrement: () => onDayChanged(dayValue + 1),
-              onDecrement: dayValue > 0
-                  ? () => onDayChanged(dayValue - 1)
-                  : null,
-            ),
+        if (asksLandingTypes && landingsDay + landingsNight > 0)
+          EntryToggleRow(
+            label: 'Touch-and-goes are right',
+            subtitle:
+                'This entry never said which landings were full stops, so '
+                'they do not count for FAA night or tailwheel currency yet',
+            value: landingTypesConfirmed,
+            onChanged: onLandingTypesConfirmed,
           ),
-        ),
-        Expanded(
-          flex: 5,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: CounterStepper(
-              value: nightValue,
-              label: 'night ${label.toLowerCase()}',
-              onIncrement: () => onNightChanged(nightValue + 1),
-              onDecrement: nightValue > 0
-                  ? () => onNightChanged(nightValue - 1)
-                  : null,
-            ),
+        if (_asksNightWindow) ...[
+          const SizedBox(height: 14),
+          EntrySegmentedChoice<NightWindowAnswer>(
+            question:
+                'How many night take-offs and full-stop landings were between '
+                '1 hour after sunset and 1 hour before sunrise?',
+            options: [for (final a in NightWindowAnswer.values) (a, a.label)],
+            selected: nightWindow,
+            onChanged: onNightWindowChanged,
           ),
-        ),
+          if (nightWindow == NightWindowAnswer.some) ...[
+            const SizedBox(height: 12),
+            EntryGrid(
+              children: [
+                CounterStepper(
+                  title: 'Take-offs in that time',
+                  label: 'take-offs in that time',
+                  value: windowTakeoffs,
+                  maximum: takeoffsNight,
+                  onChanged: onChangeWindowTakeoffs,
+                ),
+                CounterStepper(
+                  title: 'Full stops in that time',
+                  label: 'full stops in that time',
+                  value: windowLandings,
+                  maximum: _fullStopsNight,
+                  onChanged: onChangeWindowLandings,
+                ),
+              ],
+            ),
+          ],
+          const SizedBox(height: 10),
+          const EntryHint(
+            'Only these count for FAA night currency. That window starts '
+            'later than night does.',
+          ),
+        ],
       ],
-    );
-  }
+    ),
+  );
 }

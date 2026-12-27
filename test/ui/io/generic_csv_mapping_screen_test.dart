@@ -1,3 +1,4 @@
+import 'package:drift/drift.dart' show DatabaseConnection;
 import 'package:drift/native.dart';
 import 'package:easa_digital_log/data/database.dart';
 import 'package:easa_digital_log/domain/repository/flight_read_repository.dart';
@@ -6,9 +7,12 @@ import 'package:easa_digital_log/ui/io/import_preview_screen.dart';
 import 'package:easa_digital_log/ui/providers/database_provider.dart';
 import 'package:easa_digital_log/ui/providers/flight_records_providers.dart';
 import 'package:easa_digital_log/ui/theme/app_theme.dart';
+import 'package:easa_digital_log/ui/widgets/neu_field.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../../support/preferences.dart';
 
 const _csv =
     'Date,Off,On,Reg,From,To,PIC\n'
@@ -16,13 +20,18 @@ const _csv =
 
 void main() {
   Future<void> pumpScreen(WidgetTester tester) async {
-    final db = AppDatabase(NativeDatabase.memory());
+    final db = AppDatabase(
+      DatabaseConnection(
+        NativeDatabase.memory(),
+        closeStreamsSynchronously: true,
+      ),
+    );
     addTearDown(db.close);
 
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          databaseProvider.overrideWithValue(db),
+          databaseProvider.overrideWithValue(db), await preferencesOverride(),
           // Navigating "Preview import" pushes ImportPreviewScreen, which
           // reads allFlightRecordsProvider — its real jurisdiction-asset/
           // drift-stream chain needs real wall-clock time under a widget
@@ -48,8 +57,10 @@ void main() {
   ) async {
     final dropdown = find.ancestor(
       of: find.text(labelText),
-      matching: find.byType(DropdownButtonFormField<String?>),
+      matching: find.byType(NeuMenuField<String?>),
     );
+    await tester.ensureVisible(dropdown);
+    await tester.pumpAndSettle();
     await tester.tap(dropdown);
     await tester.pumpAndSettle();
     await tester.tap(find.text(optionText).last);
@@ -63,7 +74,7 @@ void main() {
 
     final dateDropdown = find.ancestor(
       of: find.text('Date *'),
-      matching: find.byType(DropdownButtonFormField<String?>),
+      matching: find.byType(NeuMenuField<String?>),
     );
     await tester.tap(dateDropdown);
     await tester.pumpAndSettle();

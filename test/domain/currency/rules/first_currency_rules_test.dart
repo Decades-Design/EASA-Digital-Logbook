@@ -29,124 +29,14 @@ const _typeRatedAircraft = Aircraft(
   requiresMultiCrew: false,
 );
 
+final _tailwheelAircraft = testAircraft.copyWith(
+  requiredQualifications: const {
+    'us.faa.part61': {AircraftQualification.faaTailwheel},
+  },
+);
+
 void main() {
   const evaluator = CurrencyRuleEvaluator();
-
-  group('easa.fcl060.b1_passenger_recency (#45)', () {
-    final rule = _loadRule(
-      'assets/rules/easa/fcl060_b1_passenger_recency.yaml',
-    );
-
-    test('metadata matches the regulation', () {
-      expect(rule.citation, 'FCL.060(b)(1)');
-      expect(rule.jurisdictionId, 'eu.easa.part-fcl');
-    });
-
-    test('satisfied by 3 landings, the oldest exactly 90 days back', () {
-      final asOf = CalendarDate(2024, 6, 1);
-      final subject = EvaluationSubject(
-        referenceAircraft: testAircraft,
-        flights: [
-          currencyTestRecord(
-            '1',
-            currencyTestFlight(
-              date: CalendarDate(2024, 3, 3), // exactly 90 days before asOf
-              landings: const CircuitCounts(dayFullStop: 1),
-            ),
-          ),
-          currencyTestRecord(
-            '2',
-            currencyTestFlight(
-              date: CalendarDate(2024, 4, 1),
-              landings: const CircuitCounts(dayFullStop: 1),
-            ),
-          ),
-          currencyTestRecord(
-            '3',
-            currencyTestFlight(
-              date: CalendarDate(2024, 5, 1),
-              landings: const CircuitCounts(dayFullStop: 1),
-            ),
-          ),
-        ],
-      );
-
-      final result = evaluator.evaluateRequirement(
-        rule.requirement,
-        subject,
-        asOf,
-      );
-
-      expect(result.satisfied, isTrue);
-    });
-
-    test('91 days back is outside the window', () {
-      final asOf = CalendarDate(2024, 6, 1);
-      final subject = EvaluationSubject(
-        referenceAircraft: testAircraft,
-        flights: [
-          currencyTestRecord(
-            '1',
-            currencyTestFlight(
-              date: CalendarDate(2024, 3, 2), // 91 days before asOf
-              landings: const CircuitCounts(dayFullStop: 3),
-            ),
-          ),
-        ],
-      );
-
-      final result = evaluator.evaluateRequirement(
-        rule.requirement,
-        subject,
-        asOf,
-      );
-
-      expect(result.satisfied, isFalse);
-    });
-
-    test('a different type or class does not count', () {
-      final asOf = CalendarDate(2024, 6, 1);
-      final subject = EvaluationSubject(
-        referenceAircraft: const Aircraft(
-          registration: 'G-REF',
-          manufacturer: 'Piper',
-          model: 'Arrow',
-          category: AircraftCategory.aeroplane,
-          engineType: EngineType.piston,
-          engineCount: 1,
-          operatingSurface: OperatingSurface.land,
-          requiresMultiCrew: false,
-        ),
-        flights: [
-          currencyTestRecord(
-            '1',
-            currencyTestFlight(
-              date: CalendarDate(2024, 5, 1),
-              landings: const CircuitCounts(dayFullStop: 3),
-            ),
-            aircraft: const Aircraft(
-              registration: 'G-JET',
-              manufacturer: 'Cessna',
-              model: 'Citation',
-              category: AircraftCategory.aeroplane,
-              engineType: EngineType.turbofan,
-              engineCount: 2,
-              operatingSurface: OperatingSurface.land,
-              requiresMultiCrew: false,
-            ),
-          ),
-        ],
-      );
-
-      final result = evaluator.evaluateRequirement(
-        rule.requirement,
-        subject,
-        asOf,
-      );
-
-      expect(result.satisfied, isFalse);
-    });
-  });
 
   group('us.faa.61_57_a.takeoff_landing_currency (#48)', () {
     final rule = _loadRule(
@@ -154,7 +44,7 @@ void main() {
     );
 
     test('metadata matches the regulation', () {
-      expect(rule.citation, '§61.57(a)');
+      expect(rule.citation, '§61.57(a)(1)');
       expect(rule.jurisdictionId, 'us.faa.part61');
     });
 
@@ -244,7 +134,7 @@ void main() {
       () {
         final asOf = CalendarDate(2024, 6, 1);
         final subject = EvaluationSubject(
-          referenceAircraft: testAircraft,
+          referenceAircraft: _tailwheelAircraft,
           flights: [
             for (var i = 0; i < 3; i++)
               currencyTestRecord(
@@ -254,6 +144,7 @@ void main() {
                   landings: const CircuitCounts(dayTouchAndGo: 1),
                   takeoffs: const CircuitCounts(dayTouchAndGo: 1),
                 ),
+                aircraft: _tailwheelAircraft,
               ),
           ],
         );
@@ -271,7 +162,7 @@ void main() {
     test('full-stop takeoffs and landings satisfy it', () {
       final asOf = CalendarDate(2024, 6, 1);
       final subject = EvaluationSubject(
-        referenceAircraft: testAircraft,
+        referenceAircraft: _tailwheelAircraft,
         flights: [
           for (var i = 0; i < 3; i++)
             currencyTestRecord(
@@ -281,6 +172,7 @@ void main() {
                 landings: const CircuitCounts(dayFullStop: 1),
                 takeoffs: const CircuitCounts(dayFullStop: 1),
               ),
+              aircraft: _tailwheelAircraft,
             ),
         ],
       );
@@ -301,7 +193,7 @@ void main() {
     );
 
     test('metadata matches the regulation', () {
-      expect(rule.citation, '§61.57(b)');
+      expect(rule.citation, '§61.57(b)(1)');
     });
 
     test('a night touch-and-go does not satisfy the FAA night rule', () {
@@ -381,7 +273,7 @@ void main() {
                 date: CalendarDate(2024, 5, i + 1),
                 landings: const CircuitCounts(nightFullStop: 1),
                 takeoffs: const CircuitCounts(nightFullStop: 1),
-              ),
+              ).copyWith(nightCurrencyTakeoffs: 1, nightCurrencyLandings: 1),
             ),
         ],
       );

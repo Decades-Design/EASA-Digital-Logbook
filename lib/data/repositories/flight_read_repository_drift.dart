@@ -9,6 +9,7 @@ import '../../domain/repository/flight_read_repository.dart';
 import '../database.dart';
 import '../flight_history.dart';
 import '../mappers/flight_mapper.dart';
+import '../mappers/incomplete_flight_mapper.dart';
 import '../tables/flight_tables.dart';
 import 'aircraft_repository.dart';
 
@@ -146,6 +147,21 @@ class DriftFlightReadRepository implements FlightReadRepository {
   }
 
   @override
+  Stream<List<IncompleteFlightRecord>> watchIncomplete() {
+    final statement = _db.select(_db.incompleteFlightsTable)
+      ..orderBy([(t) => OrderingTerm.asc(t.id)]);
+    return statement.watch().map(
+      (rows) => [
+        for (final row in rows)
+          IncompleteFlightRecord(
+            id: row.id,
+            flight: decodeIncompleteFlight(row.entry),
+          ),
+      ],
+    );
+  }
+
+  @override
   Future<FlightRecord?> findDraft(String flightId) async {
     final row =
         await (_db.select(_db.flightsTable)
@@ -201,6 +217,7 @@ class DriftFlightReadRepository implements FlightReadRepository {
           'aerodromeIcao': a.aerodromeIcao,
           'runway': a.runway,
           'count': a.count,
+          'flownOnInstruments': a.flownOnInstruments,
         },
     ];
 
@@ -242,6 +259,8 @@ class DriftFlightReadRepository implements FlightReadRepository {
               aerodromeIcao: a['aerodromeIcao'] as String,
               runway: a['runway'] as String,
               count: a['count'] as int,
+              // Absent from revisions written before v13.
+              flownOnInstruments: a['flownOnInstruments'] as bool?,
             );
           }(),
       ];

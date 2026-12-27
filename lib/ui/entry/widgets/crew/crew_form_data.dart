@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../../domain/model/calendar_date.dart';
+import '../../../../domain/model/flight.dart';
 import '../../../../domain/model/pilot_capacity.dart';
 import '../../entry_form_types.dart';
 import 'crew_selection.dart';
@@ -30,13 +32,20 @@ class CrewFormData {
     required this.instructorLicenceController,
     required this.hasFaaLicence,
     required this.instructorCertExpiry,
-    required this.onPickInstructorCertExpiry,
+    required this.onInstructorCertExpiryChanged,
+    required this.onInstructorCertExpiryUnfinished,
     required this.purpose,
     required this.onPurposeChanged,
-    required this.examinerNoController,
     required this.result,
     required this.onResultChanged,
     required this.ratingAffectedController,
+    required this.studentPilot,
+    required this.onStudentPilotChanged,
+    // Instructing or examining.
+    required this.instructingRole,
+    required this.onInstructingRoleChanged,
+    required this.examinerInPilotSeat,
+    required this.onExaminerInPilotSeatChanged,
     required this.instructorSoleManipulator,
     required this.onToggleInstructorSoleManipulator,
     required this.instructorManipHoursController,
@@ -64,6 +73,13 @@ class CrewFormData {
     required this.simulatedInstrumentPresent,
     required this.otherPilotPassengers,
     required this.onToggleOtherPilotPassengers,
+    // FAA only.
+    required this.ratedForAircraft,
+    required this.onRatedForAircraftChanged,
+    required this.givenByFaaExaminer,
+    required this.onToggleGivenByFaaExaminer,
+    required this.safetyPilotHoursController,
+    required this.safetyPilotMinutesController,
   });
 
   final CrewSelection? crew;
@@ -77,21 +93,31 @@ class CrewFormData {
   final InstructorArrangement arrangement;
   final ValueChanged<InstructorArrangement> onArrangementChanged;
 
-  /// Whether "I was in command, instructor observing only" (SPIC) is
-  /// offered — FCL.020 restricts it to student pilots. Stubbed `true` by
-  /// the caller until a real licence-profile source exists.
+  /// Whether "I was in command, instructor observing only" is offered.
   final bool spicOffered;
   final TextEditingController instructorNameController;
   final TextEditingController instructorLicenceController;
   final bool hasFaaLicence;
-  final DateTime? instructorCertExpiry;
-  final VoidCallback onPickInstructorCertExpiry;
+  final CalendarDate? instructorCertExpiry;
+  final ValueChanged<CalendarDate?> onInstructorCertExpiryChanged;
+  final ValueChanged<bool> onInstructorCertExpiryUnfinished;
   final String? purpose;
   final ValueChanged<String?> onPurposeChanged;
-  final TextEditingController examinerNoController;
-  final String? result;
-  final ValueChanged<String> onResultChanged;
+  final AssessmentResult? result;
+  final ValueChanged<AssessmentResult> onResultChanged;
   final TextEditingController ratingAffectedController;
+
+  /// Null until answered. Asked when an instructor only observed, because
+  /// `FCL.010` calls that SPIC for a student and plain PIC for anyone else.
+  final bool? studentPilot;
+  final ValueChanged<bool> onStudentPilotChanged;
+
+  final InstructingRole instructingRole;
+  final ValueChanged<InstructingRole> onInstructingRoleChanged;
+
+  /// Null until answered.
+  final bool? examinerInPilotSeat;
+  final ValueChanged<bool> onExaminerInPilotSeatChanged;
   final bool instructorSoleManipulator;
   final VoidCallback onToggleInstructorSoleManipulator;
   final TextEditingController instructorManipHoursController;
@@ -127,4 +153,13 @@ class CrewFormData {
   final bool simulatedInstrumentPresent;
   final bool otherPilotPassengers;
   final VoidCallback onToggleOtherPilotPassengers;
+
+  /// Null until answered. `§61.51(e)(1)(i)` turns on it whenever somebody else
+  /// was aboard to be in command.
+  final bool? ratedForAircraft;
+  final ValueChanged<bool> onRatedForAircraftChanged;
+  final bool givenByFaaExaminer;
+  final VoidCallback onToggleGivenByFaaExaminer;
+  final TextEditingController safetyPilotHoursController;
+  final TextEditingController safetyPilotMinutesController;
 }

@@ -5,8 +5,8 @@ import '../../domain/model/instructor_presence.dart';
 import '../../domain/model/pilot_capacity.dart';
 import '../../domain/model/utc_instant.dart';
 
-/// Either a mapped [CanonicalImportRow]-shaped `(flight, unmappedFields,
-/// reviewNotes)` triple, or an [error] naming why the row could not be
+/// Either a mapped [CanonicalImportRow]-shaped `(flight,
+/// reviewNotes)` pair, or an [error] naming why the row could not be
 /// mapped at all. Kept as a plain result object rather than throwing —
 /// #74's "no silent coercion" applies to malformed rows the same way it
 /// applies to the adapter's caller, and a thrown exception mid-file would
@@ -15,18 +15,15 @@ import '../../domain/model/utc_instant.dart';
 class ForeFlightFlightMapping {
   const ForeFlightFlightMapping.mapped({
     required this.flight,
-    this.unmappedFields = const {},
     this.reviewNotes = const [],
   }) : error = null;
 
   const ForeFlightFlightMapping.error(this.error)
     : flight = null,
-      unmappedFields = const {},
       reviewNotes = const [];
 
   final Flight? flight;
   final String? error;
-  final Map<String, String> unmappedFields;
   final List<String> reviewNotes;
 }
 
@@ -190,27 +187,6 @@ const _approachColumns = [
   'Approach5',
   'Approach6',
 ];
-
-/// Columns folded into [PilotCapacity] or elsewhere on [Flight] directly,
-/// rather than surviving into [ForeFlightFlightMapping.unmappedFields] —
-/// listed once here so the "everything else" loop that builds
-/// unmappedFields knows what to skip.
-const _mappedColumns = {
-  'Date', 'AircraftID', 'From', 'To', 'Route',
-  'TimeOut', 'TimeOff', 'TimeOn', 'TimeIn',
-  'TotalTime', 'PIC', 'SIC', 'Solo', 'CrossCountry', 'PICUS', 'MultiPilot',
-  'IFR', 'Examiner', 'ActualInstrument', 'SimulatedInstrument',
-  'Holds', 'DualGiven', 'DualReceived', 'InstructorName',
-  'DayTakeoffs', 'DayLandingsFullStop', 'NightTakeoffs',
-  'NightLandingsFullStop', 'AllLandings',
-  // Legacy duplicates of DayTakeoffs/DayLandingsFullStop with no night
-  // counterpart — same values observed in every real row that populates
-  // both, so treated as redundant rather than unmapped.
-  'Takeoff Day', 'Takeoff Day Towered',
-  'Landing Full-Stop Day', 'Landing Full-Stop Day Towered',
-  'OnDuty', 'OffDuty', 'Night',
-  ..._approachColumns,
-};
 
 /// This pilot's [PilotCapacity] reverse-projected from ForeFlight's own
 /// derived hour columns — #69's central, "inherently lossy" problem.
@@ -409,6 +385,21 @@ ForeFlightFlightMapping mapForeFlightFlight({
 
   final notes = <String>[];
   final circuits = _circuitCounts(row);
+
+  // ForeFlight's `Route` lists fixes flown over as well as stops, without
+  // saying which. With fewer landings than the route has legs they can't all
+  // be stops, and a point nobody landed at must not count towards FAA
+  // cross-country credit, which mostly needs a landing (§61.1(b)).
+  final via = route.sublist(1, route.length - 1);
+  final landingCount = _count(row, 'AllLandings');
+  final viaAreStops = landingCount > via.length;
+  if (via.isNotEmpty && !viaAreStops) {
+    notes.add(
+      'Route points ${via.join(', ')} are recorded as overflown, because '
+      'ForeFlight logged $landingCount landing(s) for ${via.length + 1} legs. '
+      'Add any you landed at to the route.',
+    );
+  }
   if (circuits.note != null) notes.add(circuits.note!);
 
   // Scoped to ForeFlight actually having logged cross-country hours, not
@@ -425,8 +416,8 @@ ForeFlightFlightMapping mapForeFlightFlight({
     );
   }
 
-  final ifrHours = _duration(row, 'IFR');
-  final ifrFlightPlanFiled = ifrHours.inMinutes > 0;
+  final ifrTime = _duration(row, 'IFR');
+  final ifrFlightPlanFiled = ifrTime.inMinutes > 0;
   if (ifrFlightPlanFiled) {
     notes.add(
       'ifrFlightPlanFiled inferred from ForeFlight logging IFR time on '
@@ -445,21 +436,13 @@ ForeFlightFlightMapping mapForeFlightFlight({
     }
   }
 
-  final unmappedFields = <String, String>{};
-  for (final entry in row.entries) {
-    if (_mappedColumns.contains(entry.key)) continue;
-    if (entry.key.isEmpty || entry.value.isEmpty) continue;
-    unmappedFields[entry.key] = entry.value;
-  }
-
   // The one custom field this adapter gives specific meaning to, rather
-  // than leaving as an opaque preserved string: ForeFlight's own
+  // than leaving out: ForeFlight's own
   // `[Text]Safety pilot` field records the *other* pilot's name on a
   // simulated-instrument flight — `Flight.otherPilotName` and
   // `PilotCapacity.otherPilotRole` exist for exactly this
-  // (`§61.51(b)(1)(v)`). Any other `[Type]Label` custom field falls
-  // through to the generic unmappedFields loop above, preserved verbatim
-  // rather than interpreted.
+  // (`§61.51(b)(1)(v)`). Any other `[Type]Label` custom field is
+  // left out.
   String? otherPilotName;
   var capacity = _classifyCapacity(row, notes);
   for (final key in row.keys.where((k) => k.startsWith('['))) {
@@ -470,13 +453,13 @@ ForeFlightFlightMapping mapForeFlightFlight({
     if (label.toLowerCase() == 'safety pilot' && value.trim().isNotEmpty) {
       otherPilotName = value.trim();
       capacity = capacity.copyWith(otherPilotRole: OtherPilotRole.safetyPilot);
-      unmappedFields.remove(key);
     }
   }
 
   final flight = Flight(
     aircraftRegistration: registration,
-    route: route,
+    route: viaAreStops ? route : [route.first, route.last],
+    overflownPoints: viaAreStops ? const [] : via,
     prePlannedNavigation: false,
     offBlocks: offBlocks,
     onBlocks: onBlocks,
@@ -487,18 +470,18 @@ ForeFlightFlightMapping mapForeFlightFlight({
     carryingPassengers: false,
     takeoffs: circuits.takeoffs,
     landings: circuits.landings,
+    // ForeFlight does name full-stop counts, but every import is treated
+    // alike: the pilot confirms the split before it can satisfy a rule.
+    landingTypesRecorded: false,
     ifrFlightPlanFiled: ifrFlightPlanFiled,
+    ifrTime: ifrFlightPlanFiled ? ifrTime : null,
     actualInstrumentTime: _duration(row, 'ActualInstrument'),
     simulatedInstrumentTime: _duration(row, 'SimulatedInstrument'),
     approaches: approaches,
     holdingProceduresCount: _count(row, 'Holds'),
     trackingPerformed: false,
-    remarks: '',
+    remarks: (row['PilotComments'] ?? '').trim(),
   );
 
-  return ForeFlightFlightMapping.mapped(
-    flight: flight,
-    unmappedFields: unmappedFields,
-    reviewNotes: notes,
-  );
+  return ForeFlightFlightMapping.mapped(flight: flight, reviewNotes: notes);
 }

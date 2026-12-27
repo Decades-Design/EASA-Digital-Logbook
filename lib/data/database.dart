@@ -11,7 +11,9 @@ import 'tables/export_record_table.dart';
 import 'tables/flight_tables.dart';
 import 'tables/held_qualification_tables.dart';
 import 'tables/import_batch_table.dart';
+import 'tables/incomplete_flight_table.dart';
 import 'tables/pilot_record_tables.dart';
+import 'tables/starting_totals_tables.dart';
 
 part 'database.g.dart';
 
@@ -26,19 +28,24 @@ part 'database.g.dart';
     FlightApproachesTable,
     FlightRevisionsTable,
     PilotProfileTable,
+    LicencesTable,
+    HolderAddressesTable,
     MedicalCertificatesTable,
     HeldAircraftQualificationsTable,
     HeldRatingsTable,
     ImportBatchesTable,
+    IncompleteFlightsTable,
     ExportRecordsTable,
     CsvMappingProfilesTable,
+    StartingTotalsTable,
+    StartingTotalFiguresTable,
   ],
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 
   @override
-  int get schemaVersion => 10;
+  int get schemaVersion => 16;
 
   // SQLite does not enforce foreign keys — including this schema's
   // `onDelete: KeyAction.cascade` on the flight/aircraft child tables —
@@ -149,6 +156,91 @@ class AppDatabase extends _$AppDatabase {
           pilotProfileTable,
           pilotProfileTable.primaryLicenceNumber,
         );
+      }
+      // Adds incomplete_flights: imported entries waiting for a missing fact.
+      // It references import_batches, which exists by v8 on every path here.
+      if (from < 11) {
+        await m.createTable(incompleteFlightsTable);
+      }
+      // Adds the facts Part-FCL needs that no earlier build asked for. All
+      // nullable and left null on existing flights: whether a test was passed
+      // or how long a flight was under IFR is not ours to guess.
+      if (from < 12) {
+        for (final column in [
+          flightsTable.ifrTimeMinutes,
+          flightsTable.assessmentResult,
+          flightsTable.assessedRating,
+          flightsTable.capacityExaminerInPilotSeat,
+          flightsTable.capacityStudentPilot,
+        ]) {
+          await m.addColumn(flightsTable, column);
+        }
+      }
+      // Guarded to `from >= 2` for the reason given at `primaryJurisdictionId`.
+      if (from >= 2 && from < 12) {
+        await m.addColumn(
+          medicalCertificatesTable,
+          medicalCertificatesTable.previousExpiryDate,
+        );
+        await m.addColumn(
+          medicalCertificatesTable,
+          medicalCertificatesTable.singlePilotCommercialPassengers,
+        );
+      }
+      // Adds the facts 14 CFR Part 61 needs that no earlier build asked for.
+      // landingTypesRecorded backfills to false: until now every landing was
+      // saved as a full stop whether or not anyone had said so, and only the
+      // pilot can say which were.
+      if (from < 13) {
+        for (final column in [
+          flightsTable.landingTypesRecorded,
+          flightsTable.nightCurrencyTakeoffs,
+          flightsTable.nightCurrencyLandings,
+          flightsTable.ownPowerMovement,
+          flightsTable.overflownPoints,
+          flightsTable.capacitySafetyPilotTimeMinutes,
+          flightsTable.capacityRatedForAircraft,
+        ]) {
+          await m.addColumn(flightsTable, column);
+        }
+        await m.addColumn(
+          flightApproachesTable,
+          flightApproachesTable.flownOnInstruments,
+        );
+      }
+      // Adds licences. Until now a licence was implied by the authority chosen
+      // on the profile and by whatever ratings and medicals were entered, so
+      // each authority named in any of them becomes one, primary first, and
+      // the profile's one number goes to the primary licence it was typed for.
+      if (from < 14) {
+        await m.createTable(licencesTable);
+        await customStatement('''
+          INSERT INTO licences (jurisdiction_id, number, position)
+          SELECT held.authority,
+                 (SELECT primary_licence_number FROM pilot_profile
+                  WHERE primary_jurisdiction_id = held.authority),
+                 ROW_NUMBER() OVER (
+                   ORDER BY held.authority NOT IN (
+                     SELECT primary_jurisdiction_id FROM pilot_profile
+                   ), held.authority
+                 ) - 1
+          FROM (
+            SELECT primary_jurisdiction_id AS authority FROM pilot_profile
+            UNION SELECT jurisdiction_id FROM held_ratings
+            UNION SELECT jurisdiction_id FROM medical_certificates
+          ) AS held
+        ''');
+      }
+      // Adds holder_addresses, for the address page of the printed logbook.
+      // Empty until the pilot chooses to fill it in.
+      if (from < 15) {
+        await m.createTable(holderAddressesTable);
+      }
+      // #81: adds the totals carried over from a paper logbook. Empty until
+      // the pilot enters them.
+      if (from < 16) {
+        await m.createTable(startingTotalsTable);
+        await m.createTable(startingTotalFiguresTable);
       }
     },
     beforeOpen: (details) async {

@@ -101,7 +101,10 @@ void main() {
           _aerodromes,
         );
         expect(result['crossCountry']?.value, const FlightDuration(120));
-        expect(result['crossCountry']?.explanation, contains('§61.1(b)(3)(i)'));
+        expect(
+          result['crossCountry']?.explanation,
+          contains('"Cross-country time" (i)'),
+        );
       },
     );
   });
@@ -205,7 +208,7 @@ void main() {
       );
       expect(
         result['crossCountryRotorcraft']?.explanation,
-        contains('§61.1(b)(3)(v)'),
+        contains('"Cross-country time" (v)'),
       );
     });
 
@@ -216,7 +219,7 @@ void main() {
       );
       expect(
         result['crossCountryPrivateCommercialInstrument']?.explanation,
-        contains('needs more than 50'),
+        contains('crossCountryRotorcraft'),
       );
     });
 
@@ -248,7 +251,7 @@ void main() {
       );
       expect(
         result['crossCountryPoweredParachute']?.explanation,
-        contains('§61.1(b)(3)(iv)'),
+        contains('"Cross-country time" (iv)'),
       );
     });
 
@@ -289,4 +292,26 @@ void main() {
       );
     });
   });
+
+  test(
+    '(vi) and (vii) count a point reached without landing, (ii) does not',
+    () {
+      final result = faaCrossCountryTime(
+        _flight(const ['DEP', 'DEP']).copyWith(overflownPoints: const ['F60']),
+        _aircraft(AircraftCategory.aeroplane),
+        _aerodromes,
+      );
+
+      expect(
+        result['crossCountryAirlineTransportPilot']?.value,
+        const FlightDuration(120),
+      );
+      expect(result['crossCountryMilitary']?.value, const FlightDuration(120));
+      expect(
+        result['crossCountryPrivateCommercialInstrument']?.value,
+        FlightDuration.zero,
+      );
+      expect(result['crossCountry']?.value, FlightDuration.zero);
+    },
+  );
 }

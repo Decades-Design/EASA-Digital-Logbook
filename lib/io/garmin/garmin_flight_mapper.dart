@@ -1,30 +1,26 @@
 import '../../domain/model/aircraft.dart';
+import '../../domain/model/calendar_date.dart';
 import '../../domain/model/flight.dart';
 import '../../domain/model/flight_duration.dart';
+import '../../domain/model/incomplete_flight.dart';
 import '../../domain/model/instructor_presence.dart';
 import '../../domain/model/pilot_capacity.dart';
 import '../../domain/model/utc_instant.dart';
 
-/// Either a mapped [CanonicalImportRow]-shaped `(flight, unmappedFields,
-/// reviewNotes)` triple, or an [error] naming why the row could not be
-/// mapped at all — the same shape `ForeFlightFlightMapping` uses, and for
-/// the same reason: a thrown exception mid-file would abort every row
-/// after it, rather than reporting this one row's problem and continuing.
+/// One mapped row: a complete [flight], or an [incomplete] one when the row
+/// lacks a fact every flight must have.
 class GarminFlightMapping {
   const GarminFlightMapping.mapped({
-    required this.flight,
-    this.unmappedFields = const {},
+    required Flight this.flight,
     this.reviewNotes = const [],
-  }) : error = null;
+  }) : incomplete = null;
 
-  const GarminFlightMapping.error(this.error)
+  const GarminFlightMapping.incomplete(IncompleteFlight this.incomplete)
     : flight = null,
-      unmappedFields = const {},
       reviewNotes = const [];
 
   final Flight? flight;
-  final String? error;
-  final Map<String, String> unmappedFields;
+  final IncompleteFlight? incomplete;
   final List<String> reviewNotes;
 }
 
@@ -48,100 +44,92 @@ int _count(Map<String, String> row, String column) =>
 List<String> _route(Map<String, String> row) =>
     (row['Route'] ?? '').split('-').where((s) => s.isNotEmpty).toList();
 
-UtcInstant? _dateStart(String dateRaw) {
-  if (dateRaw.isEmpty) return null;
-  return UtcInstant.tryParse('${dateRaw}T00:00:00Z');
+CalendarDate? _date(Map<String, String> row) {
+  final start = UtcInstant.tryParse('${row['Date'] ?? ''}T00:00:00Z');
+  return start == null ? null : CalendarDate.fromUtcInstant(start);
 }
 
-/// Resolves [Flight.offBlocks]/[onBlocks] from Garmin's `Time Out`/`Time
-/// In` columns, or reports why they can't be trusted.
+typedef _Times = ({
+  UtcInstant? offBlocks,
+  UtcInstant? takeoff,
+  UtcInstant? landing,
+  UtcInstant? onBlocks,
+  List<String> notes,
+});
+
+/// Reads `Time Out`/`Time Off`/`Time On`/`Time In`, keeping only times that
+/// can be trusted. One that can't is left null with a note quoting it.
 ///
-/// Garmin Pilot lets a flight be logged with only a decimal `Total
-/// Duration` and a `Date`, with no block times recorded at all — and real
-/// exports show `Time Out`/`Time In` are sometimes stamped with a much
-/// later timestamp than `Date` itself instead of being left blank (an
-/// edit-session artifact: touching an old decimal-only entry appears to
-/// backfill these columns with the moment of the edit, not a real block
-/// time — e.g. a row dated `2022-06-25` with `Time Out` reading
-/// `2023-10-29T11:00:00Z`). `Flight.offBlocks`/`onBlocks` are non-nullable
-/// raw facts (rule 3) and this app has no duration-only path for a regular
-/// flight (`docs/entry-form.md` §2), so a row that fails this check
-/// becomes an [ImportRowError] rather than a fabricated clock time — the
-/// project owner's own call on #71, not a guess.
+/// Garmin Pilot lets a flight be logged with only take-off and landing times,
+/// or only a decimal `Total Duration` — and real exports show the time
+/// columns are sometimes stamped with a much later timestamp than `Date`
+/// instead of being left blank (an edit-session artifact, e.g. a row dated
+/// `2022-06-25` with `Time Out` reading `2023-10-29T11:00:00Z`).
 ///
-/// A row is trusted only when both timestamps are present, `Time Out`'s
-/// calendar date (UTC) matches `Date`, `Time In` is strictly after `Time
-/// Out`, and `Time In`'s calendar date is `Date` or `Date` + 1 (a flight
-/// crossing midnight Zulu).
-({UtcInstant? offBlocks, UtcInstant? onBlocks, String? error}) _blockTimes(
-  Map<String, String> row,
-) {
-  final dateStart = _dateStart(row['Date'] ?? '');
-  if (dateStart == null) {
-    return (
-      offBlocks: null,
-      onBlocks: null,
-      error: 'Date "${row['Date']}" is missing or unparseable.',
-    );
-  }
-  final dateEnd = dateStart.add(const Duration(days: 1));
+/// So `Time Out` must fall on `Date` (UTC); the others on `Date` or the day
+/// after, for a flight crossing midnight Zulu; and all of them in order.
+/// Block times are never inferred from take-off and landing: how long the
+/// taxi took is a raw fact only the pilot has.
+_Times _times(Map<String, String> row, CalendarDate? date) {
+  final notes = <String>[];
 
-  final timeOut = UtcInstant.tryParse(row['Time Out'] ?? '');
-  final timeIn = UtcInstant.tryParse(row['Time In'] ?? '');
-  if (timeOut == null || timeIn == null) {
-    return (
-      offBlocks: null,
-      onBlocks: null,
-      error:
-          'No reliable off/on-block times: Time Out and/or Time In are '
-          'blank, so only a total duration was recorded for this flight. '
-          'This app has no duration-only path for a regular flight — every '
-          'flight needs real block times. Re-enter it by hand if you want '
-          'it in the app.',
-    );
-  }
-  if (timeOut < dateStart || timeOut >= dateEnd) {
-    return (
-      offBlocks: null,
-      onBlocks: null,
-      error:
-          'Time Out (${timeOut.toIso8601String()}) is not on this flight\'s '
-          'own Date (${row['Date']}) — this looks like a Garmin edit-session '
-          'timestamp rather than a real off-blocks time, not a reliable '
-          'raw fact. Re-enter it by hand if you want it in the app.',
-    );
-  }
-  if (timeIn <= timeOut || timeIn >= dateEnd.add(const Duration(days: 1))) {
-    return (
-      offBlocks: null,
-      onBlocks: null,
-      error:
-          'Time In (${timeIn.toIso8601String()}) is not after Time Out on '
-          'this flight\'s own Date (${row['Date']}), or the following day — '
-          'not a reliable raw fact. Re-enter it by hand if you want it in '
-          'the app.',
-    );
+  UtcInstant? read(String column, {required int days}) {
+    final raw = row[column] ?? '';
+    if (raw.isEmpty) return null;
+    final parsed = UtcInstant.tryParse(raw);
+    final daysAfter = parsed == null || date == null
+        ? null
+        : CalendarDate.fromUtcInstant(parsed).differenceInDays(date);
+    if (daysAfter == null || daysAfter < 0 || daysAfter >= days) {
+      notes.add(
+        '$column in Garmin is "$raw", which does not fit the flight\'s date, '
+        'so it was not used.',
+      );
+      return null;
+    }
+    return parsed;
   }
 
-  return (offBlocks: timeOut, onBlocks: timeIn, error: null);
-}
+  var offBlocks = read('Time Out', days: 1);
+  var onBlocks = read('Time In', days: 2);
+  var takeoff = read('Time Off', days: 2);
+  var landing = read('Time On', days: 2);
 
-/// `Time Off`/`Time On` (wheels-off / wheels-on), read as best-effort
-/// optional air time — never rejects the row, unlike the block times
-/// above, since `Flight.takeoff`/`landing` are genuinely optional
-/// (`docs/entry-form.md` §2). A value outside `[offBlocks, onBlocks]` is
-/// dropped silently rather than surfaced as an error, on the theory that
-/// air time is a bonus fact, not one this app depends on.
-UtcInstant? _optionalAirTime(
-  Map<String, String> row,
-  String column,
-  UtcInstant offBlocks,
-  UtcInstant onBlocks,
-) {
-  final parsed = UtcInstant.tryParse(row[column] ?? '');
-  if (parsed == null) return null;
-  if (parsed < offBlocks || parsed > onBlocks) return null;
-  return parsed;
+  void rejectPair(String first, String second) => notes.add(
+    '$second (${row[second]}) is not after $first (${row[first]}) in Garmin, '
+    'so neither was used.',
+  );
+  if (offBlocks != null && onBlocks != null && onBlocks <= offBlocks) {
+    rejectPair('Time Out', 'Time In');
+    offBlocks = null;
+    onBlocks = null;
+  }
+  if (takeoff != null && landing != null && landing <= takeoff) {
+    rejectPair('Time Off', 'Time On');
+    takeoff = null;
+    landing = null;
+  }
+
+  // Air time is the optional pair, so it gives way to block times.
+  bool outsideBlocks(UtcInstant time) =>
+      (offBlocks != null && time < offBlocks) ||
+      (onBlocks != null && time > onBlocks);
+  if (takeoff != null && outsideBlocks(takeoff)) {
+    notes.add('Time Off (${row['Time Off']}) is outside the block times.');
+    takeoff = null;
+  }
+  if (landing != null && outsideBlocks(landing)) {
+    notes.add('Time On (${row['Time On']}) is outside the block times.');
+    landing = null;
+  }
+
+  return (
+    offBlocks: offBlocks,
+    takeoff: takeoff,
+    landing: landing,
+    onBlocks: onBlocks,
+    notes: notes,
+  );
 }
 
 /// Parses Garmin's `Approaches` cell, formatted as one or more
@@ -196,49 +184,6 @@ final _approachPattern = RegExp(r"'(\w+)'\s*'([\w]+)'\s*'(\w+)'\s*\((\d+)\)");
   return (approaches: approaches, unparsed: approaches.isEmpty ? cell : null);
 }
 
-/// Columns folded into [Flight] directly, or intentionally dropped as
-/// redundant with a value reconstructed elsewhere — listed once here so
-/// the "everything else" loop that builds unmappedFields knows what to
-/// skip. `Total Duration`/`Flight Duration` are block time, which this app
-/// computes from offBlocks/onBlocks rather than storing (rule 1); `Legs`
-/// is `route.length - 1`; `Departure`/`Destination` duplicate `Route`'s
-/// first and last element.
-const _mappedColumns = {
-  'Date',
-  'Aircraft ID',
-  'Aircraft Type',
-  'Multi-Pilot',
-  'Time Out',
-  'Time Off',
-  'Time On',
-  'Time In',
-  'PIC Duration',
-  'SIC Duration',
-  'Solo Duration',
-  'Dual Received Duration',
-  'Dual Given Duration',
-  'Evaluator Duration',
-  'Cross Country Duration',
-  'Actual Instrument Duration',
-  'Simulated Instrument Duration',
-  'Simulator Duration',
-  'Instructor Name',
-  'PIC Name',
-  'Day Takeoffs',
-  'Night Takeoffs',
-  'Day Landings',
-  'Night Landings',
-  'Approaches',
-  'Holding Patterns',
-  'Track Nav Aid',
-  'Departure',
-  'Destination',
-  'Route',
-  'Legs',
-  'Total Duration',
-  'Flight Duration',
-};
-
 /// This pilot's [PilotCapacity] reverse-projected from Garmin's own
 /// derived duration columns — the same "inherently lossy" problem
 /// `foreflight_flight_mapper.dart` documents for ForeFlight, with a
@@ -246,10 +191,10 @@ const _mappedColumns = {
 /// EASA PICUS claim can never be reconstructed from this export), but does
 /// have `Evaluator Duration`, which ForeFlight's schema lacks. Every
 /// branch that made a judgement call appends to [notes] rather than
-/// staying silent about it.
-PilotCapacity _classifyCapacity({
+/// staying silent about it. Null when no such column is populated at all.
+PilotCapacity? _classifyCapacity({
   required Map<String, String> row,
-  required Aircraft aircraft,
+  required Aircraft? aircraft,
   required List<String> notes,
 }) {
   final pic = _duration(row, 'PIC Duration');
@@ -267,7 +212,7 @@ PilotCapacity _classifyCapacity({
   // column conflates the two (it is also set for a single-pilot aircraft
   // flown with a required safety pilot), so it is deliberately not read
   // here; the aircraft record is the more precise source.
-  final multiPilotOperation = aircraft.requiresMultiCrew;
+  final multiPilotOperation = aircraft?.requiresMultiCrew ?? false;
   if ((row['Multi-Pilot'] ?? '').toLowerCase() == 'true' &&
       !multiPilotOperation) {
     notes.add(
@@ -386,73 +331,41 @@ PilotCapacity _classifyCapacity({
     );
   }
 
-  notes.add(
-    "None of Garmin's PIC/SIC/dual/evaluator duration columns were "
-    "populated for this row — pilot capacity couldn't be determined and "
-    'defaults to every flag unset. Verify.',
-  );
-  return PilotCapacity(
-    commandAuthority: false,
-    soleManipulator: false,
-    soleOccupant: false,
-    multiPilotOperation: multiPilotOperation,
-    additionalCrewRequiredByRule: false,
-    actingAsInstructor: false,
-    actingAsExaminer: false,
-    picusClaimed: false,
-    picInterventionNotRequired: false,
-  );
+  return null;
 }
 
 /// Maps one flight-log [row] to a [Flight] against the [aircraft] already
-/// resolved from the aircraft-types export (`null` when the row's
-/// `Aircraft Type` has no canonical equivalent, per [mapGarminAircraft]'s
-/// own dartdoc: a simulator, or a type with no manufacturer on file).
+/// resolved from the aircraft-types export, or to an [IncompleteFlight] when
+/// the row lacks an aircraft, date, route or block times. [aircraft] is null
+/// when the row's `Aircraft Type` can't be described from that export.
 GarminFlightMapping mapGarminFlight({
   required Map<String, String> row,
   required Aircraft? aircraft,
 }) {
   final registration = row['Aircraft ID'] ?? '';
-  if (registration.isEmpty) {
-    return const GarminFlightMapping.error(
-      'Aircraft ID is blank — cannot resolve which aircraft this flight '
-      'was flown in.',
-    );
-  }
-  if (aircraft == null) {
-    final type = row['Aircraft Type'] ?? '';
-    return GarminFlightMapping.error(
-      'Aircraft Type "${type.isEmpty ? '(blank)' : type}" is either a '
-      'simulator/FTD device (FSTD sessions are not yet supported by this '
-      "app) or has no matching row in Garmin's aircraft-types export. Add "
-      'it under Aircraft management and re-import, or skip this row.',
-    );
-  }
-
-  final blockTimes = _blockTimes(row);
-  if (blockTimes.error != null) {
-    return GarminFlightMapping.error(blockTimes.error!);
-  }
-  final offBlocks = blockTimes.offBlocks!;
-  final onBlocks = blockTimes.onBlocks!;
-  final takeoff = _optionalAirTime(row, 'Time Off', offBlocks, onBlocks);
-  final landing = _optionalAirTime(row, 'Time On', offBlocks, onBlocks);
-
+  final date = _date(row);
+  final times = _times(row, date);
   final route = _route(row);
-  if (route.length < 2) {
-    return const GarminFlightMapping.error(
-      'Route is blank — every flight needs at least a departure and '
-      'destination.',
-    );
-  }
 
   final notes = <String>[];
-  final capacity = _classifyCapacity(
+  final classified = _classifyCapacity(
     row: row,
     aircraft: aircraft,
     notes: notes,
   );
-
+  final capacity =
+      classified ??
+      PilotCapacity(
+        commandAuthority: false,
+        soleManipulator: false,
+        soleOccupant: false,
+        multiPilotOperation: aircraft?.requiresMultiCrew ?? false,
+        additionalCrewRequiredByRule: false,
+        actingAsInstructor: false,
+        actingAsExaminer: false,
+        picusClaimed: false,
+        picInterventionNotRequired: false,
+      );
   final picName = (row['PIC Name'] ?? '').trim();
   final otherPilotName = capacity.otherPilotRole != null && picName.isNotEmpty
       ? picName
@@ -467,16 +380,16 @@ GarminFlightMapping mapGarminFlight({
   // touch-and-go split at all (unlike ForeFlight, which at least gives an
   // AllLandings figure to compare against). More landings than the route
   // has legs usually means extra circuits at one aerodrome; the whole
-  // total is still counted as full-stop below, since there is nothing to
-  // subtract it from.
-  if (dayLandings + nightLandings > expectedLandings) {
+  // total sits in the full-stop counts below, since there is nothing to
+  // subtract it from, and landingTypesRecorded says it was never split.
+  if (route.length > 1 && dayLandings + nightLandings > expectedLandings) {
     notes.add(
       'Garmin logs one landings total per day/night with no full-stop '
       'vs. touch-and-go split — more landings ($dayLandings day, '
       '$nightLandings night) were recorded than the route has legs '
       '($expectedLandings), which usually means extra circuits at one '
-      'aerodrome. All of it is counted as full-stop below; split manually '
-      'if some were touch-and-go.',
+      'aerodrome. Set how many were full-stop if FAA night or tailwheel '
+      'currency matters.',
     );
   }
 
@@ -516,11 +429,76 @@ GarminFlightMapping mapGarminFlight({
     );
   }
 
-  final unmappedFields = <String, String>{};
-  for (final entry in row.entries) {
-    if (_mappedColumns.contains(entry.key)) continue;
-    if (entry.key.isEmpty || entry.value.isEmpty) continue;
-    unmappedFields[entry.key] = entry.value;
+  final remarks = (row['Remarks'] ?? '').trim();
+  final takeoffs = CircuitCounts(
+    dayFullStop: dayTakeoffs,
+    nightFullStop: nightTakeoffs,
+  );
+  final landings = CircuitCounts(
+    dayFullStop: dayLandings,
+    nightFullStop: nightLandings,
+  );
+  final simulatedInstrumentTime = _duration(
+    row,
+    'Simulated Instrument Duration',
+  );
+  final holdingProceduresCount = _count(row, 'Holding Patterns');
+  final trackingPerformed =
+      (row['Track Nav Aid'] ?? '').toLowerCase() == 'true';
+
+  final offBlocks = times.offBlocks;
+  final onBlocks = times.onBlocks;
+  if (registration.isEmpty ||
+      aircraft == null ||
+      route.length < 2 ||
+      offBlocks == null ||
+      onBlocks == null) {
+    final type = row['Aircraft Type'] ?? '';
+    final totalDuration = row['Total Duration'] ?? '';
+    final nightDuration = _duration(row, 'Night Duration');
+    return GarminFlightMapping.incomplete(
+      IncompleteFlight(
+        aircraftRegistration: registration,
+        route: route,
+        date: date,
+        offBlocks: offBlocks,
+        onBlocks: onBlocks,
+        takeoff: times.takeoff,
+        landing: times.landing,
+        capacity: classified,
+        otherPilotName: otherPilotName,
+        takeoffs: takeoffs,
+        landings: landings,
+        actualInstrumentTime: actualInstrumentTime,
+        simulatedInstrumentTime: simulatedInstrumentTime,
+        approaches: approachParse.approaches,
+        holdingProceduresCount: holdingProceduresCount,
+        trackingPerformed: trackingPerformed,
+        remarks: remarks,
+        // Kept with the entry, unlike a complete row's: it may be weeks
+        // before the pilot fills in the rest, with no file at hand.
+        notes: [
+          if (totalDuration.isNotEmpty)
+            'Total duration in Garmin: $totalDuration h.',
+          if (nightDuration.inMinutes > 0)
+            'Night duration in Garmin: ${row['Night Duration']} h.',
+          if (aircraft == null && type.isNotEmpty)
+            'Aircraft type in Garmin: $type.',
+          if (date == null && (row['Date'] ?? '').isNotEmpty)
+            'Date in Garmin: ${row['Date']}.',
+          ...times.notes,
+          ...notes,
+        ],
+      ),
+    );
+  }
+
+  if (classified == null) {
+    notes.add(
+      "None of Garmin's PIC/SIC/dual/evaluator duration columns were "
+      "populated for this row — pilot capacity couldn't be determined and "
+      'defaults to every flag unset. Verify.',
+    );
   }
 
   final flight = Flight(
@@ -529,31 +507,22 @@ GarminFlightMapping mapGarminFlight({
     prePlannedNavigation: false,
     offBlocks: offBlocks,
     onBlocks: onBlocks,
-    takeoff: takeoff,
-    landing: landing,
+    takeoff: times.takeoff,
+    landing: times.landing,
     capacity: capacity,
     otherPilotName: otherPilotName,
     carryingPassengers: false,
-    takeoffs: CircuitCounts(
-      dayFullStop: dayTakeoffs,
-      nightFullStop: nightTakeoffs,
-    ),
-    landings: CircuitCounts(
-      dayFullStop: dayLandings,
-      nightFullStop: nightLandings,
-    ),
+    takeoffs: takeoffs,
+    landings: landings,
+    landingTypesRecorded: false,
     ifrFlightPlanFiled: false,
     actualInstrumentTime: actualInstrumentTime,
-    simulatedInstrumentTime: _duration(row, 'Simulated Instrument Duration'),
+    simulatedInstrumentTime: simulatedInstrumentTime,
     approaches: approachParse.approaches,
-    holdingProceduresCount: _count(row, 'Holding Patterns'),
-    trackingPerformed: (row['Track Nav Aid'] ?? '').toLowerCase() == 'true',
-    remarks: '',
+    holdingProceduresCount: holdingProceduresCount,
+    trackingPerformed: trackingPerformed,
+    remarks: remarks,
   );
 
-  return GarminFlightMapping.mapped(
-    flight: flight,
-    unmappedFields: unmappedFields,
-    reviewNotes: notes,
-  );
+  return GarminFlightMapping.mapped(flight: flight, reviewNotes: notes);
 }

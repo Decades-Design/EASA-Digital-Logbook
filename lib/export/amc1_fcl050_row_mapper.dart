@@ -24,22 +24,53 @@ String _formatTime(UtcInstant instant) {
   return '${_twoDigits(utc.hour)}:${_twoDigits(utc.minute)}';
 }
 
-FlightDuration _quantity(ProjectionResult result, String name) =>
-    result[name]?.value ?? FlightDuration.zero;
+/// Only what may be logged. A PICUS claim nobody signed, or IFR time nobody
+/// recorded, prints as nothing: the sheet asserts its figures to an
+/// authority, and has no way to show one as pending.
+FlightDuration _quantity(ProjectionResult result, String name) {
+  final quantity = result[name];
+  return quantity != null && quantity.creditable
+      ? quantity.value
+      : FlightDuration.zero;
+}
 
 /// Group 7: `'SELF'` when this pilot held command authority, by the same
 /// convention every paper EASA logbook uses; otherwise whoever else did —
-/// the instructor's name when dual instruction was received and influenced
-/// the flight (the instructor normally holds command on that flight), or
-/// [Flight.otherPilotName] for every other arrangement (SIC, safety pilot,
-/// examiner). Blank, never guessed, when none of these names anyone.
+/// the instructor or examiner when one was aboard, or
+/// [Flight.otherPilotName] for every other arrangement. Blank, never guessed,
+/// when none of these names anyone.
 String _namesPic(Flight flight) {
   if (flight.capacity.commandAuthority) return 'SELF';
-  final instructor = flight.capacity.instructor;
-  if (instructor != null && instructor.influencedFlight) {
-    return instructor.name ?? '';
-  }
-  return flight.otherPilotName ?? '';
+  return flight.capacity.instructor?.name ?? flight.otherPilotName ?? '';
+}
+
+const Map<AlternativeComplianceEvent, String> _assessmentLabels = {
+  AlternativeComplianceEvent.easaSkillTest: 'Skill test',
+  AlternativeComplianceEvent.easaClassRatingProficiencyCheck:
+      'Proficiency check',
+  AlternativeComplianceEvent.easaInstrumentProficiencyCheck:
+      'Instrument rating proficiency check',
+  AlternativeComplianceEvent.easaAssessmentOfCompetence:
+      'Assessment of competence',
+  AlternativeComplianceEvent.easaRefresherTraining:
+      'Revalidation refresher training',
+};
+
+/// Group 12, `AMC1 FCL.050(i)(10)`: tests, checks and refresher training are
+/// always entered there, ahead of whatever the pilot wrote.
+String _remarks(Flight flight) {
+  final result = switch (flight.assessmentResult) {
+    AssessmentResult.passed => 'passed',
+    AssessmentResult.partiallyPassed => 'partially passed',
+    AssessmentResult.failed => 'failed',
+    null => null,
+  };
+  return [
+    for (final MapEntry(key: event, value: label) in _assessmentLabels.entries)
+      if (flight.alternativeComplianceEvents.contains(event))
+        [label, ?flight.assessedRating, ?result].join(', '),
+    if (flight.remarks.isNotEmpty) flight.remarks,
+  ].join('. ');
 }
 
 /// Group 12's countersignature line (#78) — null when
@@ -82,11 +113,6 @@ Amc1Fcl050Row buildAmc1Fcl050Row({
   final result = easaProjection.project(flight, aircraft);
   final route = flight.route;
 
-  final pic =
-      _quantity(result, 'pic') +
-      _quantity(result, 'spic') +
-      _quantity(result, 'picus');
-
   return Amc1Fcl050Row(
     date: _formatDate(flight.offBlocks),
     departurePlace: route.isNotEmpty ? route.first : '',
@@ -109,10 +135,12 @@ Amc1Fcl050Row buildAmc1Fcl050Row({
     countersignature: _countersignatureLine(flight.capacity.countersignature),
     operationalNight: _quantity(result, 'night'),
     operationalIfr: _quantity(result, 'ifr'),
-    pilotFunctionPic: pic,
+    // SPIC and PICUS are already in it: AMC1 FCL.050(i)(8)(i) enters them "as
+    // PIC", and adding them again would print the flight twice over.
+    pilotFunctionPic: _quantity(result, 'pic'),
     pilotFunctionCoPilot: _quantity(result, 'copilot'),
     pilotFunctionDual: _quantity(result, 'dual'),
     pilotFunctionInstructor: _quantity(result, 'instructor'),
-    remarks: flight.remarks,
+    remarks: _remarks(flight),
   );
 }

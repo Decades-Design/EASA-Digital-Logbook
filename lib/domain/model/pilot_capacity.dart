@@ -42,8 +42,8 @@ abstract class PilotCapacity with _$PilotCapacity {
     /// `§61.51(e)(1)(i)` — the FAA PIC trigger. EASA has no general
     /// sole-manipulator concept, so the same hand-flying hour is not PIC time.
     ///
-    /// Whether the pilot was *rated* for the aircraft is a licence fact; the
-    /// FAA projection (#19) resolves it from the licences held on the date.
+    /// Whether the pilot was *rated* for the aircraft is a separate fact,
+    /// [ratedForAircraft].
     /// See [manipulationTime] for the partial case.
     required bool soleManipulator,
 
@@ -90,12 +90,24 @@ abstract class PilotCapacity with _$PilotCapacity {
     /// examiner case produces a mandatory remark the instructor case does not.
     required bool actingAsExaminer,
 
+    /// Whether this pilot sat in a pilot's seat while acting as examiner.
+    /// `AMC1 FCL.050(b)(1)(iv)` lets an examiner log PIC only for that time.
+    /// Null when not acting as examiner, or not recorded.
+    bool? examinerInPilotSeat,
+
+    /// Whether this pilot flew as a student: without a licence for the flight,
+    /// or as part of a course. Per flight, because a licence holder can still
+    /// be on one. Null when not recorded. Each authority draws its own
+    /// conclusion, e.g. `FCL.010` reserves SPIC for "a student pilot acting as
+    /// pilot-in-command".
+    bool? studentPilot,
+
     /// Whether this pilot claimed the flight as PICUS. `FCL.010`.
     ///
     /// The *claim* is the pilot's assertion and so a raw fact. Whether it is
     /// creditable is a projection output depending additionally on
     /// [picInterventionNotRequired] and [countersignature]. Up to 500 hours
-    /// counts toward the ATPL(A) PIC requirement under `FCL.510(a)(2)`; the
+    /// counts toward the ATPL(A) PIC requirement under `FCL.510.A(b)(2)`; the
     /// FAA has no analogue, so this is inert under the FAA projection.
     required bool picusClaimed,
 
@@ -117,6 +129,24 @@ abstract class PilotCapacity with _$PilotCapacity {
     /// - true + value — contradictory. `Flight` (#11) validates it, since only
     ///   it knows the block time this must not exceed.
     FlightDuration? manipulationTime,
+
+    /// Time spent as the safety pilot `§91.109(c)` requires while the other
+    /// pilot flew in simulated instrument conditions; null when none. The
+    /// mirror of [OtherPilotRole.safetyPilot], which says somebody else was.
+    ///
+    /// A duration, not a flag: this pilot is required crew, and may log
+    /// `§61.51(f)(2)` SIC or `(e)(1)(iii)` PIC time, only while the other pilot
+    /// was under the hood.
+    FlightDuration? safetyPilotTime,
+
+    /// Whether this pilot was rated for the aircraft on the day — category,
+    /// class, and type where one is required, or sport privileges for it.
+    /// `§61.51(e)(1)(i)` and `(e)(3)` turn on it. Null when nobody has said.
+    ///
+    /// Asked per flight rather than read off the ratings held: a rating's
+    /// record says when it was issued, not whether an unrecorded one covered
+    /// this aircraft on this date.
+    bool? ratedForAircraft,
 
     /// Whether a `§61.87` solo endorsement was held for this flight; null when
     /// the pilot was not a student flying solo, which is the ordinary case.
@@ -150,7 +180,7 @@ abstract class PilotCapacity with _$PilotCapacity {
 
     /// Countersignature state; null when none is required or expected.
     /// `AMC1 FCL.050` requires it for SPIC and PICUS entries and for each
-    /// flight of instruction received (`AMC1 FCL.050(b)(1)(ii)`);
+    /// flight of instruction received (`AMC1 FCL.050(b)(4)`);
     /// `§61.51(h)(2)` sets the FAA endorsement requirements.
     Countersignature? countersignature,
   }) = _PilotCapacity;

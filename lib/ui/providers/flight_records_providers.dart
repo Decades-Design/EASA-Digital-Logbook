@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/projection/jurisdiction_projection.dart';
 import '../../domain/repository/flight_read_repository.dart';
+import 'easa_export_providers.dart';
 import 'jurisdiction_projection_providers.dart';
 import 'repository_providers.dart';
 
@@ -9,6 +10,14 @@ import 'repository_providers.dart';
 /// this needs nothing beyond the repository itself.
 final draftFlightRecordsProvider = StreamProvider<List<FlightRecord>>((ref) {
   return ref.watch(flightReadRepositoryProvider).watchDrafts();
+});
+
+/// Imported entries still missing a required fact. Kept apart from every
+/// provider below, none of which may count them.
+final incompleteFlightsProvider = StreamProvider<List<IncompleteFlightRecord>>((
+  ref,
+) {
+  return ref.watch(flightReadRepositoryProvider).watchIncomplete();
 });
 
 /// Committed (active, non-tombstoned) flights, projected under [key]'s
@@ -61,6 +70,9 @@ final flightHistoryProvider = FutureProvider.family<FlightHistory?, String>((
 });
 
 /// Every flight, draft and committed alike, regardless of jurisdiction —
+/// what Totals, Currency and Aerodromes count, since a draft is a complete
+/// flight that has not been exported yet (CLAUDE.md rule 4), and imported
+/// flights all start as drafts. Also
 /// for a caller that just needs to look one up by id
 /// ([flightRecordByIdProvider]) or scan every route ([#63]'s aerodrome
 /// recency/frequency ranking), rather than the derived figures
@@ -75,14 +87,14 @@ final allFlightRecordsProvider = FutureProvider<List<FlightRecord>>((
 ) async {
   final drafts = await ref.watch(draftFlightRecordsProvider.future);
   final projections = await ref.watch(jurisdictionProjectionsProvider.future);
-  if (projections.isEmpty) {
-    return drafts;
-  }
+  // With no licence on record yet, any resolvable projection will do: only
+  // the raw records are kept. Skipping the committed ones here would hide
+  // them from import's duplicate check.
+  final projection = projections.isEmpty
+      ? await ref.watch(easaProjectionProvider.future)
+      : projections.values.first;
   final committed = await ref.watch(
-    committedFlightRecordsProvider((
-      projections.values.first,
-      const FlightQuery(),
-    )).future,
+    committedFlightRecordsProvider((projection, const FlightQuery())).future,
   );
   return [...drafts, ...committed];
 });
