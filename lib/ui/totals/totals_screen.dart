@@ -9,6 +9,7 @@ import '../../domain/model/flight_times.dart';
 import '../../domain/model/utc_instant.dart';
 import '../../domain/projection/jurisdiction_projection.dart';
 import '../../domain/repository/flight_read_repository.dart';
+import '../../domain/repository/simulator_session_repository.dart';
 import '../../domain/totals/starting_totals.dart';
 import '../../domain/totals/totals_summary.dart';
 import '../aerodromes/aerodromes_screen.dart';
@@ -20,6 +21,7 @@ import '../providers/flight_records_providers.dart';
 import '../providers/jurisdiction_projection_providers.dart';
 import '../providers/jurisdiction_providers.dart';
 import '../providers/pilot_profile_providers.dart';
+import '../providers/simulator_session_providers.dart';
 import '../settings/pilot_record_screen.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
@@ -414,6 +416,9 @@ class _TotalsScreenState extends ConsumerState<TotalsScreen> {
     StartingTotals? starting,
   ) {
     final counts = opsCounts(added);
+    final sessions =
+        ref.watch(simulatorSessionsProvider).value ??
+        const <SimulatorSessionRecord>[];
     final visited = aerodromesVisited(flights, aerodromes);
     final homeBase = ref.watch(pilotProfileProvider).value?.homeBaseIcao;
     final furthest = homeBase == null
@@ -443,8 +448,6 @@ class _TotalsScreenState extends ConsumerState<TotalsScreen> {
         starting: starting,
         paperLandings: starting?.landingsNight,
       ),
-      // FSTD sessions have no persistence or read path yet (#28), so there is
-      // no tile for them rather than a zero that would read as a fact.
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
         child: _Tile(
@@ -455,6 +458,15 @@ class _TotalsScreenState extends ConsumerState<TotalsScreen> {
               : _PaperPart(starting.approaches?.toString()),
         ),
       ),
+      if (sessions.isNotEmpty || starting?.simulatorTime != null)
+        _SimulatorTile(
+          fromApp: FlightDuration.sum([
+            for (final record in sessions)
+              if (!(starting?.coversDate(record.session.date) ?? false))
+                record.session.totalTime,
+          ]),
+          starting: starting,
+        ),
       NeuCard(
         margin: const EdgeInsets.symmetric(horizontal: 16),
         padding: const EdgeInsets.fromLTRB(18, 16, 12, 16),
@@ -495,6 +507,29 @@ class _TotalsScreenState extends ConsumerState<TotalsScreen> {
       ),
     ];
   }
+}
+
+/// Simulator time, on its own because no authority adds it to flight time.
+class _SimulatorTile extends StatelessWidget {
+  const _SimulatorTile({required this.fromApp, required this.starting});
+
+  final FlightDuration fromApp;
+  final StartingTotals? starting;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+    child: _Tile(
+      'Simulator, not in flight time',
+      (fromApp + (starting?.simulatorTime ?? FlightDuration.zero)).text,
+      source: starting == null
+          ? null
+          : _PaperPart(
+              starting!.simulatorTime?.text,
+              missing: 'sessions in the app only',
+            ),
+    ),
+  );
 }
 
 class _Headline extends StatelessWidget {
@@ -670,13 +705,14 @@ class _Tile extends StatelessWidget {
 /// How much of a figure came from the starting totals. A null [part] was never
 /// entered, so the figure above it is too low and has to say so.
 class _PaperPart extends StatelessWidget {
-  const _PaperPart(this.part);
+  const _PaperPart(this.part, {this.missing = 'flights in the app only'});
 
   final String? part;
+  final String missing;
 
   @override
   Widget build(BuildContext context) => Text(
-    part == null ? 'flights in the app only' : '$part carried over',
+    part == null ? missing : '$part carried over',
     style: Theme.of(context).textTheme.bodySmall?.copyWith(
       color: part == null ? context.surfaces.warn : context.inkTiers.muted,
     ),

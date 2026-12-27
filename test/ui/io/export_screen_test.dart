@@ -42,6 +42,9 @@ class _FakeFlightReadRepository implements FlightReadRepository {
   }) => throw UnimplementedError();
 
   @override
+  Stream<List<FlightRecord>> watchDeleted() => throw UnimplementedError();
+
+  @override
   Stream<List<FlightRecord>> watchDrafts() => throw UnimplementedError();
 
   @override

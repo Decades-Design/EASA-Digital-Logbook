@@ -404,10 +404,9 @@ separate from column 1, and its total sits outside total time of flight (column 
 `docs/amc1-fcl050-layout.md`. Under `§61.51(b)(1)(iii)` the FAA records the *location of the
 lesson* where a flight would carry departure and arrival.
 
-**Fields that do not appear:** route, aircraft registration, off/on blocks, landings, night
-time, cross-country. A session has no take-offs and no landings in any logbook sense, and
-`FCL.060` recency generally cannot be satisfied in a device below the level that represents the
-class or type.
+**Fields that do not appear:** route, aircraft registration, off/on blocks, night time,
+cross-country. Take-offs and landings do appear: `FCL.060(b)` and `§61.57(a)(3)` count them
+towards recency in a device qualified for it.
 
 **Fields the flight form does not have:**
 
@@ -423,12 +422,13 @@ class or type.
 equivalent of block time derived from off and on blocks, and no air time. Whatever the pilot
 enters is the figure.
 
-**Instructor presence is near-universal**, so the four-way crew selector in §4 does not apply.
-A session has an instructor or examiner and, in a multi-crew device, another pilot occupying
-the other seat. Whether that reuses `PilotCapacity` or needs its own type is open — some fields
-carry over (instructor aboard, dual versus PIC-equivalent), and others are meaningless in a box
-that never leaves the ground (sole occupant, sole manipulator). Settle it when issue #28 lands,
-not before: guessing produces either a model that lies or a duplicate one.
+**The four-way crew selector in §4 does not apply.** A session records what the pilot was doing
+(flying, instructing or examining), who ran it, and any other pilot. It does not reuse
+`PilotCapacity`; the comment on `SimulatorSession` says why.
+
+**Ask for a device once.** Choosing one from an earlier session fills in everything about it and
+shows it as one line. A level nobody has confirmed is kept as "Not sure", never as "Not
+qualified", and the session then counts for nothing until it is known.
 
 **The one hard rule, regardless:** FSTD time never contributes to aircraft flight time totals,
 in any jurisdiction. That is issue #28's load-bearing test.

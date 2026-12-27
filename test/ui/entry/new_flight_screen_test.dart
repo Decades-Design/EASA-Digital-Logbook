@@ -823,11 +823,13 @@ void main() {
     await pumpScreen(tester);
 
     final topBarBottom = tester.getBottomLeft(find.byType(EntryTopBar)).dy;
-    final aircraftLabelTop = tester.getTopLeft(find.text('Aircraft')).dy;
+    final firstLineTop = tester
+        .getTopLeft(find.text('Log a simulator session instead'))
+        .dy;
 
-    // The first card's own margin and padding are the only gap that should
-    // separate the two — not another ~30px status-bar inset on top of them.
-    expect(aircraftLabelTop - topBarBottom, lessThan(40));
+    // The link's own padding is the only gap that should separate the two —
+    // not another ~30px status-bar inset on top of it.
+    expect(firstLineTop - topBarBottom, lessThan(30));
   });
 
   Future<void> setTime(WidgetTester tester, String hour, String minute) async {

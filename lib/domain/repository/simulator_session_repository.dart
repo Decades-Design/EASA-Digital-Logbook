@@ -46,6 +46,9 @@ abstract class SimulatorSessionRepository {
   /// Every session in the logbook, newest first. Leaves out removed ones.
   Stream<List<SimulatorSessionRecord>> watchAll();
 
+  /// The committed sessions that were removed, most recently removed first.
+  Stream<List<SimulatorSessionRecord>> watchRemoved();
+
   /// One session, removed or not. Null if there is none.
   Future<SimulatorSessionRecord?> find(String id);
 

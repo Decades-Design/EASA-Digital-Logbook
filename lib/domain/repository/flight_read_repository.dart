@@ -95,6 +95,10 @@ abstract class FlightReadRepository {
     required Projection projection,
   });
 
+  /// Committed flights that have been deleted, most recently deleted first.
+  /// They are retained (rule 4), so each can still be read and restored.
+  Stream<List<FlightRecord>> watchDeleted();
+
   /// Draft flights, raw facts only — no jurisdiction, nothing to project.
   Stream<List<FlightRecord>> watchDrafts();
 

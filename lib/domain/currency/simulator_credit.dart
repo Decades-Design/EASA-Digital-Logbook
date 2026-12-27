@@ -36,6 +36,9 @@ abstract class SimulatorCredit with _$SimulatorCredit {
   bool? accepts(SimulatorSession session) {
     if (session.role != SessionRole.pilot) return false;
     final qualification = session.device.qualifications[jurisdictionId];
+    // The pilot said this authority has not qualified the device, which is an
+    // answer, unlike a level nobody gave.
+    if (qualification?.qualified == false) return false;
     final level = qualification?.level;
     // With no entry for this authority, nobody was asked.
     final answers = [

@@ -229,5 +229,79 @@ void main() {
       expect(find.byType(NewFlightScreen), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
+
+    Future<void> slideOpen(WidgetTester tester, String route) async {
+      await tester.drag(find.text(route), const Offset(-260, 0));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete').hitTestable());
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> confirmDelete(WidgetTester tester) async {
+      await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('a flight never exported is deleted for good, once '
+        'confirmed', (tester) async {
+      await pumpScreen(tester, seed: seedOneOfEach);
+      await slideOpen(tester, unexportedRoute);
+      expect(find.textContaining('This cannot be undone'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expectShown({unexportedRoute, exportedRoute, draftRoute});
+
+      await slideOpen(tester, unexportedRoute);
+      await confirmDelete(tester);
+      expectShown({exportedRoute, draftRoute});
+      expect(find.textContaining('Deleted flights'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('an exported flight is deleted from its own page, keeps its '
+        'record, and can be restored', (tester) async {
+      await pumpScreen(tester, seed: seedOneOfEach);
+      await tester.tap(find.text(exportedRoute));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Delete this flight'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete this flight'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('This cannot be undone'), findsNothing);
+      await tester.enterText(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.byType(TextField),
+        ),
+        'Entered twice',
+      );
+      await confirmDelete(tester);
+      // Back on the Logbook, without it.
+      expectShown({unexportedRoute, draftRoute});
+      expect(find.text('2 · 1:00'), findsOneWidget);
+
+      await tester.tap(find.text('Deleted flights (1)'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(exportedRoute));
+      await tester.pumpAndSettle();
+      expect(find.text('Entered twice'), findsOneWidget);
+
+      await tester.tap(find.widgetWithText(FilledButton, 'Restore'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Restore').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Nothing deleted.'), findsOneWidget);
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+      expectShown({unexportedRoute, exportedRoute, draftRoute});
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a draft can be deleted from the list', (tester) async {
+      await pumpScreen(tester, seed: seedOneOfEach);
+      await slideOpen(tester, draftRoute);
+      await confirmDelete(tester);
+      expectShown({unexportedRoute, exportedRoute});
+    });
   });
 }

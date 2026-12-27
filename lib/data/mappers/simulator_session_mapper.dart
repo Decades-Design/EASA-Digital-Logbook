@@ -40,6 +40,7 @@ String encodeSimulatorSession(SimulatorSession session) {
         for (final MapEntry(key: jurisdiction, value: held)
             in device.qualifications.entries)
           jurisdiction: {
+            'qualified': held.qualified,
             'level': held.level?.name,
             'identifier': held.identifier,
             'capabilitySignature': held.capabilitySignature,
@@ -202,6 +203,7 @@ Fstd _decodeDevice(_Json json) {
 FstdQualification _decodeQualification(_Json json) {
   final level = json['level'] as String?;
   return FstdQualification(
+    qualified: json['qualified'] as bool? ?? true,
     level: level == null ? null : FstdQualificationLevel.values.byName(level),
     identifier: json['identifier'] as String?,
     capabilitySignature: json['capabilitySignature'] as String?,

@@ -11,6 +11,7 @@ import '../entry/widgets/entry_top_bar.dart';
 import '../providers/pilot_profile_providers.dart';
 import '../providers/repository_providers.dart';
 import '../theme/app_colors.dart';
+import 'aircraft_labels.dart';
 import 'aircraft_qualification_display.dart';
 import '../entry/widgets/counter_stepper.dart';
 import '../entry/widgets/entry_toggle_row.dart';
@@ -373,7 +374,7 @@ class _AircraftEditScreenState extends ConsumerState<AircraftEditScreen> {
                               value: _category,
                               options: {
                                 for (final c in AircraftCategory.values)
-                                  c: _categoryLabel(c),
+                                  c: aircraftCategoryLabel(c),
                               },
                               onChanged: (v) => setState(() => _category = v!),
                             ),
@@ -382,7 +383,7 @@ class _AircraftEditScreenState extends ConsumerState<AircraftEditScreen> {
                               value: _operatingSurface,
                               options: {
                                 for (final s in OperatingSurface.values)
-                                  s: _surfaceLabel(s),
+                                  s: operatingSurfaceLabel(s),
                               },
                               onChanged: (v) =>
                                   setState(() => _operatingSurface = v!),
@@ -392,7 +393,7 @@ class _AircraftEditScreenState extends ConsumerState<AircraftEditScreen> {
                               value: _engineType,
                               options: {
                                 for (final e in EngineType.values)
-                                  e: _engineTypeLabel(e),
+                                  e: engineTypeLabel(e),
                               },
                               onChanged: (v) =>
                                   setState(() => _engineType = v!),
@@ -500,32 +501,6 @@ class _AircraftEditScreenState extends ConsumerState<AircraftEditScreen> {
 }
 
 const _faa = 'us.faa.part61';
-
-String _categoryLabel(AircraftCategory category) => switch (category) {
-  AircraftCategory.aeroplane => 'Aeroplane',
-  AircraftCategory.helicopter => 'Helicopter',
-  AircraftCategory.poweredLift => 'Powered lift',
-  AircraftCategory.glider => 'Glider',
-  AircraftCategory.touringMotorGlider => 'Touring motor glider',
-  AircraftCategory.airship => 'Airship',
-  AircraftCategory.balloon => 'Balloon',
-  AircraftCategory.poweredParachute => 'Powered parachute',
-};
-
-String _engineTypeLabel(EngineType type) => switch (type) {
-  EngineType.none => 'None',
-  EngineType.piston => 'Piston',
-  EngineType.turboprop => 'Turboprop',
-  EngineType.turbojet => 'Turbojet',
-  EngineType.turbofan => 'Turbofan',
-  EngineType.electric => 'Electric',
-};
-
-String _surfaceLabel(OperatingSurface surface) => switch (surface) {
-  OperatingSurface.land => 'Land',
-  OperatingSurface.sea => 'Sea',
-  OperatingSurface.amphibian => 'Amphibian',
-};
 
 class _QualificationSection extends StatelessWidget {
   const _QualificationSection({

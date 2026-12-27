@@ -22,6 +22,7 @@ import '../providers/currency_providers.dart';
 import '../providers/flight_records_providers.dart';
 import '../providers/pilot_profile_providers.dart';
 import '../providers/simulator_session_providers.dart';
+import '../simulator/simulator_session_detail_screen.dart';
 import '../settings/pilot_record_screen.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
@@ -103,32 +104,38 @@ class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
         if (flightIds.contains(record.id)) record,
     ];
 
+    // Closed first: the list is out of date once one is confirmed.
+    void open(Widget screen) {
+      Navigator.of(context).pop();
+      Navigator.of(
+        context,
+      ).push<void>(MaterialPageRoute(builder: (_) => screen));
+    }
+
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
-      builder: (context) => _FlightsSheet(
+      builder: (_) => _FlightsSheet(
         row: row,
         title: title,
         flights: matching,
         sessions: sessions,
         onOpen: !opensFlight
             ? null
-            : (record) {
-                final isDraft =
-                    ref
-                        .read(draftFlightRecordsProvider)
-                        .value
-                        ?.any((draft) => draft.id == record.id) ??
-                    false;
-                // Closed first: the list is out of date once one is confirmed.
-                Navigator.of(context).pop();
-                Navigator.of(this.context).push<void>(
-                  MaterialPageRoute(
-                    builder: (_) =>
-                        FlightDetailScreen(record: record, isDraft: isDraft),
-                  ),
-                );
-              },
+            : (record) => open(
+                FlightDetailScreen(
+                  record: record,
+                  isDraft:
+                      ref
+                          .read(draftFlightRecordsProvider)
+                          .value
+                          ?.any((draft) => draft.id == record.id) ??
+                      false,
+                ),
+              ),
+        onOpenSession: !opensFlight
+            ? null
+            : (record) => open(SimulatorSessionDetailScreen(record: record)),
       ),
     );
   }
@@ -137,7 +144,7 @@ class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
   Widget build(BuildContext context) {
     final loaderAsync = ref.watch(currencyRuleLoaderProvider);
     final flightsAsync = ref.watch(allFlightRecordsProvider);
-    final sessionsAsync = ref.watch(simulatorSessionRecordsProvider);
+    final sessionsAsync = ref.watch(simulatorSessionsProvider);
     final ratingsAsync = ref.watch(heldRatingsProvider);
     final medicalsAsync = ref.watch(medicalCertificatesProvider);
     final profileAsync = ref.watch(pilotProfileProvider);
@@ -667,12 +674,14 @@ class _FlightsSheet extends StatelessWidget {
     required this.flights,
     required this.sessions,
     this.onOpen,
+    this.onOpenSession,
   });
 
   final String title;
 
   /// Null when the flights are only there to read.
   final ValueChanged<FlightRecord>? onOpen;
+  final ValueChanged<SimulatorSessionRecord>? onOpenSession;
 
   final CurrencyDashboardRow row;
   final List<FlightRecord> flights;
@@ -722,63 +731,68 @@ class _FlightsSheet extends StatelessWidget {
                 shrinkWrap: true,
                 children: [
                   for (final record in flights)
-                    InkWell(
+                    _SheetRow(
+                      date: context.dateFormat.formatInstant(
+                        record.flight.offBlocks,
+                      ),
+                      title: record.flight.route.join(' → '),
+                      registration: record.aircraft.registration,
                       onTap: onOpen == null ? null : () => onOpen!(record),
-                      child: Padding(
-                        padding: EdgeInsets.symmetric(
-                          vertical: onOpen == null ? 6 : 13,
-                        ),
-                        child: Row(
-                          children: [
-                            Text(
-                              context.dateFormat.formatInstant(
-                                record.flight.offBlocks,
-                              ),
-                              style: AppMonoText.value(ink.medium),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Text(
-                                record.flight.route.join(' → '),
-                                style: theme.textTheme.bodyMedium,
-                              ),
-                            ),
-                            Text(
-                              record.aircraft.registration,
-                              style: AppMonoText.value(ink.muted, size: 12.5),
-                            ),
-                            if (onOpen != null)
-                              Icon(
-                                Icons.chevron_right,
-                                size: 18,
-                                color: ink.muted,
-                              ),
-                          ],
-                        ),
-                      ),
                     ),
-                  for (final SimulatorSessionRecord(:session) in sessions)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 6),
-                      child: Row(
-                        children: [
-                          Text(
-                            context.dateFormat.format(session.date),
-                            style: AppMonoText.value(ink.medium),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              'Simulator · ${session.device.name}',
-                              style: theme.textTheme.bodyMedium,
-                            ),
-                          ),
-                        ],
-                      ),
+                  for (final record in sessions)
+                    _SheetRow(
+                      date: context.dateFormat.format(record.session.date),
+                      title: 'Simulator · ${record.session.device.name}',
+                      onTap: onOpenSession == null
+                          ? null
+                          : () => onOpenSession!(record),
                     ),
                 ],
               ),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// One flight or simulator session in a [_FlightsSheet]. A null [onTap] leaves
+/// it only to read.
+class _SheetRow extends StatelessWidget {
+  const _SheetRow({
+    required this.date,
+    required this.title,
+    this.registration,
+    this.onTap,
+  });
+
+  final String date;
+  final String title;
+  final String? registration;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = context.inkTiers;
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: EdgeInsets.symmetric(vertical: onTap == null ? 6 : 13),
+        child: Row(
+          children: [
+            Text(date, style: AppMonoText.value(ink.medium)),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(title, style: Theme.of(context).textTheme.bodyMedium),
+            ),
+            if (registration case final registration?)
+              Text(
+                registration,
+                style: AppMonoText.value(ink.muted, size: 12.5),
+              ),
+            if (onTap != null)
+              Icon(Icons.chevron_right, size: 18, color: ink.muted),
           ],
         ),
       ),

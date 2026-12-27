@@ -5,6 +5,7 @@ import 'package:easa_digital_log/data/repositories/export_record_repository_drif
 import 'package:easa_digital_log/data/repositories/simulator_session_repository_drift.dart';
 import 'package:easa_digital_log/domain/model/calendar_date.dart';
 import 'package:easa_digital_log/domain/model/flight_duration.dart';
+import 'package:easa_digital_log/domain/model/fstd.dart';
 import 'package:easa_digital_log/domain/repository/simulator_session_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -105,4 +106,42 @@ void main() {
     await sessions.sealForExport(ids: [id], exportRecordId: await export());
     expect((await sessions.find(id))!.committedAt, first);
   });
+
+  test('lists a removed session on its own until it is restored', () async {
+    final id = await sessions.create(plainSession);
+    await db
+        .into(db.exportRecordsTable)
+        .insert(
+          ExportRecordRow(
+            id: 'export-2',
+            format: 'AMC1 FCL.050',
+            rangeFrom: '2026-01-01',
+            rangeTo: '2026-12-31',
+            exportedAt: 0,
+          ),
+        );
+    await sessions.sealForExport(ids: [id], exportRecordId: 'export-2');
+    expect(await sessions.watchRemoved().first, isEmpty);
+    await sessions.remove(id);
+    expect((await sessions.watchRemoved().first).single.id, id);
+    expect(await sessions.watchAll().first, isEmpty);
+    await sessions.restore(id);
+    expect(await sessions.watchRemoved().first, isEmpty);
+  });
+
+  test(
+    'keeps "not qualified" apart from "not sure" and "never asked"',
+    () async {
+      final session = plainSession.copyWith(
+        device: genericTrainer.copyWith(
+          qualifications: const {
+            'eu.easa.part-fcl': FstdQualification(qualified: false),
+            'us.faa.part61': FstdQualification(),
+          },
+        ),
+      );
+      final id = await sessions.create(session);
+      expect((await sessions.find(id))!.session, session);
+    },
+  );
 }

@@ -18,6 +18,7 @@ import '../logbook/incomplete_flights.dart';
 import '../providers/easa_export_providers.dart';
 import '../providers/pilot_profile_providers.dart';
 import '../providers/repository_providers.dart';
+import '../providers/simulator_session_providers.dart';
 import '../theme/app_colors.dart';
 import '../settings/pilot_record_screen.dart';
 import '../widgets/date_field.dart';
@@ -137,7 +138,7 @@ class _Amc1Fcl050ExportScreenState
       context: context,
       builder: (_) => SignatureDialog(
         covers:
-            'Flights from ${format.format(range.from)} to '
+            '${_entriesName(capital: true)} from ${format.format(range.from)} to '
             '${format.format(range.to)}',
       ),
     );
@@ -160,6 +161,7 @@ class _Amc1Fcl050ExportScreenState
       easaProjection: easaProjection,
       from: from,
       to: to,
+      sessions: await ref.read(simulatorSessionsProvider.future),
       startingTotals: await ref.read(startingTotalsProvider.future),
     );
   }
@@ -226,10 +228,11 @@ class _Amc1Fcl050ExportScreenState
               else
                 'Your signature will be printed on every certification line.',
               plan.draftCount == 0
-                  ? 'No unexported flights in this range. This will still '
+                  ? 'No unexported ${_entriesName()} in this range. This will still '
                         'generate a PDF and record a new export entry, sealing '
                         'nothing further.'
-                  : 'This will seal ${plan.draftCount} flight(s) as '
+                  : 'This will seal '
+                        '${_counted(plan.draftFlightIds.length, plan.draftSessionIds.length)} as '
                         'exported and immutable. This cannot be undone.',
             ].join('\n\n'),
           ),
@@ -281,13 +284,15 @@ class _Amc1Fcl050ExportScreenState
             from: from,
             to: to,
             draftFlightIds: plan.draftFlightIds,
+            draftSessionIds: plan.draftSessionIds,
           );
       ref.invalidate(overlappingExportsProvider);
       // The next export is certified by its own signature.
       if (mounted) setState(() => _signed = null);
 
       _showMessage(
-        '${plan.contentRows.length} flight(s) exported to $fileName; '
+        '${_counted(plan.flightCount, plan.sessionCount)} exported to '
+        '$fileName; '
         '${plan.draftCount} sealed.',
       );
     } catch (e) {
@@ -307,6 +312,19 @@ class _Amc1Fcl050ExportScreenState
     }
   }
 
+  /// Sessions are mentioned only to a pilot who has some.
+  bool get _hasSessions =>
+      ref.read(simulatorSessionsProvider).value?.isNotEmpty ?? false;
+
+  String _entriesName({bool capital = false}) =>
+      '${capital ? 'Flights' : 'flights'}'
+      '${_hasSessions ? ' and simulator sessions' : ''}';
+
+  static String _counted(int flights, int sessions) => [
+    if (flights > 0 || sessions == 0) '$flights flight(s)',
+    if (sessions > 0) '$sessions simulator session(s)',
+  ].join(' and ');
+
   void _showMessage(String message) {
     if (!mounted) return;
     ScaffoldMessenger.of(
@@ -322,6 +340,7 @@ class _Amc1Fcl050ExportScreenState
     final to = _to;
     final span = ref.watch(flightDateSpanProvider);
     final range = _range;
+    ref.watch(simulatorSessionsProvider);
     final startingAsync = ref.watch(startingTotalsProvider);
     final starting = startingAsync.value;
     // Never print without starting totals that exist but could not be read.
@@ -373,7 +392,7 @@ class _Amc1Fcl050ExportScreenState
                     Text(
                       switch (span) {
                         AsyncData(value: final span?) =>
-                          'Every flight, from '
+                          'Every ${_hasSessions ? 'flight and session' : 'flight'}, from '
                               '${context.dateFormat.format(span.from)} to '
                               '${context.dateFormat.format(span.to)}.',
                         AsyncData() => 'There are no flights to export yet.',
@@ -411,7 +430,7 @@ class _Amc1Fcl050ExportScreenState
                     ),
                   if (starting != null) ...[
                     const SizedBox(height: 16),
-                    _StartingTotalsNote(starting),
+                    _StartingTotalsNote(starting, hasSessions: _hasSessions),
                     if (!_allDates && to != null && to <= starting.upTo)
                       Padding(
                         padding: const EdgeInsets.only(top: 8),
@@ -503,14 +522,18 @@ class _Amc1Fcl050ExportScreenState
 /// What the starting totals do to this export, and which of the sheet's columns
 /// they leave short.
 class _StartingTotalsNote extends StatelessWidget {
-  const _StartingTotalsNote(this.starting);
+  const _StartingTotalsNote(this.starting, {required this.hasSessions});
 
   final StartingTotals starting;
+  final bool hasSessions;
 
   @override
   Widget build(BuildContext context) {
     final upTo = context.dateFormat.format(starting.upTo);
-    final missing = amc1Fcl050MissingStartingFigures(starting);
+    final missing = amc1Fcl050MissingStartingFigures(
+      starting,
+      hasSessions: hasSessions,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

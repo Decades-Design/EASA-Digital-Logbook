@@ -3,6 +3,7 @@ import 'package:easa_digital_log/data/repositories/licence_repository.dart';
 import 'package:easa_digital_log/data/repositories/simulator_session_repository_drift.dart';
 import 'package:easa_digital_log/domain/model/fstd.dart';
 import 'package:easa_digital_log/domain/model/simulator_session.dart';
+import 'package:easa_digital_log/ui/simulator/simulator_session_detail_screen.dart';
 import 'package:easa_digital_log/domain/model/flight_duration.dart';
 import 'package:drift/native.dart';
 import 'package:easa_digital_log/data/database.dart';
@@ -449,6 +450,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Simulator · Unknown simulator'), findsOneWidget);
     expect(find.text('Simulator · Approved simulator'), findsNothing);
+
+    // Opens the session, which is where the missing answer is given.
+    await tester.tap(find.text('Simulator · Unknown simulator'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SimulatorSessionDetailScreen), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

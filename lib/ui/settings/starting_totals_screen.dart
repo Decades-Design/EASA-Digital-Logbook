@@ -122,6 +122,7 @@ class _FormState extends ConsumerState<_Form> {
   final _source = TextEditingController();
   final _total = _TypedDuration();
   final _solo = _TypedDuration();
+  final _simulator = _TypedDuration();
   final _landingsDay = TextEditingController();
   final _landingsNight = TextEditingController();
   final _approaches = TextEditingController();
@@ -152,6 +153,7 @@ class _FormState extends ConsumerState<_Form> {
     _source.text = totals?.source ?? '';
     _total.value = totals?.totalTime;
     _solo.value = totals?.solo;
+    _simulator.value = totals?.simulatorTime;
     _landingsDay.text = '${totals?.landingsDay ?? ''}';
     _landingsNight.text = '${totals?.landingsNight ?? ''}';
     _approaches.text = '${totals?.approaches ?? ''}';
@@ -165,6 +167,7 @@ class _FormState extends ConsumerState<_Form> {
   Iterable<_TypedDuration> get _durations => [
     _total,
     _solo,
+    _simulator,
     for (final fields in _figures.values) ...fields.values,
   ];
 
@@ -203,6 +206,7 @@ class _FormState extends ConsumerState<_Form> {
       source: source.isEmpty ? null : source,
       totalTime: total,
       solo: _solo.value,
+      simulatorTime: _simulator.value,
       landingsDay: int.tryParse(_landingsDay.text),
       landingsNight: int.tryParse(_landingsNight.text),
       approaches: int.tryParse(_approaches.text),
@@ -250,12 +254,16 @@ class _FormState extends ConsumerState<_Form> {
 
   void _changed([Object? _]) => setState(() {});
 
-  Widget _duration(String label, _TypedDuration typed) {
+  Widget _duration(
+    String label,
+    _TypedDuration typed, {
+    bool partOfTotal = true,
+  }) {
     final (value, total) = (typed.value, _total.value);
     final problem = !typed.isEmpty && value == null
         ? 'Not a valid time'
         // A warning only: it is the pilot's paper record, right or wrong.
-        : value != null && total != null && value > total
+        : partOfTotal && value != null && total != null && value > total
         ? 'More than your total time'
         : null;
     return Focus(
@@ -400,6 +408,11 @@ class _FormState extends ConsumerState<_Form> {
                         _count('Landings by day', _landingsDay),
                         _count('Landings by night', _landingsNight),
                         _count('Instrument approaches', _approaches),
+                        _duration(
+                          'Simulator time',
+                          _simulator,
+                          partOfTotal: false,
+                        ),
                       ],
                     ),
                     const SizedBox(height: 10),

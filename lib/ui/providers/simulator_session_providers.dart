@@ -1,15 +1,21 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../data/repositories/simulator_session_repository_drift.dart';
 import '../../domain/repository/simulator_session_repository.dart';
-import 'database_provider.dart';
+import 'repository_providers.dart';
 
-final simulatorSessionRepositoryProvider = Provider<SimulatorSessionRepository>(
-  (ref) => DriftSimulatorSessionRepository(ref.watch(databaseProvider)),
+/// Every simulator session, newest first. Kept apart from the flight providers,
+/// none of which may count one.
+final simulatorSessionsProvider = StreamProvider<List<SimulatorSessionRecord>>(
+  (ref) => ref.watch(simulatorSessionRepositoryProvider).watchAll(),
 );
 
-/// Every simulator session in the logbook, newest first.
-final simulatorSessionRecordsProvider =
-    StreamProvider<List<SimulatorSessionRecord>>(
-      (ref) => ref.watch(simulatorSessionRepositoryProvider).watchAll(),
+/// Exported sessions that were deleted, which nothing else may count.
+final deletedSessionsProvider = StreamProvider<List<SimulatorSessionRecord>>(
+  (ref) => ref.watch(simulatorSessionRepositoryProvider).watchRemoved(),
+);
+
+/// The changes to one session since it was exported. Invalidate after one.
+final sessionRevisionsProvider = FutureProvider.autoDispose
+    .family<List<SessionRevision>, String>(
+      (ref, id) => ref.watch(simulatorSessionRepositoryProvider).revisions(id),
     );

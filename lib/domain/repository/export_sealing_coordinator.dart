@@ -14,7 +14,7 @@ import '../model/calendar_date.dart';
 /// transaction, so a failure in either half rolls back both.
 abstract class ExportSealingCoordinator {
   /// Records an export of [format] covering [from]..[to], then seals every
-  /// one of [draftFlightIds] as part of it. Returns the new export record's
+  /// one of [draftFlightIds] and [draftSessionIds] as part of it. Returns the new export record's
   /// id. Throws and leaves no trace — no ledger row, no sealed flight — if
   /// sealing any flight id fails (e.g. an unknown id).
   Future<String> recordExportAndSeal({
@@ -22,5 +22,6 @@ abstract class ExportSealingCoordinator {
     required CalendarDate from,
     required CalendarDate to,
     required List<String> draftFlightIds,
+    List<String> draftSessionIds = const [],
   });
 }

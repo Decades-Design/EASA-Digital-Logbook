@@ -2,6 +2,7 @@ import '../../domain/model/calendar_date.dart';
 import '../../domain/repository/export_record_repository.dart';
 import '../../domain/repository/export_sealing_coordinator.dart';
 import '../../domain/repository/flight_repository.dart';
+import '../../domain/repository/simulator_session_repository.dart';
 import '../database.dart';
 
 /// Wraps [ExportRecordRepository.recordExport] and
@@ -17,11 +18,13 @@ class DriftExportSealingCoordinator implements ExportSealingCoordinator {
     this._db,
     this._exportRecordRepository,
     this._flightRepository,
+    this._sessionRepository,
   );
 
   final AppDatabase _db;
   final ExportRecordRepository _exportRecordRepository;
   final FlightRepository _flightRepository;
+  final SimulatorSessionRepository _sessionRepository;
 
   @override
   Future<String> recordExportAndSeal({
@@ -29,6 +32,7 @@ class DriftExportSealingCoordinator implements ExportSealingCoordinator {
     required CalendarDate from,
     required CalendarDate to,
     required List<String> draftFlightIds,
+    List<String> draftSessionIds = const [],
   }) {
     return _db.transaction(() async {
       final exportRecordId = await _exportRecordRepository.recordExport(
@@ -38,6 +42,10 @@ class DriftExportSealingCoordinator implements ExportSealingCoordinator {
       );
       await _flightRepository.sealForExport(
         flightIds: draftFlightIds,
+        exportRecordId: exportRecordId,
+      );
+      await _sessionRepository.sealForExport(
+        ids: draftSessionIds,
         exportRecordId: exportRecordId,
       );
       return exportRecordId;

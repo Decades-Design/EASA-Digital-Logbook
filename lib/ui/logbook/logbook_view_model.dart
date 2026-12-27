@@ -8,6 +8,7 @@ import '../../domain/model/utc_instant.dart';
 import '../../domain/projection/command_time_divergence.dart';
 import '../../domain/projection/jurisdiction_projection.dart';
 import '../../domain/repository/flight_read_repository.dart';
+import '../../domain/repository/simulator_session_repository.dart';
 import 'logbook_filter.dart';
 
 /// A small flag/tag drawn on a flight row — never a bare colour, always a
@@ -65,6 +66,13 @@ class IncompleteRowView extends LogbookRow {
   final IncompleteFlightRecord record;
 }
 
+/// A simulator session, whose time is never part of a flight total.
+class SessionRowView extends LogbookRow {
+  const SessionRowView(this.record);
+
+  final SimulatorSessionRecord record;
+}
+
 class FlightRowView extends LogbookRow {
   const FlightRowView({
     required this.id,
@@ -105,15 +113,19 @@ class LogbookMonth {
     required this.flights,
     required this.runningCount,
     required this.runningTotal,
+    this.simulatorTotal = Duration.zero,
   });
 
   final String label;
   final List<LogbookRow> flights;
 
-  /// How many entries [flights] holds, and the block time of those that have
-  /// one: an incomplete entry is counted but adds no time.
+  /// How many entries other than simulator sessions [flights] holds, and the
+  /// block time of those that have one: an incomplete entry is counted but
+  /// adds no time.
   final int runningCount;
   final Duration runningTotal;
+
+  final Duration simulatorTotal;
 }
 
 const _monthNames = [
@@ -227,10 +239,14 @@ FlightRowView _toRowView(
 ///
 /// [incompleteFlights] are placed by whatever date they have. Those with none
 /// come first, under their own heading, rather than being given one.
+///
+/// [sessions] come after the flights of the same day, since they have no time
+/// of day to be placed by.
 List<LogbookMonth> buildLogbookMonths(
   List<FlightRecord> draftFlights,
   List<FlightRecord> committedFlights, {
   List<IncompleteFlightRecord> incompleteFlights = const [],
+  List<SimulatorSessionRecord> sessions = const [],
   required Map<String, JurisdictionProjection> projections,
 }) {
   final undated = <LogbookRow>[];
@@ -263,6 +279,15 @@ List<LogbookMonth> buildLogbookMonths(
       row,
     ));
   }
+  for (final record in sessions) {
+    final date = record.session.date;
+    dated.add((
+      date,
+      UtcInstant.utc(date.year, date.month, date.day),
+      FlightDuration.zero,
+      SessionRowView(record),
+    ));
+  }
   // By date before time, so an entry whose source date and times disagree
   // still sits inside its own month.
   dated.sort((a, b) {
@@ -291,11 +316,20 @@ List<LogbookMonth> buildLogbookMonths(
       LogbookMonth(
         label: '${_monthNames[entry.key.$2 - 1]} ${entry.key.$1}',
         flights: entry.value,
-        runningCount: entry.value.length,
+        runningCount: entry.value.length - _sessionsIn(entry.value).length,
         runningTotal: Duration(minutes: totalsByMonth[entry.key]!.inMinutes),
+        simulatorTotal: Duration(
+          minutes: FlightDuration.sum([
+            for (final row in _sessionsIn(entry.value))
+              row.record.session.totalTime,
+          ]).inMinutes,
+        ),
       ),
   ];
 }
+
+Iterable<SessionRowView> _sessionsIn(List<LogbookRow> rows) =>
+    rows.whereType<SessionRowView>();
 
 /// The day and month a row shows beside its route.
 (int, String) dayAndMonth(CalendarDate date) =>
