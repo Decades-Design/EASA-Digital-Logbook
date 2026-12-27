@@ -78,11 +78,14 @@
         "approaches",
         "holding_procedures",
         "tracking_performed",
+        "flights",
         "faa_flight_review",
         "faa_instrument_proficiency_check",
         "faa_practical_test_passed",
         "faa_proficiency_program_phase",
-        "easa_class_rating_proficiency_check"
+        "easa_class_rating_proficiency_check",
+        "easa_skill_test",
+        "easa_assessment_of_competence"
       ]
     },
     "condition": {
@@ -148,6 +151,24 @@
             "value": { "type": "string", "minLength": 1 }
           },
           "required": ["value"],
+          "additionalProperties": false
+        },
+        {
+          "properties": {
+            "kind": { "enum": ["aircraft_class", "aircraft_category"] },
+            "values": {
+              "type": "array",
+              "minItems": 1,
+              "items": { "type": "string", "minLength": 1 }
+            }
+          },
+          "required": ["values"],
+          "additionalProperties": false
+        },
+        {
+          "properties": {
+            "kind": { "enum": ["signed_instruction", "assessment_passed"] }
+          },
           "additionalProperties": false
         }
       ]
@@ -223,6 +244,26 @@
             "requirement": { "$ref": "#/$defs/requirement" }
           },
           "required": ["months", "requirement"],
+          "additionalProperties": false
+        },
+        {
+          "properties": {
+            "kind": { "const": "aircraft_rating_currently_valid" },
+            "held_record_prefix": { "type": "string", "minLength": 1 }
+          },
+          "required": ["held_record_prefix"],
+          "additionalProperties": false
+        },
+        {
+          "properties": {
+            "kind": { "const": "held_records_all_valid" },
+            "held_record_kinds": {
+              "type": "array",
+              "minItems": 1,
+              "items": { "type": "string", "minLength": 1 }
+            }
+          },
+          "required": ["held_record_kinds"],
           "additionalProperties": false
         },
         {

@@ -7,6 +7,7 @@ import 'csv_file_picker.dart';
 import 'generic_csv_mapping_screen.dart';
 import 'import_preview_screen.dart';
 import 'two_file_import_screen.dart';
+import '../widgets/neu.dart';
 
 /// Entry point for #73's transactional import flow, reached from Settings.
 /// Picks a format, reads the file that format's [ImportAdapter] needs from
@@ -94,21 +95,7 @@ class _ImportScreenState extends State<ImportScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(4, 4, 16, 4),
-              child: Row(
-                children: [
-                  IconButton(
-                    icon: const Icon(Icons.arrow_back),
-                    tooltip: 'Back',
-                    onPressed: () => Navigator.of(context).pop(),
-                  ),
-                  Expanded(
-                    child: Text('Import', style: theme.textTheme.titleMedium),
-                  ),
-                ],
-              ),
-            ),
+            const PushedScreenBar(title: 'Import'),
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
               child: Text(
@@ -125,20 +112,17 @@ class _ImportScreenState extends State<ImportScreen> {
                   ? null
                   : () => _importSingleFile(foreFlightImportFormat),
             ),
-            const Divider(height: 1),
             _FormatRow(
               title: garminImportFormat.label,
               subtitle: garminImportFormat.subtitle,
               onTap: _busy ? null : () => _importTwoFiles(garminImportFormat),
             ),
-            const Divider(height: 1),
             _FormatRow(
               title: 'Generic CSV',
               subtitle:
                   'LogTen, Skylog, MCC Pilot Log, or your own spreadsheet',
               onTap: _busy ? null : _startGenericCsv,
             ),
-            const Divider(height: 1),
           ],
         ),
       ),
@@ -159,34 +143,11 @@ class _FormatRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final ink = context.inkTiers;
-
-    return InkWell(
+    return NeuCard(
+      radius: 18,
+      margin: const EdgeInsets.fromLTRB(18, 0, 18, 13),
       onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: theme.textTheme.titleSmall),
-                  const SizedBox(height: 2),
-                  Text(
-                    subtitle,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: ink.muted,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Icon(Icons.chevron_right, color: ink.faint),
-          ],
-        ),
-      ),
+      child: NeuRowContent(title: title, subtitle: subtitle, chevron: true),
     );
   }
 }

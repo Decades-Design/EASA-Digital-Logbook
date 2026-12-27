@@ -2,6 +2,7 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 
 import '../model/aircraft.dart';
 import '../model/calendar_date.dart';
+import '../primitives/easa_aircraft_class.dart';
 import 'held_aircraft_qualification.dart';
 import 'held_qualification_records.dart';
 import 'held_rating.dart';
@@ -20,13 +21,20 @@ abstract class QualificationGap with _$QualificationGap {
     required QualificationGapKind kind,
     AircraftQualification? aircraftQualification,
     String? typeRatingDesignator,
+
+    /// Whether the qualification was held and has run out for want of flying
+    /// (`FCL.710(d)`), rather than never having been given.
+    @Default(false) bool lapsed,
   }) = _QualificationGap;
 
-  factory QualificationGap.aircraftQualification(AircraftQualification value) =>
-      QualificationGap(
-        kind: QualificationGapKind.aircraftQualification,
-        aircraftQualification: value,
-      );
+  factory QualificationGap.aircraftQualification(
+    AircraftQualification value, {
+    bool lapsed = false,
+  }) => QualificationGap(
+    kind: QualificationGapKind.aircraftQualification,
+    aircraftQualification: value,
+    lapsed: lapsed,
+  );
 
   factory QualificationGap.typeRating(String designator) => QualificationGap(
     kind: QualificationGapKind.typeRating,
@@ -54,6 +62,10 @@ enum QualificationGapKind { aircraftQualification, typeRating }
 ///   up. It is a plain fact about the airframe rather than a declared
 ///   list, so there is no "not set up" state for it to be missing from.
 ///
+/// [flown] is every flight the pilot has logged, which decides whether EASA
+/// differences training has lapsed (`FCL.710(d)`). Null while that is not
+/// known yet, when no lapse is reported.
+///
 /// A pure query, never blocking anything itself — the caller (#58's entry
 /// form, once built) surfaces the result as a non-blocking warning, per
 /// §8: "the pilot may be logging a flight flown under a different licence,
@@ -71,6 +83,7 @@ List<QualificationGap> qualificationGaps({
   required String jurisdictionId,
   required List<HeldAircraftQualification> heldAircraftQualifications,
   required List<HeldRating> heldRatings,
+  required List<({Aircraft aircraft, CalendarDate date})>? flown,
   required CalendarDate asOf,
 }) {
   final gaps = <QualificationGap>[];
@@ -78,14 +91,37 @@ List<QualificationGap> qualificationGaps({
   final required = aircraft.requiredQualifications[jurisdictionId];
   if (required != null) {
     for (final qualification in required) {
-      final held = heldAircraftQualifications.any(
+      final held = heldAircraftQualifications.where(
         (h) =>
             h.qualification == qualification &&
             h.jurisdictionId == jurisdictionId &&
             heldAircraftQualificationHeldRecord(h).coversDate(asOf),
       );
-      if (!held) {
+      if (held.isEmpty) {
         gaps.add(QualificationGap.aircraftQualification(qualification));
+        continue;
+      }
+      if (flown == null || !_lapsesWithoutFlying(aircraft, qualification)) {
+        continue;
+      }
+      final since = asOf.addMonths(-24);
+      final recent =
+          held.any((h) => h.dateGranted >= since) ||
+          flown.any(
+            (f) =>
+                f.date >= since &&
+                f.date <= asOf &&
+                _isSameVariant(
+                  f.aircraft,
+                  aircraft,
+                  jurisdictionId,
+                  qualification,
+                ),
+          );
+      if (!recent) {
+        gaps.add(
+          QualificationGap.aircraftQualification(qualification, lapsed: true),
+        );
       }
     }
   }
@@ -106,3 +142,49 @@ List<QualificationGap> qualificationGaps({
 
   return gaps;
 }
+
+/// `FCL.710(d)`: privileges in a variant need it flown in the last two years.
+/// `FCL.710(da)` leaves out every TMG variant, and SEP variants that share an
+/// engine type. FAA endorsements never lapse.
+bool _lapsesWithoutFlying(
+  Aircraft aircraft,
+  AircraftQualification qualification,
+) {
+  if (!_easaDifferences.contains(qualification)) return false;
+  final classes = easaClassRatings(aircraft);
+  if (classes.contains('TMG')) return false;
+  return !classes.any((c) => c.startsWith('SEP')) ||
+      qualification == AircraftQualification.easaOtherEngineType;
+}
+
+/// A variant is within one class or type rating, so a complex MEP does not
+/// keep the training for a complex SET alive.
+bool _isSameVariant(
+  Aircraft flown,
+  Aircraft aircraft,
+  String jurisdictionId,
+  AircraftQualification qualification,
+) {
+  final sameRating = aircraft.typeRatingDesignator != null
+      ? flown.typeRatingDesignator == aircraft.typeRatingDesignator
+      : easaClassRatings(
+          flown,
+        ).intersection(easaClassRatings(aircraft)).isNotEmpty;
+  return flown.registration == aircraft.registration ||
+      (sameRating &&
+          (flown.requiredQualifications[jurisdictionId]?.contains(
+                qualification,
+              ) ??
+              false));
+}
+
+const _easaDifferences = {
+  AircraftQualification.easaVariablePitchPropeller,
+  AircraftQualification.easaRetractableUndercarriage,
+  AircraftQualification.easaTurboOrSupercharged,
+  AircraftQualification.easaCabinPressurisation,
+  AircraftQualification.easaTailwheel,
+  AircraftQualification.easaElectronicFlightInstrumentSystem,
+  AircraftQualification.easaSingleLeverPowerControl,
+  AircraftQualification.easaOtherEngineType,
+};

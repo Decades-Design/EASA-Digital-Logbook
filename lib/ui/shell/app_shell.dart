@@ -15,8 +15,7 @@ import '../totals/totals_screen.dart';
 /// three nav shapes explored there, "A — labelled, FAB raised" is the pick:
 /// labels stay because a logbook has occasional users, not daily ones (a
 /// bare ring icon isn't guessable as "Currency"), and the FAB owns the
-/// centre slot so a fifth tab (Import/Export, per 1e-C) can be added later
-/// without ever displacing it.
+/// centre slot so a fifth tab can be added later without displacing it.
 class AppShell extends StatefulWidget {
   const AppShell({super.key});
 
@@ -24,30 +23,16 @@ class AppShell extends StatefulWidget {
   State<AppShell> createState() => _AppShellState();
 }
 
+enum _TabGlyph { lines, ring, bars, sliders }
+
 class _AppShellState extends State<AppShell> {
   int _index = 0;
 
   static const _tabs = [
-    _NavTab(
-      icon: Icons.menu_book_outlined,
-      selectedIcon: Icons.menu_book,
-      label: 'Logbook',
-    ),
-    _NavTab(
-      icon: Icons.verified_outlined,
-      selectedIcon: Icons.verified,
-      label: 'Currency',
-    ),
-    _NavTab(
-      icon: Icons.query_stats_outlined,
-      selectedIcon: Icons.query_stats,
-      label: 'Totals',
-    ),
-    _NavTab(
-      icon: Icons.settings_outlined,
-      selectedIcon: Icons.settings,
-      label: 'Settings',
-    ),
+    (_TabGlyph.lines, 'Logbook'),
+    (_TabGlyph.ring, 'Currency'),
+    (_TabGlyph.bars, 'Totals'),
+    (_TabGlyph.sliders, 'Settings'),
   ];
 
   static const _screens = [
@@ -59,92 +44,207 @@ class _AppShellState extends State<AppShell> {
 
   @override
   Widget build(BuildContext context) {
+    final surfaces = context.surfaces;
     return Scaffold(
       body: IndexedStack(index: _index, children: _screens),
-      floatingActionButton: FloatingActionButton(
-        tooltip: 'New flight',
+      floatingActionButton: _NewFlightButton(
         onPressed: () => Navigator.of(context).push<void>(
           MaterialPageRoute(builder: (_) => const NewFlightScreen()),
         ),
-        child: const Icon(Icons.add),
       ),
-      floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
-      bottomNavigationBar: BottomAppBar(
-        padding: EdgeInsets.zero,
-        child: Row(
-          children: [
-            for (var i = 0; i < _tabs.length; i++) ...[
-              Expanded(
-                child: _NavTabButton(
-                  tab: _tabs[i],
-                  selected: i == _index,
-                  onTap: () => setState(() => _index = i),
-                ),
-              ),
-              // The FAB's reserved slot — the third of five columns, per 1e-A.
-              if (i == 1) const SizedBox(width: 64),
-            ],
+      floatingActionButtonLocation: const _RaisedCentre(),
+      bottomNavigationBar: DecoratedBox(
+        decoration: BoxDecoration(
+          color: surfaces.nav,
+          boxShadow: [
+            BoxShadow(
+              color: surfaces.shadow.withValues(alpha: 0.3),
+              offset: const Offset(0, -6),
+              blurRadius: 14,
+            ),
           ],
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: SafeArea(
+            top: false,
+            child: Row(
+              children: [
+                for (final (i, (glyph, label)) in _tabs.indexed) ...[
+                  Expanded(
+                    child: _NavTabButton(
+                      glyph: glyph,
+                      label: label,
+                      selected: i == _index,
+                      onTap: () => setState(() => _index = i),
+                    ),
+                  ),
+                  // The FAB's reserved slot: the third of five columns.
+                  if (i == 1) const SizedBox(width: 74),
+                ],
+              ],
+            ),
+          ),
         ),
       ),
     );
   }
 }
 
-class _NavTab {
-  const _NavTab({
-    required this.icon,
-    required this.selectedIcon,
-    required this.label,
-  });
+/// Sits the button just proud of the bar's top edge, as in 1e-A, rather than
+/// half above it as `centerDocked` does.
+class _RaisedCentre extends FloatingActionButtonLocation {
+  const _RaisedCentre();
 
-  final IconData icon;
-  final IconData selectedIcon;
-  final String label;
+  @override
+  Offset getOffset(ScaffoldPrelayoutGeometry geometry) => Offset(
+    (geometry.scaffoldSize.width - geometry.floatingActionButtonSize.width) / 2,
+    geometry.contentBottom - 6,
+  );
+}
+
+class _NewFlightButton extends StatelessWidget {
+  const _NewFlightButton({required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final surfaces = context.surfaces;
+    return Tooltip(
+      message: 'New flight',
+      child: Semantics(
+        button: true,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [surfaces.fabStart, surfaces.fabEnd],
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: surfaces.fabStart.withValues(alpha: 0.6),
+                offset: const Offset(0, 6),
+                blurRadius: 12,
+                spreadRadius: -5,
+              ),
+            ],
+          ),
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              onTap: onPressed,
+              child: SizedBox.square(
+                dimension: 58,
+                child: Icon(Icons.add, size: 28, color: surfaces.onAccent),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _NavTabButton extends StatelessWidget {
   const _NavTabButton({
-    required this.tab,
+    required this.glyph,
+    required this.label,
     required this.selected,
     required this.onTap,
   });
 
-  final _NavTab tab;
+  final _TabGlyph glyph;
+  final String label;
   final bool selected;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
     final ink = context.inkTiers;
-    final color = selected ? scheme.primary : ink.muted;
+    final color = selected ? context.surfaces.link : ink.muted;
 
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              selected ? tab.selectedIcon : tab.icon,
-              size: 23,
-              color: color,
-            ),
-            const SizedBox(height: 4),
-            Text(
-              tab.label,
-              style: TextStyle(
-                fontFamily: 'Instrument Sans',
-                fontSize: 10.5,
-                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                color: color,
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: InkWell(
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 64),
+          child: Column(
+            // The bar is offered the whole screen and would take it.
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              CustomPaint(
+                size: const Size.square(22),
+                painter: _GlyphPainter(
+                  glyph: glyph,
+                  color: selected ? color : ink.faint,
+                ),
               ),
-            ),
-          ],
+              const SizedBox(height: 5),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                  color: color,
+                  letterSpacing: 0,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
+}
+
+/// The redesign's own tab icons: plain strokes, matched to the bars, rings and
+/// rules used on the screens they open.
+class _GlyphPainter extends CustomPainter {
+  const _GlyphPainter({required this.glyph, required this.color});
+
+  final _TabGlyph glyph;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final stroke = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.4
+      ..strokeCap = StrokeCap.round;
+    final fill = Paint()..color = color;
+    void line(double x1, double y1, double x2, double y2) =>
+        canvas.drawLine(Offset(x1, y1), Offset(x2, y2), stroke);
+    switch (glyph) {
+      case _TabGlyph.lines:
+        line(2, 5, 20, 5);
+        line(2, 11, 20, 11);
+        line(2, 17, 13, 17);
+      case _TabGlyph.ring:
+        canvas.drawCircle(size.center(Offset.zero), 8.5, stroke);
+      case _TabGlyph.bars:
+        stroke.strokeWidth = 3.4;
+        line(4, 15, 4, 18.5);
+        line(11, 9, 11, 18.5);
+        line(18, 4, 18, 18.5);
+      case _TabGlyph.sliders:
+        line(2, 6.5, 20, 6.5);
+        line(2, 15.5, 20, 15.5);
+        canvas.drawCircle(const Offset(8, 6.5), 3.8, fill);
+        canvas.drawCircle(const Offset(14, 15.5), 3.8, fill);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_GlyphPainter old) =>
+      old.glyph != glyph || old.color != color;
 }

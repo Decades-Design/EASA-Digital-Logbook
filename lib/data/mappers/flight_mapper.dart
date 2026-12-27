@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import '../../domain/model/calendar_date.dart';
 import '../../domain/model/countersignature.dart' as domain;
 import '../../domain/model/flight.dart' as domain;
@@ -41,7 +43,15 @@ FlightRow flightToRow(
     landingsDayTouchAndGo: flight.landings.dayTouchAndGo,
     landingsNightFullStop: flight.landings.nightFullStop,
     landingsNightTouchAndGo: flight.landings.nightTouchAndGo,
+    landingTypesRecorded: flight.landingTypesRecorded,
+    nightCurrencyTakeoffs: flight.nightCurrencyTakeoffs,
+    nightCurrencyLandings: flight.nightCurrencyLandings,
+    ownPowerMovement: flight.ownPowerMovement == null
+        ? null
+        : _epoch(flight.ownPowerMovement!),
+    overflownPoints: jsonEncode(flight.overflownPoints),
     ifrFlightPlanFiled: flight.ifrFlightPlanFiled,
+    ifrTimeMinutes: flight.ifrTime?.inMinutes,
     actualInstrumentMinutes: flight.actualInstrumentTime.inMinutes,
     simulatedInstrumentMinutes: flight.simulatedInstrumentTime.inMinutes,
     holdingProceduresCount: flight.holdingProceduresCount,
@@ -52,6 +62,8 @@ FlightRow flightToRow(
     alternativeComplianceEvents: flight.alternativeComplianceEvents
         .map((event) => event.name)
         .join(','),
+    assessmentResult: flight.assessmentResult?.name,
+    assessedRating: flight.assessedRating,
     capacityCommandAuthority: capacity.commandAuthority,
     capacitySoleManipulator: capacity.soleManipulator,
     capacitySoleOccupant: capacity.soleOccupant,
@@ -59,9 +71,13 @@ FlightRow flightToRow(
     capacityAdditionalCrewRequiredByRule: capacity.additionalCrewRequiredByRule,
     capacityActingAsInstructor: capacity.actingAsInstructor,
     capacityActingAsExaminer: capacity.actingAsExaminer,
+    capacityExaminerInPilotSeat: capacity.examinerInPilotSeat,
+    capacityStudentPilot: capacity.studentPilot,
     capacityPicusClaimed: capacity.picusClaimed,
     capacityPicInterventionNotRequired: capacity.picInterventionNotRequired,
     capacityManipulationTimeMinutes: capacity.manipulationTime?.inMinutes,
+    capacitySafetyPilotTimeMinutes: capacity.safetyPilotTime?.inMinutes,
+    capacityRatedForAircraft: capacity.ratedForAircraft,
     capacitySoloEndorsementHeld: capacity.soloEndorsementHeld,
     capacityEndorsingInstructorName: capacity.endorsingInstructorName,
     capacityInstructorCapacity: instructor?.capacity.name,
@@ -115,6 +131,7 @@ List<FlightApproachRow> flightApproachRows(
         aerodromeIcao: approach.aerodromeIcao,
         runway: approach.runway,
         count: approach.count,
+        flownOnInstruments: approach.flownOnInstruments,
       ),
   ];
 }
@@ -169,11 +186,17 @@ domain.Flight flightFromRow(
     additionalCrewRequiredByRule: row.capacityAdditionalCrewRequiredByRule,
     actingAsInstructor: row.capacityActingAsInstructor,
     actingAsExaminer: row.capacityActingAsExaminer,
+    examinerInPilotSeat: row.capacityExaminerInPilotSeat,
+    studentPilot: row.capacityStudentPilot,
     picusClaimed: row.capacityPicusClaimed,
     picInterventionNotRequired: row.capacityPicInterventionNotRequired,
     manipulationTime: row.capacityManipulationTimeMinutes == null
         ? null
         : FlightDuration(row.capacityManipulationTimeMinutes!),
+    safetyPilotTime: row.capacitySafetyPilotTimeMinutes == null
+        ? null
+        : FlightDuration(row.capacitySafetyPilotTimeMinutes!),
+    ratedForAircraft: row.capacityRatedForAircraft,
     soloEndorsementHeld: row.capacitySoloEndorsementHeld,
     endorsingInstructorName: row.capacityEndorsingInstructorName,
     instructor: instructor,
@@ -210,7 +233,17 @@ domain.Flight flightFromRow(
       nightFullStop: row.landingsNightFullStop,
       nightTouchAndGo: row.landingsNightTouchAndGo,
     ),
+    landingTypesRecorded: row.landingTypesRecorded,
+    nightCurrencyTakeoffs: row.nightCurrencyTakeoffs,
+    nightCurrencyLandings: row.nightCurrencyLandings,
+    ownPowerMovement: row.ownPowerMovement == null
+        ? null
+        : _fromEpoch(row.ownPowerMovement!),
+    overflownPoints: (jsonDecode(row.overflownPoints) as List).cast<String>(),
     ifrFlightPlanFiled: row.ifrFlightPlanFiled,
+    ifrTime: row.ifrTimeMinutes == null
+        ? null
+        : FlightDuration(row.ifrTimeMinutes!),
     actualInstrumentTime: FlightDuration(row.actualInstrumentMinutes),
     simulatedInstrumentTime: FlightDuration(row.simulatedInstrumentMinutes),
     approaches: [
@@ -220,6 +253,7 @@ domain.Flight flightFromRow(
           aerodromeIcao: approach.aerodromeIcao,
           runway: approach.runway,
           count: approach.count,
+          flownOnInstruments: approach.flownOnInstruments,
         ),
     ],
     holdingProceduresCount: row.holdingProceduresCount,
@@ -230,6 +264,10 @@ domain.Flight flightFromRow(
               .split(',')
               .map(domain.AlternativeComplianceEvent.values.byName)
               .toSet(),
+    assessmentResult: row.assessmentResult == null
+        ? null
+        : domain.AssessmentResult.values.byName(row.assessmentResult!),
+    assessedRating: row.assessedRating,
     seriesGroupId: row.seriesGroupId,
     airworthinessBasis: row.airworthinessBasis == null
         ? null

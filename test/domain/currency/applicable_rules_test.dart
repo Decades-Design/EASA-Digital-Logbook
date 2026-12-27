@@ -143,6 +143,7 @@ requirement: {kind: held_record_currently_valid, held_record_kind: x}
         ),
       ]),
       {
+        'eu.easa.fcl040.ratings_valid',
         'easa.fcl060.b1_passenger_recency',
         'eu.easa.fcl060.b3_night_passenger_recency',
         'eu.easa.fcl740a.sep_land_revalidation',
@@ -177,10 +178,9 @@ requirement: {kind: held_record_currently_valid, held_record_kind: x}
         'us.faa.61_57_c.instrument_currency',
         'us.faa.61_57_c.instrument_currency_grace_period',
       });
-      expect(
-        ids([_held('rating.eu.easa.part-fcl.instrumentRating.IR')]),
-        isEmpty,
-      );
+      expect(ids([_held('rating.eu.easa.part-fcl.instrumentRating.IR')]), {
+        'eu.easa.fcl040.ratings_valid',
+      });
     },
   );
 

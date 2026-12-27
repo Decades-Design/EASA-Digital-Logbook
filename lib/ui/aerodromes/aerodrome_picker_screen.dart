@@ -8,6 +8,8 @@ import '../providers/aerodrome_search_providers.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
 import 'add_custom_aerodrome_screen.dart';
+import '../widgets/neu.dart';
+import '../widgets/neu_field.dart';
 
 /// #63: search the bundled OurAirports dataset (by ICAO, IATA or name) plus
 /// the pilot's own user-defined strips, with recent and frequent aerodromes
@@ -73,33 +75,51 @@ class _AerodromePickerScreenState extends ConsumerState<AerodromePickerScreen> {
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(4, 4, 16, 8),
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
               child: Row(
                 children: [
-                  IconButton(
-                    icon: const Icon(Icons.arrow_back),
+                  NeuIconButton(
+                    icon: Icons.arrow_back,
                     tooltip: 'Back',
                     onPressed: () => Navigator.of(context).pop(),
                   ),
+                  const SizedBox(width: 12),
                   Expanded(
-                    child: TextField(
-                      controller: _searchController,
-                      autofocus: true,
-                      textCapitalization: TextCapitalization.characters,
-                      decoration: InputDecoration(
-                        hintText: 'ICAO, IATA or name',
-                        isDense: true,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        prefixIcon: const Icon(Icons.search, size: 20),
-                        suffixIcon: _query.isEmpty
-                            ? null
-                            : IconButton(
-                                icon: const Icon(Icons.clear, size: 18),
-                                tooltip: 'Clear search',
-                                onPressed: _searchController.clear,
-                              ),
+                    child: NeuWell(
+                      radius: 22,
+                      edge: true,
+                      padding: const EdgeInsets.only(left: 14, right: 5),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.search,
+                            size: 20,
+                            color: context.inkTiers.muted,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: TextField(
+                              controller: _searchController,
+                              autofocus: true,
+                              autocorrect: false,
+                              textCapitalization: TextCapitalization.characters,
+                              decoration:
+                                  bareInputDecoration(
+                                    hint: 'ICAO, IATA or name',
+                                  ).copyWith(
+                                    contentPadding: const EdgeInsets.symmetric(
+                                      vertical: 13,
+                                    ),
+                                  ),
+                            ),
+                          ),
+                          if (_query.isNotEmpty)
+                            NeuFieldAction(
+                              icon: Icons.clear,
+                              tooltip: 'Clear search',
+                              onPressed: _searchController.clear,
+                            ),
+                        ],
                       ),
                     ),
                   ),
@@ -172,15 +192,15 @@ class _BrowseList extends ConsumerWidget {
           }
 
           return ListView(
-            padding: const EdgeInsets.only(bottom: 32),
+            padding: const EdgeInsets.only(top: 4, bottom: 32),
             children: [
               if (recent.isNotEmpty) ...[
-                const _SectionHeader('RECENT'),
+                const SectionCaps('RECENT'),
                 for (final icao in recent)
                   _AerodromeRow(icao: icao, aerodrome: directory.byIcao(icao)),
               ],
               if (frequentOnly.isNotEmpty) ...[
-                const _SectionHeader('FREQUENT'),
+                const SectionCaps('FREQUENT'),
                 for (final icao in frequentOnly)
                   _AerodromeRow(icao: icao, aerodrome: directory.byIcao(icao)),
               ],
@@ -212,7 +232,7 @@ class _SearchResults extends StatelessWidget {
     final results = directory.search(query, extra: custom);
 
     return ListView(
-      padding: const EdgeInsets.only(bottom: 32),
+      padding: const EdgeInsets.only(top: 4, bottom: 32),
       children: [
         if (results.isEmpty)
           Padding(
@@ -227,46 +247,14 @@ class _SearchResults extends StatelessWidget {
             icao: aerodrome.icaoCode ?? aerodrome.iataCode ?? aerodrome.name,
             aerodrome: aerodrome,
           ),
-        InkWell(
-          onTap: onAddCustom,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-            child: Row(
-              children: [
-                Icon(Icons.add, size: 18, color: theme.colorScheme.primary),
-                const SizedBox(width: 8),
-                Text(
-                  'Add "$query" as a new aerodrome',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.primary,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ],
-            ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+          child: NeuButton(
+            label: 'Add "$query" as a new aerodrome',
+            onPressed: onAddCustom,
           ),
         ),
       ],
-    );
-  }
-}
-
-class _SectionHeader extends StatelessWidget {
-  const _SectionHeader(this.label);
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final ink = context.inkTiers;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(20, 14, 20, 6),
-      color: Theme.of(context).colorScheme.surfaceContainerLowest,
-      child: Text(
-        label,
-        style: AppMonoText.tag(ink.muted).copyWith(letterSpacing: 1.1),
-      ),
     );
   }
 }
@@ -282,43 +270,43 @@ class _AerodromeRow extends StatelessWidget {
     final theme = Theme.of(context);
     final ink = context.inkTiers;
 
-    return InkWell(
+    return NeuCard(
+      radius: 18,
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 11),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       onTap: () => Navigator.of(context).pop(
         aerodrome == null
             ? icao
             : (aerodrome!.icaoCode ?? aerodrome!.iataCode ?? aerodrome!.name),
       ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-        child: Row(
-          children: [
-            SizedBox(
-              width: 64,
-              child: Text(
-                icao,
-                style: AppMonoText.value(
-                  theme.colorScheme.onSurface,
-                  size: 14,
-                  weight: FontWeight.w700,
-                ),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 64,
+            child: Text(
+              icao,
+              style: AppMonoText.value(
+                theme.colorScheme.onSurface,
+                size: 14,
+                weight: FontWeight.w700,
               ),
             ),
-            Expanded(
-              child: Text(
-                aerodrome?.name ?? 'Unknown aerodrome',
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: aerodrome == null ? ink.faint : ink.medium,
-                ),
-                overflow: TextOverflow.ellipsis,
+          ),
+          Expanded(
+            child: Text(
+              aerodrome?.name ?? 'Unknown aerodrome',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: aerodrome == null ? ink.faint : ink.medium,
               ),
+              overflow: TextOverflow.ellipsis,
             ),
-            if (aerodrome?.isoCountry != null)
-              Text(
-                aerodrome!.isoCountry!,
-                style: theme.textTheme.labelSmall?.copyWith(color: ink.faint),
-              ),
-          ],
-        ),
+          ),
+          if (aerodrome?.isoCountry != null)
+            Text(
+              aerodrome!.isoCountry!,
+              style: theme.textTheme.labelSmall?.copyWith(color: ink.faint),
+            ),
+        ],
       ),
     );
   }

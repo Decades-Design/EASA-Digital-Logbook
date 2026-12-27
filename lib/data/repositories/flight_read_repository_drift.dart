@@ -217,6 +217,7 @@ class DriftFlightReadRepository implements FlightReadRepository {
           'aerodromeIcao': a.aerodromeIcao,
           'runway': a.runway,
           'count': a.count,
+          'flownOnInstruments': a.flownOnInstruments,
         },
     ];
 
@@ -258,6 +259,8 @@ class DriftFlightReadRepository implements FlightReadRepository {
               aerodromeIcao: a['aerodromeIcao'] as String,
               runway: a['runway'] as String,
               count: a['count'] as int,
+              // Absent from revisions written before v13.
+              flownOnInstruments: a['flownOnInstruments'] as bool?,
             );
           }(),
       ];

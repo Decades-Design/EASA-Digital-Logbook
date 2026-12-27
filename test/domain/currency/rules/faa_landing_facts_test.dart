@@ -70,6 +70,7 @@ void main() {
       final result = evaluate(rule, night);
       expect(result.satisfied, isFalse);
       expect(result.unconfirmedFlightIds, ['1']);
+      expect(result.unconfirmedFact, UnconfirmedFact.nightCurrencyWindow);
     });
 
     test('day landings raise no question', () {
@@ -95,6 +96,7 @@ void main() {
       );
       expect(result.satisfied, isFalse);
       expect(result.unconfirmedFlightIds, ['1']);
+      expect(result.unconfirmedFact, UnconfirmedFact.landingTypes);
     });
 
     test(

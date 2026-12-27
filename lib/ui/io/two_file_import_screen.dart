@@ -4,6 +4,7 @@ import '../../io/import_formats.dart';
 import '../theme/app_colors.dart';
 import 'csv_file_picker.dart';
 import 'import_preview_screen.dart';
+import '../widgets/neu.dart';
 
 /// The step list for an export that comes as two files. Each file has its own
 /// numbered step, can be chosen or replaced on its own, and is checked as soon
@@ -117,24 +118,7 @@ class _TwoFileImportScreenState extends State<TwoFileImportScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(4, 4, 16, 4),
-              child: Row(
-                children: [
-                  IconButton(
-                    icon: const Icon(Icons.arrow_back),
-                    tooltip: 'Back',
-                    onPressed: () => Navigator.of(context).pop(),
-                  ),
-                  Expanded(
-                    child: Text(
-                      'Import from ${widget.format.label}',
-                      style: theme.textTheme.titleMedium,
-                    ),
-                  ),
-                ],
-              ),
-            ),
+            PushedScreenBar(title: 'Import from ${widget.format.label}'),
             if (_busy) const LinearProgressIndicator(),
             Expanded(
               child: ListView(
@@ -156,22 +140,21 @@ class _TwoFileImportScreenState extends State<TwoFileImportScreen> {
                       isNext: i == nextStep,
                       onChoose: _busy ? null : () => _choose(i),
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 16),
                   ],
                 ],
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-              child: SizedBox(
-                width: double.infinity,
-                child: FilledButton(
+            PinnedActions(
+              children: [
+                NeuButton(
+                  label: _ready
+                      ? 'Preview flights'
+                      : 'Choose both files to preview',
+                  style: NeuButtonStyle.accent,
                   onPressed: _ready && !_busy ? _preview : null,
-                  child: Text(
-                    _ready ? 'Preview flights' : 'Choose both files to preview',
-                  ),
                 ),
-              ),
+              ],
             ),
           ],
         ),
@@ -205,16 +188,8 @@ class _StepCard extends StatelessWidget {
     final chosen = this.chosen;
     final error = this.error;
 
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: colorScheme.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: isNext ? colorScheme.primary : colorScheme.outlineVariant,
-          width: isNext ? 1.5 : 1,
-        ),
-      ),
+    return NeuCard(
+      outline: isNext ? colorScheme.primary : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -257,19 +232,10 @@ class _StepCard extends StatelessWidget {
             ),
           ],
           const SizedBox(height: 12),
-          SizedBox(
-            width: double.infinity,
-            child: isNext
-                ? FilledButton(
-                    onPressed: onChoose,
-                    child: Text(step.chooseLabel),
-                  )
-                : OutlinedButton(
-                    onPressed: onChoose,
-                    child: Text(
-                      chosen == null ? step.chooseLabel : 'Replace file',
-                    ),
-                  ),
+          NeuButton(
+            label: chosen == null || isNext ? step.chooseLabel : 'Replace file',
+            style: isNext ? NeuButtonStyle.accent : NeuButtonStyle.soft,
+            onPressed: onChoose,
           ),
         ],
       ),

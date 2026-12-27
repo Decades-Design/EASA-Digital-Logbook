@@ -71,6 +71,7 @@ void main() {
       takeoffs: const CircuitCounts(dayFullStop: 1),
       landings: const CircuitCounts(dayFullStop: 1),
       ifrFlightPlanFiled: true,
+      ifrTime: const FlightDuration(40),
       actualInstrumentTime: const FlightDuration(30),
       simulatedInstrumentTime: FlightDuration.zero,
       approaches: const [
@@ -102,6 +103,7 @@ void main() {
     expect(reimported.offBlocks, flight.offBlocks);
     expect(reimported.onBlocks, flight.onBlocks);
     expect(reimported.takeoff, flight.takeoff);
+    expect(reimported.ifrTime, flight.ifrTime);
     expect(reimported.landing, flight.landing);
     expect(reimported.capacity.commandAuthority, isTrue);
     expect(reimported.capacity.soleManipulator, isTrue);

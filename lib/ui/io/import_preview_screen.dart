@@ -12,6 +12,7 @@ import '../providers/flight_records_providers.dart';
 import '../providers/repository_providers.dart';
 import '../theme/app_colors.dart';
 import '../widgets/date_format.dart';
+import '../widgets/neu.dart';
 
 String _formatUtcTime(UtcInstant instant) {
   final d = instant.asUtcDateTime;
@@ -150,24 +151,7 @@ class _ImportPreviewScreenState extends ConsumerState<ImportPreviewScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(4, 4, 16, 4),
-              child: Row(
-                children: [
-                  IconButton(
-                    icon: const Icon(Icons.arrow_back),
-                    tooltip: 'Back',
-                    onPressed: () => Navigator.of(context).pop(),
-                  ),
-                  Expanded(
-                    child: Text(
-                      'Preview import',
-                      style: theme.textTheme.titleMedium,
-                    ),
-                  ),
-                ],
-              ),
-            ),
+            const PushedScreenBar(title: 'Preview import'),
             Expanded(
               child: existingAsync.when(
                 loading: () => const Center(child: CircularProgressIndicator()),
@@ -287,7 +271,7 @@ class _PreviewBody extends StatelessWidget {
           ),
         Expanded(
           child: ListView(
-            padding: const EdgeInsets.only(bottom: 96),
+            padding: const EdgeInsets.only(top: 6, bottom: 24),
             children: [
               for (final row in preview.rows)
                 _PreviewRowTile(
@@ -299,15 +283,7 @@ class _PreviewBody extends StatelessWidget {
                       _toggle(row.row.sourceRowNumber, selected),
                 ),
               if (preview.incomplete.isNotEmpty) ...[
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-                  child: Text(
-                    'NEEDS INFORMATION',
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: ink.muted,
-                    ),
-                  ),
-                ),
+                const SectionCaps('NEEDS INFORMATION'),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(20, 2, 20, 4),
                   child: Text(
@@ -331,15 +307,7 @@ class _PreviewBody extends StatelessWidget {
                   ),
               ],
               if (preview.errors.isNotEmpty) ...[
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
-                  child: Text(
-                    'ROWS THAT COULD NOT BE READ',
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: ink.muted,
-                    ),
-                  ),
-                ),
+                const SectionCaps('ROWS THAT COULD NOT BE READ'),
                 for (final error in preview.errors) _ErrorRowTile(error: error),
                 CheckboxListTile(
                   contentPadding: const EdgeInsets.symmetric(horizontal: 20),
@@ -356,30 +324,21 @@ class _PreviewBody extends StatelessWidget {
             ],
           ),
         ),
-        SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-            child: SizedBox(
-              width: double.infinity,
-              child: FilledButton(
-                onPressed:
-                    (_selectedCount == 0 ||
-                        importing ||
-                        (preview.errors.isNotEmpty &&
-                            !unreadableRowsAcknowledged))
-                    ? null
-                    : onImport,
-                child: importing
-                    ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : Text('Import $_selectedCount flight(s)'),
-              ),
+        PinnedActions(
+          children: [
+            NeuButton(
+              label: 'Import $_selectedCount flight(s)',
+              style: NeuButtonStyle.accent,
+              busy: importing,
+              onPressed:
+                  (_selectedCount == 0 ||
+                      importing ||
+                      (preview.errors.isNotEmpty &&
+                          !unreadableRowsAcknowledged))
+                  ? null
+                  : onImport,
             ),
-          ),
+          ],
         ),
       ],
     );
@@ -438,53 +397,51 @@ class _SelectableTile extends StatelessWidget {
     final semantic = context.semanticColors;
     final duplicate = this.duplicate;
 
-    return InkWell(
+    return NeuCard(
+      radius: 18,
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 11),
+      padding: const EdgeInsets.fromLTRB(6, 8, 14, 10),
       onTap: () => onChanged(!selected),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Checkbox(value: selected, onChanged: (v) => onChanged(v ?? false)),
-            const SizedBox(width: 4),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: theme.textTheme.bodyMedium),
-                  const SizedBox(height: 2),
-                  Text(
-                    subtitle,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: ink.muted,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Checkbox(value: selected, onChanged: (v) => onChanged(v ?? false)),
+          const SizedBox(width: 4),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: theme.textTheme.bodyMedium),
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  style: theme.textTheme.bodySmall?.copyWith(color: ink.muted),
+                ),
+                if (duplicate != null) ...[
+                  const SizedBox(height: 4),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: semantic.currencyWarningSurface,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      duplicate.confidence == DuplicateConfidence.exact
+                          ? 'Exact duplicate — ${duplicate.reason}'
+                          : 'Possible duplicate — ${duplicate.reason}',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: semantic.currencyWarning,
+                      ),
                     ),
                   ),
-                  if (duplicate != null) ...[
-                    const SizedBox(height: 4),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: semantic.currencyWarningSurface,
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        duplicate.confidence == DuplicateConfidence.exact
-                            ? 'Exact duplicate — ${duplicate.reason}'
-                            : 'Possible duplicate — ${duplicate.reason}',
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: semantic.currencyWarning,
-                        ),
-                      ),
-                    ),
-                  ],
                 ],
-              ),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

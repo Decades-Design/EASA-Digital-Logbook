@@ -2,6 +2,7 @@ import '../../domain/model/calendar_date.dart';
 import '../../domain/model/countersignature.dart';
 import '../../domain/model/flight_duration.dart';
 import '../../domain/model/flight_times.dart';
+import '../../domain/model/instructor_presence.dart';
 import '../../domain/model/pilot_capacity.dart';
 import '../../domain/projection/command_time_divergence.dart';
 import '../../domain/projection/jurisdiction_projection.dart';
@@ -144,6 +145,9 @@ String _crewRoleLabel(PilotCapacity capacity) {
   if (capacity.actingAsInstructor) return 'Instructor';
   if (capacity.picusClaimed) return 'PICUS';
   if (capacity.commandAuthority) return 'PIC';
+  if (capacity.instructor?.capacity == InstructorCapacity.flightExaminer) {
+    return 'Check';
+  }
   return 'Dual';
 }
 

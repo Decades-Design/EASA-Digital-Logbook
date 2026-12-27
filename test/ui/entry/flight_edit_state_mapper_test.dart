@@ -63,6 +63,12 @@ Flight _rebuild(EditFormState state, Aircraft aircraft) {
               state.instructorCredentialExpiry!.day,
             ),
       purpose: state.purpose,
+      assessmentResult: state.assessmentResult,
+      assessedRating: state.assessedRating,
+      studentPilot: state.studentPilot,
+      instructingRole: state.instructingRole,
+      examinerInPilotSeat: state.examinerInPilotSeat,
+      prePlannedNavigation: state.prePlannedNavigation!,
       instructorSoleManipulator: state.instructorSoleManipulator,
       instructorManipulationTime: state.instructorManipulationTime,
       instructorPassengers: state.instructorPassengers,
@@ -79,6 +85,7 @@ Flight _rebuild(EditFormState state, Aircraft aircraft) {
       sign: state.sign,
       signedAt: _instant(state, state.signedAt),
       ifrFlightPlanFiled: state.ifrFlightPlanFiled,
+      ifrTime: state.ifrTime,
       actualInstrumentTime: state.actualInstrumentTime,
       simulatedInstrumentTime: state.simulatedInstrumentTime,
       approaches: state.approaches,
@@ -89,9 +96,20 @@ Flight _rebuild(EditFormState state, Aircraft aircraft) {
         nightFullStop: state.takeoffsNight,
       ),
       landings: CircuitCounts(
-        dayFullStop: state.landingsDay,
-        nightFullStop: state.landingsNight,
+        dayFullStop: state.landingsDay - state.touchAndGoDay,
+        dayTouchAndGo: state.touchAndGoDay,
+        nightFullStop: state.landingsNight - state.touchAndGoNight,
+        nightTouchAndGo: state.touchAndGoNight,
       ),
+      landingTypesRecorded: state.landingTypesRecorded,
+      nightCurrencyTakeoffs: state.nightCurrencyTakeoffs,
+      nightCurrencyLandings: state.nightCurrencyLandings,
+      ownPowerMovement: _instant(state, state.ownPowerMovement),
+      overflownPoints: state.overflownPoints,
+      givenByFaaExaminer: state.givenByFaaExaminer,
+      ratedForAircraft: state.ratedForAircraft,
+      safetyPilotTime: state.safetyPilotTime,
+      airworthinessBasis: state.airworthinessBasis,
       remarks: state.remarks,
     ),
   )!;
@@ -274,6 +292,140 @@ void main() {
       );
     });
 
+    group('the facts Part-FCL asks for', () {
+      const examiner = InstructorPresence(
+        capacity: InstructorCapacity.flightExaminer,
+        influencedFlight: false,
+        name: 'E. Xaminer',
+      );
+      const base = PilotCapacity(
+        commandAuthority: true,
+        soleManipulator: true,
+        soleOccupant: false,
+        multiPilotOperation: false,
+        additionalCrewRequiredByRule: false,
+        actingAsInstructor: false,
+        actingAsExaminer: false,
+        picusClaimed: false,
+        picInterventionNotRequired: false,
+      );
+      Flight flight(PilotCapacity capacity) => Flight(
+        aircraftRegistration: 'G-ABCD',
+        route: const ['EGKA', 'EGHH'],
+        prePlannedNavigation: true,
+        offBlocks: UtcInstant.utc(2026, 3, 1, 9, 0),
+        onBlocks: UtcInstant.utc(2026, 3, 1, 10, 0),
+        capacity: capacity,
+        carryingPassengers: false,
+        takeoffs: const CircuitCounts(dayFullStop: 1),
+        landings: const CircuitCounts(
+          dayFullStop: 1,
+          dayTouchAndGo: 3,
+          nightFullStop: 2,
+          nightTouchAndGo: 1,
+        ),
+        ifrFlightPlanFiled: true,
+        ifrTime: FlightDuration.zero,
+        actualInstrumentTime: FlightDuration.zero,
+        simulatedInstrumentTime: FlightDuration.zero,
+        approaches: const [],
+        holdingProceduresCount: 0,
+        trackingPerformed: false,
+        remarks: '',
+      );
+
+      test('instructing, touch-and-goes, IFR time and the planned route', () {
+        expectRoundTrip(
+          flight(
+            base.copyWith(soleManipulator: false, actingAsInstructor: true),
+          ).copyWith(otherPilotName: 'S. Tudent', carryingPassengers: true),
+        );
+      });
+
+      test('the facts part 61 asks for', () {
+        // Both answers and no answer: an unanswered question must come back
+        // unanswered, not as a No.
+        for (final (types, window, rated, onInstruments) in [
+          (true, 2, true, true),
+          (true, 0, false, false),
+          (false, null, null, null),
+        ]) {
+          expectRoundTrip(
+            flight(base.copyWith(ratedForAircraft: rated)).copyWith(
+              landingTypesRecorded: types,
+              nightCurrencyTakeoffs: window,
+              nightCurrencyLandings: window,
+              ownPowerMovement: UtcInstant.utc(2026, 3, 1, 8, 50),
+              overflownPoints: const ['EGLL'],
+              airworthinessBasis: AirworthinessBasis.values.first,
+              approaches: [
+                Approach(
+                  type: ApproachType.ils,
+                  aerodromeIcao: 'EGHH',
+                  runway: '26',
+                  count: 1,
+                  flownOnInstruments: onInstruments,
+                ),
+              ],
+            ),
+          );
+        }
+      });
+
+      test('examining, in a pilot seat or not', () {
+        for (final inSeat in [true, false, null]) {
+          expectRoundTrip(
+            flight(
+              base.copyWith(
+                commandAuthority: false,
+                soleManipulator: false,
+                actingAsExaminer: true,
+                examinerInPilotSeat: inSeat,
+              ),
+            ),
+          );
+        }
+      });
+
+      test('a skill test with its result and rating', () {
+        for (final inCommand in [true, false]) {
+          expectRoundTrip(
+            flight(
+              base.copyWith(
+                commandAuthority: inCommand,
+                instructor: examiner,
+                countersignature: const Countersignature(
+                  status: CountersignatureStatus.pending,
+                  signatoryName: 'E. Xaminer',
+                ),
+              ),
+            ).copyWith(
+              alternativeComplianceEvents: const {
+                AlternativeComplianceEvent.easaSkillTest,
+              },
+              assessmentResult: AssessmentResult.passed,
+              assessedRating: 'SEP(land)',
+            ),
+          );
+        }
+      });
+
+      test('a licensed pilot with an instructor observing needs no '
+          'signature', () {
+        expectRoundTrip(
+          flight(
+            base.copyWith(
+              studentPilot: false,
+              instructor: const InstructorPresence(
+                capacity: InstructorCapacity.flightInstructor,
+                influencedFlight: false,
+              ),
+            ),
+          ),
+        );
+      });
+    });
+
     test('withPassengers', () {
       expectRoundTrip(
         Flight(
@@ -328,7 +480,7 @@ void main() {
       remarks: '',
     );
 
-    test('acting as instructor', () {
+    test('instructing while another instructor is aboard', () {
       final resolution = resolveEditFormState(
         baseFlight(
           const PilotCapacity(
@@ -341,39 +493,15 @@ void main() {
             actingAsExaminer: false,
             picusClaimed: false,
             picInterventionNotRequired: false,
+            instructor: InstructorPresence(
+              capacity: InstructorCapacity.flightInstructor,
+              influencedFlight: false,
+            ),
           ),
         ),
         _aircraft,
       );
       expect(resolution, isA<EditFormUnsupported>());
-      expect(
-        (resolution as EditFormUnsupported).reason,
-        EditUnsupportedReason.actingAsInstructorOrExaminer,
-      );
-    });
-
-    test('acting as examiner', () {
-      final resolution = resolveEditFormState(
-        baseFlight(
-          const PilotCapacity(
-            commandAuthority: true,
-            soleManipulator: false,
-            soleOccupant: false,
-            multiPilotOperation: false,
-            additionalCrewRequiredByRule: false,
-            actingAsInstructor: false,
-            actingAsExaminer: true,
-            picusClaimed: false,
-            picInterventionNotRequired: false,
-          ),
-        ),
-        _aircraft,
-      );
-      expect(resolution, isA<EditFormUnsupported>());
-      expect(
-        (resolution as EditFormUnsupported).reason,
-        EditUnsupportedReason.actingAsInstructorOrExaminer,
-      );
     });
 
     test('countersignature refused', () {
@@ -467,7 +595,7 @@ void main() {
           endorsingInstructorName: 'J. Reilly',
         ),
         carryingPassengers: false,
-        takeoffs: const CircuitCounts(dayFullStop: 1),
+        takeoffs: const CircuitCounts(dayFullStop: 1, dayTouchAndGo: 2),
         landings: const CircuitCounts(dayFullStop: 1),
         ifrFlightPlanFiled: false,
         actualInstrumentTime: FlightDuration.zero,
@@ -476,15 +604,20 @@ void main() {
         holdingProceduresCount: 0,
         trackingPerformed: false,
         seriesGroupId: 'series-1',
+        alternativeComplianceEvents: const {
+          AlternativeComplianceEvent.faaFlightReview,
+        },
         remarks: '',
       );
 
       // What the wizard's forward mapper alone would produce -- notice it
-      // silently drops prePlannedNavigation, seriesGroupId and the solo
+      // silently drops seriesGroupId, an event it cannot show, the split
+      // of take-offs and the solo
       // endorsement, exactly the blind spots this function exists to patch.
       final mapped = original.copyWith(
-        prePlannedNavigation: false,
         seriesGroupId: null,
+        alternativeComplianceEvents: const {},
+        takeoffs: const CircuitCounts(dayFullStop: 3),
         capacity: original.capacity.copyWith(
           soloEndorsementHeld: null,
           endorsingInstructorName: null,

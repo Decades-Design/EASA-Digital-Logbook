@@ -110,6 +110,28 @@ final dateFormatProvider = NotifierProvider<DateFormatNotifier, AppDateFormat>(
   DateFormatNotifier.new,
 );
 
+const _licenceOrderKey = 'settings.licence_order';
+
+/// Jurisdiction ids in the order arranged in Settings. Not the order to show
+/// them in: `orderLicences` also puts the primary licence first and adds any
+/// licence this list has not heard of.
+class LicenceOrderNotifier extends Notifier<List<String>> {
+  @override
+  List<String> build() =>
+      ref.watch(sharedPreferencesProvider).getStringList(_licenceOrderKey) ??
+      const [];
+
+  void set(List<String> order) {
+    state = order;
+    ref.read(sharedPreferencesProvider).setStringList(_licenceOrderKey, order);
+  }
+}
+
+final licenceOrderProvider =
+    NotifierProvider<LicenceOrderNotifier, List<String>>(
+      LicenceOrderNotifier.new,
+    );
+
 const _hasEditedCommittedEntryKey = 'entry.has_edited_committed';
 
 /// Whether the pilot has ever gone through editing a committed flight

@@ -40,7 +40,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 
   @override
-  int get schemaVersion => 11;
+  int get schemaVersion => 13;
 
   // SQLite does not enforce foreign keys — including this schema's
   // `onDelete: KeyAction.cascade` on the flight/aircraft child tables —
@@ -156,6 +156,52 @@ class AppDatabase extends _$AppDatabase {
       // It references import_batches, which exists by v8 on every path here.
       if (from < 11) {
         await m.createTable(incompleteFlightsTable);
+      }
+      // Adds the facts Part-FCL needs that no earlier build asked for. All
+      // nullable and left null on existing flights: whether a test was passed
+      // or how long a flight was under IFR is not ours to guess.
+      if (from < 12) {
+        for (final column in [
+          flightsTable.ifrTimeMinutes,
+          flightsTable.assessmentResult,
+          flightsTable.assessedRating,
+          flightsTable.capacityExaminerInPilotSeat,
+          flightsTable.capacityStudentPilot,
+        ]) {
+          await m.addColumn(flightsTable, column);
+        }
+      }
+      // Guarded to `from >= 2` for the reason given at `primaryJurisdictionId`.
+      if (from >= 2 && from < 12) {
+        await m.addColumn(
+          medicalCertificatesTable,
+          medicalCertificatesTable.previousExpiryDate,
+        );
+        await m.addColumn(
+          medicalCertificatesTable,
+          medicalCertificatesTable.singlePilotCommercialPassengers,
+        );
+      }
+      // Adds the facts 14 CFR Part 61 needs that no earlier build asked for.
+      // landingTypesRecorded backfills to false: until now every landing was
+      // saved as a full stop whether or not anyone had said so, and only the
+      // pilot can say which were.
+      if (from < 13) {
+        for (final column in [
+          flightsTable.landingTypesRecorded,
+          flightsTable.nightCurrencyTakeoffs,
+          flightsTable.nightCurrencyLandings,
+          flightsTable.ownPowerMovement,
+          flightsTable.overflownPoints,
+          flightsTable.capacitySafetyPilotTimeMinutes,
+          flightsTable.capacityRatedForAircraft,
+        ]) {
+          await m.addColumn(flightsTable, column);
+        }
+        await m.addColumn(
+          flightApproachesTable,
+          flightApproachesTable.flownOnInstruments,
+        );
       }
     },
     beforeOpen: (details) async {

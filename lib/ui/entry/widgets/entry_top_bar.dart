@@ -1,11 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../../theme/app_colors.dart';
+import '../../widgets/neu.dart';
 
-/// The mockups' lightweight text nav row — Cancel / title / Save draft —
-/// rather than a standard elevated [AppBar]. Matches the calm, chrome-light
-/// feel of the rest of the entry form instead of introducing a heavier
-/// Material app bar just for this one screen.
+/// Close, title and the quick save of the entry form.
 class EntryTopBar extends StatelessWidget {
   const EntryTopBar({
     super.key,
@@ -24,37 +22,42 @@ class EntryTopBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final ink = context.inkTiers;
-
-    return SafeArea(
-      bottom: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(8, 6, 16, 8),
-        child: Row(
-          children: [
-            TextButton(
-              onPressed: () => Navigator.of(context).maybePop(),
-              style: TextButton.styleFrom(foregroundColor: ink.muted),
-              child: const Text('Cancel'),
-            ),
-            Expanded(
-              child: Text(
-                title,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.titleMedium,
+    return ColoredBox(
+      color: context.surfaces.header,
+      child: SafeArea(
+        bottom: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 10, 18, 12),
+          child: Row(
+            children: [
+              NeuIconButton(
+                icon: Icons.close,
+                tooltip: 'Close',
+                onPressed: () => Navigator.of(context).maybePop(),
               ),
-            ),
-            if (onSaveDraft != null)
-              TextButton(
-                onPressed: onSaveDraft,
-                style: TextButton.styleFrom(foregroundColor: scheme.primary),
-                child: Text(saveLabel),
-              )
-            else
-              const SizedBox(width: 12),
-          ],
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: Text(
+                    title,
+                    textAlign: TextAlign.center,
+                    style: Theme.of(
+                      context,
+                    ).textTheme.titleLarge?.copyWith(fontSize: 19),
+                  ),
+                ),
+              ),
+              if (onSaveDraft != null)
+                NeuButton(
+                  label: saveLabel,
+                  compact: true,
+                  onPressed: onSaveDraft,
+                )
+              else
+                // As wide as the close button, so the title stays centred.
+                const SizedBox(width: 42),
+            ],
+          ),
         ),
       ),
     );

@@ -39,6 +39,10 @@ abstract class RuleResult with _$RuleResult {
     /// pilot has to act on. Never counted, and never silently dropped either.
     @Default(<String>[]) List<String> unconfirmedFlightIds,
 
+    /// What nobody recorded about [unconfirmedFlightIds]. Null when those are
+    /// empty.
+    UnconfirmedFact? unconfirmedFact,
+
     /// Sub-results of an `allOf`/`anyOf` requirement, in the order they were
     /// declared. Empty for a leaf requirement (flight-event or held-record
     /// check).
@@ -50,6 +54,19 @@ abstract class RuleResult with _$RuleResult {
     /// where no single number represents the requirement.
     RuleProgress? progress,
   }) = _RuleResult;
+}
+
+/// A fact a currency rule turns on that a flight can lack.
+enum UnconfirmedFact {
+  /// Which landings were to a full stop. `§61.57(a)(1)(ii)`.
+  landingTypes,
+
+  /// Which night take-offs and full-stop landings fell between 1 hour after
+  /// sunset and 1 hour before sunrise. `§61.57(b)(1)`.
+  nightCurrencyWindow,
+
+  /// Whether approaches were flown on instruments. `§61.57(c)(1)`.
+  approachConditions,
 }
 
 /// The count/hours/validity numbers a leaf [RuleResult] was decided from —

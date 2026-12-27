@@ -236,6 +236,7 @@ class DriftFlightRepository implements FlightRepository {
           aerodromeIcao: row.aerodromeIcao,
           runway: row.runway,
           count: row.count,
+          flownOnInstruments: row.flownOnInstruments,
         ),
     ];
     if (!_listEquals(oldApproaches, newFlight.approaches)) {
@@ -246,6 +247,7 @@ class DriftFlightRepository implements FlightRepository {
             'aerodromeIcao': approach.aerodromeIcao,
             'runway': approach.runway,
             'count': approach.count,
+            'flownOnInstruments': approach.flownOnInstruments,
           },
       ];
     }

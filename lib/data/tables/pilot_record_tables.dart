@@ -48,6 +48,9 @@ class MedicalCertificatesTable extends Table {
   TextColumn get certificateClass => text()();
   TextColumn get jurisdictionId => text()();
   TextColumn get issueDate => text()();
+  TextColumn get previousExpiryDate => text().nullable()();
+  BoolColumn get singlePilotCommercialPassengers =>
+      boolean().withDefault(const Constant(false))();
 
   @override
   Set<Column> get primaryKey => {id};

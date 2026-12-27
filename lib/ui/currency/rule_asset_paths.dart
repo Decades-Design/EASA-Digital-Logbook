@@ -2,8 +2,9 @@
 /// an asset directory at runtime. Which of them concern a given pilot is each
 /// rule's own `applies_to`.
 const ruleAssetPaths = [
+  'assets/rules/easa/fcl040_ratings_valid.yaml',
   'assets/rules/easa/fcl060_b1_passenger_recency.yaml',
-  'assets/rules/easa/fcl060_b3_night_passenger_recency.yaml',
+  'assets/rules/easa/fcl060_b2_night_passenger_recency.yaml',
   'assets/rules/easa/fcl740a_sep_land_revalidation.yaml',
   'assets/rules/easa/med_a045_class1_validity.yaml',
   'assets/rules/easa/med_a045_class2_validity.yaml',

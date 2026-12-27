@@ -151,11 +151,14 @@ showing a red or green pill. "Not current" with no explanation is a bug.
   figures under any other held licence instead. The dropdown always shows the jurisdiction
   currently in view, so a switch is a visible, chosen state — never a global toggle that silently
   changes what the numbers mean.
-- Flight entry and the dashboard still render primary-only.
+- The pilot puts held licences in order in Settings. The first is the primary one, and every list
+  of licences (Currency, flight detail, flight entry) follows that order.
+- The Logbook list renders primary-only. Flight detail and the flight entry footer show one
+  labelled block per held licence.
 - A flight whose derived values differ under a secondary licence gets a badge opening a
   side-by-side comparison. Do not render both columns everywhere.
-- Currency shows all held licences grouped by default, with an optional jurisdiction filter (also
-  a visible dropdown, not a silent default) to narrow the view to one authority.
+- Currency has one page per held licence, reached by labelled tabs that each show how many rules
+  need attention. The cards above the tabs cover all held licences and name the authority.
 - Export asks which jurisdiction explicitly. Never infer it.
 - Adding a licence triggers a recompute plus a **"N past flights need more information" queue**.
   Never guess a missing discriminator, never silently default it.

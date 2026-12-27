@@ -7,8 +7,11 @@ import 'package:easa_digital_log/data/repositories/held_rating_repository.dart';
 import 'package:easa_digital_log/data/repositories/medical_certificate_repository.dart';
 import 'package:easa_digital_log/data/repositories/pilot_profile_repository.dart';
 import 'package:easa_digital_log/domain/model/calendar_date.dart';
+import 'package:easa_digital_log/domain/model/flight.dart';
 import 'package:easa_digital_log/domain/model/utc_instant.dart';
+import 'package:easa_digital_log/domain/pilot_record/held_rating.dart';
 import 'package:easa_digital_log/ui/currency/currency_screen.dart';
+import 'package:easa_digital_log/ui/logbook/flight_detail_screen.dart';
 import 'package:easa_digital_log/ui/providers/currency_providers.dart';
 import 'package:easa_digital_log/ui/providers/database_provider.dart';
 import 'package:easa_digital_log/ui/providers/flight_records_providers.dart';
@@ -18,6 +21,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/sample_currency_data.dart';
+import '../../support/preferences.dart';
 
 void main() {
   Future<void> seedPilot(AppDatabase db) async {
@@ -60,7 +64,10 @@ void main() {
     addTearDown(db.close);
     if (seed != null) await seed(db);
     final container = ProviderContainer(
-      overrides: [databaseProvider.overrideWithValue(db)],
+      overrides: [
+        databaseProvider.overrideWithValue(db),
+        await preferencesOverride(),
+      ],
     );
     addTearDown(container.dispose);
     await tester.runAsync(() async {
@@ -106,11 +113,18 @@ void main() {
 
     expect(find.text('Passengers in G-ABCD'), findsOneWidget);
     expect(find.text('Passenger recency'), findsWidgets);
-    expect(find.text('12 / 3'), findsWidgets);
+    // 12 landings but only 4 take-offs: the tighter of the two shows.
+    expect(find.text('4 / 3'), findsWidgets);
     expect(find.text('Class 2 medical'), findsWidgets);
-    // No FAA rating is held in this fixture, only an FAA medical.
+    expect(find.text('Third-class medical'), findsNothing);
+
+    // Each licence has its own page. No FAA rating is held in this fixture,
+    // only an FAA medical.
+    await tester.tap(find.text('FAA'));
+    await tester.pumpAndSettle();
     expect(find.text('Third-class medical'), findsWidgets);
     expect(find.text('Flight review'), findsNothing);
+    expect(find.text('Class 2 medical'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -125,4 +139,47 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('says why night landings nobody described do not count for the '
+      'FAA, and opens them', (tester) async {
+    late CalendarDate today;
+    await pumpScreen(
+      tester,
+      seed: (db) async {
+        today = CalendarDate.fromUtcInstant(
+          UtcInstant.fromDateTime(DateTime.now().toUtc()),
+        );
+        await PilotProfileRepository(db).save(samplePilotProfile);
+        await HeldRatingRepository(db).upsert(
+          HeldRating(
+            jurisdictionId: 'us.faa.part61',
+            kind: HeldRatingKind.classRating,
+            designator: 'ASEL',
+            issueDate: CalendarDate(2020, 1, 1),
+          ),
+        );
+        final aircraftId = await AircraftRepository(db).upsert(sampleAircraft);
+        await DriftFlightRepository(db).createDraft(
+          sampleCurrencyFlights(today).first.flight.copyWith(
+            takeoffs: const CircuitCounts(nightFullStop: 3),
+            landings: const CircuitCounts(nightFullStop: 3),
+            landingTypesRecorded: false,
+          ),
+          aircraftId: aircraftId,
+        );
+      },
+    );
+
+    final note = find.textContaining('1 flight not counted');
+    expect(note, findsOneWidget);
+    expect(find.textContaining('1 hour after sunset'), findsOneWidget);
+
+    await tester.tap(note);
+    await tester.pumpAndSettle();
+    expect(find.text('Flights to confirm'), findsOneWidget);
+    await tester.tap(find.text('EGKA → EGKA'));
+    await tester.pumpAndSettle();
+    expect(find.byType(FlightDetailScreen), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }

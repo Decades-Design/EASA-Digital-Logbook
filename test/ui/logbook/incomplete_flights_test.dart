@@ -22,6 +22,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../support/preferences.dart';
+
 /// Imported entries that lack required facts, from the import preview to the
 /// draft they become. Uses the Garmin fixtures; row numbers are lines in
 /// `logbook_entries_sample.csv`.
@@ -89,6 +91,7 @@ void main() {
       ProviderScope(
         overrides: [
           databaseProvider.overrideWithValue(db),
+          await preferencesOverride(),
           allFlightRecordsProvider.overrideWith((ref) => <FlightRecord>[]),
         ],
         child: MaterialApp(
@@ -240,7 +243,7 @@ void main() {
     expect((await waiting()).map((r) => r.id), isNot(contains(record.id)));
   });
 
-  testWidgets('a crew arrangement the form cannot show is kept, and a flight '
+  testWidgets('an imported instructor flight stays one, and a flight '
       'past midnight lands the next day', (tester) async {
     await importAll(parse());
     final record = await stored(instructorRow);
@@ -253,7 +256,7 @@ void main() {
         ),
       ),
     );
-    expect(find.textContaining('you as the instructor'), findsOneWidget);
+    expect(find.text('What were you doing?'), findsOneWidget);
 
     await setTime(tester, 'On blocks', '00', '20');
     final before = (await drafts()).map((d) => d.id).toSet();
@@ -305,7 +308,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Delete'));
     await tester.pumpAndSettle();
-    expect(find.byType(ListTile), findsNWidgets(count - 1));
+    expect(find.byType(IncompleteFlightCard), findsNWidgets(count - 1));
   });
 
   test('RequiredFact.crew is reported when the source names no role', () {

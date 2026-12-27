@@ -10,6 +10,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../support/preferences.dart';
+
 /// #56: the first widget test for this screen — proves the provider-
 /// override capability #56 itself calls for actually works, against a real
 /// (in-memory) database and repository, not just architecturally possible.
@@ -35,7 +37,10 @@ void main() {
 
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [databaseProvider.overrideWithValue(db)],
+        overrides: [
+          databaseProvider.overrideWithValue(db),
+          await preferencesOverride(),
+        ],
         child: MaterialApp(
           theme: AppTheme.light(),
           home: const AircraftListScreen(),

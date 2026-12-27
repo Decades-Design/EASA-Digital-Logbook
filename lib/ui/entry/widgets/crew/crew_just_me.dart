@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../../../theme/app_colors.dart';
+import '../../../widgets/neu_field.dart';
+import '../entry_section_label.dart';
 import '../entry_toggle_row.dart';
 import 'crew_form_data.dart';
 
@@ -15,46 +16,27 @@ class CrewJustMe extends StatelessWidget {
   final CrewFormData data;
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final ink = context.inkTiers;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.check_circle_outline, size: 18, color: ink.muted),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'Sole occupant, sole manipulator and command all follow '
-                  'from this answer. Nothing further to enter.',
-                  style: theme.textTheme.bodyMedium?.copyWith(color: ink.muted),
-                ),
-              ),
-            ],
-          ),
-          if (data.isStudent) ...[
-            const SizedBox(height: 11),
-            const Divider(height: 1),
-            const SizedBox(height: 11),
-            EntryToggleRow(
-              label: 'Solo endorsement held',
-              value: data.soloEndorsementHeld,
-              onChanged: (_) => data.onToggleSoloEndorsement(),
-            ),
-            const SizedBox(height: 6),
-            TextField(
-              controller: data.endorsingInstructorController,
-              decoration: const InputDecoration(
-                labelText: 'Endorsing instructor',
-              ),
-            ),
-          ],
-        ],
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      const EntryHint(
+        'Sole occupant, sole manipulator and command all follow from this '
+        'answer. Nothing further to enter.',
       ),
-    );
-  }
+      if (data.isStudent) ...[
+        const SizedBox(height: 8),
+        EntryToggleRow(
+          label: 'Solo endorsement held',
+          value: data.soloEndorsementHeld,
+          onChanged: (_) => data.onToggleSoloEndorsement(),
+        ),
+        const SizedBox(height: 8),
+        NeuTextField(
+          label: 'Endorsing instructor',
+          controller: data.endorsingInstructorController,
+          textCapitalization: TextCapitalization.words,
+        ),
+      ],
+    ],
+  );
 }

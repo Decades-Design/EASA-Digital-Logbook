@@ -3,13 +3,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/repositories/aircraft_repository.dart';
 import '../../domain/model/aircraft.dart';
-import '../entry/widgets/entry_card.dart';
 import '../entry/widgets/entry_section_label.dart';
 import '../entry/widgets/entry_top_bar.dart';
 import '../providers/repository_providers.dart';
 import '../theme/app_colors.dart';
-import '../theme/app_typography.dart';
 import 'aircraft_qualification_display.dart';
+import '../entry/widgets/counter_stepper.dart';
+import '../entry/widgets/entry_toggle_row.dart';
+import '../widgets/neu.dart';
+import '../widgets/neu_field.dart';
 
 /// #61: add or edit one aircraft record. [existing] null means add;
 /// non-null pre-fills every field and offers Archive/Unarchive — there is
@@ -174,7 +176,6 @@ class _AircraftEditScreenState extends ConsumerState<AircraftEditScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final isEditing = widget.existing != null;
 
     return Scaffold(
@@ -192,191 +193,111 @@ class _AircraftEditScreenState extends ConsumerState<AircraftEditScreen> {
                 children: [
                   if (_error != null)
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                      child: Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: context.semanticColors.currencyWarningSurface,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text(
-                          _error!,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: context.semanticColors.currencyWarning,
-                          ),
-                        ),
-                      ),
+                      padding: const EdgeInsets.fromLTRB(18, 0, 18, 10),
+                      child: NeuNote(_error!),
                     ),
                   if (isEditing && _archived)
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                      child: Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: context.semanticColors.currencyWarningSurface,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text(
-                          'Archived — hidden from the entry-form picker. '
-                          'Past flights against $_registrationText still '
-                          'resolve it.',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: context.semanticColors.currencyWarning,
-                          ),
-                        ),
+                      padding: const EdgeInsets.fromLTRB(18, 0, 18, 10),
+                      child: NeuNote(
+                        'Archived — hidden from the entry-form picker. '
+                        'Past flights against $_registrationText still '
+                        'resolve it.',
                       ),
                     ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 22, 16, 0),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                  EntrySection(
+                    label: 'Identity',
+                    child: EntryGrid(
                       children: [
-                        const EntrySectionLabel('Identity'),
-                        const SizedBox(height: 8),
-                        EntryCard(
-                          child: Column(
-                            children: [
-                              _TextRow(
-                                label: 'Registration',
-                                controller: _registrationController,
-                                hint: 'G-ABCD',
-                                textCapitalization:
-                                    TextCapitalization.characters,
-                              ),
-                              const EntryCardDivider(),
-                              _TextRow(
-                                label: 'Manufacturer',
-                                controller: _manufacturerController,
-                                hint: 'Cessna',
-                              ),
-                              const EntryCardDivider(),
-                              _TextRow(
-                                label: 'Model',
-                                controller: _modelController,
-                                hint: '152',
-                              ),
-                              const EntryCardDivider(),
-                              _TextRow(
-                                label: 'ICAO type',
-                                controller: _icaoTypeController,
-                                hint: 'C152 (optional)',
-                                textCapitalization:
-                                    TextCapitalization.characters,
-                              ),
-                              const EntryCardDivider(),
-                              _TextRow(
-                                label: 'Type rating',
-                                controller: _typeRatingController,
-                                hint: 'A320 (optional)',
-                                textCapitalization:
-                                    TextCapitalization.characters,
-                              ),
-                            ],
-                          ),
+                        NeuTextField(
+                          label: 'Registration',
+                          controller: _registrationController,
+                          hint: 'G-ABCD',
+                          mono: true,
+                          autocorrect: false,
+                          textCapitalization: TextCapitalization.characters,
+                        ),
+                        NeuTextField(
+                          label: 'ICAO type (optional)',
+                          controller: _icaoTypeController,
+                          hint: 'C152',
+                          mono: true,
+                          autocorrect: false,
+                          textCapitalization: TextCapitalization.characters,
+                        ),
+                        NeuTextField(
+                          label: 'Manufacturer',
+                          controller: _manufacturerController,
+                          hint: 'Cessna',
+                          textCapitalization: TextCapitalization.words,
+                        ),
+                        NeuTextField(
+                          label: 'Model',
+                          controller: _modelController,
+                          hint: '152',
+                        ),
+                        NeuTextField(
+                          label: 'Type rating (optional)',
+                          controller: _typeRatingController,
+                          hint: 'A320',
+                          mono: true,
+                          autocorrect: false,
+                          textCapitalization: TextCapitalization.characters,
                         ),
                       ],
                     ),
                   ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 22, 16, 0),
+                  EntrySection(
+                    label: 'Logging facts',
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const EntrySectionLabel('Logging facts'),
-                        const SizedBox(height: 8),
-                        EntryCard(
-                          child: Column(
-                            children: [
-                              EntryCardRow(
-                                label: 'Category',
-                                child: DropdownButton<AircraftCategory>(
-                                  value: _category,
-                                  underline: const SizedBox.shrink(),
-                                  items: [
-                                    for (final c in AircraftCategory.values)
-                                      DropdownMenuItem(
-                                        value: c,
-                                        child: Text(_categoryLabel(c)),
-                                      ),
-                                  ],
-                                  onChanged: (v) =>
-                                      setState(() => _category = v!),
-                                ),
-                              ),
-                              const EntryCardDivider(),
-                              EntryCardRow(
-                                label: 'Engine type',
-                                child: DropdownButton<EngineType>(
-                                  value: _engineType,
-                                  underline: const SizedBox.shrink(),
-                                  items: [
-                                    for (final e in EngineType.values)
-                                      DropdownMenuItem(
-                                        value: e,
-                                        child: Text(_engineTypeLabel(e)),
-                                      ),
-                                  ],
-                                  onChanged: (v) =>
-                                      setState(() => _engineType = v!),
-                                ),
-                              ),
-                              const EntryCardDivider(),
-                              EntryCardRow(
-                                label: 'Engine count',
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    IconButton(
-                                      icon: const Icon(Icons.remove, size: 18),
-                                      tooltip: 'Decrease engine count',
-                                      onPressed: _engineCount > 1
-                                          ? () => setState(() => _engineCount--)
-                                          : null,
-                                    ),
-                                    Text(
-                                      '$_engineCount',
-                                      style: AppMonoText.value(
-                                        theme.colorScheme.onSurface,
-                                        size: 14,
-                                      ),
-                                    ),
-                                    IconButton(
-                                      icon: const Icon(Icons.add, size: 18),
-                                      tooltip: 'Increase engine count',
-                                      onPressed: () =>
-                                          setState(() => _engineCount++),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const EntryCardDivider(),
-                              EntryCardRow(
-                                label: 'Operating surface',
-                                child: DropdownButton<OperatingSurface>(
-                                  value: _operatingSurface,
-                                  underline: const SizedBox.shrink(),
-                                  items: [
-                                    for (final s in OperatingSurface.values)
-                                      DropdownMenuItem(
-                                        value: s,
-                                        child: Text(_surfaceLabel(s)),
-                                      ),
-                                  ],
-                                  onChanged: (v) =>
-                                      setState(() => _operatingSurface = v!),
-                                ),
-                              ),
-                              const EntryCardDivider(),
-                              EntryCardRow(
-                                label: 'Multi-pilot certification',
-                                child: Switch(
-                                  value: _requiresMultiCrew,
-                                  onChanged: (v) =>
-                                      setState(() => _requiresMultiCrew = v),
-                                ),
-                              ),
-                            ],
-                          ),
+                        EntryGrid(
+                          children: [
+                            NeuMenuField<AircraftCategory>(
+                              label: 'Category',
+                              value: _category,
+                              options: {
+                                for (final c in AircraftCategory.values)
+                                  c: _categoryLabel(c),
+                              },
+                              onChanged: (v) => setState(() => _category = v!),
+                            ),
+                            NeuMenuField<OperatingSurface>(
+                              label: 'Operating surface',
+                              value: _operatingSurface,
+                              options: {
+                                for (final s in OperatingSurface.values)
+                                  s: _surfaceLabel(s),
+                              },
+                              onChanged: (v) =>
+                                  setState(() => _operatingSurface = v!),
+                            ),
+                            NeuMenuField<EngineType>(
+                              label: 'Engine type',
+                              value: _engineType,
+                              options: {
+                                for (final e in EngineType.values)
+                                  e: _engineTypeLabel(e),
+                              },
+                              onChanged: (v) =>
+                                  setState(() => _engineType = v!),
+                            ),
+                            CounterStepper(
+                              title: 'Engines',
+                              label: 'engine count',
+                              value: _engineCount,
+                              minimum: 1,
+                              onChanged: (v) =>
+                                  setState(() => _engineCount = v),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        EntryToggleRow(
+                          label: 'Multi-pilot certification',
+                          value: _requiresMultiCrew,
+                          onChanged: (v) =>
+                              setState(() => _requiresMultiCrew = v),
                         ),
                       ],
                     ),
@@ -412,14 +333,9 @@ class _AircraftEditScreenState extends ConsumerState<AircraftEditScreen> {
                     const SizedBox(height: 22),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: OutlinedButton(
+                      child: NeuButton(
+                        label: _archived ? 'Unarchive' : 'Archive',
                         onPressed: _toggleArchived,
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: _archived
-                              ? theme.colorScheme.primary
-                              : context.semanticColors.currencyWarning,
-                        ),
-                        child: Text(_archived ? 'Unarchive' : 'Archive'),
                       ),
                     ),
                   ],
@@ -478,55 +394,6 @@ String _surfaceLabel(OperatingSurface surface) => switch (surface) {
   OperatingSurface.amphibian => 'Amphibian',
 };
 
-class _TextRow extends StatelessWidget {
-  const _TextRow({
-    required this.label,
-    required this.controller,
-    required this.hint,
-    this.textCapitalization = TextCapitalization.none,
-  });
-
-  final String label;
-  final TextEditingController controller;
-  final String hint;
-  final TextCapitalization textCapitalization;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final ink = context.inkTiers;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 110,
-            child: Text(
-              label,
-              style: theme.textTheme.bodyMedium?.copyWith(color: ink.medium),
-            ),
-          ),
-          Expanded(
-            child: TextField(
-              controller: controller,
-              textCapitalization: textCapitalization,
-              textAlign: TextAlign.right,
-              decoration: InputDecoration(
-                hintText: hint,
-                filled: false,
-                border: InputBorder.none,
-                enabledBorder: InputBorder.none,
-                focusedBorder: InputBorder.none,
-                isDense: true,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _QualificationSection extends StatelessWidget {
   const _QualificationSection({
     required this.jurisdictionId,
@@ -545,101 +412,36 @@ class _QualificationSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final ink = context.inkTiers;
     final label =
         qualificationJurisdictionLabels[jurisdictionId] ?? jurisdictionId;
-    final qualifications = qualificationsByJurisdiction[jurisdictionId]!;
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 22, 16, 0),
+    return EntrySection(
+      label: '$label qualifications',
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          EntrySectionLabel('$label qualifications'),
-          const SizedBox(height: 8),
-          EntryCard(
-            child: Column(
-              children: [
-                EntryCardRow(
-                  label: 'Configured for $label',
-                  child: Switch(
-                    value: configured,
-                    onChanged: onToggleConfigured,
-                  ),
-                ),
-                if (!configured)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: Text(
-                      'Not set up yet — distinct from "set up, nothing '
-                      'required". A qualification gap is never checked '
-                      'against $label until this is turned on.',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: ink.faint,
-                      ),
-                    ),
-                  ),
-                if (configured)
-                  for (final qualification in qualifications) ...[
-                    const EntryCardDivider(),
-                    _QualificationRow(
-                      qualification: qualification,
-                      held: held.contains(qualification),
-                      onChanged: (v) => onToggleQualification(qualification, v),
-                    ),
-                  ],
-              ],
-            ),
+          EntryToggleRow(
+            label: 'Configured for $label',
+            value: configured,
+            onChanged: onToggleConfigured,
           ),
-        ],
-      ),
-    );
-  }
-}
-
-class _QualificationRow extends StatelessWidget {
-  const _QualificationRow({
-    required this.qualification,
-    required this.held,
-    required this.onChanged,
-  });
-
-  final AircraftQualification qualification;
-  final bool held;
-  final ValueChanged<bool> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final ink = context.inkTiers;
-    final info = qualificationInfo[qualification]!;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      // #66: merges the label + explanation into the Switch's own
-      // semantics node, so a screen reader announces what's being toggled
-      // rather than just "on/off, switch".
-      child: MergeSemantics(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(info.label, style: theme.textTheme.bodyMedium),
-                  Text(
-                    info.explanation,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: ink.faint,
-                    ),
-                  ),
-                ],
+          if (!configured)
+            EntryHint(
+              'Not set up yet — distinct from "set up, nothing required". A '
+              'qualification gap is never checked against $label until this '
+              'is turned on.',
+            )
+          else
+            for (final qualification
+                in qualificationsByJurisdiction[jurisdictionId]!) ...[
+              Divider(height: 13, color: context.surfaces.hairline),
+              EntryToggleRow(
+                label: qualificationInfo[qualification]!.label,
+                subtitle: qualificationInfo[qualification]!.explanation,
+                value: held.contains(qualification),
+                onChanged: (v) => onToggleQualification(qualification, v),
               ),
-            ),
-            Switch(value: held, onChanged: onChanged),
-          ],
-        ),
+            ],
+        ],
       ),
     );
   }

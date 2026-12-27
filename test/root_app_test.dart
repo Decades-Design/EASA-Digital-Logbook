@@ -8,7 +8,9 @@ import 'package:easa_digital_log/domain/repository/flight_read_repository.dart';
 import 'package:easa_digital_log/main.dart';
 import 'package:easa_digital_log/ui/providers/flight_records_providers.dart';
 import 'package:easa_digital_log/ui/settings/pilot_record_screen.dart';
+import 'package:easa_digital_log/ui/settings/settings_screen.dart';
 import 'package:easa_digital_log/ui/shell/app_shell.dart';
+import 'package:easa_digital_log/ui/widgets/neu_field.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -96,20 +98,30 @@ void main() {
     await startApp(tester, seeded: false);
     await tester.tap(find.text('Settings').last);
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('DD-MM-YYYY'));
+    await tester.scrollUntilVisible(
+      find.text('DD-MM-YYYY'),
+      200,
+      scrollable: find
+          .descendant(
+            of: find.byType(SettingsScreen),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('DD-MM-YYYY'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('YYYY-MM-DD').last);
     await tester.pumpAndSettle();
 
-    await tester.ensureVisible(
-      find.text('Edit profile, licences and medicals'),
+    await tester.ensureVisible(find.text('Your details, ratings and medicals'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Your details, ratings and medicals'));
+    await tester.pumpAndSettle();
+    final dateOfBirth = find.descendant(
+      of: find.widgetWithText(NeuField, 'Date of birth'),
+      matching: find.byType(TextField),
     );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Edit profile, licences and medicals'));
-    await tester.pumpAndSettle();
-    final dateOfBirth = find.widgetWithText(TextField, 'Date of birth');
     expect(
       tester.widget<TextField>(dateOfBirth).decoration!.hintText,
       'YYYY-MM-DD',

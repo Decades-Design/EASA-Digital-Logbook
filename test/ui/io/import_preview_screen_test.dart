@@ -14,9 +14,12 @@ import 'package:easa_digital_log/ui/io/import_preview_screen.dart';
 import 'package:easa_digital_log/ui/providers/database_provider.dart';
 import 'package:easa_digital_log/ui/providers/flight_records_providers.dart';
 import 'package:easa_digital_log/ui/theme/app_theme.dart';
+import 'package:easa_digital_log/ui/widgets/neu.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../../support/preferences.dart';
 
 const _capacity = PilotCapacity(
   commandAuthority: true,
@@ -97,6 +100,7 @@ void main() {
     final container = ProviderContainer(
       overrides: [
         databaseProvider.overrideWithValue(db),
+        await preferencesOverride(),
         allFlightRecordsProvider.overrideWith((ref) async => existingFlights),
       ],
     );
@@ -174,15 +178,13 @@ void main() {
         ),
       );
 
-      final button = tester.widget<FilledButton>(find.byType(FilledButton));
+      final button = tester.widget<NeuButton>(find.byType(NeuButton));
       expect(button.onPressed, isNull);
 
       await tester.tap(find.byType(CheckboxListTile));
       await tester.pumpAndSettle();
 
-      final buttonAfter = tester.widget<FilledButton>(
-        find.byType(FilledButton),
-      );
+      final buttonAfter = tester.widget<NeuButton>(find.byType(NeuButton));
       expect(buttonAfter.onPressed, isNotNull);
     },
   );
@@ -204,7 +206,7 @@ void main() {
       ),
     );
 
-    await tester.tap(find.widgetWithText(FilledButton, 'Import 1 flight(s)'));
+    await tester.tap(find.widgetWithText(NeuButton, 'Import 1 flight(s)'));
     await tester.pumpAndSettle();
 
     final flights = await db.select(db.flightsTable).get();
@@ -233,7 +235,7 @@ void main() {
       ),
     );
 
-    await tester.tap(find.widgetWithText(FilledButton, 'Import 1 flight(s)'));
+    await tester.tap(find.widgetWithText(NeuButton, 'Import 1 flight(s)'));
     // Not pumpAndSettle: a SnackBar's default display duration (4s) would
     // elapse under the fake clock's accelerated pumping and dismiss it
     // before its action could be invoked. Pump in short steps instead,
@@ -282,7 +284,7 @@ void main() {
     await tester.tap(find.byType(Checkbox).first);
     await tester.pumpAndSettle();
 
-    final button = tester.widget<FilledButton>(find.byType(FilledButton));
+    final button = tester.widget<NeuButton>(find.byType(NeuButton));
     expect(button.onPressed, isNull);
   });
 

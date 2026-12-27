@@ -6,15 +6,28 @@
 /// itself has no such enums.
 library;
 
+import '../../domain/model/flight.dart';
+
 /// §4B: "What was the arrangement?" — the EASA dual/SPIC discriminator.
 enum InstructorArrangement {
   receivingInstruction,
   inCommandObserving;
 
   String get label => switch (this) {
-    InstructorArrangement.receivingInstruction => 'I was receiving instruction',
+    InstructorArrangement.receivingInstruction => 'Receiving instruction',
     InstructorArrangement.inCommandObserving =>
-      'I was in command, instructor observing only',
+      'In command, instructor observing',
+  };
+}
+
+/// "What were you doing?" when instructing or examining someone else.
+enum InstructingRole {
+  instructor,
+  examiner;
+
+  String get label => switch (this) {
+    InstructingRole.instructor => 'Instructing',
+    InstructingRole.examiner => 'Examining',
   };
 }
 
@@ -44,43 +57,102 @@ enum FlyingChoice {
 
 /// The countersignature block's own choice — always present, never required
 /// to save (§4B/§4C, §8).
-enum SignChoice {
-  now,
-  defer;
+enum SignChoice { now, defer }
+
+/// How many night take-offs and full-stop landings fell inside
+/// `§61.57(b)(1)`'s window. Three buttons, because it is nearly always all or
+/// none of them.
+enum NightWindowAnswer {
+  all,
+  none,
+  some;
 
   String get label => switch (this) {
-    SignChoice.now => 'Sign now',
-    SignChoice.defer => 'Defer',
+    NightWindowAnswer.all => 'All',
+    NightWindowAnswer.none => 'None',
+    NightWindowAnswer.some => 'Some',
   };
 }
 
-/// §4B purpose-of-flight options, in the order docs/entry-form.md lists them.
-const List<String> flightPurposes = [
-  'Training — general',
-  'Skill test',
-  'Proficiency check',
-  'SEP/TMG revalidation refresher',
-  'FAA flight review (§61.56)',
-  'FAA IPC (§61.57(d))',
-  'Instrument training toward a rating',
+/// `§61.51(j)`'s four qualifying kinds of aircraft, and "none of these".
+const airworthinessLabels = {
+  AirworthinessBasis.usRegistryStandardOrSpecial: 'US registered, certificated',
+  AirworthinessBasis.foreignRegistryIcaoMemberApproved:
+      'Foreign registered, ICAO certificated',
+  AirworthinessBasis.usMilitary: 'US military',
+  AirworthinessBasis.publicAircraftOperation: 'US public aircraft operation',
+  AirworthinessBasis.notQualifying: 'None of these, cannot be logged',
+};
+
+const _skillTest = 'Skill test';
+const _ratingCheck = 'Class or type rating proficiency check';
+const _instrumentCheck = 'Instrument rating proficiency check';
+const _competence = 'Assessment of competence';
+const _refresher = 'SEP/TMG revalidation refresher';
+const _faaPracticalTest = 'FAA practical test or proficiency check (§61.56(d))';
+const _faaIpc = 'FAA IPC (§61.57(d))';
+const _instrumentTraining = 'Instrument training toward a rating';
+
+/// §4B purpose-of-flight options, in the order docs/entry-form.md lists them,
+/// each with what it records on the flight. Null for the two that are only a
+/// prompt for remarks: neither changes what the flight counts toward.
+const Map<String, AlternativeComplianceEvent?> flightPurposes = {
+  'Training — general': null,
+  _skillTest: AlternativeComplianceEvent.easaSkillTest,
+  _ratingCheck: AlternativeComplianceEvent.easaClassRatingProficiencyCheck,
+  _instrumentCheck: AlternativeComplianceEvent.easaInstrumentProficiencyCheck,
+  _competence: AlternativeComplianceEvent.easaAssessmentOfCompetence,
+  _refresher: AlternativeComplianceEvent.easaRefresherTraining,
+  'FAA flight review (§61.56)': AlternativeComplianceEvent.faaFlightReview,
+  _faaIpc: AlternativeComplianceEvent.faaInstrumentProficiencyCheck,
+  _faaPracticalTest: AlternativeComplianceEvent.faaPracticalTest,
+  'FAA WINGS phase completed (§61.56(e))':
+      AlternativeComplianceEvent.faaProficiencyProgramPhase,
+  _instrumentTraining: null,
+};
+
+/// The purpose [events] stand for, or null when they stand for none. The form
+/// asks for one purpose, so of several the first listed is shown.
+String? purposeOfEvents(Set<AlternativeComplianceEvent> events) =>
+    purposesOfEvents(events).firstOrNull;
+
+/// Every purpose [events] stand for, in the picker's order.
+List<String> purposesOfEvents(Set<AlternativeComplianceEvent> events) => [
+  for (final MapEntry(key: purpose, value: event) in flightPurposes.entries)
+    if (events.contains(event)) purpose,
 ];
 
-/// Purposes that force a remarks entry (§4B), and the note explaining why —
-/// shown under the purpose picker and, when remarks are still empty, as a
-/// warning under the remarks field.
+const _testNote =
+    'Name the examiner, give the result and rating, and sign. A passed test '
+    'or check counts as EASA PIC time once it is signed.';
+
+/// Purposes that need more than the ordinary fields (§4B), and the note
+/// explaining why — shown under the purpose picker and, when remarks are
+/// still empty, as a warning under the remarks field.
 const Map<String, String> flightPurposeNotes = {
-  'SEP/TMG revalidation refresher':
-      'Instructor name and signature are mandatory in remarks under '
-      'AMC1 FCL.050. This entry also feeds the SEP revalidation rule.',
-  'Skill test': 'Examiner number, result and a remarks entry are required.',
-  'Proficiency check':
-      'Examiner number, result, rating affected and a remarks entry are '
-      'required.',
-  'Instrument training toward a rating':
-      'A remarks entry is mandatory under AMC1 FCL.050.',
+  _refresher:
+      'The instructor has to be named and sign (AMC1 FCL.050). This flight '
+      'counts toward your SEP revalidation once signed.',
+  _skillTest: _testNote,
+  _ratingCheck: _testNote,
+  _instrumentCheck: _testNote,
+  _competence: _testNote,
+  _faaPracticalTest:
+      'Name the examiner and give the result and rating. A pass counts as '
+      'your FAA flight review.',
+  _instrumentTraining: 'A remarks entry is mandatory under AMC1 FCL.050.',
 };
 
 /// Purposes administered by an examiner rather than an ordinary instructor —
-/// drives whether the examiner-number/result/rating-affected fields show.
-bool purposeHasExaminer(String? purpose) =>
-    purpose == 'Skill test' || purpose == 'Proficiency check';
+/// drives whether the result and rating fields show.
+bool purposeHasExaminer(String? purpose) => const {
+  _skillTest,
+  _ratingCheck,
+  _instrumentCheck,
+  _competence,
+  _faaPracticalTest,
+}.contains(purpose);
+
+/// `§61.56(d)(1)`: an IPC also counts as the flight review, but only when an
+/// examiner gave it. An ordinary instructor can give one too, so it is asked.
+bool purposeAsksForFaaExaminer(String? purpose) => purpose == _faaIpc;

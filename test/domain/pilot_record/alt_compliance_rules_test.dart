@@ -4,7 +4,6 @@ import 'package:easa_digital_log/domain/currency/currency_rule.dart';
 import 'package:easa_digital_log/domain/currency/currency_rule_evaluator.dart';
 import 'package:easa_digital_log/domain/currency/currency_rule_yaml.dart';
 import 'package:easa_digital_log/domain/currency/evaluation_subject.dart';
-import 'package:easa_digital_log/domain/currency/held_record.dart';
 import 'package:easa_digital_log/domain/currency/rule_result.dart';
 import 'package:easa_digital_log/domain/model/aircraft.dart';
 import 'package:easa_digital_log/domain/model/calendar_date.dart';
@@ -20,177 +19,6 @@ CurrencyRule _loadRule(String path) =>
 
 void main() {
   const evaluator = CurrencyRuleEvaluator();
-
-  group('eu.easa.fcl060.b3_night_passenger_recency (#46)', () {
-    final rule = _loadRule(
-      'assets/rules/easa/fcl060_b3_night_passenger_recency.yaml',
-    );
-
-    test('metadata matches the regulation', () {
-      expect(rule.citation, 'FCL.060(b)(3)');
-    });
-
-    test('3 landings with 1 at night, no IR held: satisfied', () {
-      final asOf = CalendarDate(2024, 6, 1);
-      final subject = EvaluationSubject(
-        referenceAircraft: testAircraft,
-        flights: [
-          currencyTestRecord(
-            '1',
-            currencyTestFlight(
-              date: CalendarDate(2024, 5, 1),
-              landings: const CircuitCounts(nightFullStop: 1),
-            ),
-          ),
-          currencyTestRecord(
-            '2',
-            currencyTestFlight(
-              date: CalendarDate(2024, 5, 2),
-              landings: const CircuitCounts(dayFullStop: 1),
-            ),
-          ),
-          currencyTestRecord(
-            '3',
-            currencyTestFlight(
-              date: CalendarDate(2024, 5, 3),
-              landings: const CircuitCounts(dayFullStop: 1),
-            ),
-          ),
-        ],
-      );
-
-      final result = evaluator.evaluateRequirement(
-        rule.requirement,
-        subject,
-        asOf,
-      );
-
-      expect(result.satisfied, isTrue);
-    });
-
-    test('3 landings, none at night, but a valid IR is held: satisfied', () {
-      final asOf = CalendarDate(2024, 6, 1);
-      final subject = EvaluationSubject(
-        referenceAircraft: testAircraft,
-        flights: [
-          for (var i = 0; i < 3; i++)
-            currencyTestRecord(
-              '$i',
-              currencyTestFlight(
-                date: CalendarDate(2024, 5, i + 1),
-                landings: const CircuitCounts(dayFullStop: 1),
-              ),
-            ),
-        ],
-        heldRecords: [
-          HeldRecord(
-            kind: 'rating.eu.easa.part-fcl.instrumentRating.IR',
-            validFrom: CalendarDate(2023, 1, 1),
-            validUntil: CalendarDate(2025, 1, 1),
-          ),
-        ],
-      );
-
-      final result = evaluator.evaluateRequirement(
-        rule.requirement,
-        subject,
-        asOf,
-      );
-
-      expect(result.satisfied, isTrue);
-    });
-
-    test('3 landings, none at night, no IR held: unsatisfied', () {
-      final asOf = CalendarDate(2024, 6, 1);
-      final subject = EvaluationSubject(
-        referenceAircraft: testAircraft,
-        flights: [
-          for (var i = 0; i < 3; i++)
-            currencyTestRecord(
-              '$i',
-              currencyTestFlight(
-                date: CalendarDate(2024, 5, i + 1),
-                landings: const CircuitCounts(dayFullStop: 1),
-              ),
-            ),
-        ],
-      );
-
-      final result = evaluator.evaluateRequirement(
-        rule.requirement,
-        subject,
-        asOf,
-      );
-
-      expect(result.satisfied, isFalse);
-    });
-
-    test(
-      'only 2 landings total, one at night, no IR: unsatisfied -- the b1 base is not met',
-      () {
-        final asOf = CalendarDate(2024, 6, 1);
-        final subject = EvaluationSubject(
-          referenceAircraft: testAircraft,
-          flights: [
-            currencyTestRecord(
-              '1',
-              currencyTestFlight(
-                date: CalendarDate(2024, 5, 1),
-                landings: const CircuitCounts(nightFullStop: 1),
-              ),
-            ),
-            currencyTestRecord(
-              '2',
-              currencyTestFlight(
-                date: CalendarDate(2024, 5, 2),
-                landings: const CircuitCounts(dayFullStop: 1),
-              ),
-            ),
-          ],
-        );
-
-        final result = evaluator.evaluateRequirement(
-          rule.requirement,
-          subject,
-          asOf,
-        );
-
-        expect(result.satisfied, isFalse);
-      },
-    );
-
-    test('an expired IR does not substitute for the night landing', () {
-      final asOf = CalendarDate(2024, 6, 1);
-      final subject = EvaluationSubject(
-        referenceAircraft: testAircraft,
-        flights: [
-          for (var i = 0; i < 3; i++)
-            currencyTestRecord(
-              '$i',
-              currencyTestFlight(
-                date: CalendarDate(2024, 5, i + 1),
-                landings: const CircuitCounts(dayFullStop: 1),
-              ),
-            ),
-        ],
-        heldRecords: [
-          HeldRecord(
-            kind: 'rating.eu.easa.part-fcl.instrumentRating.IR',
-            validFrom: CalendarDate(2018, 1, 1),
-            validUntil: CalendarDate(2019, 1, 1), // lapsed
-          ),
-        ],
-      );
-
-      final result = evaluator.evaluateRequirement(
-        rule.requirement,
-        subject,
-        asOf,
-      );
-
-      expect(result.satisfied, isFalse);
-    });
-  });
 
   group('us.faa.61_56.flight_review (#49)', () {
     final rule = _loadRule('assets/rules/faa/61_56_flight_review.yaml');
@@ -269,7 +97,7 @@ void main() {
     test('a passed practical test or a proficiency programme phase replaces it '
         '-- §61.56(d), (e)', () {
       for (final event in [
-        AlternativeComplianceEvent.faaPracticalTestPassed,
+        AlternativeComplianceEvent.faaPracticalTest,
         AlternativeComplianceEvent.faaProficiencyProgramPhase,
       ]) {
         final result = evaluator.evaluateRequirement(
@@ -281,7 +109,7 @@ void main() {
                 currencyTestFlight(
                   date: CalendarDate(2023, 6, 1),
                   alternativeComplianceEvents: {event},
-                ),
+                ).copyWith(assessmentResult: AssessmentResult.passed),
               ),
             ],
           ),
@@ -289,6 +117,27 @@ void main() {
         );
         expect(result.satisfied, isTrue, reason: event.name);
       }
+    });
+
+    test('a failed practical test does not', () {
+      final result = evaluator.evaluateRequirement(
+        rule.requirement,
+        EvaluationSubject(
+          flights: [
+            currencyTestRecord(
+              '1',
+              currencyTestFlight(
+                date: CalendarDate(2023, 6, 1),
+                alternativeComplianceEvents: {
+                  AlternativeComplianceEvent.faaPracticalTest,
+                },
+              ).copyWith(assessmentResult: AssessmentResult.failed),
+            ),
+          ],
+        ),
+        CalendarDate(2024, 1, 1),
+      );
+      expect(result.satisfied, isFalse);
     });
 
     test('no flight review and no IPC: unsatisfied', () {

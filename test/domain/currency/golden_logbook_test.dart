@@ -7,6 +7,7 @@ import 'package:easa_digital_log/domain/currency/held_record.dart';
 import 'package:easa_digital_log/domain/currency/rule_result.dart';
 import 'package:easa_digital_log/domain/model/aircraft.dart';
 import 'package:easa_digital_log/domain/model/calendar_date.dart';
+import 'package:easa_digital_log/domain/model/countersignature.dart';
 import 'package:easa_digital_log/domain/model/flight.dart';
 import 'package:easa_digital_log/domain/model/flight_duration.dart';
 import 'package:easa_digital_log/domain/model/instructor_presence.dart';
@@ -58,16 +59,16 @@ void main() {
   );
 
   RuleResult evaluate(String ruleId, CalendarDate asOf) {
-    final rule = loader.resolve(ruleId, asOf);
+    final rule = loader.resolve(ruleId, _rulesAsOf);
     return evaluator.evaluateRequirement(rule.requirement, subject, asOf);
   }
 
   group('every rule file loads and resolves', () {
-    test('all 17 currency rule files are present', () {
-      expect(_ruleIds, hasLength(17));
+    test('all 18 currency rule files are present', () {
+      expect(_ruleIds, hasLength(18));
       for (final id in _ruleIds) {
         expect(
-          () => loader.resolve(id, CalendarDate(2024, 1, 1)),
+          () => loader.resolve(id, _rulesAsOf),
           returnsNormally,
           reason: 'rule "$id" failed to resolve',
         );
@@ -246,11 +247,11 @@ void main() {
     test('unsatisfied 108 days after the last flight before the gap', () {
       final result = evaluate(ruleId, CalendarDate(2023, 10, 15));
       expect(result.satisfied, isFalse);
-      expect(result.explanation, contains('0 of 3'));
+      expect(result.components[1].explanation, contains('0 of 3'));
     });
   });
 
-  group('EASA FCL.060(b)(3) night passenger recency', () {
+  group('EASA FCL.060(b)(2) night passenger recency', () {
     const ruleId = 'eu.easa.fcl060.b3_night_passenger_recency';
 
     test('satisfied 19 days after the night circuit', () {
@@ -263,24 +264,23 @@ void main() {
       () {
         final result = evaluate(ruleId, CalendarDate(2023, 5, 15));
         expect(result.satisfied, isFalse);
-        // b(1)'s own 3-landing leg still passes; only the night-or-IR leg
-        // fails -- CLAUDE.md rule 5's "never render a jurisdiction-dependent
-        // number without its qualifier" shows up here as two components,
-        // not one flat boolean.
-        expect(result.components, hasLength(2));
-        expect(result.components[0].satisfied, isTrue);
-        expect(result.components[1].satisfied, isFalse);
+        // The rating and (b)(1)'s own two legs still pass; only the
+        // night-or-IR leg fails.
+        expect(
+          [for (final c in result.components) c.satisfied],
+          [true, true, true, false],
+        );
       },
     );
   });
 
-  group('EASA FCL.740.A(b)(1) SEP(land) revalidation', () {
+  group('EASA FCL.740.A(b) SEP(land) revalidation', () {
     const ruleId = 'eu.easa.fcl740a.sep_land_revalidation';
 
     test('satisfied: a year of ordinary flying plus the June dual flight '
-        'covers all five FCL.740.A(b)(1)(i) legs before the rating expires '
+        'covers all five FCL.740.A(b)(1)(ii) legs before the rating expires '
         '2025-01-01', () {
-      final rule = loader.resolve(ruleId, CalendarDate(2024, 12, 15));
+      final rule = loader.resolve(ruleId, _rulesAsOf);
       final result = evaluator.evaluateRequirement(
         rule.requirement,
         EvaluationSubject(
@@ -295,7 +295,7 @@ void main() {
 
     test('unsatisfied: a rating that expired 2022-12-31, before this '
         'logbook has any flights in its preceding-12-months window', () {
-      final rule = loader.resolve(ruleId, CalendarDate(2023, 1, 1));
+      final rule = loader.resolve(ruleId, _rulesAsOf);
       final result = evaluator.evaluateRequirement(
         rule.requirement,
         EvaluationSubject(
@@ -306,8 +306,17 @@ void main() {
         CalendarDate(2023, 1, 1),
       );
       expect(result.satisfied, isFalse);
-      expect(result.explanation, contains('None of 2 alternatives'));
+      expect(result.components, hasLength(2));
+      for (final leg in result.components) {
+        expect(leg.satisfied, isFalse);
+      }
     });
+  });
+
+  test('EASA FCL.040: satisfied while the SEP rating runs, then not', () {
+    const ruleId = 'eu.easa.fcl040.ratings_valid';
+    expect(evaluate(ruleId, CalendarDate(2025, 1, 1)).satisfied, isTrue);
+    expect(evaluate(ruleId, CalendarDate(2025, 1, 2)).satisfied, isFalse);
   });
 
   group('EASA MED.A.045 medical validity, both classes', () {
@@ -332,6 +341,10 @@ void main() {
   });
 }
 
+/// Which version of each rule is tested. The logbook predates some of them,
+/// so they are resolved for one later date rather than the evaluation date.
+const _rulesAsOf = CalendarDate(2026, 12, 1);
+
 const List<String> _ruleIds = [
   'us.faa.61_57_a.takeoff_landing_currency',
   'us.faa.61_57_a2.tailwheel_takeoff_landing_currency',
@@ -345,6 +358,7 @@ const List<String> _ruleIds = [
   'us.faa.61_23.second_class_medical_commercial',
   'us.faa.61_23.second_class_medical_validity',
   'us.faa.61_23.third_class_medical_validity',
+  'eu.easa.fcl040.ratings_valid',
   'easa.fcl060.b1_passenger_recency',
   'eu.easa.fcl060.b3_night_passenger_recency',
   'eu.easa.fcl740a.sep_land_revalidation',
@@ -400,8 +414,12 @@ const _dualWithInstructorCapacity = PilotCapacity(
   picInterventionNotRequired: false,
   instructor: InstructorPresence(
     capacity: InstructorCapacity.flightInstructor,
-    influencedFlight: false,
+    influencedFlight: true,
     name: 'A. Instructor',
+  ),
+  countersignature: Countersignature(
+    status: CountersignatureStatus.signed,
+    signatoryName: 'A. Instructor',
   ),
 );
 
@@ -493,7 +511,7 @@ final List<Flight> _allFlights = [
   ),
 
   // Landmark: a night circuit, the sole source of night landings in this
-  // logbook -- FAA Sec.61.57(b) and EASA FCL.060(b)(3) both key off it.
+  // logbook -- FAA Sec.61.57(b) and EASA FCL.060(b)(2) both key off it.
   _patternFlight(
     CalendarDate(2023, 2, 1),
     counts: const CircuitCounts(nightFullStop: 3),
@@ -520,7 +538,7 @@ final List<Flight> _allFlights = [
   ),
 
   // Landmark: a training flight with an instructor aboard, satisfying
-  // FCL.740.A(b)(1)(i)'s "1 hour with an instructor" leg. Also carries the
+  // FCL.740.A(b)(1)(ii)'s "1 hour with an instructor" leg. Also carries the
   // faaFlightReview event on the *cadence* flight of 2023-01-05, below.
   _patternFlight(
     CalendarDate(2024, 6, 1),

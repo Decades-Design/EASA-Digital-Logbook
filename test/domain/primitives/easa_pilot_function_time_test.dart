@@ -1,11 +1,13 @@
 // flutter_test re-exports test/group/expect from package:test_api, so plain
 // Dart tests need no separate package:test dependency.
+import 'package:easa_digital_log/domain/model/countersignature.dart';
 import 'package:easa_digital_log/domain/model/flight.dart';
 import 'package:easa_digital_log/domain/model/flight_duration.dart';
 import 'package:easa_digital_log/domain/model/instructor_presence.dart';
 import 'package:easa_digital_log/domain/model/pilot_capacity.dart';
 import 'package:easa_digital_log/domain/model/utc_instant.dart';
 import 'package:easa_digital_log/domain/primitives/easa_pilot_function_time.dart';
+import 'package:easa_digital_log/domain/projection/derived_quantity.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../fixtures/decoders/pilot_capacity_fixture.dart';
@@ -235,5 +237,118 @@ void main() {
         reason: '#18: pending and refused must give different reasons',
       );
     });
+  });
+
+  group('a test or check with an examiner in command '
+      '(AMC1 FCL.050(b)(1)(ii))', () {
+    PilotCapacity candidate(CountersignatureStatus status) =>
+        pilotCapacityFromFixture(
+          'skill_test_with_examiner',
+        ).copyWith(countersignature: Countersignature(status: status));
+
+    DerivedQuantity? pic(
+      AlternativeComplianceEvent event, {
+      AssessmentResult? result = AssessmentResult.passed,
+      CountersignatureStatus status = CountersignatureStatus.signed,
+    }) => easaPilotFunctionTime(
+      _flightWith(candidate(status)).copyWith(
+        alternativeComplianceEvents: {event},
+        assessmentResult: result,
+      ),
+      _block,
+    )['pic'];
+
+    test('counts as PIC once passed and signed, for each kind', () {
+      for (final event in const [
+        AlternativeComplianceEvent.easaSkillTest,
+        AlternativeComplianceEvent.easaClassRatingProficiencyCheck,
+        AlternativeComplianceEvent.easaInstrumentProficiencyCheck,
+        AlternativeComplianceEvent.easaAssessmentOfCompetence,
+      ]) {
+        expect(pic(event)?.value, _block, reason: '$event');
+        expect(pic(event)?.creditable, isTrue, reason: '$event');
+      }
+    });
+
+    test('is zero when failed or only partly passed', () {
+      for (final result in const [
+        AssessmentResult.failed,
+        AssessmentResult.partiallyPassed,
+      ]) {
+        expect(
+          pic(AlternativeComplianceEvent.easaSkillTest, result: result)?.value,
+          _zero,
+        );
+      }
+    });
+
+    test('is not creditable without a result or a signature', () {
+      expect(
+        pic(AlternativeComplianceEvent.easaSkillTest, result: null)?.creditable,
+        isFalse,
+      );
+      expect(
+        pic(
+          AlternativeComplianceEvent.easaSkillTest,
+          status: CountersignatureStatus.pending,
+        )?.creditable,
+        isFalse,
+      );
+    });
+
+    test('an FAA check is not one of them', () {
+      expect(
+        pic(AlternativeComplianceEvent.faaInstrumentProficiencyCheck)?.value,
+        _zero,
+      );
+    });
+  });
+
+  test('an examiner not in command logs PIC only from a pilot seat '
+      '(AMC1 FCL.050(b)(1)(iv))', () {
+    for (final (inSeat, value, creditable) in const [
+      (true, _block, true),
+      (false, _zero, true),
+      (null, _block, false),
+    ]) {
+      final pic = easaPilotFunctionTime(
+        _flightWith(
+          pilotCapacityFromFixture(
+            'examiner',
+          ).copyWith(commandAuthority: false, examinerInPilotSeat: inSeat),
+        ),
+        _block,
+      )['pic'];
+      expect(pic?.value, value, reason: 'in seat: $inSeat');
+      expect(pic?.creditable, creditable, reason: 'in seat: $inSeat');
+    }
+  });
+
+  test('SPIC is for students: a licensed PIC with an instructor watching is '
+      'plain PIC', () {
+    final result = easaPilotFunctionTime(
+      _flightWith(
+        pilotCapacityFromFixture(
+          'spic',
+        ).copyWith(studentPilot: false, countersignature: null),
+      ),
+      _block,
+    );
+    expect(result['pic']?.creditable, isTrue);
+    expect(result['pic']?.value, _block);
+    expect(result['spic']?.value, _zero);
+  });
+
+  test('PICUS needs the PIC not to have intervened (AMC1 FCL.050(b)(5))', () {
+    final result = easaPilotFunctionTime(
+      _flightWith(
+        pilotCapacityFromFixture(
+          'picus_countersigned',
+        ).copyWith(picInterventionNotRequired: false),
+      ),
+      _block,
+    );
+    expect(result['picus']?.creditable, isFalse);
+    expect(result['pic']?.creditable, isFalse);
   });
 }

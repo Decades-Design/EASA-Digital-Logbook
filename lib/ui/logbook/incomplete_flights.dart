@@ -11,6 +11,7 @@ import '../providers/flight_records_providers.dart';
 import '../providers/repository_providers.dart';
 import '../theme/app_colors.dart';
 import '../widgets/date_format.dart';
+import '../widgets/neu.dart';
 
 /// One line identifying [flight] from whatever it does have.
 String incompleteFlightTitle(BuildContext context, IncompleteFlight flight) => [
@@ -45,45 +46,41 @@ class IncompleteFlightsNotice extends ConsumerWidget {
 
     return Padding(
       padding: margin,
-      child: Material(
+      child: NeuCard(
         color: semantic.currencyWarningSurface,
-        borderRadius: BorderRadius.circular(10),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(10),
-          onTap: () => Navigator.of(context).push<void>(
-            MaterialPageRoute(builder: (_) => const IncompleteFlightsScreen()),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        count == 1
-                            ? '1 flight needs information'
-                            : '$count flights need information',
-                        style: theme.textTheme.labelLarge?.copyWith(
-                          color: semantic.currencyWarning,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        consequence,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: semantic.currencyWarning,
-                        ),
-                      ),
-                    ],
+        radius: 18,
+        depth: NeuDepth.small,
+        padding: const EdgeInsets.fromLTRB(16, 12, 10, 12),
+        onTap: () => Navigator.of(context).push<void>(
+          MaterialPageRoute(builder: (_) => const IncompleteFlightsScreen()),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    count == 1
+                        ? '1 flight needs information'
+                        : '$count flights need information',
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: semantic.currencyWarning,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
-                ),
-                Icon(Icons.chevron_right, color: semantic.currencyWarning),
-              ],
+                  const SizedBox(height: 2),
+                  Text(
+                    consequence,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: semantic.currencyWarning,
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
+            Icon(Icons.chevron_right, color: semantic.currencyWarning),
+          ],
         ),
       ),
     );
@@ -136,24 +133,7 @@ class IncompleteFlightsScreen extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(4, 4, 16, 4),
-              child: Row(
-                children: [
-                  IconButton(
-                    icon: const Icon(Icons.arrow_back),
-                    tooltip: 'Back',
-                    onPressed: () => Navigator.of(context).pop(),
-                  ),
-                  Expanded(
-                    child: Text(
-                      'Needs information',
-                      style: theme.textTheme.titleMedium,
-                    ),
-                  ),
-                ],
-              ),
-            ),
+            const PushedScreenBar(title: 'Needs information'),
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
               child: Text(
@@ -174,43 +154,23 @@ class IncompleteFlightsScreen extends ConsumerWidget {
                         padding: EdgeInsets.all(20),
                         child: Text('Nothing left to fill in.'),
                       )
-                    : ListView.separated(
-                        padding: const EdgeInsets.only(bottom: 24),
+                    : ListView.builder(
+                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
                         itemCount: records.length,
-                        separatorBuilder: (_, _) => const Divider(height: 1),
                         itemBuilder: (context, index) {
                           final record = records[index];
                           final flight = record.flight;
-                          final missing = flight.missing(
-                            aircraftKnown:
-                                findFleetAircraft(
-                                  fleet,
-                                  flight.aircraftRegistration,
-                                ) !=
-                                null,
-                          );
-                          return ListTile(
-                            contentPadding: const EdgeInsets.fromLTRB(
-                              20,
-                              4,
-                              8,
-                              4,
+                          return IncompleteFlightCard(
+                            flight: flight,
+                            missing: flight.missing(
+                              aircraftKnown:
+                                  findFleetAircraft(
+                                    fleet,
+                                    flight.aircraftRegistration,
+                                  ) !=
+                                  null,
                             ),
-                            title: Text(
-                              incompleteFlightTitle(context, flight),
-                              style: theme.textTheme.bodyMedium,
-                            ),
-                            subtitle: Text(
-                              missingFactsLabel(missing),
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: context.semanticColors.currencyWarning,
-                              ),
-                            ),
-                            trailing: IconButton(
-                              icon: const Icon(Icons.delete_outline),
-                              tooltip: 'Delete',
-                              onPressed: () => _delete(context, ref, record),
-                            ),
+                            onDelete: () => _delete(context, ref, record),
                             onTap: () => Navigator.of(context).push<void>(
                               MaterialPageRoute(
                                 builder: (_) =>
@@ -224,6 +184,60 @@ class IncompleteFlightsScreen extends ConsumerWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// One entry of [IncompleteFlightsScreen]: what it is and what it lacks.
+class IncompleteFlightCard extends StatelessWidget {
+  const IncompleteFlightCard({
+    super.key,
+    required this.flight,
+    required this.missing,
+    required this.onTap,
+    required this.onDelete,
+  });
+
+  final IncompleteFlight flight;
+  final List<RequiredFact> missing;
+  final VoidCallback onTap;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return NeuCard(
+      radius: 18,
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.fromLTRB(16, 12, 6, 12),
+      onTap: onTap,
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  incompleteFlightTitle(context, flight),
+                  style: theme.textTheme.titleSmall,
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  missingFactsLabel(missing),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: context.semanticColors.currencyWarning,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            icon: const Icon(Icons.delete_outline),
+            tooltip: 'Delete',
+            onPressed: onDelete,
+          ),
+        ],
       ),
     );
   }

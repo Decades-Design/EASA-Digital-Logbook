@@ -44,6 +44,7 @@ void main() {
       ];
 
       final gaps = qualificationGaps(
+        flown: const [],
         aircraft: _arrow(),
         jurisdictionId: _easa,
         heldAircraftQualifications: held,
@@ -64,6 +65,7 @@ void main() {
       ];
 
       final gaps = qualificationGaps(
+        flown: const [],
         aircraft: _arrow(),
         jurisdictionId: _easa,
         heldAircraftQualifications: held,
@@ -82,6 +84,7 @@ void main() {
       'a set typeRatingDesignator with no matching held rating is a gap',
       () {
         final gaps = qualificationGaps(
+          flown: null,
           aircraft: _arrow(typeRatingDesignator: 'PA46'),
           jurisdictionId: _easa,
           heldAircraftQualifications: const [
@@ -106,6 +109,7 @@ void main() {
 
     test('an expired type rating is a gap, not a pass', () {
       final gaps = qualificationGaps(
+        flown: null,
         aircraft: _arrow(typeRatingDesignator: 'PA46'),
         jurisdictionId: _easa,
         heldAircraftQualifications: const [
@@ -137,6 +141,7 @@ void main() {
 
     test('a currently-valid type rating satisfies the requirement', () {
       final gaps = qualificationGaps(
+        flown: null,
         aircraft: _arrow(typeRatingDesignator: 'PA46'),
         jurisdictionId: _easa,
         heldAircraftQualifications: const [
@@ -168,6 +173,7 @@ void main() {
 
     test('an FAA type rating with no stored expiry is held permanently', () {
       final gaps = qualificationGaps(
+        flown: const [],
         aircraft: _arrow(typeRatingDesignator: 'PA46'),
         jurisdictionId: _faa,
         heldAircraftQualifications: const [
@@ -206,6 +212,7 @@ void main() {
         );
 
         final gaps = qualificationGaps(
+          flown: const [],
           aircraft: aircraft,
           jurisdictionId: _easa,
           heldAircraftQualifications: const [],
@@ -233,6 +240,7 @@ void main() {
         );
 
         final gaps = qualificationGaps(
+          flown: const [],
           aircraft: aircraft,
           jurisdictionId: _easa,
           heldAircraftQualifications: const [],
@@ -257,6 +265,7 @@ void main() {
         final aircraft = _arrow();
 
         final easaGaps = qualificationGaps(
+          flown: const [],
           aircraft: aircraft,
           jurisdictionId: _easa,
           heldAircraftQualifications: held,
@@ -264,6 +273,7 @@ void main() {
           asOf: CalendarDate(2024, 1, 1),
         );
         final faaGaps = qualificationGaps(
+          flown: const [],
           aircraft: aircraft,
           jurisdictionId: _faa,
           heldAircraftQualifications: held,
@@ -275,5 +285,98 @@ void main() {
         expect(faaGaps, isEmpty);
       },
     );
+  });
+  group('EASA differences training not flown for 2 years (FCL.710(d))', () {
+    const asOf = CalendarDate(2026, 6, 1);
+    const qualification = AircraftQualification.easaRetractableUndercarriage;
+
+    List<QualificationGap> gaps(
+      Aircraft aircraft, {
+      CalendarDate? lastFlown,
+      CalendarDate granted = const CalendarDate(2020, 1, 1),
+      AircraftQualification needed = qualification,
+    }) {
+      final needing = aircraft.copyWith(
+        requiredQualifications: {
+          _easa: {needed},
+        },
+      );
+      return qualificationGaps(
+        aircraft: needing,
+        jurisdictionId: _easa,
+        heldAircraftQualifications: [
+          HeldAircraftQualification(
+            qualification: needed,
+            jurisdictionId: _easa,
+            dateGranted: granted,
+          ),
+        ],
+        heldRatings: const [],
+        flown: [
+          if (lastFlown != null)
+            (
+              aircraft: needing.copyWith(registration: 'G-OTHR'),
+              date: lastFlown,
+            ),
+        ],
+        asOf: asOf,
+      );
+    }
+
+    final twin = _arrow().copyWith(engineCount: 2);
+
+    test('lapses in a twin, unless flown or trained since', () {
+      expect(gaps(twin), [
+        QualificationGap.aircraftQualification(qualification, lapsed: true),
+      ]);
+      expect(
+        gaps(twin, lastFlown: const CalendarDate(2024, 5, 31)),
+        hasLength(1),
+      );
+      expect(gaps(twin, lastFlown: const CalendarDate(2024, 6, 1)), isEmpty);
+      expect(gaps(twin, granted: const CalendarDate(2025, 1, 1)), isEmpty);
+    });
+
+    test('is not reported while the flights are still loading', () {
+      expect(
+        qualificationGaps(
+          aircraft: twin.copyWith(
+            requiredQualifications: const {
+              _easa: {qualification},
+            },
+          ),
+          jurisdictionId: _easa,
+          heldAircraftQualifications: const [
+            HeldAircraftQualification(
+              qualification: qualification,
+              jurisdictionId: _easa,
+              dateGranted: CalendarDate(2020, 1, 1),
+            ),
+          ],
+          heldRatings: const [],
+          flown: null,
+          asOf: asOf,
+        ),
+        isEmpty,
+      );
+    });
+
+    test('never lapses in an SEP or a TMG with the same engine type', () {
+      expect(gaps(_arrow()), isEmpty);
+      expect(
+        gaps(_arrow().copyWith(category: AircraftCategory.touringMotorGlider)),
+        isEmpty,
+      );
+    });
+
+    test('lapses in an SEP with another engine type', () {
+      expect(
+        gaps(
+          _arrow().copyWith(engineType: EngineType.electric),
+          needed: AircraftQualification.easaOtherEngineType,
+        ).single.lapsed,
+        isTrue,
+      );
+    });
   });
 }

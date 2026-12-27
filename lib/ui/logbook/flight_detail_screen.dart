@@ -1,43 +1,46 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../domain/model/aircraft.dart';
 import '../../domain/model/countersignature.dart';
 import '../../domain/model/flight.dart';
+import '../../domain/model/flight_duration.dart';
 import '../../domain/model/flight_times.dart';
 import '../../domain/model/instructor_presence.dart';
 import '../../domain/model/pilot_capacity.dart';
 import '../../domain/model/utc_instant.dart';
-import '../../domain/projection/command_time_divergence.dart';
-import '../../domain/projection/jurisdiction_projection.dart';
+import '../../domain/projection/derived_quantity.dart';
+import '../../domain/projection/licence_comparison.dart';
 import '../../domain/projection/projection_result.dart';
 import '../../domain/repository/flight_read_repository.dart';
 import '../entry/duplicate_flight_action.dart';
+import '../entry/entry_form_types.dart';
 import '../entry/flight_edit_state_mapper.dart';
 import '../entry/new_flight_screen.dart';
+import '../io/export_choice_sheet.dart';
 import '../jurisdiction_display.dart';
+import '../providers/aerodrome_providers.dart';
 import '../providers/flight_records_providers.dart';
 import '../providers/jurisdiction_projection_providers.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
 import '../widgets/detail_row.dart';
+import '../widgets/neu.dart';
+import 'logbook_view_model.dart';
 import 'revision_history_screen.dart';
 import '../widgets/date_format.dart';
+import '../widgets/duration_text.dart';
 
-/// #57's remaining gap: tapping a Logbook row opens raw facts and every
-/// held jurisdiction's derived figures side by side (CLAUDE.md's
-/// multi-jurisdiction UX rule — the flight-level counterpart to the
-/// [FlightRowBadge.mismatch] badge the row itself already carries).
+/// #57's remaining gap: tapping a Logbook row opens the raw facts, and below
+/// them what each held licence makes of them, one card per licence in the
+/// order set in Settings (design 1f).
 ///
 /// #59: the Edit action reopens [NewFlightScreen]'s wizard, pre-filled from
 /// this flight — but only when `flight_edit_state_mapper.dart` can
 /// actually represent its crew arrangement; otherwise this shows why not
 /// rather than opening a screen that immediately bounces back.
 ///
-/// #60: History opens the full revision chain — committed flights only,
-/// never a draft ("drafts show no history section rather than an empty
-/// one"), which is why the button lives behind `!isDraft` rather than
-/// [RevisionHistoryScreen] itself deciding whether it has anything to show.
+/// #60: the committed note opens the full revision chain. Drafts have none, so
+/// they show no note rather than an empty history.
 class FlightDetailScreen extends ConsumerWidget {
   const FlightDetailScreen({
     super.key,
@@ -67,14 +70,6 @@ class FlightDetailScreen extends ConsumerWidget {
     );
   }
 
-  void _handleHistory(BuildContext context) {
-    Navigator.of(context).push<void>(
-      MaterialPageRoute(
-        builder: (_) => RevisionHistoryScreen(flightId: record.id),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     // `record` is a snapshot from whenever this screen was navigated to —
@@ -88,30 +83,19 @@ class FlightDetailScreen extends ConsumerWidget {
 
     return Scaffold(
       body: SafeArea(
+        bottom: false,
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _TopBar(
-              isDraft: isDraft,
-              onEdit: () => _handleEdit(context, liveRecord),
-              onHistory: isDraft ? null : () => _handleHistory(context),
-              onDuplicate: () => showDuplicateFlightMenu(context, liveRecord),
-            ),
+            _TopBar(onEdit: () => _handleEdit(context, liveRecord)),
             Expanded(
               child: ListView(
-                padding: const EdgeInsets.only(bottom: 32),
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
                 children: [
                   _Hero(record: liveRecord, isDraft: isDraft),
-                  _TimesSection(flight: flight),
-                  const SizedBox(height: 1),
-                  _CrewCapacitySection(capacity: flight.capacity),
-                  const SizedBox(height: 1),
-                  _CircuitsSection(flight: flight),
-                  const SizedBox(height: 1),
-                  _InstrumentNavigationSection(flight: flight),
-                  const SizedBox(height: 1),
-                  _RemarksSection(remarks: flight.remarks),
-                  const SizedBox(height: 1),
+                  const SizedBox(height: 16),
+                  _FactsCard(flight: flight),
+                  const SizedBox(height: 16),
+                  _EverythingRecorded(flight: flight),
                   projectionsAsync.when(
                     loading: () => const Padding(
                       padding: EdgeInsets.all(20),
@@ -121,15 +105,18 @@ class FlightDetailScreen extends ConsumerWidget {
                       padding: EdgeInsets.all(20),
                       child: Text('Derived figures could not be loaded.'),
                     ),
-                    data: (projections) => _DerivedSection(
-                      flight: flight,
-                      aircraft: liveRecord.aircraft,
-                      projections: projections,
+                    data: (projections) => _LicenceCards(
+                      results: [
+                        for (final projection in projections.values)
+                          projection.project(flight, liveRecord.aircraft),
+                      ],
                     ),
                   ),
+                  if (!isDraft) _CommittedNote(flightId: record.id),
                 ],
               ),
             ),
+            _BottomBar(record: liveRecord),
           ],
         ),
       ),
@@ -138,56 +125,25 @@ class FlightDetailScreen extends ConsumerWidget {
 }
 
 class _TopBar extends StatelessWidget {
-  const _TopBar({
-    required this.isDraft,
-    required this.onEdit,
-    required this.onHistory,
-    required this.onDuplicate,
-  });
+  const _TopBar({required this.onEdit});
 
-  final bool isDraft;
   final VoidCallback onEdit;
-
-  /// Null for a draft — see the class dartdoc on why History is hidden
-  /// rather than shown disabled.
-  final VoidCallback? onHistory;
-  final VoidCallback onDuplicate;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final semantic = context.semanticColors;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 4, 16, 4),
+      padding: const EdgeInsets.fromLTRB(8, 4, 12, 0),
       child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          IconButton(
-            icon: const Icon(Icons.arrow_back),
-            tooltip: 'Back',
-            onPressed: () => Navigator.of(context).pop(),
-          ),
-          Expanded(
-            child: Text('Flight detail', style: theme.textTheme.titleMedium),
-          ),
-          if (isDraft) ...[
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              decoration: BoxDecoration(
-                color: semantic.currencyWarningSurface,
-                borderRadius: BorderRadius.circular(5),
-              ),
-              child: Text(
-                'DRAFT',
-                style: AppMonoText.tag(
-                  semantic.currencyWarning,
-                ).copyWith(letterSpacing: 0.7),
-              ),
+          Tooltip(
+            message: 'Back',
+            child: TextButton.icon(
+              onPressed: () => Navigator.of(context).pop(),
+              icon: const Icon(Icons.chevron_left, size: 24),
+              label: const Text('Logbook'),
             ),
-            const SizedBox(width: 4),
-          ],
-          if (onHistory != null)
-            TextButton(onPressed: onHistory, child: const Text('History')),
-          TextButton(onPressed: onDuplicate, child: const Text('Duplicate')),
+          ),
           TextButton(onPressed: onEdit, child: const Text('Edit')),
         ],
       ),
@@ -195,76 +151,101 @@ class _TopBar extends StatelessWidget {
   }
 }
 
-class _Hero extends StatelessWidget {
+class _Hero extends ConsumerWidget {
   const _Hero({required this.record, required this.isDraft});
 
   final FlightRecord record;
   final bool isDraft;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final ink = context.inkTiers;
+    final semantic = context.semanticColors;
+    final surfaces = context.surfaces;
     final flight = record.flight;
     final aircraft = record.aircraft;
-    final pending =
-        flight.capacity.countersignature?.status ==
-        CountersignatureStatus.pending;
+    final aerodromes = ref.watch(aerodromeDirectoryProvider).value;
+    final all = ref.watch(allFlightRecordsProvider).value;
+    // Its place in the logbook as it stands, so an older flight added later
+    // moves it. Never stored.
+    final number = all == null
+        ? null
+        : 1 + all.where((r) => r.flight.offBlocks < flight.offBlocks).length;
+    final names = [
+      for (final code in flight.route) aerodromes?.byIcao(code)?.name,
+    ];
+    final nightCircuits =
+        flight.takeoffs.nightFullStop +
+        flight.takeoffs.nightTouchAndGo +
+        flight.landings.nightFullStop +
+        flight.landings.nightTouchAndGo;
+    final aircraftName = '${aircraft.manufacturer} ${aircraft.model}'.trim();
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
+      padding: const EdgeInsets.symmetric(horizontal: 4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            context.dateFormat.formatInstant(flight.offBlocks),
-            style: theme.textTheme.titleMedium,
+            '${context.dateFormat.formatInstant(flight.offBlocks)}'
+            '${number == null ? '' : ' · FLIGHT $number'}',
+            style: AppMonoText.value(
+              ink.muted,
+              size: 12,
+            ).copyWith(letterSpacing: 1.1),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 10),
           Text(
             flight.route.join(' → '),
             style: AppMonoText.value(
               theme.colorScheme.onSurface,
-              size: 20,
-              weight: FontWeight.w700,
+              size: flight.route.length > 2 ? 23 : 29,
+              weight: FontWeight.w600,
             ),
           ),
-          const SizedBox(height: 4),
-          Text(
-            '${aircraft.registration}  ·  ${aircraft.manufacturer} '
-            '${aircraft.model}',
-            style: theme.textTheme.bodyMedium?.copyWith(color: ink.muted),
-          ),
-          const SizedBox(height: 14),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(
-                flight.blockTime.toHoursMinutes(),
-                style: AppMonoText.value(
-                  theme.colorScheme.onSurface,
-                  size: 30,
-                  weight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(width: 6),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: Text(
-                  'BLOCK',
-                  style: theme.textTheme.labelSmall?.copyWith(color: ink.faint),
-                ),
-              ),
-            ],
-          ),
-          if (pending) ...[
+          if (names.every((name) => name != null)) ...[
             const SizedBox(height: 6),
             Text(
-              'Countersignature pending — not yet creditable',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: context.semanticColors.currencyWarning,
-              ),
+              names.join(' → '),
+              style: theme.textTheme.bodyMedium?.copyWith(color: ink.muted),
             ),
+          ],
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 9,
+            runSpacing: 9,
+            children: [
+              NeuTag(
+                aircraftName.isEmpty
+                    ? aircraft.registration
+                    : '${aircraft.registration} · $aircraftName',
+                ink: theme.colorScheme.onSurface,
+              ),
+              if (nightCircuits > 0)
+                NeuTag(
+                  'NIGHT',
+                  color: semantic.nightBadgeSurface,
+                  ink: semantic.nightBadgeText,
+                ),
+              if (flight.ifrFlightPlanFiled) const NeuTag('IFR'),
+              if (isDraft)
+                NeuTag(
+                  'DRAFT',
+                  color: semantic.currencyWarningSurface,
+                  ink: semantic.currencyWarning,
+                )
+              else
+                NeuTag(
+                  'COMMITTED',
+                  color: surfaces.okSurface,
+                  ink: surfaces.okText,
+                ),
+            ],
+          ),
+          if (isPendingCountersignature(record)) ...[
+            const SizedBox(height: 14),
+            const NeuNote('Countersignature pending. Not yet creditable.'),
           ],
         ],
       ),
@@ -272,54 +253,259 @@ class _Hero extends StatelessWidget {
   }
 }
 
-class _TimesSection extends StatelessWidget {
-  const _TimesSection({required this.flight});
+/// What was flown, as the pilot entered it.
+class _FactsCard extends StatelessWidget {
+  const _FactsCard({required this.flight});
 
   final Flight flight;
 
   @override
   Widget build(BuildContext context) {
-    return Column(
+    final approaches = [
+      for (final approach in flight.approaches)
+        '${approach.type.name.toUpperCase()} ${approach.runway} '
+            '${approach.aerodromeIcao} ×${approach.count}',
+    ];
+    Widget pair(Widget left, Widget right) => Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const DetailSectionHeader(label: 'TIMES (UTC)'),
-        DetailRow(
-          label: 'Off-blocks',
-          value: _formatUtcDateTime(flight.offBlocks),
-        ),
-        if (flight.takeoff != null)
-          DetailRow(
-            label: 'Takeoff',
-            value: _formatUtcDateTime(flight.takeoff!),
-            indent: true,
+        Expanded(child: left),
+        const SizedBox(width: 12),
+        Expanded(child: right),
+      ],
+    );
+
+    return NeuCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: _Fact(
+                  'Off blocks',
+                  _formatUtcTime(flight.offBlocks),
+                  size: 19,
+                ),
+              ),
+              Expanded(
+                child: _Fact(
+                  'On blocks',
+                  _formatUtcTime(flight.onBlocks),
+                  size: 19,
+                ),
+              ),
+              _Fact('Block', flight.blockTime.text, size: 23, alignEnd: true),
+            ],
           ),
-        if (flight.landing != null)
-          DetailRow(
-            label: 'Landing',
-            value: _formatUtcDateTime(flight.landing!),
-            indent: true,
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 13),
+            child: Divider(),
           ),
-        DetailRow(
-          label: 'On-blocks',
-          value: _formatUtcDateTime(flight.onBlocks),
+          if (flight.takeoff != null || flight.landing != null) ...[
+            pair(
+              _Fact(
+                'Take-off',
+                flight.takeoff == null ? '—' : _formatUtcTime(flight.takeoff!),
+              ),
+              _Fact(
+                'Landing',
+                flight.landing == null ? '—' : _formatUtcTime(flight.landing!),
+              ),
+            ),
+            const SizedBox(height: 14),
+          ],
+          pair(
+            _Fact('Your landings', _circuits(flight.landings)),
+            _Fact('Your take-offs', _circuits(flight.takeoffs)),
+          ),
+          const SizedBox(height: 14),
+          pair(
+            _Fact(
+              'Approaches',
+              approaches.isEmpty ? 'none' : approaches.join('\n'),
+            ),
+            _Fact(
+              'Holds · tracking',
+              '${flight.holdingProceduresCount} · '
+                  '${flight.trackingPerformed ? 'yes' : 'no'}',
+            ),
+          ),
+          if (flight.remarks.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            _Fact('Remarks', flight.remarks, mono: false),
+          ],
+        ],
+      ),
+    );
+  }
+
+  String _circuits(CircuitCounts counts) {
+    final parts = [
+      if (counts.dayFullStop > 0) '${counts.dayFullStop} day, full stop',
+      if (counts.dayTouchAndGo > 0) '${counts.dayTouchAndGo} day, touch and go',
+      if (counts.nightFullStop > 0) '${counts.nightFullStop} night, full stop',
+      if (counts.nightTouchAndGo > 0)
+        '${counts.nightTouchAndGo} night, touch and go',
+    ];
+    return parts.isEmpty ? 'none' : parts.join('\n');
+  }
+}
+
+class _Fact extends StatelessWidget {
+  const _Fact(
+    this.label,
+    this.value, {
+    this.size = 13.5,
+    this.alignEnd = false,
+    this.mono = true,
+  });
+
+  final String label;
+  final String value;
+  final double size;
+  final bool alignEnd;
+  final bool mono;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: alignEnd
+          ? CrossAxisAlignment.end
+          : CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: theme.textTheme.labelMedium?.copyWith(
+            color: context.inkTiers.muted,
+            letterSpacing: 0,
+          ),
         ),
-        DetailRow(
-          label: 'Block time',
-          value: flight.blockTime.toHoursMinutes(),
-          emphasis: true,
+        const SizedBox(height: 4),
+        Text(
+          value,
+          style: mono
+              ? AppMonoText.value(
+                  theme.colorScheme.onSurface,
+                  size: size,
+                  weight: FontWeight.w600,
+                )
+              : theme.textTheme.bodyMedium,
         ),
       ],
     );
   }
 }
 
-class _CrewCapacitySection extends StatelessWidget {
-  const _CrewCapacitySection({required this.capacity});
+/// Every raw fact, including the ones the card above leaves out: who held
+/// command, who was flying, and each answer that was no.
+class _EverythingRecorded extends StatefulWidget {
+  const _EverythingRecorded({required this.flight});
 
-  final PilotCapacity capacity;
+  final Flight flight;
+
+  @override
+  State<_EverythingRecorded> createState() => _EverythingRecordedState();
+}
+
+class _EverythingRecordedState extends State<_EverythingRecorded> {
+  bool _open = false;
 
   @override
   Widget build(BuildContext context) {
+    final flight = widget.flight;
+    return NeuCard(
+      padding: EdgeInsets.zero,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _CardToggle(
+            title: 'Everything recorded',
+            trailing: _open ? 'Hide' : 'Show',
+            onTap: () => setState(() => _open = !_open),
+          ),
+          if (_open) ...[
+            const Divider(),
+            _CrewCapacitySection(flight: flight),
+            _CircuitsSection(flight: flight),
+            _InstrumentNavigationSection(flight: flight),
+            const SizedBox(height: 6),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _CardToggle extends StatelessWidget {
+  const _CardToggle({
+    required this.title,
+    required this.trailing,
+    required this.onTap,
+    this.below,
+  });
+
+  final String title;
+  final String trailing;
+  final VoidCallback onTap;
+  final String? below;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final muted = context.inkTiers.muted;
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    title,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 14,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  trailing,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: muted,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+            if (below case final below?) ...[
+              const SizedBox(height: 7),
+              Text(
+                below,
+                style: theme.textTheme.bodySmall?.copyWith(color: muted),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CrewCapacitySection extends StatelessWidget {
+  const _CrewCapacitySection({required this.flight});
+
+  final Flight flight;
+
+  @override
+  Widget build(BuildContext context) {
+    final capacity = flight.capacity;
     final instructor = capacity.instructor;
     final countersignature = capacity.countersignature;
 
@@ -343,7 +529,7 @@ class _CrewCapacitySection extends StatelessWidget {
         if (capacity.manipulationTime != null)
           DetailRow(
             label: 'Manipulation time',
-            value: capacity.manipulationTime!.toHoursMinutes(),
+            value: capacity.manipulationTime!.text,
             indent: true,
           ),
         DetailRow(
@@ -354,6 +540,47 @@ class _CrewCapacitySection extends StatelessWidget {
           label: 'Acting as examiner',
           value: _yesNo(capacity.actingAsExaminer),
         ),
+        if (capacity.actingAsExaminer)
+          DetailRow(
+            label: "In a pilot's seat",
+            value: _yesNoUnknown(capacity.examinerInPilotSeat),
+            indent: true,
+          ),
+        if (capacity.studentPilot != null)
+          DetailRow(
+            label: 'Flying as a student',
+            value: _yesNo(capacity.studentPilot!),
+          ),
+        for (final purpose in purposesOfEvents(
+          flight.alternativeComplianceEvents,
+        ))
+          DetailRow(label: 'Purpose', value: purpose),
+        if (capacity.ratedForAircraft != null)
+          DetailRow(
+            label: 'Rated for the aircraft',
+            value: _yesNo(capacity.ratedForAircraft!),
+          ),
+        if (capacity.safetyPilotTime case final time?)
+          DetailRow(
+            label: 'Time as safety pilot',
+            value: time.toHoursMinutes(),
+          ),
+        if (flight.assessedRating != null)
+          DetailRow(
+            label: 'Rating tested',
+            value: flight.assessedRating!,
+            indent: true,
+          ),
+        if (flight.assessmentResult != null)
+          DetailRow(
+            label: 'Result',
+            value: switch (flight.assessmentResult!) {
+              AssessmentResult.passed => 'Passed',
+              AssessmentResult.partiallyPassed => 'Partially passed',
+              AssessmentResult.failed => 'Failed',
+            },
+            indent: true,
+          ),
         DetailRow(label: 'PICUS claimed', value: _yesNo(capacity.picusClaimed)),
         if (capacity.picusClaimed)
           DetailRow(
@@ -404,10 +631,10 @@ class _CircuitsSection extends StatelessWidget {
     final ink = context.inkTiers;
 
     Widget circuitRow(String label, int takeoffs, int landings) => Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 11),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       child: Row(
         children: [
-          Expanded(child: Text(label, style: theme.textTheme.titleSmall)),
+          Expanded(child: Text(label, style: theme.textTheme.bodyMedium)),
           SizedBox(
             width: 46,
             child: Text(
@@ -431,9 +658,8 @@ class _CircuitsSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Container(
-          color: theme.colorScheme.surfaceContainerLowest,
-          padding: const EdgeInsets.fromLTRB(20, 9, 20, 8),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 6),
           child: Row(
             children: [
               Expanded(
@@ -483,6 +709,19 @@ class _CircuitsSection extends StatelessWidget {
           flight.takeoffs.nightTouchAndGo,
           flight.landings.nightTouchAndGo,
         ),
+        if (!flight.landingTypesRecorded &&
+            flight.landings != const CircuitCounts())
+          const DetailRow(
+            label: 'Full stops or touch-and-goes',
+            value: 'Not confirmed',
+          ),
+        if (flight.nightCurrencyTakeoffs != null ||
+            flight.nightCurrencyLandings != null)
+          circuitRow(
+            'Counted for FAA night currency',
+            flight.nightCurrencyTakeoffs ?? 0,
+            flight.nightCurrencyLandings ?? 0,
+          ),
       ],
     );
   }
@@ -503,20 +742,29 @@ class _InstrumentNavigationSection extends StatelessWidget {
           label: 'IFR flight plan filed',
           value: _yesNo(flight.ifrFlightPlanFiled),
         ),
+        if (flight.ifrFlightPlanFiled || flight.ifrTime != null)
+          DetailRow(
+            label: 'IFR time',
+            value: flight.ifrTime?.toHoursMinutes() ?? 'Not recorded',
+          ),
         DetailRow(
           label: 'Actual instrument',
-          value: flight.actualInstrumentTime.toHoursMinutes(),
+          value: flight.actualInstrumentTime.text,
         ),
         DetailRow(
           label: 'Simulated instrument',
-          value: flight.simulatedInstrumentTime.toHoursMinutes(),
+          value: flight.simulatedInstrumentTime.text,
         ),
         for (final approach in flight.approaches)
           DetailRow(
             label:
                 '${approach.type.name.toUpperCase()} '
                 '${approach.aerodromeIcao} ${approach.runway}',
-            value: '×${approach.count}',
+            value: switch (approach.flownOnInstruments) {
+              true => '×${approach.count}, on instruments',
+              false => '×${approach.count}, visually',
+              null => '×${approach.count}',
+            },
             indent: true,
           ),
         DetailRow(
@@ -531,137 +779,295 @@ class _InstrumentNavigationSection extends StatelessWidget {
           label: 'Pre-planned navigation',
           value: _yesNo(flight.prePlannedNavigation),
         ),
+        if (flight.overflownPoints.isNotEmpty)
+          DetailRow(
+            label: 'Flown over without landing',
+            value: flight.overflownPoints.join(', '),
+          ),
+        if (flight.ownPowerMovement case final moved?)
+          DetailRow(
+            label: 'Moved under own power',
+            value: '${moved.toIso8601String().substring(11, 16)}Z',
+          ),
+        if (flight.airworthinessBasis case final basis?)
+          DetailRow(label: 'Airworthiness', value: airworthinessLabels[basis]!),
       ],
     );
   }
 }
 
-class _RemarksSection extends StatelessWidget {
-  const _RemarksSection({required this.remarks});
+/// What each licence makes of the flight. The first is open; the others say how
+/// many of their figures differ from it, so nothing has to be opened to know
+/// whether it matters.
+class _LicenceCards extends StatelessWidget {
+  const _LicenceCards({required this.results});
 
-  final String remarks;
+  final List<ProjectionResult> results;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final ink = context.inkTiers;
+    if (results.isEmpty) return const SizedBox(height: 16);
+    final link = context.surfaces.link;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const DetailSectionHeader(label: 'REMARKS'),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 11, 20, 14),
-          child: Text(
-            remarks.isEmpty ? '—' : remarks,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: remarks.isEmpty ? ink.faint : ink.medium,
-            ),
+        SectionCaps(
+          'WHAT THIS FLIGHT PRODUCES',
+          padding: const EdgeInsets.fromLTRB(4, 24, 4, 12),
+          trailing: NeuTag(
+            '${results.length} licence${results.length == 1 ? '' : 's'}',
+            color: link.withValues(alpha: 0.12),
+            ink: link,
           ),
         ),
+        for (final (i, result) in results.indexed)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: _LicenceCard(
+              key: ValueKey(result.jurisdictionId),
+              result: result,
+              initiallyOpen: i == 0,
+              differences: i == 0 ? 0 : countDifferences(results.first, result),
+            ),
+          ),
       ],
     );
   }
 }
 
-/// Every held jurisdiction's own derived figures for this one flight, laid
-/// out one after another — CLAUDE.md's "side-by-side comparison" read as
-/// "both visible on the same screen," not literally two rigid columns,
-/// which cramps badly at phone width once labels run past a few
-/// characters ("Cross-country", "Actual instrument").
-class _DerivedSection extends StatelessWidget {
-  const _DerivedSection({
-    required this.flight,
-    required this.aircraft,
-    required this.projections,
+class _LicenceCard extends StatefulWidget {
+  const _LicenceCard({
+    super.key,
+    required this.result,
+    required this.initiallyOpen,
+    required this.differences,
   });
 
-  final Flight flight;
-  final Aircraft aircraft;
-  final Map<String, JurisdictionProjection> projections;
+  final ProjectionResult result;
+  final bool initiallyOpen;
+
+  /// Against the first licence.
+  final int differences;
+
+  @override
+  State<_LicenceCard> createState() => _LicenceCardState();
+}
+
+class _LicenceCardState extends State<_LicenceCard> {
+  late bool _open = widget.initiallyOpen;
 
   @override
   Widget build(BuildContext context) {
-    final results = [
-      for (final projection in projections.values)
-        projection.project(flight, aircraft),
+    final id = widget.result.jurisdictionId;
+    final rows = [
+      for (final (name, label) in [
+        ...?functionRowsByJurisdiction[id],
+        ...?conditionRowsByJurisdiction[id],
+      ])
+        if (widget.result[name] case final quantity?) (label, quantity),
     ];
-    final diverges = commandTimeDiverges(results);
-    final theme = Theme.of(context);
+    // One that could not be worked out has no time either, but its reason
+    // matters, so only a plain zero is folded away.
+    bool isNothing(DerivedQuantity q) =>
+        q.creditable && q.value == FlightDuration.zero;
+    final shown = [
+      for (final row in rows)
+        if (!isNothing(row.$2)) row,
+    ];
+    final nothing = [
+      for (final (label, quantity) in rows)
+        if (isNothing(quantity)) label,
+    ];
+    final differs = switch (widget.differences) {
+      0 => 'Same',
+      1 => '1 differs',
+      final n => '$n differ',
+    };
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const DetailSectionHeader(label: 'DERIVED, PER JURISDICTION'),
-        if (diverges)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 11, 20, 0),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              decoration: BoxDecoration(
-                color: context.semanticColors.divergenceSurface,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Text(
-                'This flight\'s credited command-authority time differs '
-                'depending which licence it\'s totalled under — compare the '
-                'figures below.',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: context.semanticColors.divergence,
+    return NeuCard(
+      padding: EdgeInsets.zero,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _CardToggle(
+            title: jurisdictionLabels[id] ?? id,
+            trailing: widget.initiallyOpen
+                ? (_open ? 'Hide' : 'Show')
+                : '$differs · ${_open ? 'Hide' : 'Show'}',
+            onTap: () => setState(() => _open = !_open),
+            below: _open
+                ? null
+                : shown.isEmpty
+                ? 'Nothing to log'
+                : shown.map((r) => '${r.$1} ${r.$2.value.text}').join(' · '),
+          ),
+          if (_open) ...[
+            for (final (label, quantity) in shown)
+              _QuantityRow(label: label, quantity: quantity),
+            if (nothing.isNotEmpty) ...[
+              const Divider(),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 11, 16, 13),
+                child: Text(
+                  'No time for ${nothing.join(', ')}.',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: context.inkTiers.muted,
+                  ),
                 ),
               ),
-            ),
+            ],
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _QuantityRow extends StatelessWidget {
+  const _QuantityRow({required this.label, required this.quantity});
+
+  final String label;
+  final DerivedQuantity quantity;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final warn = context.surfaces.warn;
+    return Column(
+      children: [
+        const Divider(),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 11, 16, 12),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(label, style: theme.textTheme.titleSmall),
+                    const SizedBox(height: 2),
+                    Text(
+                      quantity.creditable
+                          ? quantity.explanation
+                          : 'Not creditable. ${quantity.explanation}',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: quantity.creditable
+                            ? context.inkTiers.muted
+                            : warn,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              Text(
+                quantity.value.text,
+                style: AppMonoText.value(
+                  quantity.creditable ? theme.colorScheme.onSurface : warn,
+                  size: 16,
+                  weight: FontWeight.w600,
+                ),
+              ),
+            ],
           ),
-        for (final result in results) _JurisdictionResult(result: result),
+        ),
       ],
     );
   }
 }
 
-class _JurisdictionResult extends StatelessWidget {
-  const _JurisdictionResult({required this.result});
+/// How the flight came to be committed, and the way in to its history.
+class _CommittedNote extends ConsumerWidget {
+  const _CommittedNote({required this.flightId});
 
-  final ProjectionResult result;
+  final String flightId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final entries =
+        ref.watch(flightHistoryProvider(flightId)).value?.entries ?? const [];
+    final commit = entries
+        .where((e) => e.kind == FlightRevisionKind.commit)
+        .firstOrNull;
+    final revisions = entries.length - (commit == null ? 0 : 1);
+    final when = commit == null
+        ? ''
+        : ' on ${commit.sealedByExport == null ? '' : 'export '}'
+              '${context.dateFormat.formatInstant(commit.recordedAt)}';
+    return NeuCard(
+      radius: 18,
+      padding: const EdgeInsets.fromLTRB(16, 13, 12, 13),
+      onTap: () => Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => RevisionHistoryScreen(flightId: flightId),
+        ),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              'Committed$when · $revisions '
+              'revision${revisions == 1 ? '' : 's'} retained. Further changes '
+              'append a revision rather than overwrite.',
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: context.inkTiers.muted),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Icon(
+            Icons.chevron_right,
+            semanticLabel: 'History',
+            color: context.inkTiers.muted,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _BottomBar extends StatelessWidget {
+  const _BottomBar({required this.record});
+
+  final FlightRecord record;
 
   @override
   Widget build(BuildContext context) {
-    final jurisdictionId = result.jurisdictionId;
-    final functionRows = functionRowsByJurisdiction[jurisdictionId] ?? const [];
-    final conditionRows =
-        conditionRowsByJurisdiction[jurisdictionId] ?? const [];
-
-    Widget quantityRow((String, String) row) {
-      final quantity = result[row.$1];
-      if (quantity == null) return const SizedBox.shrink();
-      return DetailRow(
-        label: row.$2,
-        value: quantity.value.toHoursMinutes(),
-        indent: true,
-        valueColor: quantity.creditable
-            ? null
-            : context.semanticColors.currencyWarning,
-      );
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 11, 20, 4),
-          child: Text(
-            jurisdictionLabels[jurisdictionId] ?? jurisdictionId,
-            style: AppMonoText.tag(
-              context.inkTiers.muted,
-            ).copyWith(letterSpacing: 0.8),
+    return ColoredBox(
+      color: context.surfaces.nav,
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 10, 18, 12),
+          child: Row(
+            children: [
+              Expanded(
+                flex: 2,
+                child: NeuButton(
+                  label: 'Repeat this flight',
+                  onPressed: () => showDuplicateFlightMenu(context, record),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: NeuButton(
+                  label: 'Export',
+                  style: NeuButtonStyle.dark,
+                  onPressed: () => showExportChoice(context),
+                ),
+              ),
+            ],
           ),
         ),
-        for (final row in functionRows) quantityRow(row),
-        for (final row in conditionRows) quantityRow(row),
-      ],
+      ),
     );
   }
 }
 
 String _yesNo(bool value) => value ? 'Yes' : 'No';
+
+String _yesNoUnknown(bool? value) =>
+    value == null ? 'Not recorded' : _yesNo(value);
 
 String _otherPilotRoleLabel(OtherPilotRole role) => switch (role) {
   OtherPilotRole.requiredCrew => 'Required crew',
@@ -676,7 +1082,7 @@ String _countersignatureLabel(CountersignatureStatus status) =>
       CountersignatureStatus.refused => 'Refused',
     };
 
-String _formatUtcDateTime(UtcInstant instant) {
+String _formatUtcTime(UtcInstant instant) {
   final d = instant.asUtcDateTime;
   final hh = d.hour.toString().padLeft(2, '0');
   final mm = d.minute.toString().padLeft(2, '0');

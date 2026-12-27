@@ -1,5 +1,6 @@
 import '../model/calendar_date.dart';
 import 'currency_expiry_projection.dart';
+import 'currency_rule.dart';
 import 'currency_rule_evaluator.dart';
 import 'currency_rule_loader.dart';
 import 'evaluation_subject.dart';
@@ -36,6 +37,7 @@ class CurrencyDashboardRow {
     required this.title,
     required this.evaluation,
     required this.isAtRisk,
+    this.lapsedTier = false,
   });
 
   final String title;
@@ -47,6 +49,10 @@ class CurrencyDashboardRow {
   /// applies just as much to an unsatisfied rule with no expiry as to one
   /// about to lapse, so both count as at-risk here.
   final bool isAtRisk;
+
+  /// Not satisfied, but only for one privilege of a certificate that is still
+  /// valid for others. Shown as it is, without counting as a problem.
+  final bool lapsedTier;
 }
 
 class CurrencyLicenceGroup {
@@ -140,13 +146,36 @@ CurrencyDashboardRow _evaluateRow(
     asOf,
   );
   final expiresOn = evaluation.result.expiresOn;
+  final lapsedTier =
+      !evaluation.result.satisfied &&
+      _onlyHigherPrivilegeLapsed(rule.requirement, subject, asOf);
   final isAtRisk =
-      !evaluation.result.satisfied ||
+      (!evaluation.result.satisfied && !lapsedTier) ||
       (expiresOn != null &&
           isNearingExpiry(expiresOn, asOf, leadDays: heroLeadDays));
   return CurrencyDashboardRow(
     title: rule.title,
     evaluation: evaluation,
     isAtRisk: isAtRisk,
+    lapsedTier: lapsedTier,
   );
+}
+
+/// Whether [requirement] asks for one privilege of a certificate that is still
+/// valid for the others. `§61.23(d)`: a first-class medical stops covering
+/// airline transport flying long before private flying, and the app does not
+/// know which the pilot does, so that is stated and not raised as an alarm.
+///
+/// Kinds are dotted, the narrower one being the certificate's plus a segment.
+bool _onlyHigherPrivilegeLapsed(
+  Requirement requirement,
+  EvaluationSubject subject,
+  CalendarDate asOf,
+) {
+  final kind = requirement.heldRecordKind;
+  return kind != null &&
+      requirement.kind == RequirementKind.heldRecordCurrentlyValid &&
+      subject.heldRecords.any(
+        (r) => kind.startsWith('${r.kind}.') && r.coversDate(asOf),
+      );
 }

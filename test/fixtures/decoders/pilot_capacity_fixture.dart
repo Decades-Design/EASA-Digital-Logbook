@@ -40,6 +40,8 @@ PilotCapacity pilotCapacityFromYaml(YamlMap yaml, String fixture) {
     ),
     actingAsInstructor: requiredBool(yaml, 'acting_as_instructor', fixture),
     actingAsExaminer: requiredBool(yaml, 'acting_as_examiner', fixture),
+    examinerInPilotSeat: optionalBool(yaml, 'examiner_in_pilot_seat', fixture),
+    studentPilot: optionalBool(yaml, 'student_pilot', fixture),
     picusClaimed: requiredBool(yaml, 'picus_claimed', fixture),
     picInterventionNotRequired: requiredBool(
       yaml,

@@ -10,9 +10,13 @@ import 'package:easa_digital_log/domain/pilot_record/pilot_profile.dart';
 import 'package:easa_digital_log/ui/providers/database_provider.dart';
 import 'package:easa_digital_log/ui/settings/pilot_record_screen.dart';
 import 'package:easa_digital_log/ui/theme/app_theme.dart';
+import 'package:easa_digital_log/ui/widgets/neu.dart';
+import 'package:easa_digital_log/ui/widgets/neu_field.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../../support/preferences.dart';
 
 void main() {
   Future<AppDatabase> pumpScreen(WidgetTester tester) async {
@@ -23,7 +27,10 @@ void main() {
     addTearDown(db.close);
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [databaseProvider.overrideWithValue(db)],
+        overrides: [
+          databaseProvider.overrideWithValue(db),
+          await preferencesOverride(),
+        ],
         child: MaterialApp(
           theme: AppTheme.light(),
           home: const PilotRecordScreen(),
@@ -34,17 +41,22 @@ void main() {
     return db;
   }
 
-  Finder field(String label) => find.widgetWithText(TextField, label);
+  Finder field(String label) => find.descendant(
+    of: find.widgetWithText(NeuField, label),
+    matching: find.byType(TextField),
+  );
 
   Future<void> choose(WidgetTester tester, String label, String option) async {
-    await tester.tap(find.text(label).last);
+    await tester.tap(
+      find.byWidgetPredicate((w) => w is NeuMenuField && w.label == label).last,
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text(option).last);
     await tester.pumpAndSettle();
   }
 
-  FilledButton button(WidgetTester tester, String label) =>
-      tester.widget(find.widgetWithText(FilledButton, label));
+  NeuButton button(WidgetTester tester, String label) =>
+      tester.widget(find.widgetWithText(NeuButton, label));
 
   Future<void> saveProfile(WidgetTester tester) async {
     await tester.enterText(field('Date of birth'), '03021990');
@@ -86,14 +98,19 @@ void main() {
     final db = await pumpScreen(tester);
     await saveProfile(tester);
 
-    await tester.tap(find.text('Add a rating'));
+    await tester.tap(find.text('+ Add a rating'));
     await tester.pumpAndSettle();
     await choose(tester, 'Authority', 'EASA Part-FCL');
     await choose(tester, 'Kind', 'Class rating');
     await choose(tester, 'Class', 'SEP(land)');
     await tester.enterText(field('Issued or last revalidated'), '10012025');
     await tester.pumpAndSettle();
-    expect(button(tester, 'Add').onPressed, isNull);
+    expect(
+      tester
+          .widget<FilledButton>(find.widgetWithText(FilledButton, 'Add'))
+          .onPressed,
+      isNull,
+    );
 
     await tester.enterText(field('Expires'), '31012027');
     await tester.pumpAndSettle();
@@ -122,7 +139,7 @@ void main() {
     final db = await pumpScreen(tester);
     await saveProfile(tester);
 
-    await tester.tap(find.text('Add a medical'));
+    await tester.tap(find.text('+ Add a medical'));
     await tester.pumpAndSettle();
     await choose(tester, 'Authority', 'FAA Part 61');
     await choose(tester, 'Class', 'Third class');
@@ -139,5 +156,56 @@ void main() {
       ),
     ]);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('an EASA Class 1 medical keeps the previous expiry and the '
+      'single-pilot commercial answer', (tester) async {
+    final db = await pumpScreen(tester);
+    await saveProfile(tester);
+
+    await tester.tap(find.text('+ Add a medical'));
+    await tester.pumpAndSettle();
+    await choose(tester, 'Authority', 'EASA Part-FCL');
+    await choose(tester, 'Class', 'Class 1');
+    await tester.enterText(field('Date of examination'), '01052025');
+    await tester.enterText(
+      field('Previous certificate expired or expires (optional)'),
+      '20052025',
+    );
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+    await tester.pumpAndSettle();
+
+    expect(await MedicalCertificateRepository(db).findAll(), const [
+      MedicalCertificate(
+        certificateClass: MedicalCertificateClass.easaClass1,
+        jurisdictionId: 'eu.easa.part-fcl',
+        issueDate: CalendarDate(2025, 5, 1),
+        previousExpiryDate: CalendarDate(2025, 5, 20),
+        singlePilotCommercialPassengers: true,
+      ),
+    ]);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('an EASA instrument rating says whether it is an IR or a BIR', (
+    tester,
+  ) async {
+    final db = await pumpScreen(tester);
+    await saveProfile(tester);
+
+    await tester.tap(find.text('+ Add a rating'));
+    await tester.pumpAndSettle();
+    await choose(tester, 'Authority', 'EASA Part-FCL');
+    await choose(tester, 'Kind', 'Instrument rating');
+    await choose(tester, 'Instrument rating', 'Basic instrument rating (BIR)');
+    await tester.enterText(field('Issued or last revalidated'), '10012025');
+    await tester.enterText(field('Expires'), '31012026');
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+    await tester.pumpAndSettle();
+
+    expect((await HeldRatingRepository(db).findAll()).single.designator, 'BIR');
   });
 }

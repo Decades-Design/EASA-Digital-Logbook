@@ -2,8 +2,10 @@ import '../model/aircraft.dart';
 import '../model/calendar_date.dart';
 import '../model/flight.dart';
 import '../model/flight_duration.dart';
-import '../model/instructor_presence.dart';
 import '../model/pilot_capacity.dart';
+import '../model/countersignature.dart';
+import '../model/instructor_presence.dart';
+import '../primitives/easa_aircraft_class.dart';
 import '../repository/flight_read_repository.dart';
 import 'currency_rule.dart';
 import 'evaluation_subject.dart';
@@ -53,6 +55,10 @@ class CurrencyRuleEvaluator {
         return _evaluateHeldRecordCurrentlyValid(requirement, subject, asOf);
       case RequirementKind.metWithinMonths:
         return _evaluateMetWithinMonths(requirement, subject, asOf);
+      case RequirementKind.aircraftRatingCurrentlyValid:
+        return _evaluateAircraftRating(requirement, subject, asOf);
+      case RequirementKind.heldRecordsAllValid:
+        return _evaluateHeldRecordsAllValid(requirement, subject, asOf);
       case RequirementKind.allOf:
         return _evaluateAllOf(requirement, subject, asOf);
       case RequirementKind.anyOf:
@@ -70,6 +76,7 @@ class CurrencyRuleEvaluator {
 
     final occurrences = <_Occurrence<int>>[];
     final unconfirmedIds = <String>[];
+    UnconfirmedFact? unconfirmedFact;
     for (final record in subject.flights) {
       if (!_passesFlightLevelConditions(
         record,
@@ -90,12 +97,14 @@ class CurrencyRuleEvaluator {
       if (weight > 0) {
         occurrences.add(_Occurrence(record.id, date, weight));
       }
-      if (_hasUnconfirmed(
+      final unconfirmed = _unconfirmedFact(
         record.flight,
         requirement.event!,
         requirement.conditions,
-      )) {
+      );
+      if (unconfirmed != null) {
         unconfirmedIds.add(record.id);
+        unconfirmedFact = unconfirmed;
       }
     }
     occurrences.sort((a, b) => b.date.compareTo(a.date));
@@ -120,9 +129,10 @@ class CurrencyRuleEvaluator {
           ? '$cumulative of ${requirement.count} $label within the window'
           : '$cumulative of ${requirement.count} $label; needs '
                 '${requirement.count! - cumulative} more',
-      expiresOn: satisfied ? window.expiryFrom(anchorDate!) : null,
+      expiresOn: satisfied ? _windowExpiry(window, range, anchorDate!) : null,
       contributingFlightIds: contributingIds,
       unconfirmedFlightIds: satisfied ? const [] : unconfirmedIds,
+      unconfirmedFact: satisfied ? null : unconfirmedFact,
       progress: RuleProgress.count(
         current: cumulative,
         required: requirement.count!,
@@ -183,17 +193,20 @@ class CurrencyRuleEvaluator {
     }
 
     final satisfied = cumulative >= requirement.hours!;
-    final label = _describeEvent(requirement.event!, requirement.conditions);
+    final label = requirement.event == CountableFlightEvent.flights
+        ? 'flying'
+        : '${_describeEvent(requirement.event!, requirement.conditions)} '
+              'flights';
     return RuleResult(
       satisfied: satisfied,
       explanation: satisfied
           ? '${cumulative.toDecimalHours()} of '
-                '${requirement.hours!.toDecimalHours()} hours ($label flights) '
+                '${requirement.hours!.toDecimalHours()} hours ($label) '
                 'within the window'
           : '${cumulative.toDecimalHours()} of '
-                '${requirement.hours!.toDecimalHours()} hours ($label flights); '
+                '${requirement.hours!.toDecimalHours()} hours ($label); '
                 'needs ${(requirement.hours! - cumulative).toDecimalHours()} more',
-      expiresOn: satisfied ? window.expiryFrom(anchorDate!) : null,
+      expiresOn: satisfied ? _windowExpiry(window, range, anchorDate!) : null,
       contributingFlightIds: contributingIds,
       progress: RuleProgress.hours(
         current: cumulative,
@@ -208,13 +221,10 @@ class CurrencyRuleEvaluator {
     CalendarDate asOf,
   ) {
     final kind = requirement.heldRecordKind!;
-    HeldRecord? covering;
-    for (final record in subject.heldRecords) {
-      if (record.kind == kind && record.coversDate(asOf)) {
-        covering = record;
-        break;
-      }
-    }
+    final covering = _longestCovering(
+      subject.heldRecords.where((record) => record.kind == kind),
+      asOf,
+    );
     return RuleResult(
       satisfied: covering != null,
       explanation: covering == null
@@ -259,6 +269,7 @@ class CurrencyRuleEvaluator {
         explanation: 'Not met at any time in the last $months calendar months',
         contributingFlightIds: now.contributingFlightIds,
         unconfirmedFlightIds: now.unconfirmedFlightIds,
+        unconfirmedFact: now.unconfirmedFact,
         components: [now],
         progress: now.progress,
       );
@@ -277,6 +288,132 @@ class CurrencyRuleEvaluator {
       progress: now.progress,
     );
   }
+
+  /// The rating the reference aircraft itself needs, by class or by type.
+  ///
+  /// An aircraft with no class falls back from its type-rating designator to
+  /// its ICAO one, the same way `AircraftMatch.sameType` does.
+  RuleResult _evaluateAircraftRating(
+    Requirement requirement,
+    EvaluationSubject subject,
+    CalendarDate asOf,
+  ) {
+    final aircraft = subject.referenceAircraft;
+    if (aircraft == null) {
+      throw StateError(
+        'Requirement needs the reference aircraft\'s rating but '
+        'EvaluationSubject.referenceAircraft is null',
+      );
+    }
+    final prefix = requirement.heldRecordKind!;
+    final classes = easaClassRatings(aircraft);
+    final type = aircraft.typeRatingDesignator ?? aircraft.icaoTypeDesignator;
+    final kinds = {
+      for (final value in classes) '$prefix.classRating.$value',
+      if (classes.isEmpty && type != null) '$prefix.typeRating.$type',
+    };
+    final name = classes.isNotEmpty ? classes.join(' or ') : type;
+    final held = subject.heldRecords.where((r) => kinds.contains(r.kind));
+    final covering = _longestCovering(held, asOf);
+    final until = covering?.validUntil;
+
+    return RuleResult(
+      satisfied: covering != null,
+      explanation: switch ((covering, name)) {
+        (_?, _) =>
+          '$name rating valid${until != null ? ', expires $until' : ''}',
+        (null, null) => 'This aircraft has no type recorded to check a rating',
+        (null, _) =>
+          held.isEmpty ? 'No $name rating on file' : '$name rating has expired',
+      },
+      expiresOn: until,
+      progress: covering == null
+          ? null
+          : RuleProgress.validity(
+              validFrom: covering.validFrom,
+              validUntil: until,
+            ),
+    );
+  }
+
+  RuleResult _evaluateHeldRecordsAllValid(
+    Requirement requirement,
+    EvaluationSubject subject,
+    CalendarDate asOf,
+  ) {
+    final byKind = <String, List<HeldRecord>>{};
+    for (final record in subject.heldRecords) {
+      for (final kind in requirement.heldRecordKinds) {
+        if (record.kind == kind || record.kind.startsWith('$kind.')) {
+          (byKind[record.kind] ??= []).add(record);
+          break;
+        }
+      }
+    }
+
+    final invalid = <String>[];
+    HeldRecord? first;
+    for (final MapEntry(key: kind, value: records) in byKind.entries) {
+      final covering = _longestCovering(records, asOf);
+      if (covering == null) {
+        invalid.add(kind.substring(kind.lastIndexOf('.') + 1));
+        continue;
+      }
+      final until = covering.validUntil;
+      if (until != null && (first == null || until < first.validUntil!)) {
+        first = covering;
+      }
+    }
+
+    final satisfied = byKind.isNotEmpty && invalid.isEmpty;
+    return RuleResult(
+      satisfied: satisfied,
+      explanation: byKind.isEmpty
+          ? 'None on file'
+          : satisfied
+          ? 'All ${byKind.length} valid'
+          : 'Not valid: ${invalid.join(', ')}',
+      expiresOn: satisfied ? first?.validUntil : null,
+      progress: satisfied && first != null
+          ? RuleProgress.validity(
+              validFrom: first.validFrom,
+              validUntil: first.validUntil,
+            )
+          : null,
+    );
+  }
+
+  /// The record covering [asOf] that lasts longest. A renewed document can be
+  /// on file beside the one it replaced.
+  HeldRecord? _longestCovering(
+    Iterable<HeldRecord> records,
+    CalendarDate asOf,
+  ) {
+    HeldRecord? best;
+    for (final record in records) {
+      if (!record.coversDate(asOf)) continue;
+      final until = record.validUntil;
+      final bestUntil = best?.validUntil;
+      if (best == null ||
+          until == null ||
+          (bestUntil != null && until > bestUntil)) {
+        best = record;
+      }
+      if (until == null) break;
+    }
+    return best;
+  }
+
+  /// When a met count or hours total stops holding. A window fixed to a
+  /// document's expiry does not slide, so what was flown in it counts right
+  /// up to that expiry.
+  CalendarDate _windowExpiry(
+    RuleWindow window,
+    DateRange range,
+    CalendarDate oldestCounted,
+  ) => window.anchor == WindowAnchor.heldRecordExpiry
+      ? range.end
+      : window.expiryFrom(oldestCounted);
 
   RuleResult _evaluateAllOf(
     Requirement requirement,
@@ -312,6 +449,9 @@ class CurrencyRuleEvaluator {
       unconfirmedFlightIds: satisfied
           ? const []
           : {for (final c in components) ...c.unconfirmedFlightIds}.toList(),
+      unconfirmedFact: satisfied
+          ? null
+          : components.map((c) => c.unconfirmedFact).nonNulls.firstOrNull,
       components: components,
       // The tightest component is the one that decides whether the whole
       // conjunction holds, so it's the one worth putting on a progress bar
@@ -352,6 +492,9 @@ class CurrencyRuleEvaluator {
       unconfirmedFlightIds: satisfied
           ? const []
           : {for (final c in components) ...c.unconfirmedFlightIds}.toList(),
+      unconfirmedFact: satisfied
+          ? null
+          : components.map((c) => c.unconfirmedFact).nonNulls.firstOrNull,
       components: components,
       // The alternative closest to being satisfied is the one worth a
       // progress bar — only one branch needs to succeed, so the nearest is
@@ -456,6 +599,8 @@ int _eventCount(
               _passesInstrumentConditions(flight, conditions)
           ? 1
           : 0;
+    case CountableFlightEvent.flights:
+      return 1;
     case CountableFlightEvent.faaFlightReview:
       return flight.alternativeComplianceEvents.contains(
             AlternativeComplianceEvent.faaFlightReview,
@@ -469,9 +614,10 @@ int _eventCount(
           ? 1
           : 0;
     case CountableFlightEvent.faaPracticalTestPassed:
-      return flight.alternativeComplianceEvents.contains(
-            AlternativeComplianceEvent.faaPracticalTestPassed,
-          )
+      return flight.assessmentResult == AssessmentResult.passed &&
+              flight.alternativeComplianceEvents.contains(
+                AlternativeComplianceEvent.faaPracticalTest,
+              )
           ? 1
           : 0;
     case CountableFlightEvent.faaProficiencyProgramPhase:
@@ -483,6 +629,18 @@ int _eventCount(
     case CountableFlightEvent.easaClassRatingProficiencyCheck:
       return flight.alternativeComplianceEvents.contains(
             AlternativeComplianceEvent.easaClassRatingProficiencyCheck,
+          )
+          ? 1
+          : 0;
+    case CountableFlightEvent.easaSkillTest:
+      return flight.alternativeComplianceEvents.contains(
+            AlternativeComplianceEvent.easaSkillTest,
+          )
+          ? 1
+          : 0;
+    case CountableFlightEvent.easaAssessmentOfCompetence:
+      return flight.alternativeComplianceEvents.contains(
+            AlternativeComplianceEvent.easaAssessmentOfCompetence,
           )
           ? 1
           : 0;
@@ -504,10 +662,10 @@ bool _passesInstrumentConditions(
     flight.simulatedInstrumentTime > FlightDuration.zero ||
     flight.approaches.any((a) => a.flownOnInstruments == true);
 
-/// Whether [flight] holds some [event] that [conditions] would count if a fact
-/// nobody recorded turned out one way — see
+/// The unrecorded fact on [flight] that decides whether [conditions] count
+/// some [event] on it, or null when nothing is in doubt — see
 /// [RuleResult.unconfirmedFlightIds].
-bool _hasUnconfirmed(
+UnconfirmedFact? _unconfirmedFact(
   Flight flight,
   CountableFlightEvent event,
   List<FlightCondition> conditions,
@@ -523,29 +681,38 @@ bool _hasUnconfirmed(
             : flight.nightCurrencyTakeoffs;
         // The window lies wholly inside civil-twilight night, so with no night
         // landings there is nothing to ask about.
-        return recorded == null &&
+        final inDoubt =
+            recorded == null &&
             (counts.nightFullStop > 0 ||
                 (!isLanding && counts.nightTouchAndGo > 0));
+        return inDoubt ? UnconfirmedFact.nightCurrencyWindow : null;
       }
-      return !flight.landingTypesRecorded &&
+      final inDoubt =
+          !flight.landingTypesRecorded &&
           _circuitCount(
                 flight.copyWith(landingTypesRecorded: true),
                 conditions,
                 isLanding: isLanding,
               ) >
               0;
+      return inDoubt ? UnconfirmedFact.landingTypes : null;
     case CountableFlightEvent.approaches:
-      return _has(conditions, ConditionKind.instrumentConditions) &&
+      final inDoubt =
+          _has(conditions, ConditionKind.instrumentConditions) &&
           _passesInstrumentConditions(flight, conditions) &&
           flight.approaches.any((a) => a.flownOnInstruments == null);
+      return inDoubt ? UnconfirmedFact.approachConditions : null;
     case CountableFlightEvent.holdingProcedures:
     case CountableFlightEvent.trackingPerformed:
+    case CountableFlightEvent.flights:
+    case CountableFlightEvent.easaSkillTest:
+    case CountableFlightEvent.easaAssessmentOfCompetence:
     case CountableFlightEvent.faaFlightReview:
     case CountableFlightEvent.faaInstrumentProficiencyCheck:
     case CountableFlightEvent.faaPracticalTestPassed:
     case CountableFlightEvent.faaProficiencyProgramPhase:
     case CountableFlightEvent.easaClassRatingProficiencyCheck:
-      return false;
+      return null;
   }
 }
 
@@ -577,7 +744,11 @@ int _circuitCount(
       case ConditionKind.aircraftQualification:
       case ConditionKind.faaNightCurrencyWindow:
       case ConditionKind.instrumentConditions:
-        break; // Applied at the flight-level gate or above, not here.
+      case ConditionKind.aircraftClass:
+      case ConditionKind.aircraftCategory:
+      case ConditionKind.signedInstruction:
+      case ConditionKind.assessmentPassed:
+        break; // Applied at the flight-level gate, not here.
     }
   }
 
@@ -650,6 +821,24 @@ bool _passesFlightLevelConditions(
         )) {
           return false;
         }
+      case ConditionKind.aircraftClass:
+        if (easaClassRatings(
+          record.aircraft,
+        ).intersection(condition.aircraftClasses).isEmpty) {
+          return false;
+        }
+      case ConditionKind.aircraftCategory:
+        if (!condition.aircraftCategories.contains(record.aircraft.category)) {
+          return false;
+        }
+      case ConditionKind.signedInstruction:
+        if (!_isSignedInstruction(record.flight.capacity)) {
+          return false;
+        }
+      case ConditionKind.assessmentPassed:
+        if (record.flight.assessmentResult != AssessmentResult.passed) {
+          return false;
+        }
       case ConditionKind.dayNight:
       case ConditionKind.landingType:
       case ConditionKind.faaNightCurrencyWindow:
@@ -658,6 +847,17 @@ bool _passesFlightLevelConditions(
     }
   }
   return true;
+}
+
+/// `FCL.740.A(b)(1)(ii)(C)` wants training "with and to the satisfaction of"
+/// an FI or CRI, and `AMC1 FCL.050(i)(10)(iv)` their signature for it. The
+/// app records a CRI as a flight instructor; an examiner is neither.
+bool _isSignedInstruction(PilotCapacity capacity) {
+  final instructor = capacity.instructor;
+  return instructor != null &&
+      instructor.capacity == InstructorCapacity.flightInstructor &&
+      instructor.influencedFlight &&
+      capacity.countersignature?.status == CountersignatureStatus.signed;
 }
 
 bool _passesCapacity(PilotCapacity capacity, CapacityRequirement requirement) {
@@ -671,18 +871,16 @@ bool _aircraftMatches(Aircraft flown, Aircraft reference, AircraftMatch level) {
   final referenceType =
       reference.typeRatingDesignator ?? reference.icaoTypeDesignator;
   final sameType = flownType != null && flownType == referenceType;
-  // Category first: a single-engine piston helicopter shares every other
-  // attribute here with an SEP (land) aeroplane and is not in its class.
-  final sameClass =
-      flown.category == reference.category &&
-      flown.engineType == reference.engineType &&
-      flown.engineCount == reference.engineCount &&
-      flown.operatingSurface == reference.operatingSurface;
+  final referenceClasses = easaClassRatings(reference);
+  final sameEasaClass = easaClassRatings(
+    flown,
+  ).intersection(referenceClasses).isNotEmpty;
 
   return switch (level) {
     AircraftMatch.sameType => sameType,
-    AircraftMatch.sameClass => sameClass,
-    AircraftMatch.sameTypeOrClass => sameType || sameClass,
+    AircraftMatch.sameClass => sameEasaClass,
+    AircraftMatch.sameTypeOrClass =>
+      referenceClasses.isEmpty ? sameType : sameEasaClass,
     AircraftMatch.sameCategory =>
       _faaCategory(flown) == _faaCategory(reference),
     // §61.57(a): a type match only if the reference aircraft is itself
@@ -722,6 +920,7 @@ String _eventLabel(CountableFlightEvent event) => switch (event) {
   CountableFlightEvent.approaches => 'approaches',
   CountableFlightEvent.holdingProcedures => 'holding procedures',
   CountableFlightEvent.trackingPerformed => 'tracking tasks performed',
+  CountableFlightEvent.flights => 'flights',
   CountableFlightEvent.faaFlightReview => 'flight reviews',
   CountableFlightEvent.faaInstrumentProficiencyCheck =>
     'instrument proficiency checks',
@@ -730,6 +929,9 @@ String _eventLabel(CountableFlightEvent event) => switch (event) {
     'proficiency programme phases',
   CountableFlightEvent.easaClassRatingProficiencyCheck =>
     'class rating proficiency checks',
+  CountableFlightEvent.easaSkillTest => 'skill tests',
+  CountableFlightEvent.easaAssessmentOfCompetence =>
+    'assessments of competence',
 };
 
 /// [_eventLabel] qualified by [conditions]' day/night and landing-type
@@ -757,6 +959,10 @@ String _describeEvent(
       case ConditionKind.examinerAboard:
       case ConditionKind.aircraftQualification:
       case ConditionKind.instrumentConditions:
+      case ConditionKind.aircraftClass:
+      case ConditionKind.aircraftCategory:
+      case ConditionKind.signedInstruction:
+      case ConditionKind.assessmentPassed:
         break;
       case ConditionKind.faaNightCurrencyWindow:
         // §61.57(b)(1): "three landings to a full stop".

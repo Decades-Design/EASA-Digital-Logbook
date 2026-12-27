@@ -36,6 +36,9 @@ MedicalCertificateRow medicalCertificateToRow(
     certificateClass: certificate.certificateClass.name,
     jurisdictionId: certificate.jurisdictionId,
     issueDate: certificate.issueDate.toString(),
+    previousExpiryDate: certificate.previousExpiryDate?.toString(),
+    singlePilotCommercialPassengers:
+        certificate.singlePilotCommercialPassengers,
   );
 }
 
@@ -46,5 +49,9 @@ domain.MedicalCertificate medicalCertificateFromRow(MedicalCertificateRow row) {
     ),
     jurisdictionId: row.jurisdictionId,
     issueDate: CalendarDate.parse(row.issueDate),
+    previousExpiryDate: row.previousExpiryDate == null
+        ? null
+        : CalendarDate.parse(row.previousExpiryDate!),
+    singlePilotCommercialPassengers: row.singlePilotCommercialPassengers,
   );
 }

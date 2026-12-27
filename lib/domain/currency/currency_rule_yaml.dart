@@ -124,6 +124,9 @@ const Map<String, RequirementKind> _requirementKinds = {
   'flight_event_hours': RequirementKind.flightEventHours,
   'held_record_currently_valid': RequirementKind.heldRecordCurrentlyValid,
   'met_within_months': RequirementKind.metWithinMonths,
+  'aircraft_rating_currently_valid':
+      RequirementKind.aircraftRatingCurrentlyValid,
+  'held_records_all_valid': RequirementKind.heldRecordsAllValid,
   'all_of': RequirementKind.allOf,
   'any_of': RequirementKind.anyOf,
 };
@@ -172,6 +175,19 @@ Requirement _parseRequirement(YamlMap yaml, String ruleId) {
         _requiredInt(yaml, 'months', ruleId, context: 'requirement'),
         _parseRequirement(_requiredMap(yaml, 'requirement', ruleId), ruleId),
       );
+    case RequirementKind.aircraftRatingCurrentlyValid:
+      return Requirement.aircraftRatingCurrentlyValid(
+        _requiredString(
+          yaml,
+          'held_record_prefix',
+          ruleId,
+          context: 'requirement',
+        ),
+      );
+    case RequirementKind.heldRecordsAllValid:
+      return Requirement.heldRecordsAllValid(
+        _requiredStrings(yaml, 'held_record_kinds', ruleId),
+      );
     case RequirementKind.allOf:
       return Requirement.allOf(_parseSubRequirements(yaml, ruleId));
     case RequirementKind.anyOf:
@@ -203,6 +219,7 @@ const Map<String, CountableFlightEvent> _events = {
   'approaches': CountableFlightEvent.approaches,
   'holding_procedures': CountableFlightEvent.holdingProcedures,
   'tracking_performed': CountableFlightEvent.trackingPerformed,
+  'flights': CountableFlightEvent.flights,
   'faa_flight_review': CountableFlightEvent.faaFlightReview,
   'faa_instrument_proficiency_check':
       CountableFlightEvent.faaInstrumentProficiencyCheck,
@@ -211,6 +228,9 @@ const Map<String, CountableFlightEvent> _events = {
       CountableFlightEvent.faaProficiencyProgramPhase,
   'easa_class_rating_proficiency_check':
       CountableFlightEvent.easaClassRatingProficiencyCheck,
+  'easa_skill_test': CountableFlightEvent.easaSkillTest,
+  'easa_assessment_of_competence':
+      CountableFlightEvent.easaAssessmentOfCompetence,
 };
 
 CountableFlightEvent _requiredEvent(YamlMap yaml, String ruleId) {
@@ -392,12 +412,31 @@ FlightCondition _parseCondition(Object? entry, String ruleId) {
       return FlightCondition.aircraftQualification(
         _enumValue(AircraftQualification.values, entry, 'value', ruleId)!,
       );
+    case 'aircraft_class':
+      return FlightCondition.aircraftClass(
+        _requiredStrings(entry, 'values', ruleId).toSet(),
+      );
+    case 'aircraft_category':
+      return FlightCondition.aircraftCategory({
+        for (final value in _requiredStrings(entry, 'values', ruleId))
+          AircraftCategory.values.asNameMap()[value] ??
+              (throw FormatException(
+                'Currency rule "$ruleId": condition "values" has an unknown '
+                'aircraft category "$value"',
+              )),
+      });
+    case 'signed_instruction':
+      return FlightCondition.signedInstruction();
+    case 'assessment_passed':
+      return FlightCondition.assessmentPassed();
     default:
       throw FormatException(
         'Currency rule "$ruleId": condition "kind" must be "day_night", '
         '"landing_type", "aircraft_match", "capacity", "instructor_aboard", '
         '"examiner_aboard", "aircraft_qualification", '
-        '"faa_night_currency_window" or "instrument_conditions", got "$kindText"',
+        '"faa_night_currency_window", "instrument_conditions", '
+        '"aircraft_class", "aircraft_category", "signed_instruction" or '
+        '"assessment_passed", got "$kindText"',
       );
   }
 }
@@ -421,6 +460,18 @@ String _requiredString(
     throw FormatException('$where is missing a non-empty "$key"');
   }
   return value;
+}
+
+List<String> _requiredStrings(YamlMap yaml, String key, String ruleId) {
+  final values = yaml[key];
+  if (values is! YamlList ||
+      values.isEmpty ||
+      values.any((e) => e is! String || e.isEmpty)) {
+    throw FormatException(
+      'Currency rule "$ruleId": "$key" must be a non-empty list of strings',
+    );
+  }
+  return values.cast<String>().toList();
 }
 
 int _requiredInt(YamlMap yaml, String key, String ruleId, {String? context}) {

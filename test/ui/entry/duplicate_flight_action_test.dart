@@ -14,6 +14,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../support/preferences.dart';
+
 const _picCapacity = PilotCapacity(
   commandAuthority: true,
   soleManipulator: true,
@@ -87,7 +89,10 @@ void main() {
 
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [databaseProvider.overrideWithValue(db)],
+        overrides: [
+          databaseProvider.overrideWithValue(db),
+          await preferencesOverride(),
+        ],
         child: MaterialApp(
           theme: AppTheme.light(),
           home: Builder(
@@ -117,7 +122,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
 
-      expect(find.text('Duplicate return leg'), findsNothing);
+      expect(find.text('Repeat reversed'), findsNothing);
       expect(find.text('New flight'), findsOneWidget);
     },
   );
@@ -131,7 +136,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
-    expect(find.text('Duplicate return leg'), findsNothing);
+    expect(find.text('Repeat reversed'), findsNothing);
     expect(find.text('New flight'), findsOneWidget);
   });
 
@@ -143,11 +148,11 @@ void main() {
     await tester.tap(find.text('trigger'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Duplicate'), findsOneWidget);
-    expect(find.text('Duplicate return leg'), findsOneWidget);
+    expect(find.text('Repeat'), findsOneWidget);
+    expect(find.text('Repeat reversed'), findsOneWidget);
     expect(find.text('EGTB → EGKA'), findsOneWidget);
 
-    await tester.tap(find.text('Duplicate return leg'));
+    await tester.tap(find.text('Repeat reversed'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 

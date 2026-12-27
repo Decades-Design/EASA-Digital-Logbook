@@ -106,26 +106,8 @@ void main() {
       );
     });
 
-    // #27: a missing takeoff/landing must not be silently blended into a
-    // reading that looks identical to one measured against real airborne
-    // instants.
-    test('discloses the block-time substitution when takeoff/landing are not '
-        'recorded', () {
-      final flight = _flight(
-        route: const ['KXXX', 'KXXX'],
-        offBlocks: UtcInstant.utc(2024, 6, 21, 22, 0),
-        onBlocks: UtcInstant.utc(2024, 6, 21, 23, 0),
-      );
-
-      final result = faaNightTime(flight, aerodromes);
-
-      expect(
-        result['nightFlightTime']?.explanation,
-        contains('were not recorded'),
-      );
-    });
-
-    test('no caveat when takeoff/landing are both recorded', () {
+    // §1.1 counts flight time from first moving to coming to rest.
+    test('taxiing in the dark counts, whatever the airborne times', () {
       final flight = _flight(
         route: const ['KXXX', 'KXXX'],
         offBlocks: UtcInstant.utc(2024, 6, 21, 22, 0),
@@ -136,10 +118,7 @@ void main() {
 
       final result = faaNightTime(flight, aerodromes);
 
-      expect(
-        result['nightFlightTime']?.explanation,
-        isNot(contains('were not recorded')),
-      );
+      expect(result['nightFlightTime']?.value, const FlightDuration(60));
     });
   });
 

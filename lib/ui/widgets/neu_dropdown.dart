@@ -1,39 +1,29 @@
 import 'package:flutter/material.dart';
 
-/// A minimal, standalone chip for picking a jurisdiction — shared by
-/// Currency (an optional filter, `T = String?` where `null` means "Both")
-/// and Totals (`T = String`, always exactly one held licence, no "Both").
+import 'neu.dart';
+
+/// A raised pill that opens a menu, for a choice whose options grow: which
+/// licence Totals is read under, which aircraft Currency is asked about. A
+/// small fixed set uses `NeuSegmented` instead.
 ///
 /// Always renders [label] as its own trigger text, so a selection is a
 /// visible, chosen state rather than a silent default — CLAUDE.md's
-/// Multi-jurisdiction UX section requires exactly this: "never a global
-/// toggle that silently changes what the numbers mean." Deliberately never
-/// wrapped in a sentence ("Derived under ... licence") by a caller — the
-/// chip is meant to read on its own, the way a filter or segmented control
-/// does elsewhere in this app.
-///
-/// A dropdown, not the pill switches used elsewhere in this app (Totals'
-/// granularity switch, Aerodromes' Map/List, Settings' Theme/Time-display):
-/// those all pick from a small fixed set that will never grow, where a
-/// dropdown's extra tap would be friction for no reason. A jurisdiction list
-/// grows as licences are added (CLAUDE.md's jurisdiction registry is
-/// explicitly open-ended), so this needs to scale past two or three options
-/// without redesigning the control.
+/// Multi-jurisdiction UX section requires exactly this for a jurisdiction:
+/// "never a global toggle that silently changes what the numbers mean."
 ///
 /// Built on [showMenu] directly rather than [PopupMenuButton]: the latter's
 /// `showButtonMenu` treats *any* `null` return from the overlay as "dismissed
 /// without a selection" and calls `onCanceled` instead of `onSelected` --
 /// indistinguishable from a genuine selection when `T` is itself nullable
-/// (Currency's `T = String?`, where `null` *is* "Both"). Selecting by index
+/// (where `null` is a choice of its own). Selecting by index
 /// instead of by value sidesteps that ambiguity entirely, for any `T`.
-class JurisdictionDropdown<T> extends StatelessWidget {
-  const JurisdictionDropdown({
+class NeuDropdown<T> extends StatelessWidget {
+  const NeuDropdown({
     super.key,
     required this.value,
     required this.label,
     required this.options,
     required this.onChanged,
-    this.dark = false,
   });
 
   final T value;
@@ -43,31 +33,18 @@ class JurisdictionDropdown<T> extends StatelessWidget {
   final Map<T, String> options;
   final ValueChanged<T> onChanged;
 
-  /// Renders a fixed light-on-dark chip regardless of the app's own theme
-  /// brightness -- for a caller like Totals' hero card, which (like the
-  /// NIGHT badge) stays dark always rather than following Settings' Light/
-  /// Dark/System choice.
-  final bool dark;
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final foreground = dark ? Colors.white : theme.colorScheme.primary;
-    final background = dark
-        ? Colors.white.withValues(alpha: 0.16)
-        : theme.colorScheme.primary.withValues(alpha: 0.09);
     final entries = options.entries.toList(growable: false);
 
-    return InkWell(
-      borderRadius: BorderRadius.circular(8),
-      onTap: () => _openMenu(context, entries, foreground),
-      child: Container(
-        height: 28,
-        padding: const EdgeInsets.symmetric(horizontal: 10),
-        decoration: BoxDecoration(
-          color: background,
-          borderRadius: BorderRadius.circular(8),
-        ),
+    return Semantics(
+      button: true,
+      child: NeuCard(
+        radius: 16,
+        depth: NeuDepth.small,
+        padding: const EdgeInsets.fromLTRB(14, 9, 9, 9),
+        onTap: () => _openMenu(context, entries),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -76,13 +53,13 @@ class JurisdictionDropdown<T> extends StatelessWidget {
                 label,
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.labelLarge?.copyWith(
-                  color: foreground,
-                  fontWeight: FontWeight.w600,
+                  color: theme.colorScheme.primary,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
             ),
             const SizedBox(width: 3),
-            Icon(Icons.expand_more, size: 16, color: foreground),
+            Icon(Icons.expand_more, size: 18, color: theme.colorScheme.primary),
           ],
         ),
       ),
@@ -92,7 +69,6 @@ class JurisdictionDropdown<T> extends StatelessWidget {
   Future<void> _openMenu(
     BuildContext context,
     List<MapEntry<T, String>> entries,
-    Color foreground,
   ) async {
     final button = context.findRenderObject()! as RenderBox;
     final overlay =

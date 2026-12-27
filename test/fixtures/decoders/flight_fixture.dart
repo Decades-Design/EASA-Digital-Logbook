@@ -56,6 +56,10 @@ Flight flightFromFixture(String name) {
     takeoffs: _circuitCounts(requiredMap(yaml, 'takeoffs', name), name),
     landings: _circuitCounts(requiredMap(yaml, 'landings', name), name),
     ifrFlightPlanFiled: requiredBool(yaml, 'ifr_flight_plan_filed', name),
+    ifrTime: switch (optionalInt(yaml, 'ifr_minutes', name)) {
+      final minutes? => FlightDuration(minutes),
+      null => null,
+    },
     actualInstrumentTime: FlightDuration(
       requiredInt(yaml, 'actual_instrument_minutes', name),
     ),
