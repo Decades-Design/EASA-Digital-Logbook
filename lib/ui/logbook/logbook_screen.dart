@@ -143,7 +143,7 @@ class _LogbookScreenState extends ConsumerState<LogbookScreen> {
     // source of truth (see its own dartdoc) applied uniformly on top —
     // drafts never went through any SQL filtering to begin with.
     final drafts = [
-      if (_scope.includesDrafts)
+      if (_scope.includesAccepted)
         ...draftsAsync.requireValue.where(_filter.matches),
     ];
     final committed = [
@@ -186,9 +186,10 @@ class _LogbookScreenState extends ConsumerState<LogbookScreen> {
       for (final record in drafts) record.flight.blockTime,
       for (final record in committed) record.flight.blockTime,
     ]);
-    final awaitingSignatureCount = committed
-        .where(isPendingCountersignature)
-        .length;
+    final awaitingSignatureCount = [
+      ...drafts,
+      ...committed,
+    ].where(isPendingCountersignature).length;
 
     return Scaffold(
       body: Column(
@@ -229,12 +230,9 @@ class _LogbookScreenState extends ConsumerState<LogbookScreen> {
                       onClearAll: _clearAll,
                     ),
                   ),
-                if (drafts.isNotEmpty ||
-                    awaitingSignatureCount > 0 ||
-                    incomplete.isNotEmpty)
+                if (awaitingSignatureCount > 0 || incomplete.isNotEmpty)
                   SliverToBoxAdapter(
                     child: _AttentionBanner(
-                      draftCount: drafts.length,
                       awaitingSignatureCount: awaitingSignatureCount,
                       incompleteCount: incomplete.length,
                       collapsed: _attentionHidden,
@@ -251,10 +249,8 @@ class _LogbookScreenState extends ConsumerState<LogbookScreen> {
                           switch (_scope) {
                             _ when !_filter.isEmpty =>
                               'No flights match these filters.',
-                            LogbookScope.accepted =>
-                              'No accepted flights yet. A draft is accepted '
-                                  'when you include it in a logbook PDF.',
-                            _ => 'No drafts.',
+                            LogbookScope.accepted => 'No accepted flights yet.',
+                            _ => 'No drafts. Nothing needs information.',
                           },
                           textAlign: TextAlign.center,
                           style: Theme.of(context).textTheme.bodyMedium
@@ -325,7 +321,11 @@ class _LogbookHeader extends StatelessWidget {
           children: [
             TextSpan(text: '$flightCount', style: figure),
             TextSpan(
-              text: filtered ? ' matching · ' : ' flights · ',
+              text: switch (flightCount) {
+                _ when filtered => ' matching · ',
+                1 => ' flight · ',
+                _ => ' flights · ',
+              },
               style: AppMonoText.value(context.inkTiers.muted, size: 11.5),
             ),
             TextSpan(text: formatHoursMinutes(totalTime), style: figure),
@@ -517,14 +517,12 @@ class _ActiveFiltersRow extends StatelessWidget {
 /// rather than folded into one number.
 class _AttentionBanner extends StatelessWidget {
   const _AttentionBanner({
-    required this.draftCount,
     required this.awaitingSignatureCount,
     required this.incompleteCount,
     required this.collapsed,
     required this.onToggle,
   });
 
-  final int draftCount;
   final int awaitingSignatureCount;
 
   /// Imported entries still missing a required fact. Their chip opens the list
@@ -541,8 +539,7 @@ class _AttentionBanner extends StatelessWidget {
     final theme = Theme.of(context);
     final semantic = context.semanticColors;
     final surfaces = context.surfaces;
-    final needsAttention =
-        draftCount + awaitingSignatureCount + incompleteCount;
+    final needsAttention = awaitingSignatureCount + incompleteCount;
 
     return Container(
       margin: const EdgeInsets.fromLTRB(20, 0, 20, 4),
@@ -603,11 +600,6 @@ class _AttentionBanner extends StatelessWidget {
                 spacing: 9,
                 runSpacing: 9,
                 children: [
-                  if (draftCount > 0)
-                    _AttentionChip(
-                      count: draftCount,
-                      label: draftCount == 1 ? 'draft' : 'drafts',
-                    ),
                   if (awaitingSignatureCount > 0)
                     _AttentionChip(
                       count: awaitingSignatureCount,
@@ -867,7 +859,7 @@ class _FlightRow extends StatelessWidget {
 
   final FlightRowView flight;
 
-  bool get _isFlagged => flight.badges.contains(FlightRowBadge.draft);
+  bool get _isFlagged => flight.badges.contains(FlightRowBadge.unsigned);
 
   @override
   Widget build(BuildContext context) {
@@ -1037,7 +1029,7 @@ class _IncompleteRow extends ConsumerWidget {
                       ),
                     ),
                     NeuTag(
-                      'NEEDS INFO',
+                      'DRAFT',
                       color: semantic.currencyWarningSurface,
                       ink: semantic.currencyWarning,
                     ),
@@ -1088,7 +1080,7 @@ class _RowBadge extends StatelessWidget {
       ink: semantic.currencyWarning,
     );
     return switch (badge) {
-      FlightRowBadge.draft => attention('DRAFT'),
+      FlightRowBadge.notExported => const NeuTag('NOT EXPORTED'),
       FlightRowBadge.unsigned => attention('UNSIGNED'),
       FlightRowBadge.mismatch => attention('⇄ MISMATCH'),
       FlightRowBadge.night => NeuTag(

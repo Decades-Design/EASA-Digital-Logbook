@@ -144,7 +144,7 @@ void main() {
       await tester.tap(find.widgetWithText(NeuButton, 'Export'));
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('No committed flights'), findsOneWidget);
+      expect(find.textContaining('No exported flights'), findsOneWidget);
     },
   );
 

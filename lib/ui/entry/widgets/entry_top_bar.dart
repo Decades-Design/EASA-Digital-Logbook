@@ -9,7 +9,7 @@ class EntryTopBar extends StatelessWidget {
     super.key,
     required this.title,
     this.onSaveDraft,
-    this.saveLabel = 'Save draft',
+    this.saveLabel = 'Save',
   });
 
   final String title;

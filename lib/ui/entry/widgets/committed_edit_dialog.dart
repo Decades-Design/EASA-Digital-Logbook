@@ -64,8 +64,8 @@ class _CommittedEditDialogState extends State<_CommittedEditDialog> {
           children: [
             if (widget.showFirstTimeExplanation) ...[
               NeuNote(
-                'This flight has already been exported, so — unlike a '
-                'draft — the previous version is kept rather than '
+                'This flight has already been exported, so — unlike one '
+                'that has not — the previous version is kept rather than '
                 'overwritten: editing it appends a dated revision to its '
                 'history instead.',
               ),

@@ -125,12 +125,12 @@ void main() {
   });
 
   group('All, Accepted and Drafts', () {
-    const draftRoute = 'EGKA → EGHH';
-    const acceptedRoute = 'EGKA → EGMD';
-    const waitingRoute = 'EGKA → EGKK';
+    const unexportedRoute = 'EGKA → EGHH';
+    const exportedRoute = 'EGKA → EGMD';
+    const draftRoute = 'EGKA → EGKK';
 
-    /// One accepted flight, one draft, one entry needing information, all on
-    /// G-ARRW in the same month.
+    /// One exported flight, one complete but not exported, and one entry
+    /// needing information, all on G-ARRW in the same month.
     Future<void> seedOneOfEach(AppDatabase db) async {
       await PilotProfileRepository(db).save(samplePilotProfile);
       for (final licence in sampleLicences) {
@@ -170,7 +170,7 @@ void main() {
     }
 
     void expectShown(Set<String> routes) {
-      for (final route in [draftRoute, acceptedRoute, waitingRoute]) {
+      for (final route in [unexportedRoute, exportedRoute, draftRoute]) {
         expect(
           find.text(route),
           routes.contains(route) ? findsOneWidget : findsNothing,
@@ -179,20 +179,25 @@ void main() {
       }
     }
 
-    testWidgets('each choice shows its own flights', (tester) async {
+    testWidgets('a complete flight is accepted whether or not it is exported, '
+        'and only one needing information is a draft', (tester) async {
       await pumpScreen(tester, seed: seedOneOfEach);
-      expectShown({draftRoute, acceptedRoute, waitingRoute});
+      expectShown({unexportedRoute, exportedRoute, draftRoute});
+      expect(find.text('DRAFT'), findsOneWidget);
+      expect(find.text('NOT EXPORTED'), findsOneWidget);
+      expect(find.text('1 flight needs attention'), findsOneWidget);
       // Counted, but without adding time: 1:00 for each complete flight.
       expect(find.text('3 · 2:00'), findsOneWidget);
 
       await tester.tap(find.text('Accepted'));
       await tester.pumpAndSettle();
-      expectShown({acceptedRoute});
-      expect(find.text('1 · 1:00'), findsOneWidget);
+      expectShown({unexportedRoute, exportedRoute});
+      expect(find.text('2 · 2:00'), findsOneWidget);
 
       await tester.tap(find.text('Drafts'));
       await tester.pumpAndSettle();
-      expectShown({draftRoute, waitingRoute});
+      expectShown({draftRoute});
+      expect(find.text('1 · 0:00'), findsOneWidget);
     });
 
     testWidgets('search looks only through the chosen flights, and clearing '
@@ -201,51 +206,28 @@ void main() {
       await tester.tap(find.text('Drafts'));
       await tester.enterText(find.byType(TextField), 'g-arrw');
       await tester.pumpAndSettle();
-      expectShown({draftRoute, waitingRoute});
-
-      await tester.enterText(find.byType(TextField), 'eghh');
-      await tester.pumpAndSettle();
       expectShown({draftRoute});
 
-      await tester.enterText(find.byType(TextField), 'egmd');
+      await tester.enterText(find.byType(TextField), 'eghh');
       await tester.pumpAndSettle();
       expectShown({});
       expect(find.text('No flights match these filters.'), findsOneWidget);
 
       await tester.tap(find.text('Accepted'));
       await tester.pumpAndSettle();
-      expectShown({acceptedRoute});
+      expectShown({unexportedRoute});
 
       await tester.enterText(find.byType(TextField), '');
       await tester.pumpAndSettle();
-      expectShown({acceptedRoute});
+      expectShown({unexportedRoute, exportedRoute});
     });
 
-    testWidgets('an entry needing information opens to be completed', (
-      tester,
-    ) async {
+    testWidgets('a draft opens to be completed', (tester) async {
       await pumpScreen(tester, seed: seedOneOfEach);
-      expect(find.text('NEEDS INFO'), findsOneWidget);
-      await tester.tap(find.text(waitingRoute));
+      await tester.tap(find.text(draftRoute));
       await tester.pumpAndSettle();
       expect(find.byType(NewFlightScreen), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
-
-    testWidgets(
-      'with nothing exported, Accepted says how a flight gets there',
-      (tester) async {
-        await pumpScreen(
-          tester,
-          seed: (db) async {
-            await seedOneOfEach(db);
-            await db.delete(db.flightsTable).go();
-          },
-        );
-        await tester.tap(find.text('Accepted'));
-        await tester.pumpAndSettle();
-        expect(find.textContaining('No accepted flights yet'), findsOneWidget);
-      },
-    );
   });
 }

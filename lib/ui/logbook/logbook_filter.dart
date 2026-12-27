@@ -11,10 +11,13 @@ import '../../domain/repository/flight_read_repository.dart';
 enum LogbookScope {
   all('All'),
 
-  /// Committed by being included in an export (CLAUDE.md rule 4).
+  /// Every complete flight, exported or not.
   accepted('Accepted'),
 
-  /// Not exported yet, imported entries that still need information included.
+  /// Entries that still need information ([IncompleteFlight]). Not the
+  /// repository's "draft", a complete flight that is not exported yet
+  /// (CLAUDE.md rule 4): on screen that is an accepted one, tagged as not
+  /// exported.
   drafts('Drafts');
 
   const LogbookScope(this.label);

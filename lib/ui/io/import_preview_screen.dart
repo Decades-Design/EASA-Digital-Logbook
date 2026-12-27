@@ -101,7 +101,7 @@ class _ImportPreviewScreenState extends ConsumerState<ImportPreviewScreen> {
       messenger.showSnackBar(
         SnackBar(
           content: Text(
-            '${selected.length} flight(s) imported as drafts.'
+            '${selected.length} flight(s) imported.'
             '${incomplete.isEmpty ? '' : ' ${incomplete.length} need information: see the Logbook.'}',
           ),
           action: SnackBarAction(

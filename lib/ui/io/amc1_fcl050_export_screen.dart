@@ -188,11 +188,11 @@ class _Amc1Fcl050ExportScreenState
           title: const Text('Export & Seal'),
           content: Text(
             plan.draftCount == 0
-                ? 'No new drafts in this range. This will still generate '
+                ? 'No unexported flights in this range. This will still generate '
                       'a PDF and record a new export entry, sealing '
                       'nothing further.'
-                : 'This will seal ${plan.draftCount} draft flight(s) as '
-                      'committed and immutable. This cannot be undone.',
+                : 'This will seal ${plan.draftCount} flight(s) as '
+                      'exported and immutable. This cannot be undone.',
           ),
           actions: [
             TextButton(

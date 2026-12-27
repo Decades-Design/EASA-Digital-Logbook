@@ -243,7 +243,7 @@ void main() {
     for (var i = 0; i < 20 && find.text('Undo').evaluate().isEmpty; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
-    expect(find.text('1 flight(s) imported as drafts.'), findsOneWidget);
+    expect(find.text('1 flight(s) imported.'), findsOneWidget);
 
     // The SnackBarAction's own render position sits right at (and, in
     // this test environment, very slightly past) the edge of even a

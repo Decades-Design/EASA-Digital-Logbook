@@ -96,7 +96,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
 
       if (flights.isEmpty) {
         _showMessage(
-          'No committed flights between ${dateFormat.format(from)} '
+          'No exported flights between ${dateFormat.format(from)} '
           'and ${dateFormat.format(to)}.',
         );
         return;
@@ -158,8 +158,8 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
                     margin: EdgeInsets.only(bottom: 16),
                   ),
                   Text(
-                    'Choose a date range to export. Only committed flights '
-                    'are included.',
+                    'Choose a date range to export. Only flights already '
+                    'exported to a logbook PDF are included.',
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: ink.muted,
                     ),

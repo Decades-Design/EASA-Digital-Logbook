@@ -14,10 +14,11 @@ import 'logbook_filter.dart';
 /// labelled chip, per CLAUDE.md rule 5 (never render a jurisdiction-
 /// dependent fact without saying what it is).
 enum FlightRowBadge {
-  /// Not yet exported/certified — freely editable (CLAUDE.md rule 4).
-  draft,
+  /// Not yet exported/certified — freely editable (CLAUDE.md rule 4). Not
+  /// called a draft on screen: that is an entry still missing information.
+  notExported,
 
-  /// Committed (exported) but missing the signatory's countersignature.
+  /// Missing the signatory's countersignature, exported or not.
   unsigned,
 
   /// This flight's credited command-authority time differs across the
@@ -198,8 +199,8 @@ FlightRowView _toRowView(
     crewNote: flight.remarks.isEmpty ? null : flight.remarks,
     totalTime: Duration(minutes: flight.blockTime.inMinutes),
     badges: {
-      if (isDraft) FlightRowBadge.draft,
-      if (!isDraft && pending) FlightRowBadge.unsigned,
+      if (isDraft) FlightRowBadge.notExported,
+      if (pending) FlightRowBadge.unsigned,
       if (flight.ifrFlightPlanFiled) FlightRowBadge.ifr,
       if (nightCircuits > 0) FlightRowBadge.night,
       if (diverges) FlightRowBadge.mismatch,
