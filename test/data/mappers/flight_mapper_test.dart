@@ -158,6 +158,7 @@ void main() {
         ownPowerMovement: UtcInstant.utc(2026, 6, 1, 10, 3),
         overflownPoints: const ['LAM', 'a, b'],
         ifrFlightPlanFiled: true,
+        recordedNight: FlightDuration.zero,
         ifrTime: FlightDuration.zero,
         alternativeComplianceEvents: const {
           AlternativeComplianceEvent.easaSkillTest,

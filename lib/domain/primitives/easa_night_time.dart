@@ -1,6 +1,7 @@
 import '../model/aerodrome_directory.dart';
 import '../model/flight.dart';
 import '../model/flight_duration.dart';
+import '../model/flight_times.dart';
 import '../projection/derived_quantity.dart';
 import 'night_time_support.dart';
 
@@ -12,11 +13,18 @@ import 'night_time_support.dart';
 /// The position/time computation is [civilTwilightNightPortion], shared
 /// with the FAA primitive since both jurisdictions define night *logging*
 /// identically — see that function's dartdoc for the interpolation
-/// approximation this rests on.
+/// approximation this rests on. A figure the pilot recorded comes first.
 Map<String, DerivedQuantity> easaNightTime(
   Flight flight,
   AerodromeDirectory aerodromes,
 ) {
+  final recorded = recordedNightQuantity(
+    flight,
+    flightTime: flight.blockTime,
+    citation: "FCL.010 'night'",
+  );
+  if (recorded != null) return {'night': recorded};
+
   final night = civilTwilightNightPortion(flight, aerodromes);
 
   if (night == null) {

@@ -61,6 +61,67 @@ Flight _flight({
 );
 
 void main() {
+  final recordedAerodromes = _directoryWith({'KXXX': _london});
+
+  group('night time the pilot recorded', () {
+    // Wholly in daylight, so a computed figure would be zero.
+    Flight recorded(int minutes, {List<String> route = const ['KXXX']}) =>
+        _flight(
+          route: route,
+          offBlocks: UtcInstant.utc(2024, 6, 21, 10, 0),
+          onBlocks: UtcInstant.utc(2024, 6, 21, 11, 30),
+        ).copyWith(recordedNight: FlightDuration(minutes));
+
+    test('is used instead of the computed figure', () {
+      final night = easaNightTime(recorded(25), recordedAerodromes)['night']!;
+      expect(night.value, const FlightDuration(25));
+      expect(night.creditable, isTrue);
+    });
+
+    test('is used where no aerodrome could be resolved', () {
+      final night = easaNightTime(
+        recorded(25, route: const ['ZZZZ']),
+        recordedAerodromes,
+      )['night']!;
+      expect(night.value, const FlightDuration(25));
+      expect(night.creditable, isTrue);
+    });
+
+    test('of zero overrides a computed night', () {
+      final flight = _flight(
+        route: const ['KXXX'],
+        offBlocks: UtcInstant.utc(2024, 12, 21, 20, 0),
+        onBlocks: UtcInstant.utc(2024, 12, 21, 21, 0),
+      );
+      expect(
+        easaNightTime(flight, recordedAerodromes)['night']!.value,
+        const FlightDuration(60),
+      );
+      expect(
+        easaNightTime(
+          flight.copyWith(recordedNight: FlightDuration.zero),
+          recordedAerodromes,
+        )['night']!.value,
+        FlightDuration.zero,
+      );
+    });
+
+    test('longer than the flight is not credited', () {
+      final night = easaNightTime(recorded(91), recordedAerodromes)['night']!;
+      expect(night.creditable, isFalse);
+    });
+
+    // FCL.010 counts the pushback, §1.1 does not.
+    test('of the whole flight after a pushback', () {
+      final flight = recorded(
+        90,
+      ).copyWith(ownPowerMovement: UtcInstant.utc(2024, 6, 21, 10, 10));
+      final night = easaNightTime(flight, recordedAerodromes)['night']!;
+      expect(night.value, const FlightDuration(90));
+      expect(night.creditable, isTrue);
+    });
+  });
+
   group(
     'easaNightTime — a stationary flight (departs and lands at London)',
     () {

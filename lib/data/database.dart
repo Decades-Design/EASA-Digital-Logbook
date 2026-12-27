@@ -242,6 +242,12 @@ class AppDatabase extends _$AppDatabase {
         await m.createTable(startingTotalsTable);
         await m.createTable(startingTotalFiguresTable);
       }
+      // Adds the night time a pilot typed. Null on existing flights, whose
+      // night stays worked out from the route and times: the form used to
+      // discard the figure, so there is nothing to recover.
+      if (from < 17) {
+        await m.addColumn(flightsTable, flightsTable.recordedNightMinutes);
+      }
       // Adds level to licences, left null: only the pilot knows it. Guarded to
       // `from >= 14` for the reason given at `primaryJurisdictionId`.
       if (from >= 14 && from < 18) {
