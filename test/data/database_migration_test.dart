@@ -732,13 +732,16 @@ void main() {
   });
 
   group('v13 to v14 turns what was entered into licences', () {
-    /// v13 is today's schema without the tables added since.
+    /// v13 is today's schema without the tables and columns added since.
     Future<AppDatabase> migrate(List<String> inserts) async {
       final current = AppDatabase(NativeDatabase(dbFile));
       await current.customStatement('DROP TABLE licences');
       await current.customStatement('DROP TABLE holder_addresses');
       await current.customStatement('DROP TABLE starting_total_figures');
       await current.customStatement('DROP TABLE starting_totals');
+      await current.customStatement(
+        'ALTER TABLE flights DROP COLUMN recorded_night_minutes',
+      );
       for (final sql in inserts) {
         await current.customStatement(sql);
       }
@@ -868,6 +871,9 @@ void main() {
     expect(flightRows.single.ownPowerMovement, isNull);
     expect(flightRows.single.overflownPoints, '[]');
     expect(flightRows.single.capacityRatedForAircraft, isNull);
+
+    // And v17's: the form used to discard a typed night time.
+    expect(flightRows.single.recordedNightMinutes, isNull);
 
     final pilotProfiles = PilotProfileRepository(db);
     final profile = await pilotProfiles.find();

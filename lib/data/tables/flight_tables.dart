@@ -45,6 +45,10 @@ class FlightsTable extends Table {
   /// JSON array of identifiers, in the order flown over.
   TextColumn get overflownPoints => text().withDefault(const Constant('[]'))();
 
+  /// Null where the pilot left it to be worked out -- see
+  /// [Flight.recordedNight].
+  IntColumn get recordedNightMinutes => integer().nullable()();
+
   BoolColumn get ifrFlightPlanFiled => boolean()();
 
   /// Null where nobody recorded it, never backfilled -- see [Flight.ifrTime].

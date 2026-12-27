@@ -330,7 +330,7 @@ licences held.
 
 | Field | Shown when | Notes |
 |---|---|---|
-| Night time | Always | Pre-filled from twilight computation; editable |
+| Night time | Always | Blank means worked out from the route and times. A typed figure is saved and used instead, for every licence |
 | IFR time | EASA licence held | Time operated under IFR (FCL.010), regardless of meteorological conditions. Entered by the pilot, never assumed from a filed plan |
 | Navigated a pre-planned route | Always | EASA cross-country needs it (FCL.010). Only the pilot knows |
 | Actual instrument | FAA licence held | Time solely by reference to instruments, §61.51(g)(1) |

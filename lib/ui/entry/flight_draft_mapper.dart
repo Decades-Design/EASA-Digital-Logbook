@@ -64,6 +64,7 @@ class DraftFlightInputs {
     required this.sign,
     this.signedAt,
     required this.ifrFlightPlanFiled,
+    this.recordedNight,
     this.ifrTime,
     required this.actualInstrumentTime,
     required this.simulatedInstrumentTime,
@@ -132,6 +133,7 @@ class DraftFlightInputs {
   final bool ifrFlightPlanFiled;
 
   /// Null when the pilot left it blank, which is not zero.
+  final FlightDuration? recordedNight;
   final FlightDuration? ifrTime;
   final FlightDuration actualInstrumentTime;
   final FlightDuration simulatedInstrumentTime;
@@ -213,6 +215,7 @@ Flight? buildDraftFlight(DraftFlightInputs input) {
     overflownPoints: input.overflownPoints,
     airworthinessBasis: input.airworthinessBasis,
     ifrFlightPlanFiled: input.ifrFlightPlanFiled,
+    recordedNight: input.recordedNight,
     ifrTime: input.ifrTime,
     actualInstrumentTime: input.actualInstrumentTime,
     simulatedInstrumentTime: input.simulatedInstrumentTime,

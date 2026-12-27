@@ -66,6 +66,7 @@ class EditFormState {
     required this.sign,
     this.signedAt,
     required this.ifrFlightPlanFiled,
+    this.recordedNight,
     this.ifrTime,
     required this.actualInstrumentTime,
     required this.simulatedInstrumentTime,
@@ -131,6 +132,7 @@ class EditFormState {
   final DateTimeComponents? signedAt;
 
   final bool ifrFlightPlanFiled;
+  final FlightDuration? recordedNight;
   final FlightDuration? ifrTime;
   final FlightDuration actualInstrumentTime;
   final FlightDuration simulatedInstrumentTime;
@@ -339,6 +341,7 @@ EditFormResolution resolveEditFormState(Flight flight, Aircraft aircraft) {
           ? null
           : _components(capacity.countersignature!.signedAt!),
       ifrFlightPlanFiled: flight.ifrFlightPlanFiled,
+      recordedNight: flight.recordedNight,
       ifrTime: flight.ifrTime,
       actualInstrumentTime: flight.actualInstrumentTime,
       simulatedInstrumentTime: flight.simulatedInstrumentTime,

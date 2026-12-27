@@ -734,6 +734,11 @@ class _InstrumentNavigationSection extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const DetailSectionHeader(label: 'INSTRUMENT & NAVIGATION'),
+        if (flight.recordedNight case final night?)
+          DetailRow(
+            label: 'Night time you entered',
+            value: night.toHoursMinutes(),
+          ),
         DetailRow(
           label: 'IFR flight plan filed',
           value: _yesNo(flight.ifrFlightPlanFiled),

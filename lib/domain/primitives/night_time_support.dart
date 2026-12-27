@@ -1,9 +1,11 @@
 import '../model/aerodrome_directory.dart';
 import '../model/flight.dart';
 import '../model/flight_duration.dart';
+import '../model/flight_times.dart';
 import '../model/geo_coordinate.dart';
 import '../model/solar_position.dart';
 import '../model/utc_instant.dart';
+import '../projection/derived_quantity.dart';
 
 /// Shared by the EASA (#21) and FAA (#22) night-time primitives: both
 /// define night, for *logging* purposes, identically — the period the sun
@@ -49,6 +51,33 @@ FlightDuration? civilTwilightNightPortion(
     end: flight.onBlocks,
     positionAtFraction: (fraction) =>
         interpolateGreatCircle(from, to, fraction),
+  );
+}
+
+/// The night quantity for a flight whose pilot recorded one, or null when it
+/// is to be worked out. [flightTime] is the authority's own flight time and
+/// [citation] its definition of night.
+///
+/// Night time is flight time at night, so a figure longer than block time is a
+/// mistake and is not credited. One that only exceeds [flightTime] is not:
+/// `§1.1` leaves out a pushback the pilot may have counted for `FCL.010`, and
+/// the excess is dropped.
+DerivedQuantity? recordedNightQuantity(
+  Flight flight, {
+  required FlightDuration flightTime,
+  required String citation,
+}) {
+  final recorded = flight.recordedNight;
+  if (recorded == null) return null;
+  if (recorded > flight.blockTime) {
+    return DerivedQuantity.notCreditable(
+      recorded,
+      '$citation: the night time recorded is longer than the flight',
+    );
+  }
+  return DerivedQuantity.creditable(
+    recorded > flightTime ? flightTime : recorded,
+    '$citation: night time as the pilot recorded it',
   );
 }
 

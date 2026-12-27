@@ -9,7 +9,8 @@ import 'night_time_support.dart';
 /// time, identically to EASA's `FCL.010` — the period between the end of
 /// evening civil twilight and the beginning of morning civil twilight — so
 /// this reuses the same [civilTwilightNightPortion] the EASA primitive
-/// (#21) does, under a different key and citation.
+/// (#21) does, under a different key and citation. A figure the pilot recorded
+/// comes first.
 ///
 /// `§61.57(b)` night *takeoff and landing currency* uses a second, distinct
 /// window: one hour after sunset to one hour before sunrise, always later-
@@ -33,6 +34,13 @@ Map<String, DerivedQuantity> faaNightTime(
   if (exclusion != null) {
     return {'nightFlightTime': DerivedQuantity.zero(exclusion)};
   }
+  final recorded = recordedNightQuantity(
+    flight,
+    flightTime: flight.faaFlightTime,
+    citation: "§1.1 'night'",
+  );
+  if (recorded != null) return {'nightFlightTime': recorded};
+
   final night = civilTwilightNightPortion(
     flight,
     aerodromes,
