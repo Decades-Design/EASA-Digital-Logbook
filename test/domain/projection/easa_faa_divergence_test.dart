@@ -165,7 +165,7 @@ List<_Scenario> _scenarios() => [
     aircraft: aircraftFromFixture('g_abcd'),
     aerodromes: _multiLegAerodromes,
     verify: (easa, faa) {
-      // AMC1 FCL.210 needs >= 150NM *total route distance* (30 + 42 =
+      // FCL.210.A(a)(2) needs >= 150NM *total route distance* (30 + 42 =
       // 72NM here) and full-stop landings at two other aerodromes. Two
       // aerodromes, but nowhere near 150NM, so this does not qualify for
       // licence issue — reliably computed and reliably zero, not merely

@@ -4,8 +4,9 @@
 #
 # Expected projections (asserted in the M1 divergence suite, issue #30 —
 # NOT stored here):
-#   EASA AMC1 FCL.050 column 9: full block time as IFR — an operational
-#                                condition, independent of the weather.
+#   EASA AMC1 FCL.050 column 9: full block time as IFR, because that is
+#                                what the pilot recorded as flown under IFR,
+#                                independent of the weather.
 #   FAA  §61.51(g)(1):           zero actual instrument time. The FAA has
 #                                no "flew under an IFR flight plan" column.
 #
