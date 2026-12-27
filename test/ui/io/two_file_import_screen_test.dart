@@ -134,7 +134,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Open'), findsOneWidget);
     expect(find.byType(TwoFileImportScreen), findsNothing);
-    expect(find.textContaining('imported as drafts'), findsOneWidget);
+    expect(find.textContaining('flight(s) imported.'), findsOneWidget);
   });
 
   testWidgets('the flights file can be chosen first', (tester) async {

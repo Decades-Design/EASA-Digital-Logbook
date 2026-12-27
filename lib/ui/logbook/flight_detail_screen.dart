@@ -230,14 +230,10 @@ class _Hero extends ConsumerWidget {
                 ),
               if (flight.ifrFlightPlanFiled) const NeuTag('IFR'),
               if (isDraft)
-                NeuTag(
-                  'DRAFT',
-                  color: semantic.currencyWarningSurface,
-                  ink: semantic.currencyWarning,
-                )
+                const NeuTag('NOT EXPORTED')
               else
                 NeuTag(
-                  'COMMITTED',
+                  'EXPORTED',
                   color: surfaces.okSurface,
                   ink: surfaces.okText,
                 ),
@@ -1006,7 +1002,7 @@ class _CommittedNote extends ConsumerWidget {
         children: [
           Expanded(
             child: Text(
-              'Committed$when · $revisions '
+              'Exported$when · $revisions '
               'revision${revisions == 1 ? '' : 's'} retained. Further changes '
               'append a revision rather than overwrite.',
               style: Theme.of(

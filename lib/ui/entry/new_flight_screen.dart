@@ -298,7 +298,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
   /// written, for a *new* entry only (`widget.editingRecord == null`) — set
   /// on the first background-triggered autosave, then reused so a second
   /// backgrounding updates the same row rather than creating a duplicate
-  /// draft. An explicit "Save"/"Save draft" tap also reuses it for the same
+  /// draft. An explicit "Save" tap also reuses it for the same
   /// reason; an explicit discard deletes it, since the pilot asked for
   /// none of this to be kept.
   String? _autosaveDraftId;
@@ -801,7 +801,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
   }
 
   String get _exitConfirmationSaveLabel =>
-      _isEditingCommitted ? 'Save changes' : 'Save as draft';
+      _isEditingCommitted ? 'Save changes' : 'Save flight';
 
   /// #back-confirmation: 2 or more edited fields and the pilot tries to
   /// leave (system back, the gesture, or the top bar's own Cancel button —
@@ -815,8 +815,8 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
         title: const Text('Leave without finishing?'),
         content: Text(
           canSave
-              ? 'You have unsaved changes. You can save what you have as a '
-                    'draft, or discard them.'
+              ? 'You have unsaved changes. You can save the flight or discard '
+                    'them.'
               : 'Some details are still missing, so this cannot be saved as a '
                     'flight yet. If you leave now, the entry stays as it was '
                     'imported.',
@@ -1643,9 +1643,6 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
                   : (isEditingCommitted
                         ? null
                         : () => _ifDateValid(_saveEditedDraft)),
-              saveLabel: editingRecord == null && completing == null
-                  ? 'Save draft'
-                  : 'Save',
             ),
             Expanded(
               // `padding: zero` — a primary vertical `ListView` otherwise

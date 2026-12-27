@@ -1,5 +1,32 @@
 import '../../domain/model/calendar_date.dart';
+import '../../domain/model/flight.dart';
+import '../../domain/model/incomplete_flight.dart';
+import '../../domain/model/pilot_capacity.dart';
+import '../../domain/model/utc_instant.dart';
 import '../../domain/repository/flight_read_repository.dart';
+
+/// Which part of the logbook the list shows. Kept apart from [LogbookFilter]:
+/// it picks what the search and filters look through, so clearing those leaves
+/// it alone.
+enum LogbookScope {
+  all('All'),
+
+  /// Every complete flight, exported or not.
+  accepted('Accepted'),
+
+  /// Entries that still need information ([IncompleteFlight]). Not the
+  /// repository's "draft", a complete flight that is not exported yet
+  /// (CLAUDE.md rule 4): on screen that is an accepted one, tagged as not
+  /// exported.
+  drafts('Drafts');
+
+  const LogbookScope(this.label);
+
+  final String label;
+
+  bool get includesAccepted => this != drafts;
+  bool get includesDrafts => this != accepted;
+}
 
 /// The Logbook screen's combined filter state (#64): every structured
 /// dimension the acceptance criteria list (date range, aircraft, aerodrome,
@@ -104,29 +131,63 @@ class LogbookFilter {
   /// not two definitions that could quietly drift apart.
   bool matches(FlightRecord record) {
     final flight = record.flight;
+    return _matches(
+      // `FlightRecord.aircraft` carries no id of its own (the mapper strips
+      // it — see `aircraft_mapper.dart`), only the resolved `Aircraft` value,
+      // so the Dart-side re-check matches by registration (`aircraftLabel`)
+      // rather than by [aircraftId], which only means something to
+      // `toFlightQuery`'s SQL-level `aircraft_id` column filter.
+      registration: record.aircraft.registration,
+      date: CalendarDate.fromUtcInstant(flight.offBlocks),
+      route: flight.route,
+      approaches: flight.approaches,
+      flightCapacity: flight.capacity,
+      ifrPlanFiled: flight.ifrFlightPlanFiled,
+      landings: flight.landings,
+      remarks: flight.remarks,
+      otherPilotName: flight.otherPilotName,
+    );
+  }
 
+  /// As [matches], for an imported entry that still lacks required facts. A
+  /// fact it does not have never satisfies a filter on that fact, whichever
+  /// way the filter is set: unknown is neither yes nor no.
+  bool matchesIncomplete(IncompleteFlight flight) => _matches(
+    registration: flight.aircraftRegistration,
+    date: incompleteFlightDate(flight),
+    route: flight.route,
+    approaches: flight.approaches,
+    flightCapacity: flight.capacity,
+    // Not something an incomplete entry records.
+    ifrPlanFiled: null,
+    landings: flight.landings,
+    remarks: flight.remarks,
+    otherPilotName: flight.otherPilotName,
+  );
+
+  bool _matches({
+    required String registration,
+    required CalendarDate? date,
+    required List<String> route,
+    required List<Approach> approaches,
+    required PilotCapacity? flightCapacity,
+    required bool? ifrPlanFiled,
+    required CircuitCounts landings,
+    required String remarks,
+    required String? otherPilotName,
+  }) {
     if (from != null || to != null) {
-      final date = CalendarDate.fromUtcInstant(flight.offBlocks);
+      if (date == null) return false;
       if (from != null && date < from!) return false;
       if (to != null && date > to!) return false;
     }
 
-    // `FlightRecord.aircraft` carries no id of its own (the mapper strips
-    // it — see `aircraft_mapper.dart`), only the resolved `Aircraft` value,
-    // so the Dart-side re-check matches by registration (`aircraftLabel`)
-    // rather than by [aircraftId], which only means something to
-    // `toFlightQuery`'s SQL-level `aircraft_id` column filter.
-    if (aircraftLabel != null &&
-        record.aircraft.registration != aircraftLabel) {
-      return false;
-    }
+    if (aircraftLabel != null && registration != aircraftLabel) return false;
 
     if (aerodromeIdentifier != null) {
       final identifier = aerodromeIdentifier!.toUpperCase();
-      final touchesRoute = flight.route.any(
-        (leg) => leg.toUpperCase() == identifier,
-      );
-      final touchesApproach = flight.approaches.any(
+      final touchesRoute = route.any((leg) => leg.toUpperCase() == identifier);
+      final touchesApproach = approaches.any(
         (a) => a.aerodromeIcao.toUpperCase() == identifier,
       );
       if (!touchesRoute && !touchesApproach) return false;
@@ -134,39 +195,21 @@ class LogbookFilter {
 
     final capacityFilter = capacity;
     if (capacityFilter != null) {
-      final c = flight.capacity;
-      if (capacityFilter.commandAuthority != null &&
-          c.commandAuthority != capacityFilter.commandAuthority) {
-        return false;
-      }
-      if (capacityFilter.soleManipulator != null &&
-          c.soleManipulator != capacityFilter.soleManipulator) {
-        return false;
-      }
-      if (capacityFilter.soleOccupant != null &&
-          c.soleOccupant != capacityFilter.soleOccupant) {
-        return false;
-      }
-      if (capacityFilter.multiPilotOperation != null &&
-          c.multiPilotOperation != capacityFilter.multiPilotOperation) {
-        return false;
-      }
-      if (capacityFilter.actingAsInstructor != null &&
-          c.actingAsInstructor != capacityFilter.actingAsInstructor) {
-        return false;
-      }
-      if (capacityFilter.actingAsExaminer != null &&
-          c.actingAsExaminer != capacityFilter.actingAsExaminer) {
-        return false;
-      }
-      if (capacityFilter.picusClaimed != null &&
-          c.picusClaimed != capacityFilter.picusClaimed) {
+      final c = flightCapacity;
+      bool allows(bool? wanted, bool? actual) =>
+          wanted == null || wanted == actual;
+      if (!allows(capacityFilter.commandAuthority, c?.commandAuthority) ||
+          !allows(capacityFilter.soleManipulator, c?.soleManipulator) ||
+          !allows(capacityFilter.soleOccupant, c?.soleOccupant) ||
+          !allows(capacityFilter.multiPilotOperation, c?.multiPilotOperation) ||
+          !allows(capacityFilter.actingAsInstructor, c?.actingAsInstructor) ||
+          !allows(capacityFilter.actingAsExaminer, c?.actingAsExaminer) ||
+          !allows(capacityFilter.picusClaimed, c?.picusClaimed)) {
         return false;
       }
     }
 
-    if (ifrFlightPlanFiled != null &&
-        flight.ifrFlightPlanFiled != ifrFlightPlanFiled) {
+    if (ifrFlightPlanFiled != null && ifrPlanFiled != ifrFlightPlanFiled) {
       return false;
     }
 
@@ -174,23 +217,21 @@ class LogbookFilter {
       // Same raw-fact definition `logbook_view_model.dart`'s
       // `FlightRowBadge.night` already uses — a landing recorded as
       // night, not a derived "night time" figure (CLAUDE.md rule 5).
-      final nightCircuits =
-          flight.landings.nightFullStop + flight.landings.nightTouchAndGo;
-      final flightHasNight = nightCircuits > 0;
-      if (flightHasNight != hasNightFlying) return false;
+      final nightCircuits = landings.nightFullStop + landings.nightTouchAndGo;
+      if ((nightCircuits > 0) != hasNightFlying) return false;
     }
 
     final query = searchText.trim().toLowerCase();
     if (query.isNotEmpty) {
       final haystack = [
-        record.aircraft.registration,
-        flight.remarks,
-        flight.otherPilotName,
-        flight.capacity.instructor?.name,
-        flight.capacity.endorsingInstructorName,
-        flight.capacity.countersignature?.signatoryName,
-        ...flight.route,
-        for (final approach in flight.approaches) approach.aerodromeIcao,
+        registration,
+        remarks,
+        otherPilotName,
+        flightCapacity?.instructor?.name,
+        flightCapacity?.endorsingInstructorName,
+        flightCapacity?.countersignature?.signatoryName,
+        ...route,
+        for (final approach in approaches) approach.aerodromeIcao,
       ].whereType<String>().join(' ').toLowerCase();
       if (!haystack.contains(query)) return false;
     }
@@ -198,3 +239,15 @@ class LogbookFilter {
     return true;
   }
 }
+
+/// The day an incomplete entry belongs under: the one its source filed it
+/// under, or else the day of any time it does have. Null when it has neither.
+CalendarDate? incompleteFlightDate(IncompleteFlight flight) {
+  final known = incompleteFlightInstant(flight);
+  return flight.date ??
+      (known == null ? null : CalendarDate.fromUtcInstant(known));
+}
+
+/// The earliest time an incomplete entry has, to place it within its day.
+UtcInstant? incompleteFlightInstant(IncompleteFlight flight) =>
+    flight.offBlocks ?? flight.takeoff ?? flight.landing ?? flight.onBlocks;

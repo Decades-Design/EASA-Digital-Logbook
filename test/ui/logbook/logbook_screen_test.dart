@@ -10,7 +10,17 @@ import 'package:easa_digital_log/ui/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:easa_digital_log/data/mappers/incomplete_flight_mapper.dart';
+import 'package:easa_digital_log/data/repositories/aircraft_repository.dart';
+import 'package:easa_digital_log/data/repositories/flight_repository_drift.dart';
+import 'package:easa_digital_log/data/repositories/licence_repository.dart';
+import 'package:easa_digital_log/data/repositories/pilot_profile_repository.dart';
+import 'package:easa_digital_log/domain/model/calendar_date.dart';
+import 'package:easa_digital_log/domain/model/incomplete_flight.dart';
+import 'package:easa_digital_log/domain/model/utc_instant.dart';
 import '../../support/preferences.dart';
+import '../../support/sample_currency_data.dart';
+import '../../support/sample_totals_data.dart';
 
 /// #56: the first widget test for this screen — proves the provider-
 /// override capability actually works against a real database, jurisdiction
@@ -112,5 +122,112 @@ void main() {
     expect(find.text('G-ARRW'), findsOneWidget);
     expect(find.text('EGKA'), findsNWidgets(2));
     expect(tester.takeException(), isNull);
+  });
+
+  group('All, Accepted and Drafts', () {
+    const unexportedRoute = 'EGKA → EGHH';
+    const exportedRoute = 'EGKA → EGMD';
+    const draftRoute = 'EGKA → EGKK';
+
+    /// One exported flight, one complete but not exported, and one entry
+    /// needing information, all on G-ARRW in the same month.
+    Future<void> seedOneOfEach(AppDatabase db) async {
+      await PilotProfileRepository(db).save(samplePilotProfile);
+      for (final licence in sampleLicences) {
+        await LicenceRepository(db).save(licence);
+      }
+      final sample = sampleTotalsFlights(
+        const CalendarDate(2026, 6, 20),
+      ).firstWhere((r) => r.aircraft.registration == 'G-ARRW');
+      final aircraftId = await AircraftRepository(db).upsert(sample.aircraft);
+      final flights = DriftFlightRepository(db);
+      Future<String> add(int day, String destination) => flights.createDraft(
+        sample.flight.copyWith(
+          route: ['EGKA', destination],
+          offBlocks: UtcInstant.utc(2026, 6, day, 10),
+          onBlocks: UtcInstant.utc(2026, 6, day, 11),
+          takeoff: null,
+          landing: null,
+        ),
+        aircraftId: aircraftId,
+      );
+      await flights.commit(await add(1, 'EGMD'));
+      await add(2, 'EGHH');
+      await db
+          .into(db.incompleteFlightsTable)
+          .insert(
+            IncompleteFlightsTableCompanion.insert(
+              id: 'waiting',
+              entry: encodeIncompleteFlight(
+                const IncompleteFlight(
+                  aircraftRegistration: 'G-ARRW',
+                  route: ['EGKA', 'EGKK'],
+                  date: CalendarDate(2026, 6, 3),
+                ),
+              ),
+            ),
+          );
+    }
+
+    void expectShown(Set<String> routes) {
+      for (final route in [unexportedRoute, exportedRoute, draftRoute]) {
+        expect(
+          find.text(route),
+          routes.contains(route) ? findsOneWidget : findsNothing,
+          reason: route,
+        );
+      }
+    }
+
+    testWidgets('a complete flight is accepted whether or not it is exported, '
+        'and only one needing information is a draft', (tester) async {
+      await pumpScreen(tester, seed: seedOneOfEach);
+      expectShown({unexportedRoute, exportedRoute, draftRoute});
+      expect(find.text('DRAFT'), findsOneWidget);
+      expect(find.text('NOT EXPORTED'), findsOneWidget);
+      expect(find.text('1 flight needs attention'), findsOneWidget);
+      // Counted, but without adding time: 1:00 for each complete flight.
+      expect(find.text('3 · 2:00'), findsOneWidget);
+
+      await tester.tap(find.text('Accepted'));
+      await tester.pumpAndSettle();
+      expectShown({unexportedRoute, exportedRoute});
+      expect(find.text('2 · 2:00'), findsOneWidget);
+
+      await tester.tap(find.text('Drafts'));
+      await tester.pumpAndSettle();
+      expectShown({draftRoute});
+      expect(find.text('1 · 0:00'), findsOneWidget);
+    });
+
+    testWidgets('search looks only through the chosen flights, and clearing '
+        'it keeps the choice', (tester) async {
+      await pumpScreen(tester, seed: seedOneOfEach);
+      await tester.tap(find.text('Drafts'));
+      await tester.enterText(find.byType(TextField), 'g-arrw');
+      await tester.pumpAndSettle();
+      expectShown({draftRoute});
+
+      await tester.enterText(find.byType(TextField), 'eghh');
+      await tester.pumpAndSettle();
+      expectShown({});
+      expect(find.text('No flights match these filters.'), findsOneWidget);
+
+      await tester.tap(find.text('Accepted'));
+      await tester.pumpAndSettle();
+      expectShown({unexportedRoute});
+
+      await tester.enterText(find.byType(TextField), '');
+      await tester.pumpAndSettle();
+      expectShown({unexportedRoute, exportedRoute});
+    });
+
+    testWidgets('a draft opens to be completed', (tester) async {
+      await pumpScreen(tester, seed: seedOneOfEach);
+      await tester.tap(find.text(draftRoute));
+      await tester.pumpAndSettle();
+      expect(find.byType(NewFlightScreen), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
   });
 }

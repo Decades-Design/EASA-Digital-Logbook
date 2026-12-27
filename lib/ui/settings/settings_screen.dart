@@ -218,7 +218,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   // history in one place" screen to link to.
                   const _Row(
                     title: 'Revision history',
-                    subtitle: 'Open a committed flight, then tap its history',
+                    subtitle: 'Open an exported flight, then tap its history',
                   ),
                   const _Section('ABOUT'),
                   _Row(

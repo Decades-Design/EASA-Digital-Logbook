@@ -4,18 +4,21 @@ import '../../domain/model/flight_duration.dart';
 import '../../domain/model/flight_times.dart';
 import '../../domain/model/instructor_presence.dart';
 import '../../domain/model/pilot_capacity.dart';
+import '../../domain/model/utc_instant.dart';
 import '../../domain/projection/command_time_divergence.dart';
 import '../../domain/projection/jurisdiction_projection.dart';
 import '../../domain/repository/flight_read_repository.dart';
+import 'logbook_filter.dart';
 
 /// A small flag/tag drawn on a flight row — never a bare colour, always a
 /// labelled chip, per CLAUDE.md rule 5 (never render a jurisdiction-
 /// dependent fact without saying what it is).
 enum FlightRowBadge {
-  /// Not yet exported/certified — freely editable (CLAUDE.md rule 4).
-  draft,
+  /// Not yet exported/certified — freely editable (CLAUDE.md rule 4). Not
+  /// called a draft on screen: that is an entry still missing information.
+  notExported,
 
-  /// Committed (exported) but missing the signatory's countersignature.
+  /// Missing the signatory's countersignature, exported or not.
   unsigned,
 
   /// This flight's credited command-authority time differs across the
@@ -49,7 +52,20 @@ enum FlightTimeState {
   notYetCreditable,
 }
 
-class FlightRowView {
+/// One line of the list.
+sealed class LogbookRow {
+  const LogbookRow();
+}
+
+/// An imported entry that still lacks required facts. It carries no time,
+/// since it counts towards none until the pilot completes it.
+class IncompleteRowView extends LogbookRow {
+  const IncompleteRowView(this.record);
+
+  final IncompleteFlightRecord record;
+}
+
+class FlightRowView extends LogbookRow {
   const FlightRowView({
     required this.id,
     required this.record,
@@ -92,13 +108,10 @@ class LogbookMonth {
   });
 
   final String label;
-  final List<FlightRowView> flights;
+  final List<LogbookRow> flights;
 
-  /// This calendar month's own flight count and total block time — computed
-  /// over every flight in the month, not just [flights] (which is however
-  /// many rows this build actually renders); the two happen to be equal
-  /// here since [buildLogbookMonths] is handed the complete flight set,
-  /// unlike the fixture this replaces.
+  /// How many entries [flights] holds, and the block time of those that have
+  /// one: an incomplete entry is counted but adds no time.
   final int runningCount;
   final Duration runningTotal;
 }
@@ -186,8 +199,8 @@ FlightRowView _toRowView(
     crewNote: flight.remarks.isEmpty ? null : flight.remarks,
     totalTime: Duration(minutes: flight.blockTime.inMinutes),
     badges: {
-      if (isDraft) FlightRowBadge.draft,
-      if (!isDraft && pending) FlightRowBadge.unsigned,
+      if (isDraft) FlightRowBadge.notExported,
+      if (pending) FlightRowBadge.unsigned,
       if (flight.ifrFlightPlanFiled) FlightRowBadge.ifr,
       if (nightCircuits > 0) FlightRowBadge.night,
       if (diverges) FlightRowBadge.mismatch,
@@ -211,29 +224,69 @@ FlightRowView _toRowView(
 /// manual-override concept doesn't exist in the domain model at all yet,
 /// left for whichever future issue actually builds it rather than
 /// half-implemented here.
+///
+/// [incompleteFlights] are placed by whatever date they have. Those with none
+/// come first, under their own heading, rather than being given one.
 List<LogbookMonth> buildLogbookMonths(
   List<FlightRecord> draftFlights,
   List<FlightRecord> committedFlights, {
+  List<IncompleteFlightRecord> incompleteFlights = const [],
   required Map<String, JurisdictionProjection> projections,
 }) {
-  final rows = [
-    for (final record in draftFlights) (record, true),
-    for (final record in committedFlights) (record, false),
-  ]..sort((a, b) => b.$1.flight.offBlocks.compareTo(a.$1.flight.offBlocks));
+  final undated = <LogbookRow>[];
+  final dated = <(CalendarDate, UtcInstant, FlightDuration, LogbookRow)>[];
 
-  final byMonth = <(int, int), List<FlightRowView>>{};
+  void addFlight(FlightRecord record, {required bool isDraft}) => dated.add((
+    CalendarDate.fromUtcInstant(record.flight.offBlocks),
+    record.flight.offBlocks,
+    record.flight.blockTime,
+    _toRowView(record, isDraft: isDraft, projections: projections),
+  ));
+  for (final record in draftFlights) {
+    addFlight(record, isDraft: true);
+  }
+  for (final record in committedFlights) {
+    addFlight(record, isDraft: false);
+  }
+  for (final record in incompleteFlights) {
+    final row = IncompleteRowView(record);
+    final date = incompleteFlightDate(record.flight);
+    if (date == null) {
+      undated.add(row);
+      continue;
+    }
+    dated.add((
+      date,
+      incompleteFlightInstant(record.flight) ??
+          UtcInstant.utc(date.year, date.month, date.day),
+      FlightDuration.zero,
+      row,
+    ));
+  }
+  // By date before time, so an entry whose source date and times disagree
+  // still sits inside its own month.
+  dated.sort((a, b) {
+    final byDate = b.$1.compareTo(a.$1);
+    return byDate != 0 ? byDate : b.$2.compareTo(a.$2);
+  });
+
+  final byMonth = <(int, int), List<LogbookRow>>{};
   final totalsByMonth = <(int, int), FlightDuration>{};
-  for (final (record, isDraft) in rows) {
-    final date = CalendarDate.fromUtcInstant(record.flight.offBlocks);
+  for (final (date, _, blockTime, row) in dated) {
     final key = (date.year, date.month);
-    byMonth
-        .putIfAbsent(key, () => [])
-        .add(_toRowView(record, isDraft: isDraft, projections: projections));
+    byMonth.putIfAbsent(key, () => []).add(row);
     totalsByMonth[key] =
-        (totalsByMonth[key] ?? FlightDuration.zero) + record.flight.blockTime;
+        (totalsByMonth[key] ?? FlightDuration.zero) + blockTime;
   }
 
   return [
+    if (undated.isNotEmpty)
+      LogbookMonth(
+        label: 'NO DATE',
+        flights: undated,
+        runningCount: undated.length,
+        runningTotal: Duration.zero,
+      ),
     for (final entry in byMonth.entries)
       LogbookMonth(
         label: '${_monthNames[entry.key.$2 - 1]} ${entry.key.$1}',
@@ -243,3 +296,7 @@ List<LogbookMonth> buildLogbookMonths(
       ),
   ];
 }
+
+/// The day and month a row shows beside its route.
+(int, String) dayAndMonth(CalendarDate date) =>
+    (date.day, _monthAbbreviations[date.month - 1]);

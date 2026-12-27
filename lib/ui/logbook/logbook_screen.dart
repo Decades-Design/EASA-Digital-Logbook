@@ -4,7 +4,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/model/flight_duration.dart';
 import '../../domain/model/flight_times.dart';
+import '../../domain/repository/flight_read_repository.dart';
 import '../entry/duplicate_flight_action.dart';
+import '../entry/fleet.dart';
+import '../entry/missing_facts_label.dart';
+import '../entry/new_flight_screen.dart';
+import '../providers/aircraft_providers.dart';
 import '../providers/flight_records_providers.dart';
 import '../providers/jurisdiction_projection_providers.dart';
 import '../providers/jurisdiction_providers.dart';
@@ -44,6 +49,7 @@ class LogbookScreen extends ConsumerStatefulWidget {
 }
 
 class _LogbookScreenState extends ConsumerState<LogbookScreen> {
+  LogbookScope _scope = LogbookScope.all;
   LogbookFilter _filter = const LogbookFilter();
   final _searchController = TextEditingController();
   bool _attentionHidden = false;
@@ -136,20 +142,28 @@ class _LogbookScreenState extends ConsumerState<LogbookScreen> {
     // (date range, aircraft, aerodrome, capacity); `.matches` is the single
     // source of truth (see its own dartdoc) applied uniformly on top —
     // drafts never went through any SQL filtering to begin with.
-    final drafts = draftsAsync.requireValue.where(_filter.matches).toList();
-    final committed = committedAsync.requireValue
-        .where(_filter.matches)
-        .toList();
+    final drafts = [
+      if (_scope.includesAccepted)
+        ...draftsAsync.requireValue.where(_filter.matches),
+    ];
+    final committed = [
+      if (_scope.includesAccepted)
+        ...committedAsync.requireValue.where(_filter.matches),
+    ];
+    final incomplete = [
+      if (_scope.includesDrafts)
+        for (final record
+            in ref.watch(incompleteFlightsProvider).value ??
+                const <IncompleteFlightRecord>[])
+          if (_filter.matchesIncomplete(record.flight)) record,
+    ];
+    final count = drafts.length + committed.length + incomplete.length;
 
-    if (drafts.isEmpty && committed.isEmpty && _filter.isEmpty) {
+    if (count == 0 && _scope == LogbookScope.all && _filter.isEmpty) {
       return const Scaffold(
         body: Column(
           children: [
             TabHeader(title: 'Logbook'),
-            IncompleteFlightsNotice(
-              consequence: 'Tap to fill in what is missing.',
-              margin: EdgeInsets.fromLTRB(16, 12, 16, 0),
-            ),
             Expanded(
               child: EmptyStateMessage(
                 icon: Icons.menu_book_outlined,
@@ -162,27 +176,26 @@ class _LogbookScreenState extends ConsumerState<LogbookScreen> {
       );
     }
 
-    final incompleteCount =
-        ref.watch(incompleteFlightsProvider).value?.length ?? 0;
     final months = buildLogbookMonths(
       drafts,
       committed,
+      incompleteFlights: incomplete,
       projections: projections,
     );
-    final flightCount = drafts.length + committed.length;
     final totalTime = FlightDuration.sum([
       for (final record in drafts) record.flight.blockTime,
       for (final record in committed) record.flight.blockTime,
     ]);
-    final awaitingSignatureCount = committed
-        .where(isPendingCountersignature)
-        .length;
+    final awaitingSignatureCount = [
+      ...drafts,
+      ...committed,
+    ].where(isPendingCountersignature).length;
 
     return Scaffold(
       body: Column(
         children: [
           _LogbookHeader(
-            flightCount: flightCount,
+            flightCount: count,
             totalTime: Duration(minutes: totalTime.inMinutes),
             filtered: !_filter.isEmpty,
           ),
@@ -195,6 +208,20 @@ class _LogbookScreenState extends ConsumerState<LogbookScreen> {
                     onOpenFilters: _openFilters,
                   ),
                 ),
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
+                    child: NeuSegmented<LogbookScope>(
+                      value: _scope,
+                      options: {
+                        for (final scope in LogbookScope.values)
+                          scope: scope.label,
+                      },
+                      onChanged: (scope) => setState(() => _scope = scope),
+                      expand: true,
+                    ),
+                  ),
+                ),
                 if (!_filter.isEmpty)
                   SliverToBoxAdapter(
                     child: _ActiveFiltersRow(
@@ -203,14 +230,11 @@ class _LogbookScreenState extends ConsumerState<LogbookScreen> {
                       onClearAll: _clearAll,
                     ),
                   ),
-                if (drafts.isNotEmpty ||
-                    awaitingSignatureCount > 0 ||
-                    incompleteCount > 0)
+                if (awaitingSignatureCount > 0 || incomplete.isNotEmpty)
                   SliverToBoxAdapter(
                     child: _AttentionBanner(
-                      draftCount: drafts.length,
                       awaitingSignatureCount: awaitingSignatureCount,
-                      incompleteCount: incompleteCount,
+                      incompleteCount: incomplete.length,
                       collapsed: _attentionHidden,
                       onToggle: () =>
                           setState(() => _attentionHidden = !_attentionHidden),
@@ -222,7 +246,13 @@ class _LogbookScreenState extends ConsumerState<LogbookScreen> {
                       padding: const EdgeInsets.all(32),
                       child: Center(
                         child: Text(
-                          'No flights match these filters.',
+                          switch (_scope) {
+                            _ when !_filter.isEmpty =>
+                              'No flights match these filters.',
+                            LogbookScope.accepted => 'No accepted flights yet.',
+                            _ => 'No drafts. Nothing needs information.',
+                          },
+                          textAlign: TextAlign.center,
                           style: Theme.of(context).textTheme.bodyMedium
                               ?.copyWith(color: context.inkTiers.muted),
                         ),
@@ -236,11 +266,18 @@ class _LogbookScreenState extends ConsumerState<LogbookScreen> {
                     sliver: SliverList.separated(
                       itemCount: month.flights.length,
                       separatorBuilder: (_, _) => const SizedBox(height: 11),
-                      itemBuilder: (context, index) => _RepeatableRow(
-                        key: ValueKey(month.flights[index].id),
-                        flight: month.flights[index],
-                        openRow: _openRow,
-                      ),
+                      itemBuilder: (context, index) =>
+                          switch (month.flights[index]) {
+                            final FlightRowView flight => _RepeatableRow(
+                              key: ValueKey(flight.id),
+                              flight: flight,
+                              openRow: _openRow,
+                            ),
+                            IncompleteRowView(:final record) => _IncompleteRow(
+                              key: ValueKey(record.id),
+                              record: record,
+                            ),
+                          },
                     ),
                   ),
                 ],
@@ -284,7 +321,11 @@ class _LogbookHeader extends StatelessWidget {
           children: [
             TextSpan(text: '$flightCount', style: figure),
             TextSpan(
-              text: filtered ? ' matching · ' : ' flights · ',
+              text: switch (flightCount) {
+                _ when filtered => ' matching · ',
+                1 => ' flight · ',
+                _ => ' flights · ',
+              },
               style: AppMonoText.value(context.inkTiers.muted, size: 11.5),
             ),
             TextSpan(text: formatHoursMinutes(totalTime), style: figure),
@@ -476,18 +517,16 @@ class _ActiveFiltersRow extends StatelessWidget {
 /// rather than folded into one number.
 class _AttentionBanner extends StatelessWidget {
   const _AttentionBanner({
-    required this.draftCount,
     required this.awaitingSignatureCount,
     required this.incompleteCount,
     required this.collapsed,
     required this.onToggle,
   });
 
-  final int draftCount;
   final int awaitingSignatureCount;
 
-  /// Imported entries still missing a required fact. They are not in the
-  /// flight count above the list, so their chip opens them.
+  /// Imported entries still missing a required fact. Their chip opens the list
+  /// of all of them, where one can also be deleted.
   final int incompleteCount;
 
   /// Folded down to its first line. The count stays, so hiding the detail
@@ -500,8 +539,7 @@ class _AttentionBanner extends StatelessWidget {
     final theme = Theme.of(context);
     final semantic = context.semanticColors;
     final surfaces = context.surfaces;
-    final needsAttention =
-        draftCount + awaitingSignatureCount + incompleteCount;
+    final needsAttention = awaitingSignatureCount + incompleteCount;
 
     return Container(
       margin: const EdgeInsets.fromLTRB(20, 0, 20, 4),
@@ -562,8 +600,6 @@ class _AttentionBanner extends StatelessWidget {
                 spacing: 9,
                 runSpacing: 9,
                 children: [
-                  if (draftCount > 0)
-                    _AttentionChip(count: draftCount, label: 'drafts'),
                   if (awaitingSignatureCount > 0)
                     _AttentionChip(
                       count: awaitingSignatureCount,
@@ -823,7 +859,7 @@ class _FlightRow extends StatelessWidget {
 
   final FlightRowView flight;
 
-  bool get _isFlagged => flight.badges.contains(FlightRowBadge.draft);
+  bool get _isFlagged => flight.badges.contains(FlightRowBadge.unsigned);
 
   @override
   Widget build(BuildContext context) {
@@ -851,28 +887,7 @@ class _FlightRow extends StatelessWidget {
       onLongPress: () => showDuplicateFlightMenu(context, flight.record),
       child: Row(
         children: [
-          ConstrainedBox(
-            constraints: const BoxConstraints(minWidth: 32),
-            child: Column(
-              children: [
-                Text(
-                  '${flight.day}'.padLeft(2, '0'),
-                  style: AppMonoText.value(
-                    scheme.onSurface,
-                    size: 15,
-                    weight: FontWeight.w600,
-                  ),
-                ),
-                Text(
-                  flight.monthAbbrev,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: ink.muted,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
-            ),
-          ),
+          _DateColumn(day: flight.day, monthAbbrev: flight.monthAbbrev),
           const SizedBox(width: 14),
           Expanded(
             child: Column(
@@ -922,6 +937,135 @@ class _FlightRow extends StatelessWidget {
   }
 }
 
+class _DateColumn extends StatelessWidget {
+  const _DateColumn({required this.day, required this.monthAbbrev});
+
+  final int day;
+  final String monthAbbrev;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minWidth: 32),
+      child: Column(
+        children: [
+          Text(
+            '$day'.padLeft(2, '0'),
+            style: AppMonoText.value(
+              theme.colorScheme.onSurface,
+              size: 15,
+              weight: FontWeight.w600,
+            ),
+          ),
+          Text(
+            monthAbbrev,
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: context.inkTiers.muted,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// An imported entry waiting for information. Opens the entry form filled in
+/// with what it does have, and shows no time because it counts towards none.
+class _IncompleteRow extends ConsumerWidget {
+  const _IncompleteRow({super.key, required this.record});
+
+  final IncompleteFlightRecord record;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final ink = context.inkTiers;
+    final semantic = context.semanticColors;
+    final flight = record.flight;
+    final date = incompleteFlightDate(flight);
+    final fleet = ref.watch(aircraftRecordsProvider).value ?? const [];
+    final registration = flight.aircraftRegistration;
+    final missing = flight.missing(
+      aircraftKnown: findFleetAircraft(fleet, registration) != null,
+    );
+
+    return NeuCard(
+      radius: 18,
+      outline: context.surfaces.warningEdge,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+      onTap: () => Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => NewFlightScreen.complete(record: record),
+        ),
+      ),
+      child: Row(
+        children: [
+          if (date != null) ...[
+            _DateColumn(
+              day: dayAndMonth(date).$1,
+              monthAbbrev: dayAndMonth(date).$2,
+            ),
+            const SizedBox(width: 14),
+          ],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 7,
+                  runSpacing: 5,
+                  children: [
+                    Text(
+                      flight.route.isEmpty
+                          ? 'No route'
+                          : flight.route.join(' → '),
+                      style: AppMonoText.value(
+                        theme.colorScheme.onSurface,
+                        size: 14.5,
+                        weight: FontWeight.w600,
+                      ),
+                    ),
+                    NeuTag(
+                      'DRAFT',
+                      color: semantic.currencyWarningSurface,
+                      ink: semantic.currencyWarning,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  registration.isEmpty ? 'No aircraft' : registration,
+                  style: AppMonoText.value(ink.muted, size: 11.5),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  missingFactsLabel(missing),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: semantic.currencyWarning,
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            'NOT\nCOUNTED',
+            textAlign: TextAlign.right,
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: ink.muted,
+              height: 1.15,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _RowBadge extends StatelessWidget {
   const _RowBadge({required this.badge});
 
@@ -936,7 +1080,7 @@ class _RowBadge extends StatelessWidget {
       ink: semantic.currencyWarning,
     );
     return switch (badge) {
-      FlightRowBadge.draft => attention('DRAFT'),
+      FlightRowBadge.notExported => const NeuTag('NOT EXPORTED'),
       FlightRowBadge.unsigned => attention('UNSIGNED'),
       FlightRowBadge.mismatch => attention('⇄ MISMATCH'),
       FlightRowBadge.night => NeuTag(
