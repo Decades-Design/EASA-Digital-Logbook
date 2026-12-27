@@ -265,6 +265,10 @@ abstract class Flight with _$Flight {
     /// when not recorded — irrelevant to an EASA-only pilot, and the
     /// overwhelming majority of FAA-relevant GA flying falls under
     /// [AirworthinessBasis.usRegistryStandardOrSpecial] regardless.
+    ///
+    /// No longer asked per flight: `Aircraft.airworthinessBasis` answers for
+    /// every flight without one. An answer already stored here stays, and
+    /// comes first, since it is about this flight.
     AirworthinessBasis? airworthinessBasis,
 
     // ---- Free text.
@@ -370,12 +374,9 @@ enum ApproachType {
 }
 
 /// Which of `§61.51(j)`'s four categories an aircraft's registry and
-/// airworthiness basis fall under, on the date of the flight. A per-flight
-/// fact rather than one carried on `Aircraft` (#12): airworthiness basis can
-/// change over an aircraft's life (re-categorisation, a lapsed foreign
-/// certificate), and `Aircraft` is a current, editable reference record — if
-/// this lived there instead, editing it could silently change whether a
-/// historical flight's FAA time was ever loggable in the first place.
+/// airworthiness basis fall under. Asked on the aircraft, because it is the
+/// same for practically every flight in it. Changing it there in a way that
+/// alters what past flights log asks the pilot first.
 enum AirworthinessBasis {
   /// `§61.51(j)(1)`: U.S. registry, standard or special airworthiness
   /// certificate. Covers ordinary FAA GA flying, including amateur-built

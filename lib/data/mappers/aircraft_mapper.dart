@@ -1,4 +1,5 @@
 import '../../domain/model/aircraft.dart' as domain;
+import '../../domain/model/flight.dart' as domain;
 import '../database.dart';
 
 AircraftRow aircraftToRow(domain.Aircraft aircraft, {required String id}) {
@@ -14,6 +15,7 @@ AircraftRow aircraftToRow(domain.Aircraft aircraft, {required String id}) {
     operatingSurface: aircraft.operatingSurface.name,
     requiresMultiCrew: aircraft.requiresMultiCrew,
     typeRatingDesignator: aircraft.typeRatingDesignator,
+    airworthinessBasis: aircraft.airworthinessBasis?.name,
     archived: aircraft.archived,
   );
 }
@@ -36,6 +38,9 @@ domain.Aircraft aircraftFromRow(
     requiresMultiCrew: row.requiresMultiCrew,
     typeRatingDesignator: row.typeRatingDesignator,
     requiredQualifications: requiredQualifications,
+    airworthinessBasis: row.airworthinessBasis == null
+        ? null
+        : domain.AirworthinessBasis.values.byName(row.airworthinessBasis!),
     archived: row.archived,
   );
 }

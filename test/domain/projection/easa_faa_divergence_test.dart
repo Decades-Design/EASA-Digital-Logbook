@@ -258,4 +258,54 @@ void main() {
       scenario.verify(easa, faa);
     });
   }
+
+  test('§61.51(j): what the aircraft says stands for a flight with no answer '
+      'of its own, and only for the FAA', () {
+    final registry = _registryFromShippedProfiles();
+    final flight = _multiLegFlight();
+    final ordinary = aircraftFromFixture('g_abcd');
+    final ruledOut = ordinary.copyWith(
+      airworthinessBasis: AirworthinessBasis.notQualifying,
+    );
+    for (final (flight, aircraft, counted) in [
+      (flight, ordinary, true),
+      (flight, ruledOut, false),
+      (
+        flight.copyWith(
+          airworthinessBasis:
+              AirworthinessBasis.foreignRegistryIcaoMemberApproved,
+        ),
+        ruledOut,
+        true,
+      ),
+      (
+        flight.copyWith(airworthinessBasis: AirworthinessBasis.notQualifying),
+        ordinary,
+        false,
+      ),
+    ]) {
+      ProjectionResult under(String id) => JurisdictionProjection(
+        registry: registry,
+        primitives: defaultPrimitives,
+        aerodromes: _multiLegAerodromes,
+        jurisdictionId: id,
+      ).project(flight, aircraft);
+      final faa = under('us.faa.part61');
+      for (final name in ['loggedPic', 'solo', 'crossCountry']) {
+        expect(
+          faa[name]!.value,
+          counted ? const FlightDuration(120) : FlightDuration.zero,
+          reason: name,
+        );
+        expect(
+          faa[name]!.explanation,
+          counted ? isNot(contains('§61.51(j)')) : contains('§61.51(j)'),
+        );
+      }
+      expect(
+        under('eu.easa.part-fcl')['pic']!.value,
+        const FlightDuration(120),
+      );
+    }
+  });
 }

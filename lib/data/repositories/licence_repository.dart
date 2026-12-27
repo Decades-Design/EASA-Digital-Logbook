@@ -28,7 +28,10 @@ class LicenceRepository {
     await _db
         .into(_db.licencesTable)
         .insertOnConflictUpdate(
-          licenceToRow(licence, position: index < 0 ? held.length : index),
+          licenceToRow(
+            licence,
+            position: index < 0 ? held.length : index,
+          ).toCompanion(false),
         );
   });
 

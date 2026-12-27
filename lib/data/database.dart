@@ -48,7 +48,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 
   @override
-  int get schemaVersion => 20;
+  int get schemaVersion => 21;
 
   // SQLite does not enforce foreign keys — including this schema's
   // `onDelete: KeyAction.cascade` on the flight/aircraft child tables —
@@ -266,6 +266,12 @@ class AppDatabase extends _$AppDatabase {
       if (from < 20) {
         await m.createTable(simulatorSessionsTable);
         await m.createTable(simulatorSessionRevisionsTable);
+      }
+      // Moves the §61.51(j) question to the aircraft. Left null even where its
+      // flights have an answer: they keep theirs, and one flight's answer was
+      // never given for the others.
+      if (from < 21) {
+        await m.addColumn(aircraftsTable, aircraftsTable.airworthinessBasis);
       }
     },
     beforeOpen: (details) async {

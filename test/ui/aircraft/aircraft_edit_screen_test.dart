@@ -4,6 +4,7 @@ import 'package:easa_digital_log/data/database.dart';
 import 'package:easa_digital_log/data/repositories/aircraft_repository.dart';
 import 'package:easa_digital_log/data/repositories/licence_repository.dart';
 import 'package:easa_digital_log/domain/model/aircraft.dart';
+import 'package:easa_digital_log/domain/model/flight.dart';
 import 'package:easa_digital_log/domain/pilot_record/licence.dart';
 import 'package:easa_digital_log/ui/aircraft/aircraft_list_screen.dart';
 import 'package:easa_digital_log/ui/entry/widgets/entry_toggle_row.dart';
@@ -178,5 +179,49 @@ void main() {
     await tap(tester, 'Save');
     expect(await stored(), isEmpty);
     expect(find.text('Edit aircraft'), findsNothing);
+  });
+
+  testWidgets('asks an FAA pilot for the airworthiness certificate, and warns '
+      'before past times change', (tester) async {
+    await open(tester, licences: [_faa], requirements: {_faa: {}});
+    Future<AirworthinessBasis?> basis() async => (await AircraftRepository(
+      db,
+    ).watchAll().first).single.aircraft.airworthinessBasis;
+    Future<void> choose(String from, String to) async {
+      await tap(tester, from);
+      await tap(tester, to);
+    }
+
+    await choose('Not recorded', 'None of these, cannot be logged');
+    await tap(tester, 'Save');
+    expect(find.textContaining('no longer count towards'), findsOneWidget);
+    await tap(tester, 'Cancel');
+    expect(await basis(), isNull);
+    await tap(tester, 'Save');
+    await tap(tester, 'Continue');
+    expect(await basis(), AirworthinessBasis.notQualifying);
+
+    // Taking the answer back changes past times the other way.
+    await tap(tester, 'D-EABC');
+    await choose('None of these, cannot be logged', 'Not recorded');
+    await tap(tester, 'Save');
+    expect(find.textContaining('will count towards'), findsOneWidget);
+    await tap(tester, 'Continue');
+    expect(await basis(), isNull);
+
+    // An ordinary certificate changes nothing, so it is not asked about.
+    await tap(tester, 'D-EABC');
+    await choose('Not recorded', 'US registered, certificated');
+    await tap(tester, 'Save');
+    expect(find.byType(AircraftListScreen), findsOneWidget);
+    expect(await basis(), AirworthinessBasis.usRegistryStandardOrSpecial);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('does not ask an EASA-only pilot for the FAA certificate', (
+    tester,
+  ) async {
+    await open(tester, licences: [_easa]);
+    expect(find.text('Logging time (FAA)'), findsNothing);
   });
 }

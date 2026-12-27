@@ -259,7 +259,11 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
   int? _routeSectors;
   int _windowTakeoffs = 0;
   int _windowLandings = 0;
+
+  /// `§61.51(j)`, carried over from a flight saved when the form still asked.
+  /// It is now asked once, on the aircraft.
   AirworthinessBasis? _airworthinessBasis;
+  String? _airworthinessRegistration;
 
   // ---- §6 Conditions.
   final _nightHoursController = TextEditingController();
@@ -608,7 +612,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     _applyLandingTypes(state);
     _overflownController.text = state.overflownPoints.join(' ');
     _ratedForAircraft = state.ratedForAircraft;
-    _airworthinessBasis = state.airworthinessBasis;
+    _copyAirworthiness(record);
   }
 
   void _applyLandingTypes(EditFormState state) {
@@ -738,7 +742,6 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     _windowTakeoffs,
     _windowLandings,
     _routeSectors,
-    _airworthinessBasis,
     _prePlannedAnswer,
     _nightHoursController.text,
     _nightMinutesController.text,
@@ -997,6 +1000,22 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
   List<AircraftRecord> get _storedAircraft =>
       ref.read(aircraftRecordsProvider).value ?? const [];
 
+  /// A repeat of a flight with its own `§61.51(j)` answer keeps it only while
+  /// the aircraft has none, so that time ruled out before is not counted now.
+  void _copyAirworthiness(FlightRecord record) {
+    if (record.aircraft.airworthinessBasis != null) return;
+    _airworthinessBasis = record.flight.airworthinessBasis;
+    _airworthinessRegistration = record.aircraft.registration;
+  }
+
+  /// The answer belongs to the aircraft it was given for, not to another one
+  /// picked since.
+  AirworthinessBasis? _airworthinessFor(Aircraft aircraft) =>
+      _airworthinessRegistration == null ||
+          _airworthinessRegistration == aircraft.registration
+      ? _airworthinessBasis
+      : null;
+
   /// Archived aircraft still resolve when typed or duplicated from an old
   /// flight; they are only left out of the list the picker offers.
   Aircraft? get _resolvedAircraft =>
@@ -1252,7 +1271,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
           _safetyPilotHoursController,
           _safetyPilotMinutesController,
         ),
-        airworthinessBasis: _airworthinessBasis,
+        airworthinessBasis: _airworthinessFor(_effectiveAircraft),
         remarks: _remarksController.text,
       ),
     );
@@ -1957,9 +1976,6 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
                     onToggleTracking: () => setState(
                       () => _trackingPerformed = !_trackingPerformed,
                     ),
-                    airworthinessBasis: _airworthinessBasis,
-                    onAirworthinessChanged: (v) =>
-                        setState(() => _airworthinessBasis = v),
                   ),
                   RemarksSection(
                     controller: _remarksController,

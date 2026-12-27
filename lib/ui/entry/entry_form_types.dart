@@ -74,7 +74,8 @@ enum NightWindowAnswer {
   };
 }
 
-/// `§61.51(j)`'s four qualifying kinds of aircraft, and "none of these".
+/// `§61.51(j)`'s four qualifying kinds of aircraft, and "none of these". Asked
+/// on the aircraft page.
 const airworthinessLabels = {
   AirworthinessBasis.usRegistryStandardOrSpecial: 'US registered, certificated',
   AirworthinessBasis.foreignRegistryIcaoMemberApproved:

@@ -16,7 +16,9 @@ class HolderAddressRepository {
     final resolvedId = id ?? generateUlid();
     await _db
         .into(_db.holderAddressesTable)
-        .insertOnConflictUpdate(holderAddressToRow(address, id: resolvedId));
+        .insertOnConflictUpdate(
+          holderAddressToRow(address, id: resolvedId).toCompanion(false),
+        );
     return resolvedId;
   }
 

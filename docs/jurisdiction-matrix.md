@@ -293,7 +293,7 @@ any of these makes a jurisdiction's numbers unrecoverable for historical flights
 | FSTD identity and qualification level | Both | Column 11; FFS vs FTD vs ATD matters to FAA |
 | Countersignature: signatory, credential no., expiry, timestamp | EASA SPIC/PICUS, FAA instruction | Uncountersigned PICUS is not creditable |
 | Series-of-flights grouping key | EASA | 30-minute rule |
-| Aircraft registry state and airworthiness basis | FAA | §61.51(j) restricts which aircraft time may be logged in |
+| Aircraft registry state and airworthiness basis | FAA | §61.51(j) restricts which aircraft time may be logged in. Recorded once on the aircraft; a flight with an answer of its own keeps it |
 
 ---
 

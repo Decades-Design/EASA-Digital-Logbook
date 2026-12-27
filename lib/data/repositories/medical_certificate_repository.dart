@@ -20,7 +20,10 @@ class MedicalCertificateRepository {
     await _db
         .into(_db.medicalCertificatesTable)
         .insertOnConflictUpdate(
-          medicalCertificateToRow(certificate, id: resolvedId),
+          medicalCertificateToRow(
+            certificate,
+            id: resolvedId,
+          ).toCompanion(false),
         );
     return resolvedId;
   }

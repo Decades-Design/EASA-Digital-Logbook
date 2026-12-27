@@ -19,7 +19,10 @@ class HeldAircraftQualificationRepository {
     await _db
         .into(_db.heldAircraftQualificationsTable)
         .insertOnConflictUpdate(
-          heldAircraftQualificationToRow(held, id: resolvedId),
+          heldAircraftQualificationToRow(
+            held,
+            id: resolvedId,
+          ).toCompanion(false),
         );
     return resolvedId;
   }

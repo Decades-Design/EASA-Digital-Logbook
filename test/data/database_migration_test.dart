@@ -491,6 +491,10 @@ void _seedV9Database(String path) {
       'VALUES (?, ?, ?)',
       ['singleton', '1990-01-01', 'eu.easa.part-fcl'],
     );
+    db.execute(_createAircraftTableV1ThroughV6);
+    db.execute(
+      'ALTER TABLE aircraft ADD COLUMN archived INTEGER NOT NULL DEFAULT 0',
+    );
     db.execute('''
       CREATE TABLE flights (
         id TEXT NOT NULL,
@@ -745,6 +749,9 @@ void main() {
       await current.customStatement(
         'ALTER TABLE flights DROP COLUMN route_sectors',
       );
+      await current.customStatement(
+        'ALTER TABLE aircraft DROP COLUMN airworthiness_basis',
+      );
       for (final sql in inserts) {
         await current.customStatement(sql);
       }
@@ -836,6 +843,9 @@ void main() {
     await current.customStatement(
       'ALTER TABLE flights DROP COLUMN route_sectors',
     );
+    await current.customStatement(
+      'ALTER TABLE aircraft DROP COLUMN airworthiness_basis',
+    );
     await current.customStatement('PRAGMA user_version = 16');
     await current.close();
 
@@ -873,6 +883,8 @@ void main() {
     expect(aircraftRows, hasLength(1));
     expect(aircraftRows.single.registration, 'G-ABCD');
     expect(aircraftRows.single.archived, isFalse);
+    // v21's: a question nobody was asked about the aircraft.
+    expect(aircraftRows.single.airworthinessBasis, isNull);
   });
 
   test('#83: migrating a real v9 database to v10 preserves an existing '
