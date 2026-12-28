@@ -542,6 +542,29 @@ void main() {
     expect(await signedPages(signature: signature, preview: true), 0);
   });
 
+  test('a saved signature reads back as drawn, and a damaged one not at '
+      'all', () {
+    const signature = PilotSignature([
+      [Point(10, 20.5), Point(30.25, 40)],
+      [Point(5, 5)],
+    ]);
+    expect(PilotSignature.tryParse(signature.toJson())?.strokes, const [
+      [Point(10.0, 20.5), Point(30.3, 40.0)],
+      [Point(5.0, 5.0)],
+    ]);
+    for (final damaged in [
+      null,
+      '',
+      '{}',
+      '[]',
+      '[[]]',
+      '[[[1]]]',
+      '[[1,2]]',
+    ]) {
+      expect(PilotSignature.tryParse(damaged), isNull, reason: '$damaged');
+    }
+  });
+
   test('a signature keeps its shape and rests on the line', () {
     const signature = PilotSignature([
       [Point(10, 10), Point(110, 60)],

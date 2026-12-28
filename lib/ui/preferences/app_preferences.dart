@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../export/pilot_signature.dart';
 import '../widgets/date_format.dart';
 
 /// The app's first real Riverpod state (`ProviderScope` has wrapped
@@ -230,3 +231,37 @@ final backupTimesProvider =
       BackupTimesNotifier,
       ({DateTime? saved, DateTime? dismissed})
     >(BackupTimesNotifier.new);
+
+const savedSignatureKey = 'export.saved_signature';
+
+/// The pilot's own signature, kept to sign later exports with. Null when none
+/// is saved.
+///
+/// Kept out of the database so that it is in no backup or data export: those
+/// files are not encrypted and get sent around, and a signature is easy to
+/// misuse and quick to draw again. The phone's own backup to the pilot's Google
+/// or Apple account does include it, as it does the logbook. Erasing everything clears it with the other
+/// preferences.
+class SavedSignatureNotifier extends Notifier<PilotSignature?> {
+  @override
+  PilotSignature? build() => PilotSignature.tryParse(
+    ref.watch(sharedPreferencesProvider).getString(savedSignatureKey),
+  );
+
+  void save(PilotSignature signature) {
+    state = signature;
+    ref
+        .read(sharedPreferencesProvider)
+        .setString(savedSignatureKey, signature.toJson());
+  }
+
+  void delete() {
+    state = null;
+    ref.read(sharedPreferencesProvider).remove(savedSignatureKey);
+  }
+}
+
+final savedSignatureProvider =
+    NotifierProvider<SavedSignatureNotifier, PilotSignature?>(
+      SavedSignatureNotifier.new,
+    );

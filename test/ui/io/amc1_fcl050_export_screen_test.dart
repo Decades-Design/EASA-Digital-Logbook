@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:drift/native.dart';
@@ -16,10 +17,12 @@ import 'package:easa_digital_log/domain/repository/flight_read_repository.dart';
 import 'package:easa_digital_log/domain/model/flight_duration.dart';
 import 'package:easa_digital_log/data/repositories/starting_totals_repository.dart';
 import 'package:easa_digital_log/domain/totals/starting_totals.dart';
+import 'package:easa_digital_log/export/pilot_signature.dart';
 import 'package:easa_digital_log/ui/io/amc1_fcl050_export_screen.dart';
 import 'package:easa_digital_log/ui/io/pdf_output.dart';
 import 'package:easa_digital_log/ui/io/signature_pad.dart';
 import 'package:easa_digital_log/ui/logbook/logbook_filter.dart';
+import 'package:easa_digital_log/ui/preferences/app_preferences.dart';
 import 'package:easa_digital_log/ui/providers/database_provider.dart';
 import 'package:easa_digital_log/ui/providers/easa_export_providers.dart';
 import 'package:easa_digital_log/ui/providers/repository_providers.dart';
@@ -119,6 +122,7 @@ void main() {
   );
 
   late _FakePdfOutput output;
+  late ProviderContainer container;
 
   Future<AppDatabase> pumpScreen(
     WidgetTester tester, {
@@ -126,6 +130,7 @@ void main() {
     ({CalendarDate from, CalendarDate to})? flown = span,
     StartingTotals? starting,
     LogbookFilter filter = const LogbookFilter(),
+    PilotSignature? savedSignature,
   }) async {
     tester.view.physicalSize = const Size(390, 2000);
     tester.view.devicePixelRatio = 1.0;
@@ -140,11 +145,14 @@ void main() {
     await StartingTotalsRepository(db).save(starting);
 
     output = _FakePdfOutput(db);
-    final container = ProviderContainer(
+    container = ProviderContainer(
       overrides: [
         pdfOutputProvider.overrideWithValue(output),
         databaseProvider.overrideWithValue(db),
-        await preferencesOverride(),
+        await preferencesOverride({
+          if (savedSignature != null)
+            savedSignatureKey: savedSignature.toJson(),
+        }),
         easaProjectionProvider.overrideWith((ref) async => fakeEasaProjection),
         flightDateSpanProvider.overrideWith((ref) async => flown),
         flightReadRepositoryProvider.overrideWithValue(
@@ -180,6 +188,27 @@ void main() {
             .onPressed !=
         null,
   );
+
+  /// Taps [button] and waits for the PDF, which another isolate builds.
+  Future<void> makePdf(WidgetTester tester, String button) async {
+    await tester.tap(find.widgetWithText(NeuButton, button));
+    if (button != 'Preview') {
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, button));
+    }
+    for (var i = 0; i < 100 && find.text('Share').evaluate().isEmpty; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 100)),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> tap(WidgetTester tester, String label) async {
+    await tester.tap(find.widgetWithText(NeuButton, label));
+    await tester.pumpAndSettle();
+  }
 
   testWidgets('all dates is ready to export without picking any', (
     tester,
@@ -330,6 +359,116 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(SignatureView), findsNothing);
     expect(find.text('Draw signature'), findsOneWidget);
+    // Nobody asked for it to be kept.
+    expect(container.read(savedSignatureProvider), isNull);
+  });
+
+  const saved = PilotSignature([
+    [Point(0, 0), Point(60, 20)],
+  ]);
+
+  String? stored() =>
+      container.read(sharedPreferencesProvider).getString(savedSignatureKey);
+
+  testWidgets('a drawn signature is kept when the pilot says so', (
+    tester,
+  ) async {
+    await pumpScreen(tester);
+    await tester.tap(find.text('Draw signature'));
+    await tester.pumpAndSettle();
+    await tester.drag(
+      find.byKey(const ValueKey('signature-pad')),
+      const Offset(60, 20),
+    );
+    await tester.tap(find.text('Save this signature for later exports'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sign'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(SignatureView), findsOneWidget);
+    expect(PilotSignature.tryParse(stored()), isNotNull);
+    await tester.tap(find.text('Remove signature'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sign with saved signature'), findsOneWidget);
+  });
+
+  testWidgets('a saved signature signs nothing until the pilot confirms it for '
+      'these dates, and signs one export only', (tester) async {
+    await pumpScreen(tester, savedSignature: saved);
+    expect(find.byType(SignatureView), findsNothing);
+
+    await tester.tap(find.text('Sign with saved signature'));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Flights from 04-11-2021 to 20-12-2026'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SignatureView), findsNothing);
+
+    await tester.tap(find.text('Sign with saved signature'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sign'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SignatureView), findsOneWidget);
+
+    await makePdf(tester, 'Export & Seal');
+    await tap(tester, 'Save to a file');
+    await tap(tester, 'Done');
+    expect(find.byType(SignatureView), findsNothing);
+    expect(find.text('Sign with saved signature'), findsOneWidget);
+  });
+
+  testWidgets('another signature can be drawn without touching the saved one', (
+    tester,
+  ) async {
+    await pumpScreen(tester, savedSignature: saved);
+    await tester.tap(find.text('Sign with saved signature'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Redraw'));
+    await tester.pumpAndSettle();
+    expect(find.text('Replace my saved signature'), findsOneWidget);
+    await tester.drag(
+      find.byKey(const ValueKey('signature-pad')),
+      const Offset(20, 60),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sign'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<SignatureView>(find.byType(SignatureView)).signature,
+      isNot(same(container.read(savedSignatureProvider))),
+    );
+    expect(stored(), saved.toJson());
+  });
+
+  testWidgets('drawing on a short screen does not scroll the pad away', (
+    tester,
+  ) async {
+    await pumpScreen(tester);
+    await tester.tap(find.text('Draw signature'));
+    await tester.pumpAndSettle();
+    tester.view.physicalSize = const Size(700, 330);
+    await tester.pumpAndSettle();
+    final pad = find.byKey(const ValueKey('signature-pad'));
+    await tester.ensureVisible(pad);
+    await tester.pumpAndSettle();
+    final before = tester.getRect(pad);
+    await tester.drag(pad, const Offset(20, -40));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(pad), before);
+  });
+
+  testWidgets('a saved signature can be deleted', (tester) async {
+    await pumpScreen(tester, savedSignature: saved);
+    await tester.tap(find.text('Delete saved signature'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+    expect(stored(), isNull);
+    expect(find.text('Draw signature'), findsOneWidget);
+    expect(find.text('Delete saved signature'), findsNothing);
   });
 
   testWidgets('the EASA sheet carries the EASA number, whichever licence is '
@@ -374,27 +513,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(canExport(tester), isTrue);
   });
-
-  /// Taps [button] and waits for the PDF, which another isolate builds.
-  Future<void> makePdf(WidgetTester tester, String button) async {
-    await tester.tap(find.widgetWithText(NeuButton, button));
-    if (button != 'Preview') {
-      await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(FilledButton, button));
-    }
-    for (var i = 0; i < 100 && find.text('Share').evaluate().isEmpty; i++) {
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 100)),
-      );
-      await tester.pump(const Duration(milliseconds: 100));
-    }
-    await tester.pumpAndSettle();
-  }
-
-  Future<void> tap(WidgetTester tester, String label) async {
-    await tester.tap(find.widgetWithText(NeuButton, label));
-    await tester.pumpAndSettle();
-  }
 
   testWidgets('sharing seals first, and the same PDF can then be printed and '
       'saved without a second export', (tester) async {

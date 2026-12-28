@@ -21,8 +21,11 @@ import 'package:easa_digital_log/ui/aircraft/aircraft_edit_screen.dart';
 import 'package:easa_digital_log/ui/aircraft/aircraft_list_screen.dart';
 import 'package:easa_digital_log/ui/entry/new_flight_screen.dart';
 import 'package:easa_digital_log/ui/io/amc1_fcl050_export_screen.dart';
+import 'package:easa_digital_log/export/pilot_signature.dart';
 import 'package:easa_digital_log/ui/io/export_screen.dart';
 import 'package:easa_digital_log/ui/io/import_screen.dart';
+import 'package:easa_digital_log/ui/io/signature_pad.dart';
+import 'package:easa_digital_log/ui/preferences/app_preferences.dart';
 import 'package:easa_digital_log/ui/logbook/deleted_flights_screen.dart';
 import 'package:easa_digital_log/ui/logbook/flight_detail_screen.dart';
 import 'package:easa_digital_log/ui/logbook/incomplete_flights.dart';
@@ -41,6 +44,7 @@ import 'package:easa_digital_log/ui/recovery/database_recovery_screen.dart';
 import 'package:easa_digital_log/ui/settings/about_logbook_screen.dart';
 import 'package:easa_digital_log/ui/settings/backup_screen.dart';
 import 'package:easa_digital_log/ui/settings/pilot_record_screen.dart';
+import 'package:easa_digital_log/ui/settings/privacy_policy_screen.dart';
 import 'package:easa_digital_log/ui/settings/privacy_screen.dart';
 import 'package:easa_digital_log/ui/settings/starting_totals_screen.dart';
 import 'package:easa_digital_log/ui/shell/app_shell.dart';
@@ -74,7 +78,7 @@ void main() {
     await loadAppFonts();
     PackageInfo.setMockInitialValues(
       appName: 'DigiLog',
-      packageName: 'com.decadesdesign.easalogbook',
+      packageName: 'com.decadesdesign.logbook',
       version: '0.1.0',
       buildNumber: '1',
       buildSignature: '',
@@ -253,6 +257,7 @@ void main() {
           'about': const AboutLogbookScreen(),
           'before you start': AboutLogbookScreen(onAccepted: () {}),
           'privacy': const PrivacyScreen(),
+          'privacy policy': const PrivacyPolicyScreen(),
           'export': const ExportScreen(),
           'EASA export': const Amc1Fcl050ExportScreen(),
         };
@@ -260,6 +265,41 @@ void main() {
           await show(tester, container, screen);
           await check(tester, '$name $scale');
         }
+      });
+
+      testWidgets('signing an export fits', (tester) async {
+        final container = await open(tester, scale);
+        container
+            .read(savedSignatureProvider.notifier)
+            .save(
+              const PilotSignature([
+                [Point(0, 0), Point(60, 20)],
+              ]),
+            );
+        await show(
+          tester,
+          container,
+          const SignatureDialog(covers: 'Flights from 04-11-2021 to today'),
+        );
+        await check(tester, 'drawing a signature $scale');
+        await show(
+          tester,
+          container,
+          SignatureDialog(
+            key: UniqueKey(),
+            covers: 'Flights from 04-11-2021 to today',
+            saved: container.read(savedSignatureProvider),
+          ),
+        );
+        await check(tester, 'a saved signature $scale');
+        await show(tester, container, const Amc1Fcl050ExportScreen());
+        final delete = find.text('Delete saved signature');
+        await tester.scrollUntilVisible(
+          delete,
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await check(tester, 'deleting a saved signature $scale');
       });
 
       testWidgets('progress and every goal fit', (tester) async {

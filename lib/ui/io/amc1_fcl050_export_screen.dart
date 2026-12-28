@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -15,6 +16,7 @@ import '../../export/amc1_fcl050_totals.dart';
 import '../../export/pilot_signature.dart';
 import '../logbook/incomplete_flights.dart';
 import '../logbook/logbook_filter.dart';
+import '../preferences/app_preferences.dart';
 import '../providers/easa_export_providers.dart';
 import '../providers/pilot_profile_providers.dart';
 import '../providers/repository_providers.dart';
@@ -161,7 +163,7 @@ class _Amc1Fcl050ExportScreenState
     _to = span?.to;
   });
 
-  /// The signature drawn for exactly the dates now chosen. Changing them needs
+  /// The signature given for exactly the dates now chosen. Changing them needs
   /// a new one: it certified other entries.
   PilotSignature? get _signature {
     final signed = _signed;
@@ -170,16 +172,35 @@ class _Amc1Fcl050ExportScreenState
 
   Future<void> _sign(_DateRange range) async {
     final format = context.dateFormat;
-    final signature = await showDialog<PilotSignature>(
+    final signed = await showDialog<SignedWith>(
       context: context,
       builder: (_) => SignatureDialog(
+        saved: ref.read(savedSignatureProvider),
         covers:
             '${_entriesName(capital: true)} from ${format.format(range.from)} to '
             '${format.format(range.to)}',
       ),
     );
-    if (signature == null || !mounted) return;
-    setState(() => _signed = (range: range, signature: signature));
+    if (signed == null || !mounted) return;
+    if (signed.save) {
+      ref.read(savedSignatureProvider.notifier).save(signed.signature);
+    }
+    setState(() => _signed = (range: range, signature: signed.signature));
+  }
+
+  /// Leaves alone an export already signed with it, which has its own Remove.
+  Future<void> _deleteSavedSignature() async {
+    final confirmed = await confirmAction(
+      context,
+      title: 'Delete your saved signature?',
+      message:
+          'PDFs you have already exported keep it. You can draw a new one at '
+          'any time.',
+      action: 'Delete',
+    );
+    if (confirmed && mounted) {
+      ref.read(savedSignatureProvider.notifier).delete();
+    }
   }
 
   Future<List<HolderAddress>> _addresses() async => [
@@ -322,7 +343,7 @@ class _Amc1Fcl050ExportScreenState
           draftSessionIds: plan.draftSessionIds,
         );
     ref.invalidate(overlappingExportsProvider);
-    // The next export is certified by its own signature.
+    // The next export needs its own confirmation, saved signature or not.
     if (mounted) setState(() => _signed = null);
     try {
       await _saveHolderFieldsIfChanged();
@@ -366,6 +387,7 @@ class _Amc1Fcl050ExportScreenState
     // Never print without starting totals that exist but could not be read.
     final rangeValid = range != null && startingAsync.hasValue;
     final signature = _signature;
+    final savedSignature = ref.watch(savedSignatureProvider);
     final overlapping = range == null
         ? const <ExportRecord>[]
         : ref.watch(overlappingExportsProvider(range)).value ?? const [];
@@ -500,39 +522,48 @@ class _Amc1Fcl050ExportScreenState
                   Padding(
                     padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
                     child: Text(
-                      signature == null
-                          ? 'Optional. Draw your signature to have it printed '
+                      signature != null
+                          ? 'For this export only. Previews are not signed.'
+                          : savedSignature != null
+                          ? 'Optional. Sign with your saved signature to have '
+                                'it printed on every certification line, or '
+                                'leave them blank to sign by hand. The app '
+                                'asks you each time and never signs by itself.'
+                          : 'Optional. Draw your signature to have it printed '
                                 'on every certification line, or leave them '
-                                'blank to sign by hand. It is used for one '
-                                'export and never saved.'
-                          : 'For this export only. Previews are not signed.',
+                                'blank to sign by hand. You can save it '
+                                '${kIsWeb ? 'in this browser' : 'on this device'} '
+                                'for later exports.',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: ink.muted,
                       ),
                     ),
                   ),
                   if (signature != null) ...[
-                    NeuWell(
-                      edge: true,
-                      padding: const EdgeInsets.all(14),
-                      child: SizedBox(
-                        height: 70,
-                        width: double.infinity,
-                        child: SignatureView(signature),
-                      ),
-                    ),
+                    SignatureWell(signature),
                     const SizedBox(height: 12),
                   ],
                   NeuButton(
-                    label: signature == null
-                        ? 'Draw signature'
-                        : 'Remove signature',
+                    label: signature != null
+                        ? 'Remove signature'
+                        : savedSignature != null
+                        ? 'Sign with saved signature'
+                        : 'Draw signature',
                     onPressed: signature != null
                         ? () => setState(() => _signed = null)
                         : range == null || _busy
                         ? null
                         : () => _sign(range),
                   ),
+                  if (savedSignature != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: TextButton.icon(
+                        icon: const Icon(Icons.delete_outline, size: 18),
+                        label: const Text('Delete saved signature'),
+                        onPressed: _busy ? null : _deleteSavedSignature,
+                      ),
+                    ),
                 ],
               ),
             ),

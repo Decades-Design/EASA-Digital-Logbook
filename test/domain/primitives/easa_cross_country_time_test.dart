@@ -9,6 +9,7 @@ import 'package:easa_digital_log/domain/model/geo_coordinate.dart';
 import 'package:easa_digital_log/domain/model/pilot_capacity.dart';
 import 'package:easa_digital_log/domain/model/utc_instant.dart';
 import 'package:easa_digital_log/domain/primitives/easa_cross_country_time.dart';
+import 'package:easa_digital_log/domain/projection/derived_quantity.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Equatorial points give exact, round distances (60.04 nm per degree of
@@ -27,6 +28,9 @@ final _aerodromes = AerodromeDirectory([
   Aerodrome(icaoCode: 'B60', name: 'B, 60nm the other way', position: _eq(-1)),
   // Two aerodromes a few nm from DEP — enough of them to satisfy the "two
   // other aerodromes" count, nowhere near enough distance.
+  // DEP-A60-C-DEP is 272 km (147 NM) by way of C13, and 269 km by way of C12.
+  Aerodrome(icaoCode: 'C13', name: 'C, 13.5nm out', position: _eq(-0.225)),
+  Aerodrome(icaoCode: 'C12', name: 'C, 12.6nm out', position: _eq(-0.21)),
   Aerodrome(icaoCode: 'N1', name: 'N1, ~3nm out', position: _eq(0.05)),
   Aerodrome(icaoCode: 'N2', name: 'N2, ~5nm out', position: _eq(0.08)),
 ]);
@@ -166,6 +170,23 @@ void main() {
         result['qualifyingCrossCountry']?.explanation,
         contains('qualifying cross-country flight'),
       );
+    });
+
+    test('270 km is enough, though it is less than 150 NM', () {
+      DerivedQuantity? qualifying(String turningPoint) => easaCrossCountryTime(
+        _flight([
+          'DEP',
+          'A60',
+          turningPoint,
+          'DEP',
+        ], prePlannedNavigation: true),
+        _aircraft(),
+        _aerodromes,
+      )['qualifyingCrossCountry'];
+
+      expect(qualifying('C13')?.value, const FlightDuration(120));
+      expect(qualifying('C12')?.value, FlightDuration.zero);
+      expect(qualifying('C12')?.explanation, contains('needs at least 270 km'));
     });
 
     test('needs it flown solo, planned, and with two full stops away', () {

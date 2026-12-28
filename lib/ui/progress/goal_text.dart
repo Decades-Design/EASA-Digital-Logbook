@@ -38,6 +38,16 @@ String? pendingText(Amount amount) {
             'but not counted';
 }
 
+/// How much of what counts has no instructor's signature.
+String? unsignedText(Amount amount) => switch (amount) {
+  TimeAmount(:final unsigned) when unsigned.inMinutes > 0 =>
+    'Unsigned: ${unsigned.text} of this',
+  CountAmount(:final unsigned) when unsigned > 0 =>
+    'Unsigned: $unsigned of these',
+  SingleFlightAmount(unsigned: true) => 'Unsigned flight',
+  _ => null,
+};
+
 String cappedTitle(CappedTime part) => part.title ?? 'Simulator time';
 
 /// Why less counts than was logged.

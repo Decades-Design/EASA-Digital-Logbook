@@ -26,6 +26,7 @@ import '../providers/simulator_session_providers.dart';
 import '../settings/about_logbook_screen.dart';
 import '../settings/backup_screen.dart';
 import '../settings/pilot_record_screen.dart';
+import '../settings/privacy_policy_screen.dart';
 import '../settings/privacy_screen.dart';
 import '../settings/settings_screen.dart';
 import '../settings/starting_totals_screen.dart';
@@ -129,6 +130,10 @@ SitePage sitePageOf(Widget screen) {
       'Needs information',
     ),
     DeletedFlightsScreen() => const SitePage.at('/deleted', 'Deleted'),
+    PrivacyPolicyScreen() => const SitePage.at(
+      '/privacy-policy',
+      'Privacy policy',
+    ),
     ProgressScreen() => const SitePage.at('/progress', 'Progress'),
     GoalScreen(:final goalId, :final title) => SitePage.below(goalId, title),
     CustomGoalScreen() => const SitePage.below('goal', 'Your goal'),
@@ -166,6 +171,7 @@ Widget? screenAt(Uri uri) => switch (uri.pathSegments) {
   ['new-flight'] => const NewFlightScreen(),
   ['needs-information'] => const IncompleteFlightsScreen(),
   ['deleted'] => const DeletedFlightsScreen(),
+  ['privacy-policy'] => const PrivacyPolicyScreen(),
   ['settings', final page] =>
     settingsPages.where((entry) => entry.$1 == page).firstOrNull?.$3,
   _ => null,

@@ -168,8 +168,9 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
                     '$_whereItIsKept A backup is one '
                     'file with all of it: flights and their history, '
                     'simulator sessions, aircraft, licences and starting '
-                    'totals. Keep it somewhere else, such as Google Drive '
-                    'or your computer.',
+                    'totals. A saved signature is left out, because the file '
+                    'is not encrypted. Keep it somewhere else, such as '
+                    'Google Drive or your computer.',
                     style: muted,
                   ),
                   const SectionCaps(
@@ -195,8 +196,8 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
                   ),
                   Text(
                     'Replaces everything in the app with a backup. You see '
-                    'what is in the file before anything changes. Theme and '
-                    'date format stay as they are.',
+                    'what is in the file before anything changes. Theme, '
+                    'date format and a saved signature stay as they are.',
                     style: muted,
                   ),
                   const SizedBox(height: 14),

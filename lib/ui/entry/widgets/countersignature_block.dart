@@ -11,8 +11,8 @@ import 'entry_toggle_row.dart';
 /// §4C PICUS case — `NewFlightScreen` decides when to show it
 /// (`crew == instructor || (crew == otherPilot && picus)`).
 ///
-/// Uncountersigned SPIC/PICUS time is not creditable — see
-/// `flight_draft_mapper.dart`'s `_countersignature`, which returns
+/// Uncountersigned SPIC/PICUS time is not creditable, and EASA dual counts but
+/// is marked. See `flight_draft_mapper.dart`'s `_countersignature`, which returns
 /// [CountersignatureStatus.pending] rather than silently treating a
 /// deferred signature as valid.
 class CountersignatureBlock extends StatelessWidget {
@@ -35,7 +35,9 @@ class CountersignatureBlock extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         EntryToggleRow(
-          label: 'Countersigned now (never required to save)',
+          // A switch proves nothing, so it must not read as a check.
+          label: 'I have the signature for this flight',
+          subtitle: 'Never required to save',
           value: signed,
           onChanged: (value) =>
               onSignChanged(value ? SignChoice.now : SignChoice.defer),
@@ -43,11 +45,12 @@ class CountersignatureBlock extends StatelessWidget {
         const SizedBox(height: 4),
         EntryHint(
           !signed
-              ? 'Queued as awaiting countersignature. Uncountersigned SPIC or '
-                    'PICUS time shows as not creditable.'
+              ? 'Marked as unsigned. EASA dual time still counts. SPIC, PICUS '
+                    'and FAA training do not count until signed.'
               : signedAt == null
-              ? 'Signed.'
-              : 'Signed ${_formatSignedAt(context, signedAt)}.',
+              ? 'This is your own note. The app doesn\'t check it.'
+              : 'This is your own note, made ${_formatSignedAt(context, signedAt)}. '
+                    'The app doesn\'t check it.',
         ),
       ],
     );

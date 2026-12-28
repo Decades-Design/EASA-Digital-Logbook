@@ -94,7 +94,9 @@ String? _countersignatureLine(Countersignature? countersignature) {
     case CountersignatureStatus.signed:
       final name = countersignature.signatoryName;
       final credential = countersignature.signatoryCredentialNumber;
-      final who = name == null ? 'Countersigned' : 'Countersigned by $name';
+      // Only the pilot's own statement: nobody signs in the app.
+      const held = 'Signature held by pilot';
+      final who = name == null ? held : '$held: $name';
       return credential == null ? who : '$who ($credential)';
     case CountersignatureStatus.pending:
       return 'Countersignature pending';

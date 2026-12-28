@@ -1,4 +1,4 @@
-package com.decadesdesign.easalogbook
+package com.decadesdesign.logbook
 
 import io.flutter.embedding.android.FlutterActivity
 

@@ -232,10 +232,13 @@ class _RequirementRow extends ConsumerWidget {
                 ),
               ],
             ),
-            if (pendingText(amount) case final pending?) ...[
+            for (final warning in [
+              ?unsignedText(amount),
+              ?pendingText(amount),
+            ]) ...[
               const SizedBox(height: 3),
               Text(
-                pending,
+                warning,
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: surfaces.warn,
                 ),

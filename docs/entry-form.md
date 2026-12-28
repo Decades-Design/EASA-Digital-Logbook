@@ -218,10 +218,11 @@ flight. If the pilot picks it, show that condition as an explicit affirmation, n
 
 Mark deferred entries visibly. Uncountersigned SPIC or PICUS time is not defensible as PIC time
 under AMC1 FCL.050, so the projection must return it as *not creditable, with reason* — never
-silently as zero, and never silently as valid.
+silently as zero, and never silently as valid. EASA dual time counts without a signature, and is
+marked as unsigned wherever it is shown.
 
-Derives, once signed by the instructor (§61.51(h)(2)), for "receiving instruction": EASA dual = block, EASA PIC = 0. FAA dual received =
-block, FAA PIC = manipulation time if rated. For "in command, observing only": EASA logs SPIC in
+Derives for "receiving instruction": EASA dual = block, EASA PIC = 0. FAA dual received = block once
+signed by the instructor (§61.51(h)(2)), FAA PIC = manipulation time if rated. For "in command, observing only": EASA logs SPIC in
 the PIC column pending countersignature; FAA logs PIC.
 
 ---

@@ -11,8 +11,10 @@ import '../io/backup_files.dart';
 import '../preferences/app_preferences.dart';
 import '../providers/database_provider.dart';
 import '../theme/app_colors.dart';
+import '../widgets/adaptive.dart';
 import '../widgets/neu.dart';
 import 'backup_screen.dart';
+import 'privacy_policy_screen.dart';
 
 /// What the pilot types to confirm, so that no slip of the finger can erase
 /// a logbook.
@@ -25,8 +27,8 @@ const _whereItIsKept = kIsWeb
           'computer can read it.'
     : 'It is all kept on this device. There is no account, and the app sends '
           'nothing to us or anyone else.\n\n'
-          'Your phone may include it in its own backup to your Google or Apple '
-          "account. You can turn that off in the phone's settings.";
+          'Your phone may include it, with a saved signature, in its own backup '
+          "to your Google or Apple account. You can turn that off in the phone's settings.";
 
 /// #91: what is stored and where, all of it as a file, and erasing it.
 class PrivacyScreen extends ConsumerStatefulWidget {
@@ -123,9 +125,19 @@ class _PrivacyScreenState extends ConsumerState<PrivacyScreen> {
                     Text(
                       'The app stores what you enter: your flights and '
                       'simulator sessions, your name, date of birth, '
-                      'addresses, licences and medicals, and your aircraft. '
+                      'addresses, licences and medicals, your aircraft, and '
+                      'your signature if you save it for signing exports. '
                       '$_whereItIsKept',
                       style: muted,
+                    ),
+                    const SizedBox(height: 14),
+                    NeuButton(
+                      label: 'Read the privacy policy',
+                      onPressed: () => Navigator.of(context).push(
+                        AppPageRoute<void>(
+                          builder: (_) => const PrivacyPolicyScreen(),
+                        ),
+                      ),
                     ),
                     heading('OTHER PEOPLE'),
                     Text(
@@ -142,8 +154,9 @@ class _PrivacyScreenState extends ConsumerState<PrivacyScreen> {
                     Text(
                       'Saves every record as one JSON file that other '
                       'software can read, including deleted flights and the '
-                      'history of changes. The app cannot restore from it: '
-                      'use a backup for that.',
+                      'history of changes. A saved signature is left out. The '
+                      'app cannot restore from this file: use a backup for '
+                      'that.',
                       style: muted,
                     ),
                     const SizedBox(height: 14),
@@ -155,10 +168,10 @@ class _PrivacyScreenState extends ConsumerState<PrivacyScreen> {
                     heading('ERASE EVERYTHING'),
                     Text(
                       'Deletes the whole logbook from this device, exported '
-                      'flights and their history included, with your settings '
-                      'and every copy the app keeps. Files you saved '
-                      'yourself, such as backups and PDFs, stay where you put '
-                      'them.\n\n'
+                      'flights and their history included, with your '
+                      'settings, a saved signature and every copy the app '
+                      'keeps. Files you saved yourself, such as backups and '
+                      'PDFs, stay where you put them.\n\n'
                       'Pilots have to keep a record of their flights '
                       '(FCL.050, §61.51), so save a backup or your logbook '
                       'PDF first.',

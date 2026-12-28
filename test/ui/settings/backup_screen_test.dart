@@ -246,6 +246,18 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
   }
 
+  testWidgets('opens the privacy policy that Google Play links to', (
+    tester,
+  ) async {
+    await startApp(tester, seeded: true);
+    await openPrivacy(tester);
+    await tester.tap(find.text('Read the privacy policy'));
+    await waitFor(tester, () => tester.any(find.text('IN SHORT')));
+    expect(find.textContaining('Your logbook stays with you'), findsOneWidget);
+    // No Markdown left showing.
+    expect(find.textContaining('##'), findsNothing);
+  });
+
   testWidgets('saves every record as JSON', (tester) async {
     await startApp(tester, seeded: true);
     String? name;
@@ -276,6 +288,7 @@ void main() {
       'logbook in any file or setting', (tester) async {
     await startApp(tester, seeded: true);
     await prefs.setString('settings.theme_mode', 'dark');
+    await prefs.setString(savedSignatureKey, '[[[1,2]]]');
     // Every kind of copy the app can leave behind.
     for (final copy in [
       replacedLogbookFile(directory).path,

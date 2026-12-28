@@ -166,6 +166,7 @@ void main() {
         for (final (path, _, _) in settingsPages) '/settings/$path',
         '/needs-information',
         '/deleted',
+        '/privacy-policy',
         '/new-flight',
       ]) {
         await browserGoesTo(tester, uri);
