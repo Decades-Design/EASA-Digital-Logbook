@@ -11,8 +11,10 @@ import '../io/backup_files.dart';
 import '../preferences/app_preferences.dart';
 import '../providers/database_provider.dart';
 import '../theme/app_colors.dart';
+import '../widgets/adaptive.dart';
 import '../widgets/neu.dart';
 import 'backup_screen.dart';
+import 'privacy_policy_screen.dart';
 
 /// What the pilot types to confirm, so that no slip of the finger can erase
 /// a logbook.
@@ -126,6 +128,15 @@ class _PrivacyScreenState extends ConsumerState<PrivacyScreen> {
                       'addresses, licences and medicals, and your aircraft. '
                       '$_whereItIsKept',
                       style: muted,
+                    ),
+                    const SizedBox(height: 14),
+                    NeuButton(
+                      label: 'Read the privacy policy',
+                      onPressed: () => Navigator.of(context).push(
+                        AppPageRoute<void>(
+                          builder: (_) => const PrivacyPolicyScreen(),
+                        ),
+                      ),
                     ),
                     heading('OTHER PEOPLE'),
                     Text(

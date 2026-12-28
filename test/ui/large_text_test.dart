@@ -41,6 +41,7 @@ import 'package:easa_digital_log/ui/recovery/database_recovery_screen.dart';
 import 'package:easa_digital_log/ui/settings/about_logbook_screen.dart';
 import 'package:easa_digital_log/ui/settings/backup_screen.dart';
 import 'package:easa_digital_log/ui/settings/pilot_record_screen.dart';
+import 'package:easa_digital_log/ui/settings/privacy_policy_screen.dart';
 import 'package:easa_digital_log/ui/settings/privacy_screen.dart';
 import 'package:easa_digital_log/ui/settings/starting_totals_screen.dart';
 import 'package:easa_digital_log/ui/shell/app_shell.dart';
@@ -253,6 +254,7 @@ void main() {
           'about': const AboutLogbookScreen(),
           'before you start': AboutLogbookScreen(onAccepted: () {}),
           'privacy': const PrivacyScreen(),
+          'privacy policy': const PrivacyPolicyScreen(),
           'export': const ExportScreen(),
           'EASA export': const Amc1Fcl050ExportScreen(),
         };

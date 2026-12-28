@@ -221,6 +221,8 @@ Easy to get wrong:
   the rules checked are listed from the YAML by themselves. Update its text when storage, backup,
   syncing or export changes. The owner approved the wording, so show them any new wording, and raise
   `aboutLogbookVersion` when pilots should read and accept it again.
+- `PRIVACY.md` is the privacy policy that Google Play links to, and the app shows it. Change it, with
+  its date, in any change to what the app stores or sends, and show the owner the new wording.
 - Prefer adding a fixture to `test/fixtures/` over inventing test data inline.
 - Cite the specific rule (e.g. `§61.51(e)(1)(i)`) in a comment where a line of code depends on
   it. Skip it where it would just be noise.

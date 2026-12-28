@@ -72,6 +72,8 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
+    # Shown in the app, and what the Google Play page links to on GitHub.
+    - PRIVACY.md
     - assets/aerodromes/
     - assets/goals/easa/
     - assets/goals/faa/

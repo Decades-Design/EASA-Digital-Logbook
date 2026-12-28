@@ -52,3 +52,13 @@ the way round it is to uninstall the app, **which deletes the logbook**. Save a 
 the app first (Settings, Back up and restore), uninstall, install, then restore it. The same
 applies between a build from Google Play and one installed directly, because Google Play signs with
 its own key.
+
+## Google Play
+
+- Testers get the app from a closed test. New personal accounts need one with at least 12 testers for
+  14 days in a row before the app can be published to everyone, and an internal test doesn't count.
+- `PRIVACY.md` is the privacy policy. Google Play links to it on GitHub, so the repository has to stay
+  public or the policy has to move, and the app shows the same file. Change it whenever what the app
+  stores or sends changes.
+- `flutter test tool/store/screenshots_test.dart` draws the screenshots for the store page from made-up
+  flights.
