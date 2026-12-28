@@ -33,6 +33,7 @@ import 'logbook_filters_screen.dart';
 import 'logbook_view_model.dart';
 import '../widgets/date_format.dart';
 import '../widgets/duration_text.dart';
+import '../widgets/adaptive.dart';
 
 /// #57: chronological logbook, primary-jurisdiction figures only — per
 /// CLAUDE.md's multi-jurisdiction UX rule, the logbook list is not the
@@ -64,6 +65,13 @@ class _LogbookScreenState extends ConsumerState<LogbookScreen> {
   );
   bool _attentionHidden = false;
 
+  /// Id of the row shown beside the list on a tablet, once one is tapped.
+  String? _selectedId;
+
+  /// Keeps the list, with its scroll position, as it moves in and out of a
+  /// pane when the tablet is turned.
+  final _listKey = GlobalKey();
+
   /// See [_SlidingRow.openRow].
   final _openRow = ValueNotifier<String?>(null);
 
@@ -87,7 +95,7 @@ class _LogbookScreenState extends ConsumerState<LogbookScreen> {
 
   Future<void> _openFilters() async {
     final updated = await Navigator.of(context).push<LogbookFilter>(
-      MaterialPageRoute(builder: (_) => LogbookFiltersScreen(initial: _filter)),
+      AppPageRoute(builder: (_) => LogbookFiltersScreen(initial: _filter)),
     );
     if (updated != null) _setFilter(updated);
   }
@@ -218,135 +226,192 @@ class _LogbookScreenState extends ConsumerState<LogbookScreen> {
       ...committed,
     ].where(isPendingCountersignature).length;
 
-    return Scaffold(
-      body: Column(
-        children: [
-          _LogbookHeader(
-            flightCount: count,
-            totalTime: Duration(minutes: totalTime.inMinutes),
-            filtered: !_filter.isEmpty,
-            sessionsOnly: _scope == LogbookScope.simulator,
-            sessionCount: sessions.length,
-            simulatorTime: Duration(
-              minutes: FlightDuration.sum([
-                for (final record in sessions) record.session.totalTime,
-              ]).inMinutes,
-            ),
+    final openRows = [
+      for (final month in months)
+        for (final row in month.flights)
+          if (row is! IncompleteRowView) row,
+    ];
+    // Until a row is tapped, and once the tapped one is deleted or filtered
+    // out, the newest is shown.
+    final selected = !context.hasTwoPanes
+        ? null
+        : openRows.where((row) => row.id == _selectedId).firstOrNull ??
+              openRows.firstOrNull;
+    final ValueChanged<String>? onSelect = !context.hasTwoPanes
+        ? null
+        : (id) => setState(() => _selectedId = id);
+
+    final list = Column(
+      key: _listKey,
+      children: [
+        _LogbookHeader(
+          flightCount: count,
+          totalTime: Duration(minutes: totalTime.inMinutes),
+          filtered: !_filter.isEmpty,
+          sessionsOnly: _scope == LogbookScope.simulator,
+          sessionCount: sessions.length,
+          simulatorTime: Duration(
+            minutes: FlightDuration.sum([
+              for (final record in sessions) record.session.totalTime,
+            ]).inMinutes,
           ),
-          Expanded(
-            child: CustomScrollView(
-              slivers: [
-                SliverToBoxAdapter(
-                  child: _SearchAndFilterRow(
-                    controller: _searchController,
-                    onOpenFilters: _openFilters,
+        ),
+        Expanded(
+          child: CustomScrollView(
+            slivers: [
+              SliverToBoxAdapter(
+                child: _SearchAndFilterRow(
+                  controller: _searchController,
+                  onOpenFilters: _openFilters,
+                ),
+              ),
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
+                  child: NeuSegmented<LogbookScope>(
+                    value: _scope,
+                    options: {
+                      for (final scope in LogbookScope.values)
+                        if (scope != LogbookScope.simulator ||
+                            allSessions.isNotEmpty)
+                          scope: scope.label,
+                    },
+                    onChanged: (scope) => setState(() => _scope = scope),
+                    expand: true,
                   ),
                 ),
+              ),
+              if (!_filter.isEmpty)
+                SliverToBoxAdapter(
+                  child: _ActiveFiltersRow(
+                    filter: _filter,
+                    onChanged: _setFilter,
+                    onClearAll: _clearAll,
+                  ),
+                ),
+              const SliverToBoxAdapter(child: BackupReminder()),
+              if (awaitingSignatureCount > 0 || incomplete.isNotEmpty)
+                SliverToBoxAdapter(
+                  child: _AttentionBanner(
+                    awaitingSignatureCount: awaitingSignatureCount,
+                    incompleteCount: incomplete.length,
+                    collapsed: _attentionHidden,
+                    onToggle: () =>
+                        setState(() => _attentionHidden = !_attentionHidden),
+                  ),
+                ),
+              if (months.isEmpty)
                 SliverToBoxAdapter(
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
-                    child: NeuSegmented<LogbookScope>(
-                      value: _scope,
-                      options: {
-                        for (final scope in LogbookScope.values)
-                          if (scope != LogbookScope.simulator ||
-                              allSessions.isNotEmpty)
-                            scope: scope.label,
-                      },
-                      onChanged: (scope) => setState(() => _scope = scope),
-                      expand: true,
-                    ),
-                  ),
-                ),
-                if (!_filter.isEmpty)
-                  SliverToBoxAdapter(
-                    child: _ActiveFiltersRow(
-                      filter: _filter,
-                      onChanged: _setFilter,
-                      onClearAll: _clearAll,
-                    ),
-                  ),
-                const SliverToBoxAdapter(child: BackupReminder()),
-                if (awaitingSignatureCount > 0 || incomplete.isNotEmpty)
-                  SliverToBoxAdapter(
-                    child: _AttentionBanner(
-                      awaitingSignatureCount: awaitingSignatureCount,
-                      incompleteCount: incomplete.length,
-                      collapsed: _attentionHidden,
-                      onToggle: () =>
-                          setState(() => _attentionHidden = !_attentionHidden),
-                    ),
-                  ),
-                if (months.isEmpty)
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.all(32),
-                      child: Center(
-                        child: Text(
-                          switch (_scope) {
-                            _ when !_filter.isEmpty =>
-                              _scope == LogbookScope.simulator
-                                  ? 'No sessions match these filters.'
-                                  : 'No flights match these filters.',
-                            LogbookScope.accepted => 'No accepted flights yet.',
-                            _ => 'No drafts. Nothing needs information.',
-                          },
-                          textAlign: TextAlign.center,
-                          style: Theme.of(context).textTheme.bodyMedium
-                              ?.copyWith(color: context.inkTiers.muted),
+                    padding: const EdgeInsets.all(32),
+                    child: Center(
+                      child: Text(
+                        switch (_scope) {
+                          _ when !_filter.isEmpty =>
+                            _scope == LogbookScope.simulator
+                                ? 'No sessions match these filters.'
+                                : 'No flights match these filters.',
+                          LogbookScope.accepted => 'No accepted flights yet.',
+                          _ => 'No drafts. Nothing needs information.',
+                        },
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: context.inkTiers.muted,
                         ),
                       ),
                     ),
                   ),
-                for (final month in months) ...[
-                  SliverToBoxAdapter(child: _MonthHeader(month: month)),
-                  SliverPadding(
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
-                    sliver: SliverList.separated(
-                      itemCount: month.flights.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: 11),
-                      itemBuilder: (context, index) =>
-                          switch (month.flights[index]) {
-                            final FlightRowView flight => _SlidingRow(
-                              key: ValueKey(flight.id),
-                              id: flight.id,
-                              openRow: _openRow,
-                              actions: _flightActions(context, flight.record),
-                              child: _FlightRow(flight: flight),
+                ),
+              for (final month in months) ...[
+                SliverToBoxAdapter(child: _MonthHeader(month: month)),
+                SliverPadding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  sliver: SliverList.separated(
+                    itemCount: month.flights.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 11),
+                    itemBuilder: (context, index) =>
+                        switch (month.flights[index]) {
+                          final FlightRowView flight => _SlidingRow(
+                            key: ValueKey(flight.id),
+                            id: flight.id,
+                            openRow: _openRow,
+                            actions: _flightActions(context, flight.record),
+                            child: _FlightRow(
+                              flight: flight,
+                              selected: flight.id == selected?.id,
+                              onSelect: onSelect,
                             ),
-                            IncompleteRowView(:final record) => _SlidingRow(
-                              key: ValueKey(record.id),
-                              id: record.id,
-                              openRow: _openRow,
-                              actions: [
-                                _deleteAction(
-                                  context,
-                                  () => deleteIncompleteFlight(context, record),
-                                ),
-                              ],
-                              child: _IncompleteRow(record: record),
+                          ),
+                          IncompleteRowView(:final record) => _SlidingRow(
+                            key: ValueKey(record.id),
+                            id: record.id,
+                            openRow: _openRow,
+                            actions: [
+                              _deleteAction(
+                                context,
+                                () => deleteIncompleteFlight(context, record),
+                              ),
+                            ],
+                            child: _IncompleteRow(record: record),
+                          ),
+                          SessionRowView(:final record) => _SlidingRow(
+                            key: ValueKey(record.id),
+                            id: record.id,
+                            openRow: _openRow,
+                            actions: [
+                              _deleteAction(
+                                context,
+                                () => deleteSession(context, record.id),
+                              ),
+                            ],
+                            child: _SessionRow(
+                              record: record,
+                              selected: record.id == selected?.id,
+                              onSelect: onSelect,
                             ),
-                            SessionRowView(:final record) => _SlidingRow(
-                              key: ValueKey(record.id),
-                              id: record.id,
-                              openRow: _openRow,
-                              actions: [
-                                _deleteAction(
-                                  context,
-                                  () => deleteSession(context, record.id),
-                                ),
-                              ],
-                              child: _SessionRow(record: record),
-                            ),
-                          },
-                    ),
+                          ),
+                        },
                   ),
-                ],
-                const SliverPadding(
-                  padding: EdgeInsets.only(top: 20, bottom: 56),
-                  sliver: SliverToBoxAdapter(child: DeletedFlightsLink()),
                 ),
               ],
+              const SliverPadding(
+                padding: EdgeInsets.only(top: 20, bottom: 56),
+                sliver: SliverToBoxAdapter(child: DeletedFlightsLink()),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+    if (!context.hasTwoPanes) return Scaffold(body: list);
+    return Scaffold(
+      body: Row(
+        children: [
+          SizedBox(width: _listWidth(context), child: list),
+          VerticalDivider(width: 1, color: context.surfaces.hairline),
+          Expanded(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: readableWidth),
+                // Its list must not answer to the logbook's scrolling.
+                child: PrimaryScrollController.none(
+                  child: switch (selected) {
+                    final FlightRowView flight => FlightDetailScreen(
+                      key: ValueKey(flight.id),
+                      record: flight.record,
+                      isDraft: flight.isDraft,
+                      pane: true,
+                    ),
+                    SessionRowView(:final record) =>
+                      SimulatorSessionDetailScreen(
+                        key: ValueKey(record.id),
+                        record: record,
+                        pane: true,
+                      ),
+                    _ => const SizedBox.shrink(),
+                  },
+                ),
+              ),
             ),
           ),
         ],
@@ -354,6 +419,10 @@ class _LogbookScreenState extends ConsumerState<LogbookScreen> {
     );
   }
 }
+
+/// A little under half of a small tablet, and no wider than a row needs.
+double _listWidth(BuildContext context) =>
+    (MediaQuery.sizeOf(context).width * 0.4).clamp(380, 480);
 
 class _LogbookHeader extends StatelessWidget {
   const _LogbookHeader({
@@ -702,7 +771,7 @@ class _AttentionBanner extends StatelessWidget {
                           ? 'needs information'
                           : 'need information',
                       onTap: () => Navigator.of(context).push<void>(
-                        MaterialPageRoute(
+                        AppPageRoute(
                           builder: (_) => const IncompleteFlightsScreen(),
                         ),
                       ),
@@ -979,9 +1048,20 @@ class _RowActionButton extends StatelessWidget {
 }
 
 class _FlightRow extends StatelessWidget {
-  const _FlightRow({required this.flight});
+  const _FlightRow({
+    required this.flight,
+    required this.selected,
+    required this.onSelect,
+  });
 
   final FlightRowView flight;
+
+  /// Shown in the pane beside the list.
+  final bool selected;
+
+  /// Called with the row's id where there is a pane to show it in. Null opens
+  /// it as a page.
+  final ValueChanged<String>? onSelect;
 
   bool get _isFlagged => flight.badges.contains(FlightRowBadge.unsigned);
 
@@ -997,16 +1077,22 @@ class _FlightRow extends StatelessWidget {
 
     return NeuCard(
       radius: 18,
-      outline: _isFlagged ? context.surfaces.warningEdge : null,
+      outline: selected
+          ? context.surfaces.link
+          : _isFlagged
+          ? context.surfaces.warningEdge
+          : null,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-      onTap: () => Navigator.of(context).push<void>(
-        MaterialPageRoute(
-          builder: (_) => FlightDetailScreen(
-            record: flight.record,
-            isDraft: flight.isDraft,
-          ),
-        ),
-      ),
+      onTap: () => onSelect != null
+          ? onSelect!(flight.id)
+          : Navigator.of(context).push<void>(
+              AppPageRoute(
+                builder: (_) => FlightDetailScreen(
+                  record: flight.record,
+                  isDraft: flight.isDraft,
+                ),
+              ),
+            ),
       // #65: "reachable... from the list" without going through detail first.
       onLongPress: () => showDuplicateFlightMenu(context, flight.record),
       child: Row(
@@ -1120,9 +1206,7 @@ class _IncompleteRow extends ConsumerWidget {
       outline: context.surfaces.warningEdge,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
       onTap: () => Navigator.of(context).push<void>(
-        MaterialPageRoute(
-          builder: (_) => NewFlightScreen.complete(record: record),
-        ),
+        AppPageRoute(builder: (_) => NewFlightScreen.complete(record: record)),
       ),
       child: Row(
         children: [
@@ -1193,9 +1277,17 @@ class _IncompleteRow extends ConsumerWidget {
 /// A simulator session. Its time is labelled as such, because it is not part of
 /// the flight time above it.
 class _SessionRow extends StatelessWidget {
-  const _SessionRow({required this.record});
+  const _SessionRow({
+    required this.record,
+    required this.selected,
+    required this.onSelect,
+  });
 
   final SimulatorSessionRecord record;
+
+  /// Both as in [_FlightRow].
+  final bool selected;
+  final ValueChanged<String>? onSelect;
 
   @override
   Widget build(BuildContext context) {
@@ -1208,12 +1300,15 @@ class _SessionRow extends StatelessWidget {
 
     return NeuCard(
       radius: 18,
+      outline: selected ? context.surfaces.link : null,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-      onTap: () => Navigator.of(context).push<void>(
-        MaterialPageRoute(
-          builder: (_) => SimulatorSessionDetailScreen(record: record),
-        ),
-      ),
+      onTap: () => onSelect != null
+          ? onSelect!(record.id)
+          : Navigator.of(context).push<void>(
+              AppPageRoute(
+                builder: (_) => SimulatorSessionDetailScreen(record: record),
+              ),
+            ),
       child: Row(
         children: [
           _DateColumn(day: day, monthAbbrev: month),

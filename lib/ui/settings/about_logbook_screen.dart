@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -8,6 +9,7 @@ import '../jurisdiction_display.dart';
 import '../preferences/app_preferences.dart';
 import '../providers/currency_providers.dart';
 import '../theme/app_colors.dart';
+import '../widgets/adaptive.dart';
 import '../widgets/neu.dart';
 
 /// #94: what the app is and isn't, and which rules it checks.
@@ -69,8 +71,9 @@ class AboutLogbookScreen extends ConsumerWidget {
                     heading('KEEP YOUR PAPER LOGBOOK'),
                     Text(
                       'Keep the paper logbook you have. Your entries here are '
-                      'only on this device, so save a backup somewhere else '
-                      'regularly: Settings, then Back up and restore.',
+                      'only ${kIsWeb ? 'in this browser' : 'on this device'}, '
+                      'so save a backup somewhere else regularly: Settings, '
+                      'then Back up and restore.',
                       style: muted,
                     ),
                     heading('NOT CHECKED BY THE APP'),
@@ -181,7 +184,18 @@ class AboutLogbookGate extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) =>
       ref.watch(aboutLogbookAcceptedProvider)
       ? child
-      : AboutLogbookScreen(
-          onAccepted: ref.read(aboutLogbookAcceptedProvider.notifier).accept,
+      : ColoredBox(
+          color: Theme.of(context).scaffoldBackgroundColor,
+          // Not opened with a route, which would keep it to this width.
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: readableWidth),
+              child: AboutLogbookScreen(
+                onAccepted: ref
+                    .read(aboutLogbookAcceptedProvider.notifier)
+                    .accept,
+              ),
+            ),
+          ),
         );
 }

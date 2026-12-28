@@ -6,6 +6,7 @@ import '../logbook/logbook_screen.dart';
 import '../settings/settings_screen.dart';
 import '../theme/app_colors.dart';
 import '../totals/totals_screen.dart';
+import '../widgets/adaptive.dart';
 
 /// The four tab destinations plus the "New flight" action live here (#55).
 ///
@@ -28,6 +29,10 @@ enum _TabGlyph { lines, ring, bars, sliders }
 class _AppShellState extends State<AppShell> {
   int _index = 0;
 
+  /// Carries the screens, with their scroll position, page and filters, between
+  /// the phone and tablet layouts when a split screen is resized.
+  final _screensKey = GlobalKey();
+
   static const _tabs = [
     (_TabGlyph.lines, 'Logbook'),
     (_TabGlyph.ring, 'Currency'),
@@ -45,13 +50,48 @@ class _AppShellState extends State<AppShell> {
   @override
   Widget build(BuildContext context) {
     final surfaces = context.surfaces;
-    return Scaffold(
-      body: IndexedStack(index: _index, children: _screens),
-      floatingActionButton: _NewFlightButton(
-        onPressed: () => Navigator.of(context).push<void>(
-          MaterialPageRoute(builder: (_) => const NewFlightScreen()),
+    final screens = IndexedStack(
+      key: _screensKey,
+      index: _index,
+      children: _screens,
+    );
+    final newFlight = _NewFlightButton(
+      onPressed: () => Navigator.of(
+        context,
+      ).push<void>(AppPageRoute(builder: (_) => const NewFlightScreen())),
+    );
+    if (context.isTablet) {
+      return Scaffold(
+        body: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _NavRail(
+              newFlight: newFlight,
+              tabs: [
+                for (final (i, (glyph, label)) in _tabs.indexed)
+                  _NavTabButton(
+                    glyph: glyph,
+                    label: label,
+                    selected: i == _index,
+                    onTap: () => setState(() => _index = i),
+                  ),
+              ],
+            ),
+            Expanded(
+              // The rail has already cleared the left edge.
+              child: MediaQuery.removePadding(
+                context: context,
+                removeLeft: true,
+                child: screens,
+              ),
+            ),
+          ],
         ),
-      ),
+      );
+    }
+    return Scaffold(
+      body: screens,
+      floatingActionButton: newFlight,
       floatingActionButtonLocation: const _RaisedCentre(),
       bottomNavigationBar: DecoratedBox(
         decoration: BoxDecoration(
@@ -83,6 +123,52 @@ class _AppShellState extends State<AppShell> {
                   if (i == 1) const SizedBox(width: 74),
                 ],
               ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The tabs down the left side of a tablet, where a bar along the bottom would
+/// put them far from either hand. "New flight" leads, as it does on a phone.
+class _NavRail extends StatelessWidget {
+  const _NavRail({required this.newFlight, required this.tabs});
+
+  final Widget newFlight;
+  final List<Widget> tabs;
+
+  @override
+  Widget build(BuildContext context) {
+    final surfaces = context.surfaces;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: surfaces.nav,
+        border: Border(right: BorderSide(color: surfaces.hairline)),
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: SafeArea(
+          right: false,
+          child: SizedBox(
+            width: 92,
+            // Scrolls at a large text size on a short window.
+            child: SingleChildScrollView(
+              primary: false,
+              padding: const EdgeInsets.symmetric(vertical: 18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Center(child: newFlight),
+                  const SizedBox(height: 22),
+                  for (final tab in tabs)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: tab,
+                    ),
+                ],
+              ),
             ),
           ),
         ),

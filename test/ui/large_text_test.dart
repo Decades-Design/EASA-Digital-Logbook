@@ -39,6 +39,12 @@ import 'package:easa_digital_log/ui/shell/app_shell.dart';
 import 'package:easa_digital_log/ui/simulator/simulator_edit_screen.dart';
 import 'package:easa_digital_log/ui/simulator/simulator_session_screen.dart';
 import 'package:easa_digital_log/ui/theme/app_theme.dart';
+import 'package:easa_digital_log/data/logbook_storage_io.dart';
+import 'package:easa_digital_log/domain/totals/totals_period.dart';
+import 'package:easa_digital_log/ui/recovery/storage_unavailable_screen.dart';
+import 'package:easa_digital_log/ui/totals/figure_flights_screen.dart';
+import 'package:easa_digital_log/ui/totals/totals_screen.dart';
+import 'package:easa_digital_log/ui/widgets/neu.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -67,6 +73,9 @@ void main() {
     );
   });
 
+  FileLogbookStorage storageIn(Directory folder) =>
+      FileLogbookStorage(File('${folder.path}/none.sqlite'), folder);
+
   /// Lets files and assets load, which only happens in real time, until
   /// nothing on the screen moves.
   Future<void> settle(WidgetTester tester) async {
@@ -81,10 +90,11 @@ void main() {
   Future<ProviderContainer> open(
     WidgetTester tester,
     double scale, {
+    // The narrowest phone width still common.
+    double width = 360,
     double height = 844,
   }) async {
-    // The narrowest phone width still common.
-    tester.view.physicalSize = Size(360, height);
+    tester.view.physicalSize = Size(width, height);
     tester.view.devicePixelRatio = 1.0;
     tester.platformDispatcher.textScaleFactorTestValue = scale;
     addTearDown(tester.view.reset);
@@ -104,7 +114,7 @@ void main() {
       overrides: [
         databaseProvider.overrideWithValue(db),
         await preferencesOverride(),
-        appSupportDirectoryProvider.overrideWithValue(support),
+        logbookStorageProvider.overrideWithValue(storageIn(support)),
       ],
     );
     addTearDown(container.dispose);
@@ -174,6 +184,40 @@ void main() {
         }
       });
 
+      for (final (width, height) in [(1280.0, 800.0), (800.0, 1280.0)]) {
+        testWidgets('a $width wide tablet fits the tabs and the entry form', (
+          tester,
+        ) async {
+          final container = await open(
+            tester,
+            scale,
+            width: width,
+            height: height,
+          );
+          await show(tester, container, const AppShell());
+          for (final tab in ['Logbook', 'Currency', 'Totals', 'Settings']) {
+            await tester.tap(find.bySemanticsLabel(tab).last);
+            await check(tester, '$tab tablet $width $scale');
+          }
+          await show(tester, container, const NewFlightScreen());
+          await check(tester, 'entry tablet $width $scale');
+        });
+      }
+
+      testWidgets('the flights behind a figure fit', (tester) async {
+        final container = await open(tester, scale, height: 12000);
+        await show(tester, container, const TotalsScreen());
+        await tester.tap(find.text('FLIGHTS').first);
+        await check(tester, 'figure flights $scale');
+        expect(find.byType(PushedScreenBar), findsOneWidget);
+        await show(
+          tester,
+          container,
+          const FigureSessionsScreen(period: TotalsPeriod.allTime),
+        );
+        await check(tester, 'figure sessions $scale');
+      });
+
       // Tall enough that a whole screen is laid out at once.
       testWidgets('every other screen fits', (tester) async {
         final container = await open(tester, scale, height: 12000);
@@ -220,13 +264,21 @@ void main() {
         await check(tester, 'aerodromes list $scale');
         await show(tester, container, const ImportScreen());
         await check(tester, 'import $scale');
-        final folder = Directory.systemTemp;
+        await show(
+          tester,
+          container,
+          StorageUnavailableScreen(
+            message:
+                'The logbook is open in another tab. Close that one first.',
+            onRetry: () async {},
+          ),
+        );
+        await check(tester, 'storage unavailable $scale');
         await show(
           tester,
           container,
           DatabaseRecoveryScreen(
-            dbFile: File('${folder.path}/none.sqlite'),
-            appSupportDirectory: folder,
+            storage: storageIn(Directory.systemTemp),
             onRestored: () async {},
             detail: 'file is not a database',
           ),

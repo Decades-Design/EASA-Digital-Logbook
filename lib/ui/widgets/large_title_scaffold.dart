@@ -78,6 +78,8 @@ class EmptyStateMessage extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 64),
       child: Column(
+        // Fills the width it is given, or it would sit at the left of a tablet.
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Icon(icon, size: 40, color: ink.faint),
           const SizedBox(height: 16),
@@ -94,7 +96,7 @@ class EmptyStateMessage extends StatelessWidget {
           ),
           if (action case final action?) ...[
             const SizedBox(height: 16),
-            action,
+            Center(child: action),
           ],
         ],
       ),

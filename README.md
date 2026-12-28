@@ -1,6 +1,6 @@
 # EASA Digital Logbook
 
-A Flutter (iOS + Android) pilot logbook and currency tracker, built for a pilot holding licences
+A Flutter (iOS + Android, and a browser version to try) pilot logbook and currency tracker, built for a pilot holding licences
 under **more than one authority** — today EASA (primary) and FAA (secondary), with UK CAA
 planned. The app is the pilot's legal record of flight time, so data integrity is treated as a
 hard requirement throughout.
@@ -83,6 +83,23 @@ flutter test
 An optional pre-commit hook mirrors the fast checks above (not the full test suite) so failures
 surface before you push rather than after — see [`tool/hooks/`](tool/hooks/) to install it. It is
 opt-in; nothing breaks if you skip it, since CI runs the same checks regardless.
+
+### In a browser
+
+The app also runs in a browser, with a logbook of its own that starts empty. Fill it with Settings >
+Back up and restore, using a backup saved on the phone. Nothing is sent anywhere and nothing syncs.
+
+```powershell
+flutter run --release -d web-server --web-hostname localhost --web-port 8080
+```
+
+Then open <http://localhost:8080> in Chrome or Edge, and press `q` in PowerShell to stop. Always use
+the same port and browser: the browser keeps a separate logbook for each address. Don't use
+`-d chrome`, which opens a temporary browser profile.
+
+`web/sqlite3.wasm` is SQLite, from the [`sqlite3` package's
+release](https://github.com/simolus3/sqlite3.dart/releases) for the version in `pubspec.lock`. When
+that version changes, replace the file; `test/web/sqlite3_wasm_test.dart` fails until it matches.
 
 A new contributor should be able to clone the repo, run the commands above, and have a clean,
 fully tested build using only this README.

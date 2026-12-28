@@ -34,6 +34,7 @@ import '../widgets/paged_tabs.dart';
 import 'not_covered.dart';
 import 'widgets/currency_hero_card.dart';
 import 'widgets/currency_rule_card.dart';
+import '../widgets/adaptive.dart';
 
 /// #62: the currency dashboard. What is expired or due soon leads, across every
 /// licence; below it each held licence has its own page (design 2a). Evaluates the pilot's own flights, ratings and medicals;
@@ -107,9 +108,7 @@ class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
     // Closed first: the list is out of date once one is confirmed.
     void open(Widget screen) {
       Navigator.of(context).pop();
-      Navigator.of(
-        context,
-      ).push<void>(MaterialPageRoute(builder: (_) => screen));
+      Navigator.of(context).push<void>(AppPageRoute(builder: (_) => screen));
     }
 
     showModalBottomSheet<void>(
@@ -342,16 +341,22 @@ class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
                         () => _selectedGroups[group.jurisdictionId] = key,
                       ),
                     ),
-                    for (final row in group.rows)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 13),
-                        child: CurrencyRuleCard(
-                          row: row,
-                          asOf: _today,
-                          onShowContributingFlights: _showContributingFlights,
-                          onShowUnconfirmedFlights: _showUnconfirmedFlights,
-                        ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 13),
+                      child: CardColumns(
+                        gap: 13,
+                        children: [
+                          for (final row in group.rows)
+                            CurrencyRuleCard(
+                              row: row,
+                              asOf: _today,
+                              onShowContributingFlights:
+                                  _showContributingFlights,
+                              onShowUnconfirmedFlights: _showUnconfirmedFlights,
+                            ),
+                        ],
                       ),
+                    ),
                     if (group.rows.isEmpty)
                       Padding(
                         padding: const EdgeInsets.all(20),
@@ -629,7 +634,7 @@ class _LicenceHeading extends StatelessWidget {
               const SizedBox(width: 8),
               TextButton(
                 onPressed: () => Navigator.of(context).push<void>(
-                  MaterialPageRoute(builder: (_) => const PilotRecordScreen()),
+                  AppPageRoute(builder: (_) => const PilotRecordScreen()),
                 ),
                 child: const Text('Edit'),
               ),

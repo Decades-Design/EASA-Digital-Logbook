@@ -8,6 +8,7 @@ import 'generic_csv_mapping_screen.dart';
 import 'import_preview_screen.dart';
 import 'two_file_import_screen.dart';
 import '../widgets/neu.dart';
+import '../widgets/adaptive.dart';
 
 /// Entry point for #73's transactional import flow, reached from Settings.
 /// Picks a format, reads the file that format's [ImportAdapter] needs from
@@ -34,7 +35,7 @@ class _ImportScreenState extends State<ImportScreen> {
       if (result == null) return; // pilot cancelled a file picker.
       if (!mounted) return;
       await Navigator.of(context).push<void>(
-        MaterialPageRoute(
+        AppPageRoute(
           builder: (_) => ImportPreviewScreen(
             parseResult: result,
             sourceLabel: sourceLabel,
@@ -64,7 +65,7 @@ class _ImportScreenState extends State<ImportScreen> {
 
   Future<void> _importTwoFiles(TwoFileImportFormat format) =>
       Navigator.of(context).push<void>(
-        MaterialPageRoute(builder: (_) => TwoFileImportScreen(format: format)),
+        AppPageRoute(builder: (_) => TwoFileImportScreen(format: format)),
       );
 
   Future<void> _startGenericCsv() async {
@@ -74,9 +75,7 @@ class _ImportScreenState extends State<ImportScreen> {
       if (csv == null) return;
       if (!mounted) return;
       await Navigator.of(context).push<void>(
-        MaterialPageRoute(
-          builder: (_) => GenericCsvMappingScreen(csv: csv.content),
-        ),
+        AppPageRoute(builder: (_) => GenericCsvMappingScreen(csv: csv.content)),
       );
     } on FormatException catch (error) {
       _showError(error.message);

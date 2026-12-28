@@ -56,6 +56,8 @@ enum FlightTimeState {
 /// One line of the list.
 sealed class LogbookRow {
   const LogbookRow();
+
+  String get id;
 }
 
 /// An imported entry that still lacks required facts. It carries no time,
@@ -64,6 +66,9 @@ class IncompleteRowView extends LogbookRow {
   const IncompleteRowView(this.record);
 
   final IncompleteFlightRecord record;
+
+  @override
+  String get id => record.id;
 }
 
 /// A simulator session, whose time is never part of a flight total.
@@ -71,6 +76,9 @@ class SessionRowView extends LogbookRow {
   const SessionRowView(this.record);
 
   final SimulatorSessionRecord record;
+
+  @override
+  String get id => record.id;
 }
 
 class FlightRowView extends LogbookRow {
@@ -89,6 +97,7 @@ class FlightRowView extends LogbookRow {
     this.timeState = FlightTimeState.block,
   });
 
+  @override
   final String id;
 
   /// The underlying record, carried alongside the display fields above so a

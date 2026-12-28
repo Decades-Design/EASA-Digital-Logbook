@@ -68,6 +68,10 @@ jobs:
       - name: Check io/ vendor leakage (#68)
         run: dart run tool/check_io_vendor_leak.dart
 
+      # Nothing else compiles the code that only a browser runs.
+      - name: Build for the web
+        run: flutter build web --release
+
       - name: Test
         run: flutter test --coverage
 

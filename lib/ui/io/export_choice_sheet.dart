@@ -5,6 +5,7 @@ import '../jurisdiction_display.dart';
 import '../widgets/neu.dart';
 import 'amc1_fcl050_export_screen.dart';
 import 'export_screen.dart';
+import '../widgets/adaptive.dart';
 
 /// Asks which logbook to export, and so which authority it is for. CLAUDE.md:
 /// "Export asks which jurisdiction explicitly. Never infer it."
@@ -41,9 +42,7 @@ Future<void> showExportChoice(BuildContext context) async {
     ),
   );
   if (screen == null || !context.mounted) return;
-  await Navigator.of(
-    context,
-  ).push<void>(MaterialPageRoute(builder: (_) => screen));
+  await Navigator.of(context).push<void>(AppPageRoute(builder: (_) => screen));
 }
 
 class _Option extends StatelessWidget {
