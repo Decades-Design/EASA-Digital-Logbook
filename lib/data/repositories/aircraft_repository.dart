@@ -100,16 +100,18 @@ class AircraftRepository {
   /// out is the entry-form picker's own concern (#58/#61), not this
   /// repository's.
   Stream<List<AircraftRecord>> watchAll() {
-    return _db
-        .select(_db.aircraftsTable)
-        .watch()
-        .asyncMap(
-          (rows) async => [
-            for (final row in rows)
-              AircraftRecord(id: row.id, aircraft: await _fromRow(row)),
-          ],
-        );
+    return _db.select(_db.aircraftsTable).watch().asyncMap((rows) async {
+      final aircraft = await _fromRows(rows);
+      return [
+        for (final row in rows)
+          AircraftRecord(id: row.id, aircraft: aircraft[row.id]!),
+      ];
+    });
   }
+
+  /// Every stored aircraft by id, in three queries however many there are.
+  Future<Map<String, domain.Aircraft>> findAll() async =>
+      _fromRows(await _db.select(_db.aircraftsTable).get());
 
   /// A plain flag flip, not a full [upsert] — an archive/unarchive action
   /// never touches [domain.Aircraft.requiredQualifications], so it skips
@@ -120,25 +122,29 @@ class AircraftRepository {
         .write(AircraftsTableCompanion(archived: Value(archived)));
   }
 
-  Future<domain.Aircraft> _fromRow(AircraftRow row) async {
-    final jurisdictionRows = await (_db.select(
-      _db.aircraftQualificationJurisdictionsTable,
-    )..where((t) => t.aircraftId.equals(row.id))).get();
-    final qualificationRows = await (_db.select(
-      _db.aircraftRequiredQualificationsTable,
-    )..where((t) => t.aircraftId.equals(row.id))).get();
+  Future<domain.Aircraft> _fromRow(AircraftRow row) async =>
+      (await _fromRows([row]))[row.id]!;
 
-    final requiredQualifications = <String, Set<domain.AircraftQualification>>{
-      for (final j in jurisdictionRows)
-        j.jurisdictionId: <domain.AircraftQualification>{},
-    };
+  Future<Map<String, domain.Aircraft>> _fromRows(List<AircraftRow> rows) async {
+    final required = <String, Map<String, Set<domain.AircraftQualification>>>{};
+    final jurisdictionRows = await _db
+        .select(_db.aircraftQualificationJurisdictionsTable)
+        .get();
+    for (final j in jurisdictionRows) {
+      (required[j.aircraftId] ??= {})[j.jurisdictionId] = {};
+    }
+    final qualificationRows = await _db
+        .select(_db.aircraftRequiredQualificationsTable)
+        .get();
     for (final q in qualificationRows) {
-      requiredQualifications[q.jurisdictionId]!.add(
+      required[q.aircraftId]![q.jurisdictionId]!.add(
         domain.AircraftQualification.values.byName(q.qualification),
       );
     }
-
-    return aircraftFromRow(row, requiredQualifications);
+    return {
+      for (final row in rows)
+        row.id: aircraftFromRow(row, required[row.id] ?? const {}),
+    };
   }
 
   Future<RecordUses> findUses(String id) => _db.transaction(() async {

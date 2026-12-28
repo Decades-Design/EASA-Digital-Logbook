@@ -10,6 +10,7 @@ import '../theme/app_typography.dart';
 import 'add_custom_aerodrome_screen.dart';
 import '../widgets/neu.dart';
 import '../widgets/neu_field.dart';
+import '../widgets/adaptive.dart';
 
 /// #63: search the bundled OurAirports dataset (by ICAO, IATA or name) plus
 /// the pilot's own user-defined strips, with recent and frequent aerodromes
@@ -54,7 +55,7 @@ class _AerodromePickerScreenState extends ConsumerState<AerodromePickerScreen> {
 
   Future<void> _addCustom() async {
     final created = await Navigator.of(context).push<Aerodrome>(
-      MaterialPageRoute(
+      AppPageRoute(
         builder: (_) => AddCustomAerodromeScreen(prefillName: _query.trim()),
       ),
     );

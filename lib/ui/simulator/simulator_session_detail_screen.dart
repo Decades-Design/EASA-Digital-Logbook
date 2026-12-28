@@ -14,16 +14,24 @@ import '../widgets/duration_text.dart';
 import '../widgets/neu.dart';
 import 'session_display.dart';
 import 'simulator_session_screen.dart';
+import '../widgets/adaptive.dart';
 
 /// One simulator session as it was recorded, with its history once exported.
 ///
 /// Shows no figure per licence, unlike a flight's page: what a session counts
 /// for is decided rule by rule on the Currency page.
 class SimulatorSessionDetailScreen extends ConsumerWidget {
-  const SimulatorSessionDetailScreen({super.key, required this.record});
+  const SimulatorSessionDetailScreen({
+    super.key,
+    required this.record,
+    this.pane = false,
+  });
 
   /// As it was when opened. The screen follows later changes itself.
   final SimulatorSessionRecord record;
+
+  /// As in `FlightDetailScreen`.
+  final bool pane;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -44,13 +52,14 @@ class SimulatorSessionDetailScreen extends ConsumerWidget {
             Padding(
               padding: const EdgeInsets.fromLTRB(8, 4, 12, 0),
               child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  TextButton.icon(
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(Icons.chevron_left, size: 24),
-                    label: const Text('Back'),
-                  ),
+                  if (!pane)
+                    TextButton.icon(
+                      onPressed: () => Navigator.of(context).pop(),
+                      icon: const Icon(Icons.chevron_left, size: 24),
+                      label: const Text('Back'),
+                    ),
+                  const Spacer(),
                   if (removed)
                     TextButton(
                       onPressed: () => restoreSession(context, current.id),
@@ -59,7 +68,7 @@ class SimulatorSessionDetailScreen extends ConsumerWidget {
                   else
                     TextButton(
                       onPressed: () => Navigator.of(context).push<void>(
-                        MaterialPageRoute(
+                        AppPageRoute(
                           builder: (_) =>
                               SimulatorSessionScreen(existing: current),
                         ),
@@ -96,6 +105,7 @@ class SimulatorSessionDetailScreen extends ConsumerWidget {
                         ),
                         onPressed: () async {
                           if (await deleteSession(context, current.id) &&
+                              !pane &&
                               context.mounted) {
                             Navigator.of(context).pop();
                           }

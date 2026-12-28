@@ -21,6 +21,15 @@ void main() {
       expect(ulids.toSet(), hasLength(1000));
     });
 
+    test('the timestamp portion holds every bit of the time', () {
+      // The example in the ULID specification. A browser keeps only the lower
+      // 32 bits when it shifts a number.
+      final ulid = generateUlid(
+        now: DateTime.fromMillisecondsSinceEpoch(1469918176385, isUtc: true),
+      );
+      expect(ulid.substring(0, 10), '01ARYZ6S41');
+    });
+
     test('the timestamp portion is chronologically sortable', () {
       final earlier = generateUlid(now: DateTime.utc(2026, 1, 1));
       final later = generateUlid(now: DateTime.utc(2026, 6, 1));

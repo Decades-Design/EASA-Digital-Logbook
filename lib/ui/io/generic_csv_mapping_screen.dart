@@ -12,6 +12,7 @@ import 'import_preview_screen.dart';
 import '../entry/widgets/entry_toggle_row.dart';
 import '../widgets/neu.dart';
 import '../widgets/neu_field.dart';
+import '../widgets/adaptive.dart';
 
 const Map<GenericCsvField, String> _fieldLabels = {
   GenericCsvField.date: 'Date',
@@ -128,7 +129,7 @@ class _GenericCsvMappingScreenState
 
     if (!mounted) return;
     await Navigator.of(context).push<void>(
-      MaterialPageRoute(
+      AppPageRoute(
         builder: (_) => ImportPreviewScreen(
           parseResult: parsed,
           sourceLabel: 'Generic CSV (${mapping.name})',

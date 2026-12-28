@@ -9,6 +9,7 @@ import '../providers/repository_providers.dart';
 import '../theme/app_colors.dart';
 import '../widgets/neu.dart';
 import 'incomplete_flights.dart';
+import '../widgets/adaptive.dart';
 
 List<IncompleteFlightRecord> _switchable(
   List<IncompleteFlightRecord> records,
@@ -32,7 +33,7 @@ class WheelTimesOffer extends StatelessWidget {
       radius: 18,
       margin: const EdgeInsets.fromLTRB(16, 0, 16, 14),
       onTap: () => Navigator.of(context).push<void>(
-        MaterialPageRoute(builder: (_) => WheelTimesScreen(records: records)),
+        AppPageRoute(builder: (_) => WheelTimesScreen(records: records)),
       ),
       child: NeuRowContent(
         title: 'Use wheel times as block times',

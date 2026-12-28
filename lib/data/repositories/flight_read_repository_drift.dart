@@ -1,5 +1,7 @@
 import 'package:drift/drift.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 
+import '../../domain/model/aircraft.dart';
 import '../../domain/model/calendar_date.dart';
 import '../../domain/model/flight.dart';
 import '../../domain/model/utc_instant.dart';
@@ -31,7 +33,7 @@ class DriftFlightReadRepository implements FlightReadRepository {
     if (row == null) {
       return null;
     }
-    return _projectedFromRow(row, projection);
+    return _projected(await _recordFromRow(row), projection);
   }
 
   @override
@@ -80,7 +82,8 @@ class DriftFlightReadRepository implements FlightReadRepository {
 
     return statement.watch().asyncMap(
       (rows) async => [
-        for (final row in rows) await _projectedFromRow(row, projection),
+        for (final record in await _recordsFromRows(rows))
+          _projected(record, projection),
       ],
     );
   }
@@ -142,9 +145,7 @@ class DriftFlightReadRepository implements FlightReadRepository {
       ..where((t) => t.tombstonedAt.isNotNull())
       ..orderBy([(t) => OrderingTerm.desc(t.tombstonedAt)]);
 
-    return statement.watch().asyncMap(
-      (rows) async => [for (final row in rows) await _recordFromRow(row)],
-    );
+    return statement.watch().asyncMap(_recordsFromRows);
   }
 
   @override
@@ -152,9 +153,7 @@ class DriftFlightReadRepository implements FlightReadRepository {
     final statement = _db.select(_db.flightsTable)
       ..where((t) => t.committedAt.isNull());
 
-    return statement.watch().asyncMap(
-      (rows) async => [for (final row in rows) await _recordFromRow(row)],
-    );
+    return statement.watch().asyncMap(_recordsFromRows);
   }
 
   @override
@@ -184,16 +183,11 @@ class DriftFlightReadRepository implements FlightReadRepository {
     return _recordFromRow(row);
   }
 
-  Future<ProjectedFlight> _projectedFromRow(
-    FlightRow row,
-    Projection projection,
-  ) async {
-    final record = await _recordFromRow(row);
-    return ProjectedFlight(
-      record: record,
-      projection: projection.project(record.flight, record.aircraft),
-    );
-  }
+  ProjectedFlight _projected(FlightRecord record, Projection projection) =>
+      ProjectedFlight(
+        record: record,
+        projection: projection.project(record.flight, record.aircraft),
+      );
 
   @override
   Future<FlightHistory?> revisionHistory(String flightId) async {
@@ -338,29 +332,109 @@ class DriftFlightReadRepository implements FlightReadRepository {
     );
   }
 
-  Future<FlightRecord> _recordFromRow(FlightRow row) async {
-    final legs = await (_db.select(
-      _db.flightRouteLegsTable,
-    )..where((t) => t.flightId.equals(row.id))).get();
-    final approaches = await (_db.select(
-      _db.flightApproachesTable,
-    )..where((t) => t.flightId.equals(row.id))).get();
+  Future<FlightRecord> _recordFromRow(FlightRow row) async =>
+      (await _recordsFromRows([row])).single;
 
-    final aircraft = await _aircraft.find(row.aircraftId);
+  /// What each flight was last built from, by id. A query re-emits every flight
+  /// when one changes, so without this one save would rebuild and re-project a
+  /// whole career.
+  final _built =
+      <
+        String,
+        ({
+          FlightRow row,
+          List<FlightRouteLegRow> legs,
+          List<FlightApproachRow> approaches,
+          FlightRecord record,
+        })
+      >{};
+  Map<String, Aircraft> _knownAircraft = const {};
+
+  /// The flights [rows] describe, in the same order. The legs, approaches and
+  /// aircraft are read for all of them together: one query per flight took
+  /// seconds on a career's logbook (#89).
+  Future<List<FlightRecord>> _recordsFromRows(List<FlightRow> rows) async {
+    if (rows.isEmpty) return const [];
+    final legs = <String, List<FlightRouteLegRow>>{};
+    final approaches = <String, List<FlightApproachRow>>{};
+    for (var start = 0; start < rows.length; start += _idsPerQuery) {
+      final ids = [
+        for (final row in rows.skip(start).take(_idsPerQuery)) row.id,
+      ];
+      final legRows =
+          await (_db.select(_db.flightRouteLegsTable)
+                ..where((t) => t.flightId.isIn(ids))
+                ..orderBy([(t) => OrderingTerm.asc(t.rowId)]))
+              .get();
+      for (final leg in legRows) {
+        (legs[leg.flightId] ??= []).add(leg);
+      }
+      final approachRows =
+          await (_db.select(_db.flightApproachesTable)
+                ..where((t) => t.flightId.isIn(ids))
+                ..orderBy([(t) => OrderingTerm.asc(t.rowId)]))
+              .get();
+      for (final approach in approachRows) {
+        (approaches[approach.flightId] ??= []).add(approach);
+      }
+    }
+    final known = _knownAircraft;
+    final aircraft = _knownAircraft = {
+      for (final MapEntry(key: id, :value)
+          in (await _aircraft.findAll()).entries)
+        id: known[id] == value ? known[id]! : value,
+    };
+
+    return [
+      for (final row in rows)
+        _record(
+          row,
+          legs[row.id] ?? const [],
+          approaches[row.id] ?? const [],
+          aircraft[row.aircraftId],
+        ),
+    ];
+  }
+
+  FlightRecord _record(
+    FlightRow row,
+    List<FlightRouteLegRow> legs,
+    List<FlightApproachRow> approaches,
+    Aircraft? aircraft,
+  ) {
     if (aircraft == null) {
       throw StateError(
         'Flight ${row.id} references aircraft ${row.aircraftId}, which no '
         'longer exists',
       );
     }
-
-    final flight = flightFromRow(
-      row,
-      legs,
-      approaches,
-      aircraftRegistration: aircraft.registration,
+    final built = _built[row.id];
+    if (built != null &&
+        identical(built.record.aircraft, aircraft) &&
+        built.row == row &&
+        listEquals(built.legs, legs) &&
+        listEquals(built.approaches, approaches)) {
+      return built.record;
+    }
+    final record = FlightRecord(
+      id: row.id,
+      flight: flightFromRow(
+        row,
+        legs,
+        approaches,
+        aircraftRegistration: aircraft.registration,
+      ),
+      aircraft: aircraft,
     );
-
-    return FlightRecord(id: row.id, flight: flight, aircraft: aircraft);
+    _built[row.id] = (
+      row: row,
+      legs: legs,
+      approaches: approaches,
+      record: record,
+    );
+    return record;
   }
 }
+
+/// SQLite allows a limited number of variables in one query.
+const _idsPerQuery = 900;

@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 
 import 'database.dart';
-import 'database_backup.dart';
+import 'database_files.dart';
 
 /// #90 AC5: gives startup corruption detection (`bootstrapRealAppDatabase`)
 /// something to route a restore to even for a pilot who has never used

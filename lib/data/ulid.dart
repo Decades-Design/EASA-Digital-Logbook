@@ -20,9 +20,10 @@ String generateUlid({DateTime? now, Random? random}) {
 
   final chars = List<String>.filled(26, '0');
   var time = millis;
+  // Division, because bit operations in a browser keep only 32 bits.
   for (var i = 9; i >= 0; i--) {
-    chars[i] = _crockford[time & 0x1F];
-    time >>= 5;
+    chars[i] = _crockford[time % 32];
+    time ~/= 32;
   }
   for (var i = 10; i < 26; i++) {
     chars[i] = _crockford[rand.nextInt(32)];

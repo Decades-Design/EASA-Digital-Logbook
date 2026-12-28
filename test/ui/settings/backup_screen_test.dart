@@ -7,8 +7,12 @@ import 'package:drift/native.dart';
 import 'package:easa_digital_log/data/app_database_bootstrap.dart';
 import 'package:easa_digital_log/data/database.dart';
 import 'package:easa_digital_log/data/database_backup.dart';
+import 'package:easa_digital_log/data/database_files.dart';
+import 'package:easa_digital_log/data/logbook_storage_io.dart';
 import 'package:easa_digital_log/main.dart';
+import 'package:easa_digital_log/ui/preferences/app_preferences.dart';
 import 'package:easa_digital_log/ui/logbook/logbook_screen.dart';
+import 'package:easa_digital_log/ui/settings/about_logbook_screen.dart';
 import 'package:easa_digital_log/ui/settings/backup_screen.dart';
 import 'package:easa_digital_log/ui/settings/privacy_screen.dart';
 import 'package:easa_digital_log/ui/shell/app_shell.dart';
@@ -40,7 +44,9 @@ void main() {
   setUp(() async {
     directory = Directory.systemTemp.createTempSync('backup_screen_test');
     liveFile = File('${directory.path}/live.sqlite');
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({
+      aboutLogbookAcceptedKey: aboutLogbookVersion,
+    });
     prefs = await SharedPreferences.getInstance();
     PackageInfo.setMockInitialValues(
       appName: 'DigiLog',
@@ -80,8 +86,7 @@ void main() {
           prefs: prefs,
           bootstrap: () async => DatabaseBootstrapReady(
             current = open(liveFile),
-            dbFile: liveFile,
-            appSupportDirectory: directory,
+            storage: FileLogbookStorage(liveFile, directory),
           ),
         ),
       );
@@ -100,7 +105,7 @@ void main() {
         .push(
           MaterialPageRoute<void>(
             builder: (_) => BackupScreen(
-              pickFile: () async => toRestore,
+              pickFile: () async => toRestore?.openRead(),
               saveFile: save ?? (_, _) async => false,
             ),
           ),
@@ -305,7 +310,8 @@ void main() {
       () => tester.any(find.text('Everything was erased.')),
     );
 
-    expect(find.byType(AppShell), findsOneWidget);
+    // Like a new install, which starts by asking again.
+    expect(find.byType(AboutLogbookScreen), findsOneWidget);
     expect(filesNaming('G-ARRW'), isEmpty);
     expect(prefs.getKeys(), isEmpty);
     expect(await tester.runAsync(() => flightCount(liveFile)), 0);

@@ -14,6 +14,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
 import 'aircraft_edit_screen.dart';
 import '../widgets/neu.dart';
+import '../widgets/adaptive.dart';
 
 /// #61: add, edit and archive the aircraft the pilot flies. Reached from
 /// Settings; the entry form's picker offers the active ones.
@@ -37,9 +38,7 @@ class AircraftListScreen extends ConsumerWidget {
                   icon: Icons.add,
                   tooltip: 'Add aircraft',
                   onPressed: () => Navigator.of(context).push<void>(
-                    MaterialPageRoute(
-                      builder: (_) => const AircraftEditScreen(),
-                    ),
+                    AppPageRoute(builder: (_) => const AircraftEditScreen()),
                   ),
                 ),
               ],
@@ -99,7 +98,7 @@ class AircraftListScreen extends ConsumerWidget {
                       Center(
                         child: TextButton(
                           onPressed: () => Navigator.of(context).push<void>(
-                            MaterialPageRoute(
+                            AppPageRoute(
                               builder: (_) => const SimulatorEditScreen(),
                             ),
                           ),
@@ -156,7 +155,7 @@ class _AircraftRow extends ConsumerWidget {
       radius: 18,
       margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
       onTap: () => Navigator.of(context).push<void>(
-        MaterialPageRoute(builder: (_) => AircraftEditScreen(existing: record)),
+        AppPageRoute(builder: (_) => AircraftEditScreen(existing: record)),
       ),
       child: Row(
         children: [
@@ -220,9 +219,7 @@ class _SimulatorRow extends ConsumerWidget {
       radius: 18,
       margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
       onTap: () => Navigator.of(context).push<void>(
-        MaterialPageRoute(
-          builder: (_) => SimulatorEditScreen(existing: record),
-        ),
+        AppPageRoute(builder: (_) => SimulatorEditScreen(existing: record)),
       ),
       child: Row(
         children: [

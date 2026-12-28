@@ -34,7 +34,13 @@ dependencies:
   # (#56) -- a plain runtime plugin, no codegen/analyzer entanglement.
   path_provider: ^2.1.5
   shared_preferences: ^2.5.5
+  # What drift runs on. Used directly by the web version, whose logbook lives in
+  # the browser (lib/data/logbook_storage_web.dart), and by tests.
+  # web/sqlite3.wasm must be the build for the version in pubspec.lock.
+  sqlite3: ^3.5.1
   sqlite3_flutter_libs: ^0.6.0+eol
+  # The browser's own functions, for the web version.
+  web: ^1.1.1
   yaml: ^3.1.3
   pdf: ^3.13.0
   # The system print window and share sheet for the logbook PDF (#84). Held
@@ -62,7 +68,6 @@ dev_dependencies:
   # — see the comment on the drift dependency for the full chain.
   drift_dev: ^2.34.0
   path: ^1.9.1
-  sqlite3: ^3.5.1
 
 flutter:
   uses-material-design: true

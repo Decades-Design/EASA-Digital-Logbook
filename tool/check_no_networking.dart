@@ -8,8 +8,8 @@
 ///    arriving on someone else's version bump — fail CI loudly instead of
 ///    shipping unnoticed. See the comments inside [allowedPackages] for
 ///    the handful of entries that look like they carry networking code
-///    and why they never run on this app's actual targets (iOS/Android —
-///    this project has never shipped to Flutter Web).
+///    and why they never reach another server from this app, on a phone or
+///    in a browser.
 /// 2. `lib/` itself may not import a known networking package, or call
 ///    `dart:io`'s own socket/HTTP primitives directly — see
 ///    [_bannedImportPrefixes]/[_bannedApiUsage]. `dart:io` as a whole
@@ -188,8 +188,10 @@ const Set<String> allowedPackages = {
 
   // ---- printing (#84's print window and share sheet) and its helper. Its
   // own networking is all behind `http`, and only runs for `PdfGoogleFonts`
-  // (downloads a font) and the web build, neither of which this app uses:
-  // the logbook's fonts are bundled. Its Android and iOS code opens no socket.
+  // (downloads a font), which this app does not use: the logbook's fonts are
+  // bundled. In a browser, `Printing.info` and `Printing.raster` would fetch
+  // pdf.js from unpkg.com, so do not call them; saving and printing do not.
+  // Its Android and iOS code opens no socket.
   'pdf_widget_wrapper',
   'printing',
 
@@ -198,9 +200,8 @@ const Set<String> allowedPackages = {
   //
   // `http`: pulled in transitively by `package_info_plus`, whose *own*
   // `http` import lives only in `package_info_plus_web.dart` (fetches
-  // the web app's own same-origin manifest.json — never a third-party
-  // call, and never reached regardless: this app has never targeted
-  // Flutter Web). Every other platform implementation
+  // the web app's own same-origin version.json — never a third-party
+  // call). Every other platform implementation
   // (`package_info_plus_windows.dart`, the Android/iOS native channel)
   // uses `dart:io` file APIs or a platform channel, not `http`.
   'http',

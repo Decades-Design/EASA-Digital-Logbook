@@ -261,7 +261,7 @@ FlightRecord _generatedFlight(int i, CalendarDate today) {
 
 /// The one flight the plan calls out explicitly: a PICUS claim still
 /// awaiting its countersignature, exercising
-/// `totals_summary.awaitingCountersignatureTime`.
+/// `unsignedShares`.
 FlightRecord _pendingCountersignatureFlight(CalendarDate today) {
   final date = today.addDays(-14);
   final offBlocks = UtcInstant.utc(date.year, date.month, date.day, 9);

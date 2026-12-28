@@ -35,6 +35,7 @@ import '../widgets/neu.dart';
 import '../widgets/neu_field.dart';
 import 'session_display.dart';
 import 'simulator_edit_screen.dart';
+import '../widgets/adaptive.dart';
 
 const _easa = 'eu.easa.part-fcl';
 const _faa = 'us.faa.part61';
@@ -750,9 +751,7 @@ class _SimulatorSessionScreenState
 
   Future<void> _openSimulator(SimulatorRecord existing) async {
     final device = await Navigator.of(context).push<Fstd>(
-      MaterialPageRoute(
-        builder: (_) => SimulatorEditScreen(existing: existing),
-      ),
+      AppPageRoute(builder: (_) => SimulatorEditScreen(existing: existing)),
     );
     if (device != null && mounted) _set(() => _device = device);
   }

@@ -64,6 +64,7 @@ import 'widgets/qualification_gap_banner.dart';
 import 'widgets/remarks_section.dart';
 import 'widgets/special_operations_fields.dart';
 import 'widgets/times_section.dart';
+import '../widgets/adaptive.dart';
 
 /// The exit-confirmation dialog's three choices — see
 /// `_NewFlightScreenState._confirmExit`.
@@ -83,7 +84,7 @@ enum _ExitAction { cancel, discard, save }
 /// the wizard has no question for (a refused
 /// countersignature, times spanning midnight) is refused before
 /// this screen ever opens — see [FlightDetailScreen]'s Edit action.
-class NewFlightScreen extends ConsumerStatefulWidget {
+class NewFlightScreen extends ConsumerStatefulWidget implements UsesFullWidth {
   const NewFlightScreen({super.key})
     : editingRecord = null,
       editingIsDraft = false,
@@ -142,6 +143,10 @@ class NewFlightScreen extends ConsumerStatefulWidget {
 
 class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     with WidgetsBindingObserver {
+  /// See [_formBody].
+  final _flightColumnKey = GlobalKey();
+  final _conditionsColumnKey = GlobalKey();
+
   // ---- §1 Aircraft.
   final _registrationController = TextEditingController();
   final _fleetSearchController = TextEditingController();
@@ -1011,7 +1016,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     }
     final supervised = _crew == CrewSelection.withInstructor;
     final saved = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(
+      AppPageRoute(
         builder: (_) => SimulatorSessionScreen(
           start: SimulatorSessionStart(
             device: device,
@@ -1555,7 +1560,14 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
       // this screen exists to avoid, and aviation time is conventionally
       // written 24-hour regardless.
       builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
+        data: MediaQuery.of(context).copyWith(
+          alwaysUse24HourFormat: true,
+          // Flutter's dial does not fit a phone at the largest text sizes: its
+          // buttons fall off the bottom.
+          textScaler: MediaQuery.textScalerOf(
+            context,
+          ).clamp(maxScaleFactor: 1.3),
+        ),
         child: child!,
       ),
     );
@@ -1599,9 +1611,9 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
   /// the text field itself stays the fast path for a pilot who already
   /// knows the code.
   Future<void> _pickAerodromeForLeg(int index) async {
-    final identifier = await Navigator.of(context).push<String>(
-      MaterialPageRoute(builder: (_) => const AerodromePickerScreen()),
-    );
+    final identifier = await Navigator.of(
+      context,
+    ).push<String>(AppPageRoute(builder: (_) => const AerodromePickerScreen()));
     if (identifier == null) return;
     setState(() => _legControllers[index].text = identifier);
     final next = index + 1 < _legFocusNodes.length
@@ -1910,6 +1922,258 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
       }),
     );
 
+    final flightSections = <Widget>[
+      if (completing != null)
+        _MissingFactsCard(
+          missing: _stillMissing,
+          notes: [
+            ?_importedAirTime(completing.flight),
+            ...completing.flight.notes,
+          ],
+          keepsImportedCrew: _crew == null && _keptImport != null,
+          onUseWheelTimes: _canUseWheelTimes
+              ? () => setState(_useWheelTimes)
+              : null,
+        ),
+      if (editingRecord == null)
+        AircraftSection(
+          controller: _registrationController,
+          fleet: _pickableFleet,
+          resolved: _resolvedAircraft,
+          onAddAircraft: () => Navigator.of(context).push<void>(
+            AppPageRoute(builder: (_) => const AircraftEditScreen()),
+          ),
+          fleetOpen: _fleetOpen,
+          onToggleFleet: () => setState(() {
+            _fleetOpen = !_fleetOpen;
+            if (!_fleetOpen) _fleetSearchController.clear();
+          }),
+          onFocusRegistration: () => setState(() => _fleetOpen = true),
+          onPickAircraft: _pickAircraft,
+          simulators: [
+            // An import or a repeat is already a flight.
+            if (completing == null && widget.duplicatingFrom == null)
+              for (final simulator
+                  in ref.watch(simulatorsProvider).value ??
+                      const <SimulatorRecord>[])
+                if (!simulator.archived) simulator.device,
+          ],
+          onPickSimulator: _pickSimulator,
+          searchController: _fleetSearchController,
+          dateField: dateField,
+        )
+      else
+        _LockedAircraftSection(
+          aircraft: editingRecord.aircraft,
+          dateField: dateField,
+        ),
+      QualificationGapBanner(
+        aircraft: _resolvedAircraft ?? editingRecord?.aircraft,
+      ),
+      EntrySection(
+        label: 'Route and time',
+        trailing: Text(
+          'ALL TIMES ZULU',
+          style: AppMonoText.tag(context.inkTiers.muted),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            RouteFields(
+              legControllers: _legControllers,
+              legFocusNodes: _legFocusNodes,
+              onAddStop: _addStop,
+              onRemoveStop: _removeStop,
+              onPickLeg: _pickAerodromeForLeg,
+            ),
+            if (_hasFaaLicence) ...[
+              const SizedBox(height: 14),
+              NeuTextField(
+                label: 'Flown over without landing',
+                controller: _overflownController,
+                mono: true,
+                textCapitalization: TextCapitalization.characters,
+                hint: 'ICAO codes, for FAA cross-country',
+              ),
+            ],
+            const SizedBox(height: 6),
+            EntryToggleRow(
+              label: 'Navigated a pre-planned route',
+              subtitle: 'EASA cross-country',
+              value: _prePlannedNavigation,
+              onChanged: (v) => setState(() => _prePlannedAnswer = v),
+            ),
+            const SizedBox(height: 14),
+            TimesSection(
+              offBlocks: _offBlocks,
+              onBlocks: _onBlocks,
+              onTapOffBlocks: () => _pickTime(
+                (t) => _offBlocks = t,
+                _offBlocks,
+                helpText: '${_startLabel.toUpperCase()} (ZULU)',
+              ),
+              onTapOnBlocks: () => _pickTime(
+                (t) => _onBlocks = t,
+                _onBlocks,
+                helpText: '${_endLabel.toUpperCase()} (ZULU)',
+              ),
+              blockTime: _blockTime,
+              blockOverrideText: _blockOverride,
+              onBlockOverrideChanged: (v) => setState(() => _blockOverride = v),
+              startLabel: _startLabel,
+              endLabel: _endLabel,
+              takeoff: _takeoff,
+              landing: _landing,
+              onTapTakeoff: () => _pickTime(
+                (t) => _takeoff = t,
+                _takeoff,
+                helpText: 'TAKE-OFF (ZULU)',
+              ),
+              onTapLanding: () => _pickTime(
+                (t) => _landing = t,
+                _landing,
+                helpText: 'LANDING (ZULU)',
+              ),
+              ownPower: _ownPower,
+              ownPowerOutsideBlocks: _ownPowerOutsideBlocks,
+              onTapOwnPower: !_hasFaaLicence
+                  ? null
+                  : () => _pickTime(
+                      (t) => _ownPower = t,
+                      _ownPower ?? _offBlocks,
+                      helpText: 'MOVED UNDER OWN POWER (ZULU)',
+                    ),
+            ),
+            const SizedBox(height: 6),
+            const EntryHint(
+              'Block time is what you log. Take-off and landing '
+              'times are optional.',
+            ),
+            if (_hasFaaLicence) ...[
+              const SizedBox(height: 6),
+              const EntryHint(
+                'After a pushback or tow, own power is when the '
+                'aircraft first moved by itself. FAA time starts '
+                'then.',
+              ),
+            ],
+          ],
+        ),
+      ),
+      CrewSection(data: crewData),
+    ];
+    final conditionSections = <Widget>[
+      CountersSection(
+        takeoffsDay: _takeoffsDay,
+        takeoffsNight: _takeoffsNight,
+        landingsDay: _landingsDay,
+        landingsNight: _landingsNight,
+        onChangeTakeoffsDay: (v) => setState(() => _takeoffsDay = v),
+        onChangeTakeoffsNight: (v) => setState(() => _takeoffsNight = v),
+        onChangeLandingsDay: (v) => setState(() {
+          _landingsDay = v;
+          _touchAndGoDay = min(_touchAndGoDay, v);
+        }),
+        onChangeLandingsNight: (v) => setState(() {
+          _landingsNight = v;
+          _touchAndGoNight = min(_touchAndGoNight, v);
+        }),
+        touchAndGoDay: _touchAndGoDay,
+        touchAndGoNight: _touchAndGoNight,
+        onChangeTouchAndGoDay: (v) => setState(() {
+          _touchAndGoDay = v;
+          _landingTypesConfirmed = true;
+        }),
+        onChangeTouchAndGoNight: (v) => setState(() {
+          _touchAndGoNight = v;
+          _landingTypesConfirmed = true;
+        }),
+        asksLandingTypes: _asksLandingTypes,
+        landingTypesConfirmed: _landingTypesConfirmed,
+        onLandingTypesConfirmed: (v) =>
+            setState(() => _landingTypesConfirmed = v),
+        hasFaaLicence: _hasFaaLicence,
+        nightWindow: _nightWindow,
+        onNightWindowChanged: (v) => setState(() => _nightWindow = v),
+        windowTakeoffs: min(_windowTakeoffs, _takeoffsNight),
+        windowLandings: min(_windowLandings, _landingsNight - _touchAndGoNight),
+        onChangeWindowTakeoffs: (v) => setState(() => _windowTakeoffs = v),
+        onChangeWindowLandings: (v) => setState(() => _windowLandings = v),
+        maxRouteSectors: _maxRouteSectors(held),
+        routeSectors: _routeSectors,
+        onRouteSectorsChanged: (v) => setState(() => _routeSectors = v),
+        holdingProceduresCount: _holdingProceduresCount,
+        onChangeHoldingProcedures: (v) =>
+            setState(() => _holdingProceduresCount = v),
+        special: SpecialOperationsFields(
+          questions: _specialQuestions,
+          // A total can have come down since these were counted.
+          value: _special.copyWith(
+            mountainLandings: _special.mountainLandings == null
+                ? null
+                : min(_special.mountainLandings!, _landings),
+            waterTakeoffs: min(_special.waterTakeoffs ?? 0, _takeoffs),
+            waterLandings: min(_special.waterLandings ?? 0, _landings),
+          ),
+          onChanged: (v) => setState(() => _special = v),
+          takeoffs: _takeoffs,
+          landings: _landings,
+          surface: _surface,
+          onSurfaceChanged: (v) => setState(() => _surface = v),
+        ),
+      ),
+      ConditionsSection(
+        blockTime: _blockTime,
+        nightLongerThanFlight:
+            _blockTime != null &&
+            (_recordedNight?.inMinutes ?? 0) > _blockTime!.inMinutes,
+        nightHoursController: _nightHoursController,
+        nightMinutesController: _nightMinutesController,
+        hasEasaLicence: _hasEasaLicence,
+        ifrFlightPlanFiled: _ifrFlightPlanFiled,
+        onToggleIfrFlightPlanFiled: () =>
+            setState(() => _ifrFlightPlanFiled = !_ifrFlightPlanFiled),
+        ifrHoursController: _ifrHoursController,
+        ifrMinutesController: _ifrMinutesController,
+        hasFaaLicence: _hasFaaLicence,
+        actualInstHoursController: _actualInstHoursController,
+        actualInstMinutesController: _actualInstMinutesController,
+        simInstHoursController: _simInstHoursController,
+        simInstMinutesController: _simInstMinutesController,
+        approaches: _approaches,
+        approachIcaoControllers: _approachIcaoControllers,
+        approachRunwayControllers: _approachRunwayControllers,
+        onApproachTypeChanged: (i, t) =>
+            setState(() => _approaches[i] = _approaches[i].copyWith(type: t)),
+        onApproachIcaoChanged: (i, v) => setState(
+          () => _approaches[i] = _approaches[i].copyWith(aerodromeIcao: v),
+        ),
+        onApproachRunwayChanged: (i, v) =>
+            setState(() => _approaches[i] = _approaches[i].copyWith(runway: v)),
+        onApproachCountChanged: (i, c) =>
+            setState(() => _approaches[i] = _approaches[i].copyWith(count: c)),
+        onApproachFlownOnInstrumentsChanged: (i, v) => setState(
+          () => _approaches[i] = _approaches[i].copyWith(flownOnInstruments: v),
+        ),
+        onApproachRemoved: _removeApproach,
+        onApproachAdded: _addApproach,
+        trackingPerformed: _trackingPerformed,
+        onToggleTracking: () =>
+            setState(() => _trackingPerformed = !_trackingPerformed),
+      ),
+      RemarksSection(
+        controller: _remarksController,
+        remarksRequired: needsRemarks,
+        showCountersignature: showCountersignature,
+        sign: _sign,
+        onSignChanged: (v) => setState(() {
+          _sign = v;
+          if (v == SignChoice.now) _signedAt = DateTime.now();
+        }),
+        signedAt: _signedAt,
+      ),
+    ];
+
     return PopScope(
       canPop: _changedFieldCount() < 2,
       onPopInvokedWithResult: (didPop, result) {
@@ -1958,298 +2222,72 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
                         : () => _ifDateValid(_saveEditedDraft)),
             ),
             Expanded(
-              // `padding: zero` — a primary vertical `ListView` otherwise
-              // insets itself by the ambient `MediaQuery.padding` (status bar
-              // height) automatically, on top of what `EntryTopBar`'s own
-              // `SafeArea` already consumed above it. The two together
-              // produced the large blank gap between the top bar and
-              // "Aircraft" reported after the first real-device run.
-              child: ListView(
-                padding: const EdgeInsets.only(top: 4),
-                children: [
-                  if (completing != null)
-                    _MissingFactsCard(
-                      missing: _stillMissing,
-                      notes: [
-                        ?_importedAirTime(completing.flight),
-                        ...completing.flight.notes,
-                      ],
-                      keepsImportedCrew: _crew == null && _keptImport != null,
-                      onUseWheelTimes: _canUseWheelTimes
-                          ? () => setState(_useWheelTimes)
-                          : null,
-                    ),
-                  if (editingRecord == null)
-                    AircraftSection(
-                      controller: _registrationController,
-                      fleet: _pickableFleet,
-                      resolved: _resolvedAircraft,
-                      onAddAircraft: () => Navigator.of(context).push<void>(
-                        MaterialPageRoute(
-                          builder: (_) => const AircraftEditScreen(),
-                        ),
-                      ),
-                      fleetOpen: _fleetOpen,
-                      onToggleFleet: () => setState(() {
-                        _fleetOpen = !_fleetOpen;
-                        if (!_fleetOpen) _fleetSearchController.clear();
-                      }),
-                      onFocusRegistration: () =>
-                          setState(() => _fleetOpen = true),
-                      onPickAircraft: _pickAircraft,
-                      simulators: [
-                        // An import or a repeat is already a flight.
-                        if (completing == null &&
-                            widget.duplicatingFrom == null)
-                          for (final simulator
-                              in ref.watch(simulatorsProvider).value ??
-                                  const <SimulatorRecord>[])
-                            if (!simulator.archived) simulator.device,
-                      ],
-                      onPickSimulator: _pickSimulator,
-                      searchController: _fleetSearchController,
-                      dateField: dateField,
-                    )
-                  else
-                    _LockedAircraftSection(
-                      aircraft: editingRecord.aircraft,
-                      dateField: dateField,
-                    ),
-                  QualificationGapBanner(
-                    aircraft: _resolvedAircraft ?? editingRecord?.aircraft,
-                  ),
-                  EntrySection(
-                    label: 'Route and time',
-                    trailing: Text(
-                      'ALL TIMES ZULU',
-                      style: AppMonoText.tag(context.inkTiers.muted),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        RouteFields(
-                          legControllers: _legControllers,
-                          legFocusNodes: _legFocusNodes,
-                          onAddStop: _addStop,
-                          onRemoveStop: _removeStop,
-                          onPickLeg: _pickAerodromeForLeg,
-                        ),
-                        if (_hasFaaLicence) ...[
-                          const SizedBox(height: 14),
-                          NeuTextField(
-                            label: 'Flown over without landing',
-                            controller: _overflownController,
-                            mono: true,
-                            textCapitalization: TextCapitalization.characters,
-                            hint: 'ICAO codes, for FAA cross-country',
-                          ),
-                        ],
-                        const SizedBox(height: 6),
-                        EntryToggleRow(
-                          label: 'Navigated a pre-planned route',
-                          subtitle: 'EASA cross-country',
-                          value: _prePlannedNavigation,
-                          onChanged: (v) =>
-                              setState(() => _prePlannedAnswer = v),
-                        ),
-                        const SizedBox(height: 14),
-                        TimesSection(
-                          offBlocks: _offBlocks,
-                          onBlocks: _onBlocks,
-                          onTapOffBlocks: () => _pickTime(
-                            (t) => _offBlocks = t,
-                            _offBlocks,
-                            helpText: '${_startLabel.toUpperCase()} (ZULU)',
-                          ),
-                          onTapOnBlocks: () => _pickTime(
-                            (t) => _onBlocks = t,
-                            _onBlocks,
-                            helpText: '${_endLabel.toUpperCase()} (ZULU)',
-                          ),
-                          blockTime: _blockTime,
-                          blockOverrideText: _blockOverride,
-                          onBlockOverrideChanged: (v) =>
-                              setState(() => _blockOverride = v),
-                          startLabel: _startLabel,
-                          endLabel: _endLabel,
-                          takeoff: _takeoff,
-                          landing: _landing,
-                          onTapTakeoff: () => _pickTime(
-                            (t) => _takeoff = t,
-                            _takeoff,
-                            helpText: 'TAKE-OFF (ZULU)',
-                          ),
-                          onTapLanding: () => _pickTime(
-                            (t) => _landing = t,
-                            _landing,
-                            helpText: 'LANDING (ZULU)',
-                          ),
-                          ownPower: _ownPower,
-                          ownPowerOutsideBlocks: _ownPowerOutsideBlocks,
-                          onTapOwnPower: !_hasFaaLicence
-                              ? null
-                              : () => _pickTime(
-                                  (t) => _ownPower = t,
-                                  _ownPower ?? _offBlocks,
-                                  helpText: 'MOVED UNDER OWN POWER (ZULU)',
-                                ),
-                        ),
-                        const SizedBox(height: 6),
-                        const EntryHint(
-                          'Block time is what you log. Take-off and landing '
-                          'times are optional.',
-                        ),
-                        if (_hasFaaLicence) ...[
-                          const SizedBox(height: 6),
-                          const EntryHint(
-                            'After a pushback or tow, own power is when the '
-                            'aircraft first moved by itself. FAA time starts '
-                            'then.',
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                  CrewSection(data: crewData),
-                  CountersSection(
-                    takeoffsDay: _takeoffsDay,
-                    takeoffsNight: _takeoffsNight,
-                    landingsDay: _landingsDay,
-                    landingsNight: _landingsNight,
-                    onChangeTakeoffsDay: (v) =>
-                        setState(() => _takeoffsDay = v),
-                    onChangeTakeoffsNight: (v) =>
-                        setState(() => _takeoffsNight = v),
-                    onChangeLandingsDay: (v) => setState(() {
-                      _landingsDay = v;
-                      _touchAndGoDay = min(_touchAndGoDay, v);
-                    }),
-                    onChangeLandingsNight: (v) => setState(() {
-                      _landingsNight = v;
-                      _touchAndGoNight = min(_touchAndGoNight, v);
-                    }),
-                    touchAndGoDay: _touchAndGoDay,
-                    touchAndGoNight: _touchAndGoNight,
-                    onChangeTouchAndGoDay: (v) => setState(() {
-                      _touchAndGoDay = v;
-                      _landingTypesConfirmed = true;
-                    }),
-                    onChangeTouchAndGoNight: (v) => setState(() {
-                      _touchAndGoNight = v;
-                      _landingTypesConfirmed = true;
-                    }),
-                    asksLandingTypes: _asksLandingTypes,
-                    landingTypesConfirmed: _landingTypesConfirmed,
-                    onLandingTypesConfirmed: (v) =>
-                        setState(() => _landingTypesConfirmed = v),
-                    hasFaaLicence: _hasFaaLicence,
-                    nightWindow: _nightWindow,
-                    onNightWindowChanged: (v) =>
-                        setState(() => _nightWindow = v),
-                    windowTakeoffs: min(_windowTakeoffs, _takeoffsNight),
-                    windowLandings: min(
-                      _windowLandings,
-                      _landingsNight - _touchAndGoNight,
-                    ),
-                    onChangeWindowTakeoffs: (v) =>
-                        setState(() => _windowTakeoffs = v),
-                    onChangeWindowLandings: (v) =>
-                        setState(() => _windowLandings = v),
-                    maxRouteSectors: _maxRouteSectors(held),
-                    routeSectors: _routeSectors,
-                    onRouteSectorsChanged: (v) =>
-                        setState(() => _routeSectors = v),
-                    holdingProceduresCount: _holdingProceduresCount,
-                    onChangeHoldingProcedures: (v) =>
-                        setState(() => _holdingProceduresCount = v),
-                    special: SpecialOperationsFields(
-                      questions: _specialQuestions,
-                      // A total can have come down since these were counted.
-                      value: _special.copyWith(
-                        mountainLandings: _special.mountainLandings == null
-                            ? null
-                            : min(_special.mountainLandings!, _landings),
-                        waterTakeoffs: min(
-                          _special.waterTakeoffs ?? 0,
-                          _takeoffs,
-                        ),
-                        waterLandings: min(
-                          _special.waterLandings ?? 0,
-                          _landings,
-                        ),
-                      ),
-                      onChanged: (v) => setState(() => _special = v),
-                      takeoffs: _takeoffs,
-                      landings: _landings,
-                      surface: _surface,
-                      onSurfaceChanged: (v) => setState(() => _surface = v),
-                    ),
-                  ),
-                  ConditionsSection(
-                    blockTime: _blockTime,
-                    nightLongerThanFlight:
-                        _blockTime != null &&
-                        (_recordedNight?.inMinutes ?? 0) >
-                            _blockTime!.inMinutes,
-                    nightHoursController: _nightHoursController,
-                    nightMinutesController: _nightMinutesController,
-                    hasEasaLicence: _hasEasaLicence,
-                    ifrFlightPlanFiled: _ifrFlightPlanFiled,
-                    onToggleIfrFlightPlanFiled: () => setState(
-                      () => _ifrFlightPlanFiled = !_ifrFlightPlanFiled,
-                    ),
-                    ifrHoursController: _ifrHoursController,
-                    ifrMinutesController: _ifrMinutesController,
-                    hasFaaLicence: _hasFaaLicence,
-                    actualInstHoursController: _actualInstHoursController,
-                    actualInstMinutesController: _actualInstMinutesController,
-                    simInstHoursController: _simInstHoursController,
-                    simInstMinutesController: _simInstMinutesController,
-                    approaches: _approaches,
-                    approachIcaoControllers: _approachIcaoControllers,
-                    approachRunwayControllers: _approachRunwayControllers,
-                    onApproachTypeChanged: (i, t) => setState(
-                      () => _approaches[i] = _approaches[i].copyWith(type: t),
-                    ),
-                    onApproachIcaoChanged: (i, v) => setState(
-                      () => _approaches[i] = _approaches[i].copyWith(
-                        aerodromeIcao: v,
-                      ),
-                    ),
-                    onApproachRunwayChanged: (i, v) => setState(
-                      () => _approaches[i] = _approaches[i].copyWith(runway: v),
-                    ),
-                    onApproachCountChanged: (i, c) => setState(
-                      () => _approaches[i] = _approaches[i].copyWith(count: c),
-                    ),
-                    onApproachFlownOnInstrumentsChanged: (i, v) => setState(
-                      () => _approaches[i] = _approaches[i].copyWith(
-                        flownOnInstruments: v,
-                      ),
-                    ),
-                    onApproachRemoved: _removeApproach,
-                    onApproachAdded: _addApproach,
-                    trackingPerformed: _trackingPerformed,
-                    onToggleTracking: () => setState(
-                      () => _trackingPerformed = !_trackingPerformed,
-                    ),
-                  ),
-                  RemarksSection(
-                    controller: _remarksController,
-                    remarksRequired: needsRemarks,
-                    showCountersignature: showCountersignature,
-                    sign: _sign,
-                    onSignChanged: (v) => setState(() {
-                      _sign = v;
-                      if (v == SignChoice.now) _signedAt = DateTime.now();
-                    }),
-                    signedAt: _signedAt,
-                  ),
-                  const SizedBox(height: 14),
-                ],
+              child: _formBody(
+                context,
+                flight: flightSections,
+                conditions: conditionSections,
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  /// One scroll, in the order of docs/entry-form.md §1. A tablet on its side
+  /// shows the same order in two columns: who flew, where and when on the left,
+  /// then what happened on the right.
+  Widget _formBody(
+    BuildContext context, {
+    required List<Widget> flight,
+    required List<Widget> conditions,
+  }) {
+    if (!context.isTablet) {
+      // `padding: zero` — a primary vertical `ListView` otherwise
+      // insets itself by the ambient `MediaQuery.padding` (status bar
+      // height) automatically, on top of what `EntryTopBar`'s own
+      // `SafeArea` already consumed above it. The two together
+      // produced the large blank gap between the top bar and
+      // "Aircraft" reported after the first real-device run.
+      return ListView(
+        padding: const EdgeInsets.only(top: 4),
+        children: [...flight, ...conditions, const SizedBox(height: 14)],
+      );
+    }
+    // Keyed, so that a half-typed field survives the tablet being turned. The
+    // group keeps the keyboard's Next within a column until it ends.
+    final columns = [
+      for (final (key, sections) in [
+        (_flightColumnKey, flight),
+        (_conditionsColumnKey, conditions),
+      ])
+        FocusTraversalGroup(
+          key: key,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: sections,
+          ),
+        ),
+    ];
+    final twoColumns = context.hasTwoPanes;
+    return SingleChildScrollView(
+      padding: const EdgeInsets.only(top: 4, bottom: 14),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: twoColumns ? 2 * readableWidth : readableWidth,
+          ),
+          child: twoColumns
+              ? Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final column in columns) Expanded(child: column),
+                  ],
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: columns,
+                ),
         ),
       ),
     );

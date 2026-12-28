@@ -8,6 +8,7 @@ import '../../theme/app_colors.dart';
 import '../../theme/app_typography.dart';
 import '../../widgets/neu.dart';
 import 'entry_section_label.dart';
+import '../../widgets/adaptive.dart';
 import '../../widgets/duration_text.dart';
 
 /// Named-quantity display order + labels per jurisdiction — presentation
@@ -103,7 +104,6 @@ class _EntryFooterState extends State<EntryFooter> {
 
   @override
   Widget build(BuildContext context) {
-    final results = widget.results;
     return DecoratedBox(
       decoration: BoxDecoration(
         color: context.surfaces.nav,
@@ -113,46 +113,56 @@ class _EntryFooterState extends State<EntryFooter> {
         top: false,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(18, 12, 18, 14),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              NeuCard(
-                radius: 16,
-                depth: NeuDepth.small,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 15,
-                  vertical: 11,
-                ),
-                onTap: results.isEmpty
-                    ? null
-                    : () => setState(() => _expanded = !_expanded),
-                child: results.isEmpty
-                    ? const EntryHint(
-                        'Enter the times and crew to see what each licence '
-                        'logs.',
-                      )
-                    : _expanded
-                    // The working can be longer than the screen, and the save
-                    // button has to stay in reach.
-                    ? ConstrainedBox(
-                        constraints: BoxConstraints(
-                          maxHeight: MediaQuery.sizeOf(context).height * 0.4,
-                        ),
-                        child: SingleChildScrollView(child: _summary(context)),
-                      )
-                    : _summary(context),
-              ),
-              const SizedBox(height: 13),
-              NeuButton(
-                label: widget.saveLabel,
-                style: NeuButtonStyle.accent,
-                onPressed: widget.onSave,
-              ),
-            ],
-          ),
+          child: _layout(context),
         ),
       ),
+    );
+  }
+
+  Widget _layout(BuildContext context) {
+    final results = widget.results;
+    final figures = NeuCard(
+      radius: 16,
+      depth: NeuDepth.small,
+      padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 11),
+      onTap: results.isEmpty
+          ? null
+          : () => setState(() => _expanded = !_expanded),
+      child: results.isEmpty
+          ? const EntryHint(
+              'Enter the times and crew to see what each licence '
+              'logs.',
+            )
+          : _expanded
+          // The working can be longer than the screen, and the save
+          // button has to stay in reach.
+          ? ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.sizeOf(context).height * 0.4,
+              ),
+              child: SingleChildScrollView(child: _summary(context)),
+            )
+          : _summary(context),
+    );
+    final save = NeuButton(
+      label: widget.saveLabel,
+      style: NeuButtonStyle.accent,
+      onPressed: widget.onSave,
+    );
+    if (context.hasTwoPanes) {
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Expanded(child: figures),
+          const SizedBox(width: 18),
+          SizedBox(width: 260, child: save),
+        ],
+      );
+    }
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [figures, const SizedBox(height: 13), save],
     );
   }
 
@@ -168,6 +178,7 @@ class _EntryFooterState extends State<EntryFooter> {
       height: 1.5,
     );
     return Column(
+      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (final result in results) ...[
