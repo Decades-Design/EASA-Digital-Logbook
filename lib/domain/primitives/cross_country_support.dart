@@ -120,6 +120,23 @@ double? _furthestFromDepartureNm(
   return furthest;
 }
 
+/// The longest straight line between two landings in a row, for
+/// `§61.109(a)(5)(ii)` "one segment ... of more than 50 nautical miles". Legs
+/// with an end that has no position are left out. Null if that is all of them.
+double? longestLegNm(Flight flight, AerodromeDirectory aerodromes) {
+  double? longest;
+  GeoCoordinate? previous;
+  for (final identifier in flight.route) {
+    final position = aerodromes.byIcao(identifier)?.position;
+    if (previous != null && position != null) {
+      final leg = greatCircleDistanceNm(previous, position);
+      if (longest == null || leg > longest) longest = leg;
+    }
+    previous = position;
+  }
+  return longest;
+}
+
 /// [flight]'s route, resolved to positions in order, skipping any waypoint
 /// that doesn't resolve — used by [totalRouteDistanceNm], where a leg can
 /// only be measured between two resolved points.

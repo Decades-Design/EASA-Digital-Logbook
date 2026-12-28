@@ -4,6 +4,7 @@
 # once it's modelled; see JurisdictionProfile's dartdoc for the mechanism.
 id: eu.easa.part-fcl
 
+flight_time_rule: easa.flight_time
 pic_rule: easa.pilot_function_time
 night_rule: easa.night_time
 cross_country_rule: easa.cross_country_time

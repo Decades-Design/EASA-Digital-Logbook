@@ -1,0 +1,63 @@
+# FCL.610(b) for the experience, and Appendix 6 for the two modular courses:
+# Section A point 7, and Section Aa point 6(a). Both for a single-engine IR(A).
+id: easa.ir_a
+jurisdiction: eu.easa.part-fcl
+title: IR(A)
+subtitle: Single-engine, modular course
+citation: FCL.610, Appendix 6
+effective_from: 2022-10-30
+held_when: {rating: [instrumentRating]}
+
+requirements:
+  - title: Cross-country as PIC
+    citation: FCL.610(b)
+    hours: 50
+    time: [crossCountry, &pic {quantity: pic, except: [spic, picus]}]
+    aircraft: {category: [aeroplane, touringMotorGlider, helicopter, airship]}
+    starting: crossCountryPic
+    of_which:
+      - title: In aeroplanes
+        citation: FCL.610(b)
+        hours: 10
+        time: [crossCountry, *pic]
+        aircraft: {category: [aeroplane]}
+  - title: Instrument instruction
+    citation: Appendix 6
+    either:
+      - title: Full modular course
+        citation: Appendix 6 A 7
+        hours: 50
+        time: [instrument, dual]
+        aircraft: {category: [aeroplane]}
+        simulator:
+          - {up_to: 20, time: instrument, instruction: true, devices: [{types: [fnpt_i]}]}
+          - up_to: 35
+            time: instrument
+            instruction: true
+            devices: [{types: [fnpt_ii, ffs]}, {types: [fnpt_i], up_to: 10}]
+      - title: Competency-based course
+        citation: Appendix 6 Aa 6(a)
+        hours: 40
+        time: [instrument, dual]
+        aircraft: {category: [aeroplane]}
+        simulator:
+          - {up_to: 10, time: instrument, instruction: true, devices: [{types: [fnpt_i]}]}
+          - up_to: 25
+            time: instrument
+            instruction: true
+            devices: [{types: [fnpt_ii, ffs]}, {types: [fnpt_i], up_to: 5}]
+        of_which:
+          - title: In an aeroplane
+            citation: Appendix 6 Aa 6(a)(iii)
+            hours: 10
+            time: [instrument, dual]
+            aircraft: {category: [aeroplane]}
+
+check_yourself:
+  - >-
+    On the competency-based course, at most 30 hours can come from outside the ATO, or 15 from an
+    instructor without IR teaching privileges. The 10 hours in an aeroplane must be at the ATO
+    (Appendix 6 Aa 6(a)).
+  - Holders of a CPL(A) or BIR get up to 10 hours of credit on the full course (Appendix 6 A 10.1).
+  - To use the IR at night you also need the night rating (FCL.610(a)).
+  - A multi-engine IR(A) asks for more hours (Appendix 6 A 8, Aa 6(b)).

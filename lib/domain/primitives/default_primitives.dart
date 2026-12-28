@@ -1,9 +1,11 @@
 import 'easa_cross_country_time.dart';
+import 'easa_flight_time.dart';
 import 'easa_instrument_time.dart';
 import 'easa_multi_pilot_time.dart';
 import 'easa_night_time.dart';
 import 'easa_pilot_function_time.dart';
 import 'faa_cross_country_time.dart';
+import 'faa_flight_time.dart';
 import 'faa_instrument_time.dart';
 import 'faa_night_time.dart';
 import 'faa_pilot_function_time.dart';
@@ -35,4 +37,8 @@ final PrimitiveRegistry defaultPrimitives = PrimitiveRegistry(
     'faa.instrument_time': faaInstrumentTime,
   },
   multiPilotTimeRules: {'easa.multi_pilot_time': easaMultiPilotTime},
+  flightTimeRules: {
+    'easa.flight_time': easaFlightTime,
+    'faa.flight_time': faaFlightTimeQuantity,
+  },
 );

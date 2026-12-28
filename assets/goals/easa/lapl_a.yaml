@@ -1,0 +1,43 @@
+# FCL.110.A, as last amended by Regulation (EU) 2024/2076. Checked against EASA's
+# Easy Access Rules for Aircrew.
+id: easa.lapl_a
+jurisdiction: eu.easa.part-fcl
+title: LAPL(A)
+citation: FCL.110.A
+effective_from: 2024-08-14
+held_when: {level: [lapl, ppl, cpl, mpl, atpl]}
+
+requirements:
+  - title: Flight instruction
+    citation: FCL.110.A(a)
+    hours: 30
+    time: [{any_of: [dual, soleOccupant]}]
+    aircraft: {category: [aeroplane, touringMotorGlider]}
+    of_which:
+      - title: Dual, in one class
+        citation: FCL.110.A(a)(1)
+        hours: 15
+        time: [dual]
+        aircraft: {category: [aeroplane, touringMotorGlider]}
+        in_one: easa.class_or_type
+      - title: Supervised solo
+        citation: FCL.110.A(a)(2)
+        hours: 6
+        time: [soleOccupant]
+        aircraft: {category: [aeroplane, touringMotorGlider]}
+        starting: solo
+        of_which:
+          - title: Solo cross-country
+            citation: FCL.110.A(a)(2)
+            hours: 3
+            time: [soleOccupant, crossCountry]
+            aircraft: {category: [aeroplane, touringMotorGlider]}
+          - title: Solo cross-country of 150 km
+            citation: FCL.110.A(a)(2)
+            flight: {route_km: 150, other_aerodromes: 1}
+            time: [soleOccupant, crossCountry]
+            aircraft: {category: [aeroplane, touringMotorGlider]}
+
+check_yourself:
+  - The dual instruction has to be in the class you take the skill test in.
+  - A school can credit earlier time as PIC, up to half of the hours (FCL.110.A(c)).

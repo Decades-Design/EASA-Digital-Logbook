@@ -11,14 +11,29 @@ import '../projection/derived_quantity.dart';
 /// `docs/jurisdiction-matrix.md` §3 is explicit that "an IFR flight entirely
 /// in VMC = full EASA IFR time, zero FAA instrument time" — see
 /// [faaInstrumentTime] for the other half of that divergence. EASA has no
-/// separate simulated-instrument column; `Flight.simulatedInstrumentTime`
-/// is read only by the FAA primitive.
+/// separate simulated-instrument column.
+///
+/// `instrument` is `FCL.010` "instrument flight time": controlling the aircraft
+/// "solely by reference to instruments", in cloud or under a hood. The logbook
+/// has no column for it, but licences ask for it (`FCL.510.A(b)(4)`).
 Map<String, DerivedQuantity> easaInstrumentTime(
   Flight flight,
   FlightDuration blockTime,
 ) {
   final ifrTime = flight.ifrTime;
+  final byInstruments =
+      flight.actualInstrumentTime + flight.simulatedInstrumentTime;
   return {
+    'instrument': byInstruments > blockTime
+        ? DerivedQuantity.notCreditable(
+            byInstruments,
+            'FCL.010: the instrument time recorded is longer than the flight',
+          )
+        : DerivedQuantity.creditable(
+            byInstruments,
+            "FCL.010 'instrument flight time': solely by reference to "
+            'instruments',
+          ),
     'ifr': switch (ifrTime) {
       null when flight.ifrFlightPlanFiled => DerivedQuantity.notCreditable(
         FlightDuration.zero,

@@ -1,0 +1,19 @@
+# FCL.720.A(a)(1), as last amended by Regulation (EU) 2024/2076.
+id: easa.me_class
+jurisdiction: eu.easa.part-fcl
+title: First multi-engine rating
+subtitle: Single-pilot aeroplanes
+citation: FCL.720.A(a)(1)
+effective_from: 2024-08-14
+held_when: {designator: ["MEP(land)", "MEP(sea)"]}
+
+requirements:
+  - title: PIC in aeroplanes
+    citation: FCL.720.A(a)(1)
+    hours: 70
+    time: [{quantity: pic, except: [spic, picus]}]
+    aircraft: {category: [aeroplane]}
+    starting: pic
+
+check_yourself:
+  - The rating also needs a training course and a skill test (FCL.725).

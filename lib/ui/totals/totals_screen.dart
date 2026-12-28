@@ -18,6 +18,7 @@ import '../aerodromes/aerodromes_screen.dart';
 import '../io/export_choice_sheet.dart';
 import '../jurisdiction_display.dart';
 import '../logbook/incomplete_flights.dart';
+import '../progress/progress_screen.dart';
 import '../providers/aerodrome_providers.dart';
 import '../providers/flight_records_providers.dart';
 import '../providers/jurisdiction_projection_providers.dart';
@@ -299,6 +300,10 @@ class _TotalsScreenState extends ConsumerState<TotalsScreen> {
     context,
   ).push<void>(AppPageRoute(builder: (_) => const AerodromesScreen()));
 
+  static void _openProgress(BuildContext context) => Navigator.of(
+    context,
+  ).push<void>(AppPageRoute(builder: (_) => const ProgressScreen()));
+
   void _open<T>(TotalsFigure<T> figure, TotalsPeriod period) =>
       Navigator.of(context).push<void>(
         AppPageRoute(
@@ -399,6 +404,18 @@ class _TotalsScreenState extends ConsumerState<TotalsScreen> {
             ),
         ]),
       ],
+      NeuCard(
+        margin: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+        padding: const EdgeInsets.fromLTRB(18, 16, 14, 16),
+        onTap: () => _openProgress(context),
+        child: const NeuRowContent(
+          title: 'Progress',
+          subtitle:
+              'What the next licence or rating asks for, and your own '
+              'goals',
+          chevron: true,
+        ),
+      ),
       if (basis.starting != null)
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
