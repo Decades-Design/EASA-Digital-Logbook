@@ -5,10 +5,13 @@ import 'package:drift/drift.dart' show DatabaseConnection;
 import 'package:drift/native.dart';
 import 'package:easa_digital_log/data/database.dart';
 import 'package:easa_digital_log/data/repositories/aircraft_repository.dart';
+import 'package:easa_digital_log/data/repositories/custom_goal_repository.dart';
 import 'package:easa_digital_log/data/repositories/held_rating_repository.dart';
 import 'package:easa_digital_log/data/repositories/licence_repository.dart';
 import 'package:easa_digital_log/data/repositories/medical_certificate_repository.dart';
 import 'package:easa_digital_log/data/repositories/pilot_profile_repository.dart';
+import 'package:easa_digital_log/domain/experience/custom_goal.dart';
+import 'package:easa_digital_log/domain/pilot_record/licence.dart';
 import 'package:easa_digital_log/domain/repository/simulator_session_repository.dart';
 import 'package:easa_digital_log/domain/model/calendar_date.dart';
 import 'package:easa_digital_log/domain/model/utc_instant.dart';
@@ -23,12 +26,17 @@ import 'package:easa_digital_log/ui/io/import_screen.dart';
 import 'package:easa_digital_log/ui/logbook/deleted_flights_screen.dart';
 import 'package:easa_digital_log/ui/logbook/flight_detail_screen.dart';
 import 'package:easa_digital_log/ui/logbook/incomplete_flights.dart';
+import 'package:easa_digital_log/ui/progress/custom_goal_screen.dart';
+import 'package:easa_digital_log/ui/progress/goal_screen.dart';
+import 'package:easa_digital_log/ui/progress/progress_screen.dart';
 import 'package:easa_digital_log/ui/providers/aerodrome_providers.dart';
 import 'package:easa_digital_log/ui/providers/currency_providers.dart';
 import 'package:easa_digital_log/ui/providers/database_provider.dart';
 import 'package:easa_digital_log/ui/providers/easa_export_providers.dart';
 import 'package:easa_digital_log/ui/providers/flight_records_providers.dart';
 import 'package:easa_digital_log/ui/providers/jurisdiction_providers.dart';
+import 'package:easa_digital_log/ui/providers/pilot_profile_providers.dart';
+import 'package:easa_digital_log/ui/providers/progress_providers.dart';
 import 'package:easa_digital_log/ui/recovery/database_recovery_screen.dart';
 import 'package:easa_digital_log/ui/settings/about_logbook_screen.dart';
 import 'package:easa_digital_log/ui/settings/backup_screen.dart';
@@ -251,6 +259,63 @@ void main() {
         for (final MapEntry(key: name, value: screen) in screens.entries) {
           await show(tester, container, screen);
           await check(tester, '$name $scale');
+        }
+      });
+
+      testWidgets('progress and every goal fit', (tester) async {
+        final container = await open(tester, scale, height: 20000);
+        const own = CustomGoal(
+          title: 'Insurance minimum on the DA42',
+          measure: 'total',
+          target: 60000,
+          by: CalendarDate(2020, 1, 1),
+        );
+        final goals = await tester.runAsync(() async {
+          final db = container.read(databaseProvider);
+          await CustomGoalRepository(db).save(own);
+          // With no level or basis, no goal is hidden as already reached.
+          for (final licence in sampleLicences) {
+            await LicenceRepository(
+              db,
+            ).save(Licence(jurisdictionId: licence.jurisdictionId));
+          }
+          container.invalidate(licencesProvider);
+          container.listen(customGoalsProvider, (_, _) {});
+          await container.read(customGoalsProvider.future);
+          for (final licence in sampleLicences) {
+            final progress = goalProgressProvider(licence.jurisdictionId);
+            container.listen(progress, (_, _) {});
+            await container.read(progress.future);
+          }
+          return container.read(experienceGoalsProvider.future);
+        });
+        await show(tester, container, const ProgressScreen());
+        await check(tester, 'progress $scale');
+        expect(find.text(own.title), findsOneWidget);
+        await show(tester, container, const CustomGoalScreen());
+        await check(tester, 'new goal $scale');
+        await show(
+          tester,
+          container,
+          CustomGoalScreen(
+            record: container.read(customGoalsProvider).requireValue.single,
+          ),
+        );
+        await check(tester, 'edit goal $scale');
+        expect(goals, isNotEmpty);
+        for (final goal in goals!) {
+          await show(
+            tester,
+            container,
+            GoalScreen(
+              key: ValueKey(goal.id),
+              goalId: goal.id,
+              title: goal.title,
+              jurisdictionId: goal.jurisdictionId,
+            ),
+          );
+          await check(tester, '${goal.id} $scale');
+          expect(find.textContaining(' met'), findsWidgets, reason: goal.id);
         }
       });
 
