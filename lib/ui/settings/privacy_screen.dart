@@ -125,7 +125,8 @@ class _PrivacyScreenState extends ConsumerState<PrivacyScreen> {
                     Text(
                       'The app stores what you enter: your flights and '
                       'simulator sessions, your name, date of birth, '
-                      'addresses, licences and medicals, and your aircraft. '
+                      'addresses, licences and medicals, your aircraft, and '
+                      'your signature if you save it for signing exports. '
                       '$_whereItIsKept',
                       style: muted,
                     ),
@@ -153,8 +154,9 @@ class _PrivacyScreenState extends ConsumerState<PrivacyScreen> {
                     Text(
                       'Saves every record as one JSON file that other '
                       'software can read, including deleted flights and the '
-                      'history of changes. The app cannot restore from it: '
-                      'use a backup for that.',
+                      'history of changes. A saved signature is left out. The '
+                      'app cannot restore from this file: use a backup for '
+                      'that.',
                       style: muted,
                     ),
                     const SizedBox(height: 14),
@@ -166,10 +168,10 @@ class _PrivacyScreenState extends ConsumerState<PrivacyScreen> {
                     heading('ERASE EVERYTHING'),
                     Text(
                       'Deletes the whole logbook from this device, exported '
-                      'flights and their history included, with your settings '
-                      'and every copy the app keeps. Files you saved '
-                      'yourself, such as backups and PDFs, stay where you put '
-                      'them.\n\n'
+                      'flights and their history included, with your '
+                      'settings, a saved signature and every copy the app '
+                      'keeps. Files you saved yourself, such as backups and '
+                      'PDFs, stay where you put them.\n\n'
                       'Pilots have to keep a record of their flights '
                       '(FCL.050, §61.51), so save a backup or your logbook '
                       'PDF first.',

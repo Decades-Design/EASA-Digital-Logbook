@@ -10,7 +10,7 @@ Your logbook stays with you. DigiLog has no account, no ads and no tracking, and
 
 ## What the app stores
 
-The app stores what you enter or import: your flights and simulator sessions, your name, date of birth, addresses, licences, ratings and medicals, your aircraft, and your settings. A logbook also holds the names, and sometimes the licence numbers, of people you flew with.
+The app stores what you enter or import: your flights and simulator sessions, your name, date of birth, addresses, licences, ratings and medicals, your aircraft, and your settings. If you choose to save your signature for signing exports, the app stores that too, until you delete it. It is left out of the backups and data files the app makes, and is printed only in a logbook PDF you sign. A logbook also holds the names, and sometimes the licence numbers, of people you flew with.
 
 All of it is kept on your device, or in your browser if you use that version. The app does not encrypt it, so anyone who can open the app on your device can read it.
 

@@ -288,6 +288,7 @@ void main() {
       'logbook in any file or setting', (tester) async {
     await startApp(tester, seeded: true);
     await prefs.setString('settings.theme_mode', 'dark');
+    await prefs.setString(savedSignatureKey, '[[[1,2]]]');
     // Every kind of copy the app can leave behind.
     for (final copy in [
       replacedLogbookFile(directory).path,
