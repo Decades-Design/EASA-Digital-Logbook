@@ -239,7 +239,8 @@ const savedSignatureKey = 'export.saved_signature';
 ///
 /// Kept out of the database so that it is in no backup or data export: those
 /// files are not encrypted and get sent around, and a signature is easy to
-/// misuse and quick to draw again. Erasing everything clears it with the other
+/// misuse and quick to draw again. The phone's own backup to the pilot's Google
+/// or Apple account does include it, as it does the logbook. Erasing everything clears it with the other
 /// preferences.
 class SavedSignatureNotifier extends Notifier<PilotSignature?> {
   @override

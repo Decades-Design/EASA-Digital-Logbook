@@ -19,7 +19,7 @@ All of it is kept on your device, or in your browser if you use that version. Th
 Nothing, unless you or your phone send it:
 
 - Files you save, print or share, such as backups, exports and the logbook PDF, go where you choose to send them.
-- Your phone may include the app in its own backup to your Google account. You can turn that off in the phone's settings.
+- Your phone may include the app, with a saved signature, in its own backup to your Google account. You can turn that off in the phone's settings.
 
 If you got the app from Google Play, Google handles your download, and may give us crash reports and counts of installs under its own privacy policy. We don't use them to find out who you are, and they do not contain your logbook.
 

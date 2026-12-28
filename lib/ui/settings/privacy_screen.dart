@@ -27,8 +27,8 @@ const _whereItIsKept = kIsWeb
           'computer can read it.'
     : 'It is all kept on this device. There is no account, and the app sends '
           'nothing to us or anyone else.\n\n'
-          'Your phone may include it in its own backup to your Google or Apple '
-          "account. You can turn that off in the phone's settings.";
+          'Your phone may include it, with a saved signature, in its own backup '
+          "to your Google or Apple account. You can turn that off in the phone's settings.";
 
 /// #91: what is stored and where, all of it as a file, and erasing it.
 class PrivacyScreen extends ConsumerStatefulWidget {
