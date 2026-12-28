@@ -47,3 +47,8 @@ app.*.map.json
 # Code generation output (ADR-0006: regenerated in CI, never committed)
 *.freezed.dart
 *.g.dart
+
+# Signing keys (docs/android-release.md)
+*.jks
+*.keystore
+key.properties

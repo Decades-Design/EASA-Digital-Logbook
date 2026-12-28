@@ -33,8 +33,22 @@ class JurisdictionProjection implements Projection {
   final AerodromeDirectory aerodromes;
   final String jurisdictionId;
 
+  /// The last result for each [Flight] object, dropped with it. Screens ask
+  /// again on every rebuild, and working out night time walks the flight minute
+  /// by minute, which over a career's flights took a second (#89). Nothing here
+  /// is stored: a flight that changes is a new object.
+  final _results = Expando<(Aircraft, ProjectionResult)>();
+
   @override
   ProjectionResult project(Flight flight, Aircraft aircraft) {
+    final known = _results[flight];
+    if (known != null && identical(known.$1, aircraft)) return known.$2;
+    final result = _project(flight, aircraft);
+    _results[flight] = (aircraft, result);
+    return result;
+  }
+
+  ProjectionResult _project(Flight flight, Aircraft aircraft) {
     // What the pilot recorded for the aircraft stands for each flight with no
     // answer of its own.
     if (flight.airworthinessBasis == null) {

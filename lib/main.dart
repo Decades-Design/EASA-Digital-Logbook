@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:io';
+import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -7,11 +7,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'data/app_database_bootstrap.dart';
-import 'data/crash_recovery_snapshot.dart';
-import 'data/database_backup.dart';
+import 'data/logbook_storage.dart';
 import 'ui/preferences/app_preferences.dart';
 import 'ui/providers/database_provider.dart';
 import 'ui/recovery/database_recovery_screen.dart';
+import 'ui/recovery/storage_unavailable_screen.dart';
+import 'ui/settings/about_logbook_screen.dart';
 import 'ui/shell/app_shell.dart';
 import 'ui/theme/app_theme.dart';
 import 'ui/widgets/date_format.dart';
@@ -62,7 +63,7 @@ class _RootAppState extends State<RootApp> {
   Future<void> _bootstrap() async {
     final result = await widget.bootstrap();
     if (result is DatabaseBootstrapReady) {
-      await takeCrashRecoverySnapshot(result.db, result.appSupportDirectory);
+      await result.storage.takeSnapshot(result.db);
     }
     if (mounted) {
       setState(() => _result = result);
@@ -77,16 +78,13 @@ class _RootAppState extends State<RootApp> {
   Future<void> _retryAfterRestore() => _bootstrap();
 
   /// See [RestoreLogbook].
-  Future<void> _restore(File staged, {required String message}) async {
+  Future<void> _restore(StagedLogbook staged, {required String message}) async {
     final ready = _result as DatabaseBootstrapReady;
-    await keepReplacedLogbook(ready.db, ready.appSupportDirectory);
+    await ready.storage.keepReplaced(ready.db);
 
     await _swapDatabase(
       ready,
-      () async {
-        await restoreDatabaseBackup(staged, ready.dbFile);
-        await staged.delete();
-      },
+      staged.putInPlace,
       done: message,
       failed: 'The backup could not be restored. Nothing was changed.',
     );
@@ -98,7 +96,7 @@ class _RootAppState extends State<RootApp> {
     await _swapDatabase(
       ready,
       () async {
-        await eraseLogbookFiles(ready.dbFile, ready.appSupportDirectory);
+        await ready.storage.erase();
         await widget.prefs.clear();
       },
       done: 'Everything was erased.',
@@ -136,9 +134,11 @@ class _RootAppState extends State<RootApp> {
     final result = _result;
 
     if (result == null) {
-      return const MaterialApp(
+      return MaterialApp(
         debugShowCheckedModeBanner: false,
-        home: Scaffold(body: Center(child: CircularProgressIndicator())),
+        theme: AppTheme.light(),
+        darkTheme: AppTheme.dark(),
+        home: const Scaffold(body: Center(child: CircularProgressIndicator())),
       );
     }
 
@@ -149,24 +149,33 @@ class _RootAppState extends State<RootApp> {
         theme: AppTheme.light(),
         darkTheme: AppTheme.dark(),
         home: DatabaseRecoveryScreen(
-          dbFile: result.dbFile,
-          appSupportDirectory: result.appSupportDirectory,
+          storage: result.storage,
           detail: result.detail,
           onRestored: _retryAfterRestore,
         ),
       );
     }
 
+    if (result is DatabaseBootstrapUnavailable) {
+      return MaterialApp(
+        title: 'DigiLog',
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.light(),
+        darkTheme: AppTheme.dark(),
+        home: StorageUnavailableScreen(
+          message: result.message,
+          onRetry: _bootstrap,
+        ),
+      );
+    }
+
+    final ready = result as DatabaseBootstrapReady;
     return ProviderScope(
       observers: const [if (kDebugMode) _FailureLogger()],
       overrides: [
         sharedPreferencesProvider.overrideWithValue(widget.prefs),
-        databaseProvider.overrideWithValue(
-          (result as DatabaseBootstrapReady).db,
-        ),
-        appSupportDirectoryProvider.overrideWithValue(
-          result.appSupportDirectory,
-        ),
+        databaseProvider.overrideWithValue(ready.db),
+        logbookStorageProvider.overrideWithValue(ready.storage),
         restoreLogbookProvider.overrideWithValue(_restore),
         eraseEverythingProvider.overrideWithValue(_erase),
       ],
@@ -204,10 +213,16 @@ class MainApp extends ConsumerWidget {
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
       themeMode: ref.watch(themeModeProvider),
+      // Lets a mouse drag what a finger swipes, such as the currency cards.
+      scrollBehavior: kIsWeb
+          ? const MaterialScrollBehavior().copyWith(
+              dragDevices: PointerDeviceKind.values.toSet(),
+            )
+          : null,
       // Above the navigator, so dialogs and pushed screens get it too.
       builder: (context, child) =>
           DateFormatScope(format: ref.watch(dateFormatProvider), child: child!),
-      home: const AppShell(),
+      home: const AboutLogbookGate(child: AppShell()),
     );
   }
 }

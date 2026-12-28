@@ -28,7 +28,7 @@ const List<String> _requiredColumns = [
 /// skips a row with an unparseable latitude or longitude, which happens for
 /// a handful of very old entries in the dataset; a bundled reference file is
 /// not user input; the design that matters here is not asking one bad row
-/// out of ~85,000 to fail the whole load.
+/// out of thousands to fail the whole load.
 List<Aerodrome> parseOurAirportsCsv(String csvContent) {
   final rows = Csv().decode(csvContent);
   if (rows.isEmpty) {
@@ -137,7 +137,7 @@ class AerodromeDirectory {
   /// ICAO or IATA match first, then an ICAO/IATA/name prefix match, then a
   /// name substring match, each tier alphabetical by name for a stable
   /// order. Scans linearly rather than maintaining a separate search
-  /// index: ~85,000 cheap string comparisons is well under a frame budget,
+  /// index: ~11,700 cheap string comparisons is well under a frame budget,
   /// and a second index would have to be kept in sync with [extra] anyway
   /// since that list changes at runtime (a bundled index would not).
   ///

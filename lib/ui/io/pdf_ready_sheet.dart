@@ -1,6 +1,6 @@
 import 'dart:async';
-import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -166,8 +166,13 @@ class _PdfReadySheetState extends ConsumerState<_PdfReadySheet> {
               Text(switch (widget.seal) {
                 null => 'It is marked as a draft, and nothing is sealed.',
                 _ when _sealed =>
-                  'The flights in it are sealed. You can still save, share or '
-                      'print this same PDF.',
+                  'The flights in it are sealed. You can still '
+                      '${kIsWeb ? 'save' : 'save, share'} or print this same '
+                      'PDF.',
+                _ when kIsWeb =>
+                  'Saving or printing it seals the flights in it, even if you '
+                      'then cancel the download or close the print window. '
+                      'Closing this now seals nothing.',
                 _ =>
                   'Saving, sharing or printing it seals the flights in it, '
                       'even if you then close the share or print window. '
@@ -192,16 +197,19 @@ class _PdfReadySheetState extends ConsumerState<_PdfReadySheet> {
               const SizedBox(height: 18),
               NeuButton(label: 'Save to a file', onPressed: unlessBusy(_save)),
               const SizedBox(height: 12),
-              NeuButton(
-                label: 'Share',
-                onPressed: unlessBusy(
-                  () => _send(
-                    output.share,
-                    failure: 'The share window could not be opened.',
+              // A browser would only download it, as saving does.
+              if (!kIsWeb) ...[
+                NeuButton(
+                  label: 'Share',
+                  onPressed: unlessBusy(
+                    () => _send(
+                      output.share,
+                      failure: 'The share window could not be opened.',
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 12),
+                const SizedBox(height: 12),
+              ],
               NeuButton(
                 label: 'Print',
                 onPressed: unlessBusy(

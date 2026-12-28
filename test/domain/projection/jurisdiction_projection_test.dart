@@ -186,6 +186,42 @@ void main() {
       expect(result['night']?.value, const FlightDuration(15));
     });
 
+    test('works a flight out once, and again for another aircraft', () {
+      var calls = 0;
+      final counting = JurisdictionProjection(
+        registry: JurisdictionRegistry([
+          const JurisdictionProfile(
+            id: 'test.fake',
+            rules: {'pic_rule': 'test.counting'},
+          ),
+        ]),
+        primitives: PrimitiveRegistry(
+          pilotFunctionTimeRules: {
+            'test.counting': (flight, aircraft, blockTime) {
+              calls++;
+              return _fakeRule(flight, aircraft, blockTime);
+            },
+          },
+          nightTimeRules: const {},
+          crossCountryRules: const {},
+          instrumentTimeRules: const {},
+          multiPilotTimeRules: const {},
+        ),
+        aerodromes: _emptyAerodromes(),
+        jurisdictionId: 'test.fake',
+      );
+      final flight = _flight(commandAuthority: true);
+      final aircraft = _aircraft();
+
+      final first = counting.project(flight, aircraft);
+      expect(counting.project(flight, aircraft), same(first));
+      expect(calls, 1);
+
+      // The same aircraft after an edit may be classed differently.
+      counting.project(flight, aircraft.copyWith(engineCount: 2));
+      expect(calls, 2);
+    });
+
     test('an unregistered primitive id throws ArgumentError', () {
       final registry = JurisdictionRegistry([
         const JurisdictionProfile(

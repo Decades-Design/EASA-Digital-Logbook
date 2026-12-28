@@ -21,7 +21,7 @@ const jurisdictionShortLabels = {
 /// source of truth for their own key names.
 ///
 /// FAA's own `solo` quantity is deliberately excluded — it's the same raw
-/// fact (`PilotCapacity.soleOccupant`) `totals_summary.soloTime()` already
+/// fact (`PilotCapacity.soleOccupant`) `soloShares` already
 /// renders under "Other arrangements" for every jurisdiction; repeating it
 /// here would double it up, not add information.
 const functionRowsByJurisdiction = {

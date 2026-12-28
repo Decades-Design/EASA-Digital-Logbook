@@ -4,6 +4,10 @@ Flutter (iOS + Android) pilot logbook and currency tracker for a pilot holding l
 **more than one authority** (today: EASA primary, FAA secondary; UK CAA planned). The app is
 the pilot's legal record of flight time. Treat data integrity as a hard requirement.
 
+It also runs in a browser (README.md, "In a browser"), with its own logbook in the browser's storage:
+`lib/data/logbook_storage.dart` is the seam. `dart:io` compiles for the web but fails when used, so
+keep files behind that seam or `kIsWeb`.
+
 Solo project, no certification audit. Keep documentation proportionate: put the reasoning in a
 comment beside the code it explains rather than in a separate document.
 
@@ -206,6 +210,8 @@ Easy to get wrong:
   (issue #100).
 - Domain logic needs unit tests. Where two jurisdictions disagree, test both sides of the
   disagreement against the same input.
+- Open screens with `AppPageRoute` (`lib/ui/widgets/adaptive.dart`), not `MaterialPageRoute`: it
+  keeps them to a readable column on a tablet. Tablet layouts must leave phones unchanged.
 - Prefer adding a fixture to `test/fixtures/` over inventing test data inline.
 - Cite the specific rule (e.g. `§61.51(e)(1)(i)`) in a comment where a line of code depends on
   it. Skip it where it would just be noise.

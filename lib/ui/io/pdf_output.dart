@@ -1,11 +1,12 @@
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart';
 import 'package:printing/printing.dart';
+
+import 'save_file.dart';
 
 /// The phone's own save dialog, share sheet and print window. Replaced in
 /// tests, which have none of them.
@@ -13,16 +14,12 @@ class PdfOutput {
   const PdfOutput();
 
   /// False means the pilot cancelled.
-  Future<bool> save(String fileName, Uint8List bytes) async =>
-      await FilePicker.saveFile(
-        fileName: fileName,
-        bytes: bytes,
-        mimeType: 'application/pdf',
-        dialogTitle: 'Save logbook PDF',
-        type: FileType.custom,
-        allowedExtensions: ['pdf'],
-      ) !=
-      null;
+  Future<bool> save(String fileName, Uint8List bytes) => saveToFile(
+    fileName,
+    bytes,
+    mimeType: 'application/pdf',
+    dialogTitle: 'Save logbook PDF',
+  );
 
   /// Android does not say whether the pilot went on to send the file.
   Future<void> share(String fileName, Uint8List bytes) =>

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../domain/repository/flight_read_repository.dart';
 import 'new_flight_screen.dart';
+import '../widgets/adaptive.dart';
 
 /// #65: "reachable in one or two taps from the flight detail and from the
 /// list" — the single entry point both call. Opens straight into
@@ -53,7 +54,7 @@ void openRepeatedFlight(
   bool reversed = false,
 }) {
   Navigator.of(context).push<void>(
-    MaterialPageRoute(
+    AppPageRoute(
       builder: (_) => NewFlightScreen.duplicate(
         record: record,
         reverseRouteOnDuplicate: reversed,

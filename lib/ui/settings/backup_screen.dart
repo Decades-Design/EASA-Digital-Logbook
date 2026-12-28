@@ -1,10 +1,9 @@
-import 'dart:io';
-import 'dart:typed_data';
-
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/database_backup.dart';
+import '../../data/logbook_storage.dart';
 import '../../domain/model/calendar_date.dart';
 import '../io/backup_files.dart';
 import '../preferences/app_preferences.dart';
@@ -14,6 +13,12 @@ import '../theme/app_colors.dart';
 import '../widgets/confirm_dialog.dart';
 import '../widgets/date_format.dart';
 import '../widgets/neu.dart';
+import '../widgets/adaptive.dart';
+
+const _whereItIsKept = kIsWeb
+    ? 'The app keeps your logbook in this browser, and clearing this site’s '
+          'data erases it.'
+    : 'The app keeps your logbook on this device.';
 
 /// The pilot's own calendar day of [at], as the rest of the phone shows it.
 CalendarDate _localDay(DateTime at) {
@@ -42,7 +47,7 @@ class BackupScreen extends ConsumerStatefulWidget {
   });
 
   /// Replaced in tests, which have no file dialogs.
-  final Future<File?> Function() pickFile;
+  final Future<Stream<List<int>>?> Function() pickFile;
   final Future<bool> Function(String fileName, Uint8List bytes) saveFile;
 
   @override
@@ -54,7 +59,7 @@ enum _Work { saving, restoring, undoing }
 class _BackupScreenState extends ConsumerState<BackupScreen> {
   _Work? _work;
 
-  Directory get _directory => ref.read(appSupportDirectoryProvider);
+  LogbookStorage get _storage => ref.read(logbookStorageProvider);
 
   Future<void> _run(_Work work, Future<void> Function() action) async {
     setState(() => _work = work);
@@ -83,24 +88,19 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
 
   Future<void> _save() => _run(_Work.saving, () async {
     final now = DateTime.now();
-    final copy = File('${_directory.path}/backup_to_save.sqlite');
-    try {
-      await exportDatabaseBackup(ref.read(databaseProvider), copy);
-      final fileName = 'digilog-backup-${_localDay(now)}.sqlite';
-      if (!await widget.saveFile(fileName, await copy.readAsBytes())) return;
-      if (!mounted) return;
-      ref.read(backupTimesProvider.notifier).markSaved(now.toUtc());
-      _showMessage('Backup saved to $fileName.');
-    } finally {
-      if (await copy.exists()) await copy.delete();
-    }
+    final backup = await _storage.backUp(ref.read(databaseProvider));
+    final fileName = 'digilog-backup-${_localDay(now)}.sqlite';
+    if (!await widget.saveFile(fileName, backup)) return;
+    if (!mounted) return;
+    ref.read(backupTimesProvider.notifier).markSaved(now.toUtc());
+    _showMessage('Backup saved to $fileName.');
   });
 
   Future<void> _restore() => _run(_Work.restoring, () async {
     final file = await widget.pickFile();
     if (file == null) return;
     await _replaceWith(
-      file,
+      await _storage.stage(file),
       title: 'Restore this backup?',
       source: 'The backup',
       action: 'Restore',
@@ -110,8 +110,8 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
 
   Future<void> _undo() => _run(
     _Work.undoing,
-    () => _replaceWith(
-      replacedLogbookFile(_directory),
+    () async => _replaceWith(
+      await _storage.stageReplaced(),
       title: 'Undo the last restore?',
       source: 'The logbook from before it',
       action: 'Undo restore',
@@ -120,13 +120,12 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
   );
 
   Future<void> _replaceWith(
-    File file, {
+    StagedLogbook staged, {
     required String title,
     required String source,
     required String action,
     required String done,
   }) async {
-    final staged = await stageBackup(file, _directory);
     final current = await readLogbookContents(ref.read(databaseProvider));
     if (!mounted) return;
     final confirmed = await confirmAction(
@@ -140,10 +139,10 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
       action: action,
     );
     if (!confirmed || !mounted) {
-      await staged.file.delete();
+      await staged.discard();
       return;
     }
-    await ref.read(restoreLogbookProvider)(staged.file, message: done);
+    await ref.read(restoreLogbookProvider)(staged, message: done);
   }
 
   @override
@@ -152,9 +151,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
     final muted = theme.textTheme.bodyMedium?.copyWith(
       color: context.inkTiers.muted,
     );
-    final canUndo = replacedLogbookFile(
-      ref.watch(appSupportDirectoryProvider),
-    ).existsSync();
+    final canUndo = ref.watch(logbookStorageProvider).hasReplaced;
     VoidCallback? unlessBusy(VoidCallback action) =>
         _work == null ? action : null;
 
@@ -168,7 +165,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
                 padding: const EdgeInsets.fromLTRB(20, 0, 20, 40),
                 children: [
                   Text(
-                    'The app keeps your logbook on this device. A backup is one '
+                    '$_whereItIsKept A backup is one '
                     'file with all of it: flights and their history, '
                     'simulator sessions, aircraft, licences and starting '
                     'totals. Keep it somewhere else, such as Google Drive '
@@ -249,7 +246,7 @@ class BackupReminder extends ConsumerWidget {
       margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
       onTap: () => Navigator.of(
         context,
-      ).push<void>(MaterialPageRoute(builder: (_) => const BackupScreen())),
+      ).push<void>(AppPageRoute(builder: (_) => const BackupScreen())),
       onDismiss: () =>
           ref.read(backupTimesProvider.notifier).dismissReminder(now.toUtc()),
     );

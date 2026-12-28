@@ -1,3 +1,5 @@
+import 'dart:math' show max;
+
 import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
@@ -513,18 +515,23 @@ class SectionCaps extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: padding,
-    child: Row(
-      children: [
-        Expanded(
-          child: Text(
+    // A wrap, so that at the largest text sizes [trailing] goes below.
+    child: SizedBox(
+      width: double.infinity,
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 8,
+        children: [
+          Text(
             label,
             style: AppMonoText.tag(
               context.inkTiers.muted,
             ).copyWith(letterSpacing: 1.4),
           ),
-        ),
-        ?trailing,
-      ],
+          ?trailing,
+        ],
+      ),
     ),
   );
 }
@@ -695,21 +702,20 @@ class TabHeader extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
+            // A wrap, so that at the largest text sizes [trailing] goes below.
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
               children: [
-                Expanded(
-                  child: Text(
-                    title,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(
-                      context,
-                    ).textTheme.displaySmall?.copyWith(fontSize: 27),
-                  ),
+                Text(
+                  title,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(
+                    context,
+                  ).textTheme.displaySmall?.copyWith(fontSize: 27),
                 ),
-                if (trailing case final trailing?) ...[
-                  const SizedBox(width: 8),
-                  trailing,
-                ],
+                ?trailing,
               ],
             ),
             ?below,
@@ -718,6 +724,15 @@ class TabHeader extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// How many of [columns] side by side still hold a word each at the phone's
+/// text size: one fewer above 1.5 times the normal size, and a single one from
+/// 2.5 times.
+int columnsThatFit(BuildContext context, int columns) {
+  final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+  if (scale >= 2.5) return 1;
+  return scale > 1.5 ? max(1, columns - 1) : columns;
 }
 
 /// Title over subtitle, with an optional chevron or control: the inside of
@@ -740,6 +755,8 @@ class NeuRowContent extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final ink = context.inkTiers;
+    // Beside [title], [trailing] would leave it a letter or two of width.
+    final stacked = columnsThatFit(context, 2) == 1;
     return Row(
       children: [
         Expanded(
@@ -754,12 +771,16 @@ class NeuRowContent extends StatelessWidget {
                   style: theme.textTheme.bodySmall?.copyWith(color: ink.muted),
                 ),
               ],
+              if (stacked && trailing != null) ...[
+                const SizedBox(height: 6),
+                trailing!,
+              ],
             ],
           ),
         ),
-        if (trailing case final trailing?) ...[
+        if (!stacked && trailing != null) ...[
           const SizedBox(width: 10),
-          trailing,
+          trailing!,
         ],
         if (chevron) Icon(Icons.chevron_right, size: 20, color: ink.muted),
       ],

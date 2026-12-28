@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -18,6 +17,7 @@ import '../widgets/date_format.dart';
 import '../entry/widgets/entry_section_label.dart';
 import '../widgets/neu.dart';
 import '../widgets/neu_field.dart';
+import 'save_file.dart';
 
 /// #70's export screen: a mandatory date range (never inferred — CLAUDE.md's
 /// "Export asks which jurisdiction explicitly" spirit applied to a range
@@ -119,15 +119,13 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
       );
       final fileName = faaCsvExportFilename(from: from, to: to);
 
-      final savedUri = await FilePicker.saveFile(
-        fileName: fileName,
-        bytes: Uint8List.fromList(utf8.encode(csv)),
+      final saved = await saveToFile(
+        fileName,
+        Uint8List.fromList(utf8.encode(csv)),
         mimeType: 'text/csv',
         dialogTitle: 'Save $faaCsvExportFormatLabel export',
-        type: FileType.custom,
-        allowedExtensions: ['csv'],
       );
-      if (savedUri == null) return; // pilot cancelled the save dialog.
+      if (!saved) return; // pilot cancelled the save dialog.
 
       await ref
           .read(exportRecordRepositoryProvider)

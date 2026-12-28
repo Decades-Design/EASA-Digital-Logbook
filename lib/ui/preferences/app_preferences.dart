@@ -138,6 +138,32 @@ final hasEditedCommittedEntryProvider =
       HasEditedCommittedEntryNotifier.new,
     );
 
+/// Raised when the page's meaning changes, so that everyone reads it again.
+const aboutLogbookVersion = 1;
+
+const aboutLogbookAcceptedKey = 'about.accepted_version';
+
+/// Whether the pilot has accepted what the app can and can't do (#94).
+class AboutLogbookAcceptedNotifier extends Notifier<bool> {
+  @override
+  bool build() =>
+      (ref.watch(sharedPreferencesProvider).getInt(aboutLogbookAcceptedKey) ??
+          0) >=
+      aboutLogbookVersion;
+
+  void accept() {
+    state = true;
+    ref
+        .read(sharedPreferencesProvider)
+        .setInt(aboutLogbookAcceptedKey, aboutLogbookVersion);
+  }
+}
+
+final aboutLogbookAcceptedProvider =
+    NotifierProvider<AboutLogbookAcceptedNotifier, bool>(
+      AboutLogbookAcceptedNotifier.new,
+    );
+
 /// The entries needing information that the pilot has waved away on one screen,
 /// by id, so a notice about them comes back when a later import adds another.
 class DismissedIncompleteNotifier extends Notifier<Set<String>> {

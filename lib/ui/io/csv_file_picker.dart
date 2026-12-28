@@ -1,6 +1,8 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 
 /// A CSV file the pilot chose, already read into memory.
 class PickedCsv {
@@ -22,8 +24,16 @@ Future<PickedCsv?> pickCsvFile({required String dialogTitle}) async {
     type: FileType.custom,
     allowedExtensions: ['csv'],
   );
-  final path = picked?.path;
-  if (picked == null || path == null) return null;
+  if (picked == null) return null;
+  if (kIsWeb) {
+    // A browser gives the file's contents, but no path.
+    return PickedCsv(
+      name: picked.name,
+      content: utf8.decode(await picked.readAsBytes()),
+    );
+  }
+  final path = picked.path;
+  if (path == null) return null;
   try {
     return PickedCsv(
       name: picked.name,

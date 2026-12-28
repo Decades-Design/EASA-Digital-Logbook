@@ -27,6 +27,7 @@ import '../providers/pilot_profile_providers.dart';
 import '../providers/repository_providers.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
+import 'about_logbook_screen.dart';
 import 'backup_screen.dart';
 import 'pilot_record_screen.dart';
 import 'privacy_screen.dart';
@@ -35,6 +36,7 @@ import '../widgets/date_format.dart';
 import '../widgets/duration_text.dart';
 import '../widgets/neu.dart';
 import '../widgets/neu_dropdown.dart';
+import '../widgets/adaptive.dart';
 
 /// Settings screen (#62): the pilot's own licences, display preferences and
 /// the way in to every data screen. Preferences are persisted via
@@ -92,11 +94,135 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
-    void open(Widget screen) => Navigator.of(
-      context,
-    ).push<void>(MaterialPageRoute(builder: (_) => screen));
+    void open(Widget screen) =>
+        Navigator.of(context).push<void>(AppPageRoute(builder: (_) => screen));
 
     final holderName = profile?.holderName;
+    // Beside each other on a tablet on its side, otherwise one after the other.
+    final halves = [
+      <Widget>[
+        const _Section('LICENCES · PRIORITY ORDER'),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(8, 0, 8, 14),
+          child: Text(
+            'Currency pages, flight detail and the entry form list '
+            'your licences in this order. The first is your primary '
+            'licence, which the Logbook and Totals start from.',
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(color: context.inkTiers.muted),
+          ),
+        ),
+        for (final (index, licence) in licences.indexed)
+          _LicenceRow(
+            position: index + 1,
+            jurisdictionId: licence.jurisdictionId,
+            summary: switch (ratingSummary(ratings, licence.jurisdictionId)) {
+              '' => 'No ratings yet',
+              final summary => summary,
+            },
+            onTap: () => open(const PilotRecordScreen()),
+            onMoveUp: index == 0
+                ? null
+                : () => _moveLicence(licences, index, up: true),
+            onMoveDown: index == licences.length - 1
+                ? null
+                : () => _moveLicence(licences, index, up: false),
+          ),
+        AddAnotherLicence(licences: licences),
+        const SizedBox(height: 12),
+        _Row(
+          title: 'Your details, ratings and medicals',
+          onTap: () => open(const PilotRecordScreen()),
+        ),
+        const _Section('DISPLAY'),
+        const _ThemeRow(),
+        const _TimeDisplayRow(),
+        const _DateFormatRow(),
+      ],
+      <Widget>[
+        const _Section('DATA'),
+        _Row(
+          title: 'Starting totals',
+          subtitle: switch (ref.watch(startingTotalsProvider)) {
+            AsyncData(value: final starting?) =>
+              '${starting.totalTime.text} up to '
+                  '${context.dateFormat.format(starting.upTo)}',
+            AsyncData() => 'Carry over hours from a paper logbook',
+            AsyncError() => 'Could not load',
+            _ => 'Loading…',
+          },
+          onTap: () => open(const StartingTotalsScreen()),
+        ),
+        _Row(
+          title: 'Aircraft',
+          subtitle: _aircraftLabel(ref.watch(aircraftRecordsProvider)),
+          onTap: () => open(const AircraftListScreen()),
+        ),
+        _Row(
+          title: 'Aerodromes',
+          subtitle: aerodromesLabel,
+          onTap: () => open(const AerodromesScreen()),
+        ),
+        _Row(
+          title: 'Import',
+          subtitle:
+              '$supportedImportFormatsLabel · preview before '
+              'applying',
+          onTap: () => open(const ImportScreen()),
+        ),
+        _Row(
+          title: 'Export',
+          subtitle:
+              '$faaCsvExportFormatLabel CSV · range-scoped, warns '
+              'about overlap',
+          onTap: () => open(const ExportScreen()),
+        ),
+        _Row(
+          title: 'Print logbook (AMC1 FCL.050)',
+          subtitle: 'PDF, all dates or a range, locks what it exports',
+          onTap: () => open(const Amc1Fcl050ExportScreen()),
+        ),
+        _Row(
+          title: 'Back up and restore',
+          subtitle: lastBackupLabel(
+            context,
+            ref.watch(backupTimesProvider).saved,
+          ),
+          onTap: () => open(const BackupScreen()),
+        ),
+        _Row(
+          title: 'Privacy and your data',
+          subtitle: 'What is stored, export it all, erase it all',
+          onTap: () => open(const PrivacyScreen()),
+        ),
+        // #60: history is reached per flight, from a committed
+        // flight's detail screen. There is no "every flight's
+        // history in one place" screen to link to.
+        const _Row(
+          title: 'Revision history',
+          subtitle: 'Open an exported flight, then tap its history',
+        ),
+        const _Section('ABOUT'),
+        _Row(
+          title: 'What the app can and can’t do',
+          subtitle: 'Your responsibility, and the rules it checks',
+          onTap: () => open(const AboutLogbookScreen()),
+        ),
+        _Row(
+          title: 'Rule set in use',
+          subtitle:
+              '${ruleSetSummary.total} rules · '
+              'EASA ${ruleSetSummary.byJurisdiction['eu.easa.part-fcl'] ?? 0} · '
+              'FAA ${ruleSetSummary.byJurisdiction['us.faa.part61'] ?? 0} · '
+              'medicals ${ruleSetSummary.medicalCount}',
+        ),
+        _Row(
+          title: 'Version',
+          subtitle: '${packageInfo.version} (${packageInfo.buildNumber})',
+        ),
+      ],
+    ];
     return Scaffold(
       body: Column(
         children: [
@@ -120,137 +246,28 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             // Not a lazy list: the whole screen is some twenty short rows.
             child: SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(12, 0, 12, 28),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const _Section('LICENCES · PRIORITY ORDER'),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(8, 0, 8, 14),
-                    child: Text(
-                      'Currency pages, flight detail and the entry form list '
-                      'your licences in this order. The first is your primary '
-                      'licence, which the Logbook and Totals start from.',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: context.inkTiers.muted,
-                      ),
-                    ),
-                  ),
-                  for (final (index, licence) in licences.indexed)
-                    _LicenceRow(
-                      position: index + 1,
-                      jurisdictionId: licence.jurisdictionId,
-                      summary: switch (ratingSummary(
-                        ratings,
-                        licence.jurisdictionId,
-                      )) {
-                        '' => 'No ratings yet',
-                        final summary => summary,
-                      },
-                      onTap: () => open(const PilotRecordScreen()),
-                      onMoveUp: index == 0
-                          ? null
-                          : () => _moveLicence(licences, index, up: true),
-                      onMoveDown: index == licences.length - 1
-                          ? null
-                          : () => _moveLicence(licences, index, up: false),
-                    ),
-                  AddAnotherLicence(licences: licences),
-                  const SizedBox(height: 12),
-                  _Row(
-                    title: 'Your details, ratings and medicals',
-                    onTap: () => open(const PilotRecordScreen()),
-                  ),
-                  const _Section('DISPLAY'),
-                  const _ThemeRow(),
-                  const _TimeDisplayRow(),
-                  const _DateFormatRow(),
-                  const _Section('DATA'),
-                  _Row(
-                    title: 'Starting totals',
-                    subtitle: switch (ref.watch(startingTotalsProvider)) {
-                      AsyncData(value: final starting?) =>
-                        '${starting.totalTime.text} up to '
-                            '${context.dateFormat.format(starting.upTo)}',
-                      AsyncData() => 'Carry over hours from a paper logbook',
-                      AsyncError() => 'Could not load',
-                      _ => 'Loading…',
-                    },
-                    onTap: () => open(const StartingTotalsScreen()),
-                  ),
-                  _Row(
-                    title: 'Aircraft',
-                    subtitle: _aircraftLabel(
-                      ref.watch(aircraftRecordsProvider),
-                    ),
-                    onTap: () => open(const AircraftListScreen()),
-                  ),
-                  _Row(
-                    title: 'Aerodromes',
-                    subtitle: aerodromesLabel,
-                    onTap: () => open(const AerodromesScreen()),
-                  ),
-                  _Row(
-                    title: 'Import',
-                    subtitle:
-                        '$supportedImportFormatsLabel · preview before '
-                        'applying',
-                    onTap: () => open(const ImportScreen()),
-                  ),
-                  _Row(
-                    title: 'Export',
-                    subtitle:
-                        '$faaCsvExportFormatLabel CSV · range-scoped, warns '
-                        'about overlap',
-                    onTap: () => open(const ExportScreen()),
-                  ),
-                  _Row(
-                    title: 'Print logbook (AMC1 FCL.050)',
-                    subtitle:
-                        'PDF, all dates or a range, locks what it exports',
-                    onTap: () => open(const Amc1Fcl050ExportScreen()),
-                  ),
-                  _Row(
-                    title: 'Back up and restore',
-                    subtitle: lastBackupLabel(
-                      context,
-                      ref.watch(backupTimesProvider).saved,
-                    ),
-                    onTap: () => open(const BackupScreen()),
-                  ),
-                  _Row(
-                    title: 'Privacy and your data',
-                    subtitle: 'What is stored, export it all, erase it all',
-                    onTap: () => open(const PrivacyScreen()),
-                  ),
-                  // #60: history is reached per flight, from a committed
-                  // flight's detail screen. There is no "every flight's
-                  // history in one place" screen to link to.
-                  const _Row(
-                    title: 'Revision history',
-                    subtitle: 'Open an exported flight, then tap its history',
-                  ),
-                  const _Section('ABOUT'),
-                  _Row(
-                    title: 'Rule set in use',
-                    subtitle:
-                        '${ruleSetSummary.total} rules · '
-                        'EASA ${ruleSetSummary.byJurisdiction['eu.easa.part-fcl'] ?? 0} · '
-                        'FAA ${ruleSetSummary.byJurisdiction['us.faa.part61'] ?? 0} · '
-                        'medicals ${ruleSetSummary.medicalCount}',
-                  ),
-                  _Row(
-                    title: 'Version',
-                    subtitle:
-                        '${packageInfo.version} (${packageInfo.buildNumber})',
-                  ),
-                ],
-              ),
+              child: context.hasTwoPanes
+                  ? Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        for (final (i, half) in halves.indexed) ...[
+                          if (i > 0) const SizedBox(width: 24),
+                          Expanded(child: _column(half)),
+                        ],
+                      ],
+                    )
+                  : _column([for (final half in halves) ...half]),
             ),
           ),
         ],
       ),
     );
   }
+
+  static Widget _column(List<Widget> children) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: children,
+  );
 
   static String _aircraftLabel(AsyncValue<List<AircraftRecord>> records) =>
       records.when(
@@ -411,9 +428,12 @@ class _PreferenceCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
             children: [
-              Expanded(child: Text(title, style: theme.textTheme.titleMedium)),
+              Text(title, style: theme.textTheme.titleMedium),
               if (aside case final aside?)
                 Text(
                   aside,

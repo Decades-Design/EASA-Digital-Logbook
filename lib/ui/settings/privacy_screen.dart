@@ -1,6 +1,6 @@
 import 'dart:convert';
-import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -17,6 +17,16 @@ import 'backup_screen.dart';
 /// What the pilot types to confirm, so that no slip of the finger can erase
 /// a logbook.
 const eraseWord = 'ERASE';
+
+const _whereItIsKept = kIsWeb
+    ? 'It is all kept in this browser. There is no account, and the app sends '
+          'nothing to us or anyone else.\n\n'
+          'It is not encrypted, so anyone who can use this browser on this '
+          'computer can read it.'
+    : 'It is all kept on this device. There is no account, and the app sends '
+          'nothing to us or anyone else.\n\n'
+          'Your phone may include it in its own backup to your Google or Apple '
+          "account. You can turn that off in the phone's settings.";
 
 /// #91: what is stored and where, all of it as a file, and erasing it.
 class PrivacyScreen extends ConsumerStatefulWidget {
@@ -114,11 +124,7 @@ class _PrivacyScreenState extends ConsumerState<PrivacyScreen> {
                       'The app stores what you enter: your flights and '
                       'simulator sessions, your name, date of birth, '
                       'addresses, licences and medicals, and your aircraft. '
-                      'It is all kept on this device. There is no account, '
-                      'and the app sends nothing to us or anyone else.\n\n'
-                      'Your phone may include it in its own backup to your '
-                      'Google or Apple account. You can turn that off in the '
-                      "phone's settings.",
+                      '$_whereItIsKept',
                       style: muted,
                     ),
                     heading('OTHER PEOPLE'),

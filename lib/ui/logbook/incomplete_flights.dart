@@ -13,6 +13,7 @@ import '../widgets/date_format.dart';
 import '../widgets/neu.dart';
 import 'delete_flight.dart';
 import 'wheel_times_screen.dart';
+import '../widgets/adaptive.dart';
 
 /// One line identifying [flight] from whatever it does have.
 String incompleteFlightTitle(BuildContext context, IncompleteFlight flight) => [
@@ -62,7 +63,7 @@ class IncompleteFlightsNotice extends ConsumerWidget {
       detail: consequence,
       margin: margin,
       onTap: () => Navigator.of(context).push<void>(
-        MaterialPageRoute(builder: (_) => const IncompleteFlightsScreen()),
+        AppPageRoute(builder: (_) => const IncompleteFlightsScreen()),
       ),
       onDismiss: dismissKey == null
           ? null
@@ -131,7 +132,7 @@ class IncompleteFlightsScreen extends ConsumerWidget {
                             onDelete: () =>
                                 deleteIncompleteFlight(context, record),
                             onTap: () => Navigator.of(context).push<void>(
-                              MaterialPageRoute(
+                              AppPageRoute(
                                 builder: (_) =>
                                     NewFlightScreen.complete(record: record),
                               ),

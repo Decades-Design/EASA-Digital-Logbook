@@ -116,22 +116,25 @@ class _Header extends StatelessWidget {
             icon: const Icon(Icons.chevron_left, size: 24),
             label: const Text('Back'),
           ),
-          Row(
-            children: [
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.only(left: 12),
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
                   'Aerodromes',
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.displaySmall?.copyWith(fontSize: 27),
                 ),
-              ),
-              NeuSegmented<_AeroTab>(
-                value: tab,
-                options: const {_AeroTab.map: 'Map', _AeroTab.list: 'List'},
-                onChanged: onTabChanged,
-              ),
-            ],
+                NeuSegmented<_AeroTab>(
+                  value: tab,
+                  options: const {_AeroTab.map: 'Map', _AeroTab.list: 'List'},
+                  onChanged: onTabChanged,
+                ),
+              ],
+            ),
           ),
         ],
       ),
@@ -179,51 +182,53 @@ class _MapTab extends StatelessWidget {
             child: NeuWell(
               radius: 22,
               child: Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 34,
-                      height: 34,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: ink.faint,
-                          width: 1.5,
-                          style: BorderStyle.solid,
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 34,
+                        height: 34,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: ink.faint,
+                            width: 1.5,
+                            style: BorderStyle.solid,
+                          ),
+                        ),
+                        child: Center(
+                          child: Container(
+                            width: 8,
+                            height: 8,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: ink.faint,
+                            ),
+                          ),
                         ),
                       ),
-                      child: Center(
-                        child: Container(
-                          width: 8,
-                          height: 8,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
+                      const SizedBox(height: 9),
+                      Text(
+                        'Map not available yet',
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          color: ink.muted,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 40),
+                        child: Text(
+                          'Every aerodrome you have visited will be plotted here. '
+                          'The list has them now.',
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.labelSmall?.copyWith(
                             color: ink.faint,
                           ),
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 9),
-                    Text(
-                      'Map not available yet',
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        color: ink.muted,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 40),
-                      child: Text(
-                        'Every aerodrome you have visited will be plotted here. '
-                        'The list has them now.',
-                        textAlign: TextAlign.center,
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: ink.faint,
-                        ),
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -236,11 +241,11 @@ class _MapTab extends StatelessWidget {
           child: NeuCard(
             depth: NeuDepth.large,
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.end,
+                  alignment: WrapAlignment.spaceBetween,
                   children: [
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -292,41 +297,39 @@ class _MapTab extends StatelessWidget {
                       top: BorderSide(color: scheme.outlineVariant),
                     ),
                   ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    spacing: 8,
                     children: [
-                      Flexible(
-                        child: Text.rich(
-                          furthest == null
-                              ? TextSpan(
-                                  text: 'Furthest — set a home base to see',
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: ink.muted,
-                                  ),
-                                )
-                              : TextSpan(
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: ink.muted,
-                                  ),
-                                  children: [
-                                    const TextSpan(text: 'Furthest '),
-                                    TextSpan(
-                                      text: furthest.icao,
-                                      style: AppMonoText.value(
-                                        theme.colorScheme.onSurface,
-                                        size: 11.5,
-                                        weight: FontWeight.w500,
-                                      ),
-                                    ),
-                                    TextSpan(
-                                      text: ' · ${furthest.nm.round()} nm',
-                                    ),
-                                  ],
+                      Text.rich(
+                        furthest == null
+                            ? TextSpan(
+                                text: 'Furthest — set a home base to see',
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: ink.muted,
                                 ),
-                          overflow: TextOverflow.ellipsis,
-                        ),
+                              )
+                            : TextSpan(
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: ink.muted,
+                                ),
+                                children: [
+                                  const TextSpan(text: 'Furthest '),
+                                  TextSpan(
+                                    text: furthest.icao,
+                                    style: AppMonoText.value(
+                                      theme.colorScheme.onSurface,
+                                      size: 11.5,
+                                      weight: FontWeight.w500,
+                                    ),
+                                  ),
+                                  TextSpan(
+                                    text: ' · ${furthest.nm.round()} nm',
+                                  ),
+                                ],
+                              ),
+                        overflow: TextOverflow.ellipsis,
                       ),
-                      const SizedBox(width: 8),
                       Text.rich(
                         TextSpan(
                           style: theme.textTheme.bodySmall?.copyWith(
