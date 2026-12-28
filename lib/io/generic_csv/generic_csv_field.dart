@@ -47,6 +47,10 @@ enum GenericCsvField {
   /// Solo duration.
   soloDuration,
 
+  /// Cross-country duration. Any time here means the flight followed a
+  /// pre-planned route, as for the vendor imports.
+  crossCountryDuration,
+
   /// Day landings, full-stop and touch-and-go combined — a hand-kept
   /// spreadsheet essentially never splits the two, so there's nothing to
   /// disambiguate here the way #69/#71 did against a vendor total.

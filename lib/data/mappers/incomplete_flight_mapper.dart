@@ -21,6 +21,7 @@ String encodeIncompleteFlight(IncompleteFlight flight) => jsonEncode({
   'onBlocks': flight.onBlocks?.toIso8601String(),
   'takeoff': flight.takeoff?.toIso8601String(),
   'landing': flight.landing?.toIso8601String(),
+  'prePlannedNavigation': flight.prePlannedNavigation,
   'capacity': _encodeCapacity(flight.capacity),
   'otherPilotName': flight.otherPilotName,
   'takeoffs': _encodeCounts(flight.takeoffs),
@@ -46,6 +47,11 @@ String encodeIncompleteFlight(IncompleteFlight flight) => jsonEncode({
 
 IncompleteFlight decodeIncompleteFlight(String entry) {
   final json = jsonDecode(entry) as _Json;
+  final notes = _strings(json['notes']);
+  // Entries stored before the Garmin import read its cross-country time as a
+  // pre-planned route say so only in this note, which told the pilot to set it
+  // by hand.
+  final markedCrossCountry = notes.any(_isOldCrossCountryNote);
   return IncompleteFlight(
     aircraftRegistration: json['aircraftRegistration']! as String,
     route: _strings(json['route']),
@@ -54,6 +60,9 @@ IncompleteFlight decodeIncompleteFlight(String entry) {
     onBlocks: _instant(json['onBlocks']),
     takeoff: _instant(json['takeoff']),
     landing: _instant(json['landing']),
+    prePlannedNavigation:
+        json['prePlannedNavigation'] as bool? ??
+        (markedCrossCountry ? true : null),
     capacity: _decodeCapacity(json['capacity'] as _Json?),
     otherPilotName: json['otherPilotName'] as String?,
     takeoffs: _decodeCounts(json['takeoffs']! as _Json),
@@ -79,9 +88,15 @@ IncompleteFlight decodeIncompleteFlight(String entry) {
     holdingProceduresCount: json['holdingProceduresCount']! as int,
     trackingPerformed: json['trackingPerformed']! as bool,
     remarks: json['remarks']! as String,
-    notes: _strings(json['notes']),
+    notes: [
+      for (final note in notes)
+        if (!_isOldCrossCountryNote(note)) note,
+    ],
   );
 }
+
+bool _isOldCrossCountryNote(String note) =>
+    note.contains('prePlannedNavigation is left false');
 
 List<String> _strings(Object? value) => (value! as List).cast<String>();
 

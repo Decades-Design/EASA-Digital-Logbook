@@ -182,19 +182,20 @@ void main() {
     expect(row.flight.landings.nightFullStop, 1);
   });
 
-  test('an unparseable approach cell, real cross-country time, actual '
-      'instrument time and simulator time each produce their own review '
-      'note on one flight', () {
-    final result = parse();
-    final row = result.rows.firstWhere((r) => r.sourceRowNumber == 12);
+  test(
+    'an unparseable approach cell, actual instrument time and simulator time each produce their own review '
+    'note on one flight',
+    () {
+      final result = parse();
+      final row = result.rows.firstWhere((r) => r.sourceRowNumber == 12);
 
-    expect(row.flight.approaches, isEmpty);
-    expect(row.reviewNotes, hasLength(4));
-    expect(row.reviewNotes, contains(contains('could not be parsed')));
-    expect(row.reviewNotes, contains(contains("EASA's FCL.010 pre-planned")));
-    expect(row.reviewNotes, contains(contains('ifrFlightPlanFiled')));
-    expect(row.reviewNotes, contains(contains('FSTD time')));
-  });
+      expect(row.flight.approaches, isEmpty);
+      expect(row.reviewNotes, hasLength(3));
+      expect(row.reviewNotes, contains(contains('could not be parsed')));
+      expect(row.reviewNotes, contains(contains('ifrFlightPlanFiled')));
+      expect(row.reviewNotes, contains(contains('FSTD time')));
+    },
+  );
 
   test(
     'throws FormatException for a file with no Garmin aircraft-types columns',
@@ -210,6 +211,37 @@ void main() {
     expect(
       () => parse(logEntries: 'just,some,csv\n1,2,3\n'),
       throwsFormatException,
+    );
+  });
+
+  test('cross-country time means a pre-planned route, and only then', () {
+    final rows = parse().rows;
+
+    expect(
+      [
+        for (final row in rows)
+          if (row.flight.prePlannedNavigation) row.sourceRowNumber,
+      ],
+      [12],
+    );
+  });
+
+  test('an incomplete entry keeps the cross-country answer until it is '
+      'completed', () {
+    final lines = logEntriesCsv.split('\n');
+    final column = lines.first.split(',').indexOf('Cross Country Duration');
+    // Row 13 has wheel times only.
+    final cells = lines[12].split(',')..[column] = '0.80';
+    lines[12] = cells.join(',');
+    IncompleteFlight entry(ImportParseResult result) =>
+        result.incomplete.firstWhere((r) => r.sourceRowNumber == 13).flight;
+
+    expect(entry(parse()).prePlannedNavigation, isNull);
+    final marked = entry(parse(logEntries: lines.join('\n')));
+    expect(marked.prePlannedNavigation, isTrue);
+    expect(
+      marked.wheelTimesAsBlockTimes!.toFlight()!.prePlannedNavigation,
+      isTrue,
     );
   });
 }

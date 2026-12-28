@@ -49,6 +49,26 @@ class ImportPreview {
   /// How many entries [withWheelTimesAsBlockTimes] would change.
   int get wheelTimesCount => incomplete.where(_switches).length;
 
+  /// Stored flights that the file marks as cross-country, by the id of the
+  /// duplicate found for them. One that also matches an unmarked row is left
+  /// out, since the file does not say which of the two it is.
+  Set<String> get crossCountryDuplicateIds {
+    final marked = <String>{};
+    final unmarked = <String>{};
+    void add(DuplicateMatch? duplicate, {required bool crossCountry}) {
+      if (duplicate == null) return;
+      (crossCountry ? marked : unmarked).add(duplicate.existingFlightId);
+    }
+
+    for (final ImportPreviewRow(:row, :duplicate) in rows) {
+      add(duplicate, crossCountry: row.flight.prePlannedNavigation);
+    }
+    for (final ImportPreviewIncompleteRow(:row, :duplicate) in incomplete) {
+      add(duplicate, crossCountry: row.flight.prePlannedNavigation ?? false);
+    }
+    return marked.difference(unmarked);
+  }
+
   /// This preview with wheel times moved to the block times, for a pilot who
   /// says that is what they are. Entries whose total says otherwise are left
   /// for the pilot to check one by one after the import.

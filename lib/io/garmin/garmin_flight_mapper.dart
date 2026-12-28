@@ -393,15 +393,10 @@ GarminFlightMapping mapGarminFlight({
     );
   }
 
+  // Not the same test: Garmin's is about distance, FCL.010's about following
+  // a pre-planned route. The pilot decided that a flight they logged as
+  // cross-country was planned as one. Without that time the file says nothing.
   final crossCountry = _duration(row, 'Cross Country Duration');
-  if (crossCountry.inMinutes > 0) {
-    notes.add(
-      "Garmin's Cross Country Duration measures its own (FAA-style, "
-      "distance-based) definition, not EASA's FCL.010 pre-planned-"
-      'navigation test — prePlannedNavigation is left false. Set it '
-      'manually if this flight qualifies.',
-    );
-  }
 
   final approachParse = _parseApproaches(row['Approaches'] ?? '');
   if (approachParse.unparsed != null) {
@@ -454,6 +449,7 @@ GarminFlightMapping mapGarminFlight({
     onBlocks: times.onBlocks,
     takeoff: times.takeoff,
     landing: times.landing,
+    prePlannedNavigation: crossCountry.inMinutes > 0 ? true : null,
     capacity: classified,
     otherPilotName: otherPilotName,
     takeoffs: takeoffs,

@@ -26,6 +26,7 @@ const Map<GenericCsvField, String> _fieldLabels = {
   GenericCsvField.sicDuration: 'SIC duration',
   GenericCsvField.dualReceivedDuration: 'Dual received duration',
   GenericCsvField.soloDuration: 'Solo duration',
+  GenericCsvField.crossCountryDuration: 'Cross-country duration',
   GenericCsvField.dayLandings: 'Day landings',
   GenericCsvField.nightLandings: 'Night landings',
   GenericCsvField.remarks: 'Remarks',

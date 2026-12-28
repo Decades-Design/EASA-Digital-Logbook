@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:easa_digital_log/data/mappers/incomplete_flight_mapper.dart';
 import 'package:easa_digital_log/domain/model/calendar_date.dart';
 import 'package:easa_digital_log/domain/model/countersignature.dart';
@@ -86,5 +88,32 @@ void main() {
     const flight = IncompleteFlight(aircraftRegistration: 'G-ABCD', route: []);
 
     expect(decodeIncompleteFlight(encodeIncompleteFlight(flight)), flight);
+  });
+
+  test('an entry stored with the old cross-country note is read as '
+      'pre-planned, without the note', () {
+    final stored =
+        jsonDecode(
+                encodeIncompleteFlight(
+                  const IncompleteFlight(
+                    aircraftRegistration: 'G-ABCD',
+                    route: [],
+                    notes: [
+                      "Garmin's Cross Country Duration measures its own "
+                          '(FAA-style, distance-based) definition, not '
+                          "EASA's FCL.010 pre-planned-navigation test — "
+                          'prePlannedNavigation is left false. Set it manually '
+                          'if this flight qualifies.',
+                      'Total duration in Garmin: 1.5 h.',
+                    ],
+                  ),
+                ),
+              )
+              as Map<String, Object?>
+          ..remove('prePlannedNavigation');
+
+    final read = decodeIncompleteFlight(jsonEncode(stored));
+    expect(read.prePlannedNavigation, isTrue);
+    expect(read.notes, ['Total duration in Garmin: 1.5 h.']);
   });
 }

@@ -1,7 +1,8 @@
-import 'package:drift/drift.dart' show DatabaseConnection;
+import 'package:drift/drift.dart' show DatabaseConnection, OrderingTerm;
 import 'package:drift/native.dart';
 import 'package:easa_digital_log/data/database.dart';
 import 'package:easa_digital_log/data/repositories/aircraft_repository.dart';
+import 'package:easa_digital_log/data/repositories/flight_repository_drift.dart';
 import 'package:easa_digital_log/domain/model/aircraft.dart';
 import 'package:easa_digital_log/domain/model/flight.dart';
 import 'package:easa_digital_log/domain/model/flight_duration.dart';
@@ -79,6 +80,7 @@ void main() {
     WidgetTester tester, {
     required ImportParseResult parseResult,
     List<FlightRecord> existingFlights = const [],
+    AppDatabase? db,
   }) async {
     // A SnackBar's "Undo" action can render outside the default 800x600
     // test viewport (see logbook_screen_test.dart's own note) — enough
@@ -88,14 +90,16 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    final db = AppDatabase(
-      DatabaseConnection(
-        NativeDatabase.memory(),
-        closeStreamsSynchronously: true,
-      ),
-    );
-    addTearDown(db.close);
-    await AircraftRepository(db).upsert(_aircraft, id: 'aircraft-1');
+    if (db == null) {
+      db = AppDatabase(
+        DatabaseConnection(
+          NativeDatabase.memory(),
+          closeStreamsSynchronously: true,
+        ),
+      );
+      addTearDown(db.close);
+      await AircraftRepository(db).upsert(_aircraft, id: 'aircraft-1');
+    }
 
     final container = ProviderContainer(
       overrides: [
@@ -322,5 +326,82 @@ void main() {
     await tester.tap(find.text('Skip all duplicates'));
     await tester.pumpAndSettle();
     expect(tester.widget<Checkbox>(find.byType(Checkbox).first).value, isFalse);
+  });
+
+  testWidgets('flights already in the logbook that the file marks as '
+      'cross-country can be credited, exported ones only if ticked', (
+    tester,
+  ) async {
+    // Stored by an import that ignored the mark.
+    final db = AppDatabase(
+      DatabaseConnection(
+        NativeDatabase.memory(),
+        closeStreamsSynchronously: true,
+      ),
+    );
+    addTearDown(db.close);
+    final aircraftId = await AircraftRepository(db).upsert(_aircraft);
+    final repository = DriftFlightRepository(db);
+    await repository.applyImportBatch(
+      sourceLabel: 'Test importer',
+      flights: [
+        for (final hour in [8, 10, 12])
+          (flight: _flight(hour: hour), aircraftId: aircraftId),
+      ],
+    );
+    Future<List<FlightRow>> stored() => (db.select(
+      db.flightsTable,
+    )..orderBy([(t) => OrderingTerm.asc(t.offBlocks)])).get();
+    final before = await stored();
+    await repository.commit(before[1].id);
+
+    await pumpScreen(
+      tester,
+      db: db,
+      existingFlights: [
+        for (final (i, hour) in [8, 10, 12].indexed)
+          FlightRecord(
+            id: before[i].id,
+            flight: _flight(hour: hour),
+            aircraft: _aircraft,
+          ),
+      ],
+      parseResult: ImportParseResult(
+        rows: [
+          for (final (i, hour) in [8, 10, 12].indexed)
+            CanonicalImportRow(
+              sourceRowNumber: i + 2,
+              // The last one is not marked.
+              flight: _flight(
+                hour: hour,
+              ).copyWith(prePlannedNavigation: hour != 12),
+              aircraft: _aircraft,
+            ),
+        ],
+        errors: const [],
+      ),
+    );
+
+    expect(find.textContaining('2 flights in your logbook'), findsOneWidget);
+    await tester.tap(find.text('Credit cross-country flights'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('1 not ticked'), findsOneWidget);
+    expect(find.textContaining('Already exported'), findsOneWidget);
+    await tester.tap(find.widgetWithText(NeuButton, 'Credit 1 flight(s)'));
+    for (var i = 0; i < 20 && find.text('Undo').evaluate().isEmpty; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    List<bool> answers(List<FlightRow> rows) => [
+      for (final row in rows) row.prePlannedNavigation,
+    ];
+    expect(answers(await stored()), [true, false, false]);
+
+    // Both screens show the bar while one slides away.
+    tester
+        .widget<SnackBarAction>(find.byType(SnackBarAction).first)
+        .onPressed();
+    await tester.pumpAndSettle();
+    expect(answers(await stored()), [false, false, false]);
   });
 }
