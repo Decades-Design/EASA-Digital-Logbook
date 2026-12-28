@@ -61,18 +61,26 @@ class EntrySection extends StatelessWidget {
               ),
               const SizedBox(width: 9),
               Expanded(
-                child: Semantics(
-                  header: true,
-                  child: Text(
-                    label,
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontSize: 16.5,
-                      fontWeight: FontWeight.w700,
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  children: [
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        label,
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(
+                              fontSize: 16.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                      ),
                     ),
-                  ),
+                    ?trailing,
+                  ],
                 ),
               ),
-              ?trailing,
             ],
           ),
           const SizedBox(height: 14),
@@ -89,29 +97,34 @@ class EntryGrid extends StatelessWidget {
   const EntryGrid({super.key, required this.children, this.columns = 2});
 
   final List<Widget> children;
+
+  /// Fewer are used when the phone's text is large ([columnsThatFit]).
   final int columns;
 
   @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      for (var row = 0; row < children.length; row += columns) ...[
-        if (row > 0) const SizedBox(height: 14),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            for (var i = row; i < row + columns; i++) ...[
-              if (i > row) const SizedBox(width: 9),
-              Expanded(
-                child: i < children.length
-                    ? children[i]
-                    : const SizedBox.shrink(),
-              ),
+  Widget build(BuildContext context) {
+    final columns = columnsThatFit(context, this.columns);
+    return Column(
+      children: [
+        for (var row = 0; row < children.length; row += columns) ...[
+          if (row > 0) const SizedBox(height: 14),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (var i = row; i < row + columns; i++) ...[
+                if (i > row) const SizedBox(width: 9),
+                Expanded(
+                  child: i < children.length
+                      ? children[i]
+                      : const SizedBox.shrink(),
+                ),
+              ],
             ],
-          ],
-        ),
+          ),
+        ],
       ],
-    ],
-  );
+    );
+  }
 }
 
 /// The quiet line that explains a group of fields.

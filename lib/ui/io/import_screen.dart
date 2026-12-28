@@ -92,8 +92,7 @@ class _ImportScreenState extends State<ImportScreen> {
 
     return Scaffold(
       body: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        child: ListView(
           children: [
             const PushedScreenBar(title: 'Import'),
             Padding(

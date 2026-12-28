@@ -411,9 +411,12 @@ class _PreferenceCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
             children: [
-              Expanded(child: Text(title, style: theme.textTheme.titleMedium)),
+              Text(title, style: theme.textTheme.titleMedium),
               if (aside case final aside?)
                 Text(
                   aside,

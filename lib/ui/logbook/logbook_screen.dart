@@ -739,11 +739,13 @@ class _AttentionChip extends StatelessWidget {
             style: AppMonoText.value(color, size: 12, weight: FontWeight.w600),
           ),
           const SizedBox(width: 6),
-          Text(
-            label,
-            style: Theme.of(
-              context,
-            ).textTheme.labelMedium?.copyWith(color: color),
+          Flexible(
+            child: Text(
+              label,
+              style: Theme.of(
+                context,
+              ).textTheme.labelMedium?.copyWith(color: color),
+            ),
           ),
           if (onTap != null) Icon(Icons.chevron_right, size: 15, color: color),
         ],

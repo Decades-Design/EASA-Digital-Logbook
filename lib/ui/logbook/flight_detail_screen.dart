@@ -283,39 +283,53 @@ class _FactsCard extends StatelessWidget {
         '${approach.type.name.toUpperCase()} ${approach.runway} '
             '${approach.aerodromeIcao} ×${approach.count}',
     ];
-    Widget pair(Widget left, Widget right) => Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(child: left),
-        const SizedBox(width: 12),
-        Expanded(child: right),
-      ],
-    );
+    final oneColumn = columnsThatFit(context, 2) == 1;
+    Widget pair(Widget left, Widget right) => oneColumn
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [left, const SizedBox(height: 14), right],
+          )
+        : Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: left),
+              const SizedBox(width: 12),
+              Expanded(child: right),
+            ],
+          );
 
     return NeuCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: _Fact(
-                  'Off blocks',
-                  _formatUtcTime(flight.offBlocks),
-                  size: 19,
+          if (oneColumn) ...[
+            pair(
+              _Fact('Off blocks', _formatUtcTime(flight.offBlocks), size: 19),
+              _Fact('On blocks', _formatUtcTime(flight.onBlocks), size: 19),
+            ),
+            const SizedBox(height: 14),
+            _Fact('Block', flight.blockTime.text, size: 23),
+          ] else
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: _Fact(
+                    'Off blocks',
+                    _formatUtcTime(flight.offBlocks),
+                    size: 19,
+                  ),
                 ),
-              ),
-              Expanded(
-                child: _Fact(
-                  'On blocks',
-                  _formatUtcTime(flight.onBlocks),
-                  size: 19,
+                Expanded(
+                  child: _Fact(
+                    'On blocks',
+                    _formatUtcTime(flight.onBlocks),
+                    size: 19,
+                  ),
                 ),
-              ),
-              _Fact('Block', flight.blockTime.text, size: 23, alignEnd: true),
-            ],
-          ),
+                _Fact('Block', flight.blockTime.text, size: 23, alignEnd: true),
+              ],
+            ),
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 13),
             child: Divider(),

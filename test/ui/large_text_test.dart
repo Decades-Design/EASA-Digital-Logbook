@@ -1,0 +1,286 @@
+import 'dart:io';
+import 'dart:math';
+
+import 'package:drift/drift.dart' show DatabaseConnection;
+import 'package:drift/native.dart';
+import 'package:easa_digital_log/data/database.dart';
+import 'package:easa_digital_log/data/repositories/aircraft_repository.dart';
+import 'package:easa_digital_log/data/repositories/held_rating_repository.dart';
+import 'package:easa_digital_log/data/repositories/licence_repository.dart';
+import 'package:easa_digital_log/data/repositories/medical_certificate_repository.dart';
+import 'package:easa_digital_log/data/repositories/pilot_profile_repository.dart';
+import 'package:easa_digital_log/domain/repository/simulator_session_repository.dart';
+import 'package:easa_digital_log/domain/model/calendar_date.dart';
+import 'package:easa_digital_log/domain/model/utc_instant.dart';
+import 'package:easa_digital_log/ui/aerodromes/add_custom_aerodrome_screen.dart';
+import 'package:easa_digital_log/ui/aerodromes/aerodromes_screen.dart';
+import 'package:easa_digital_log/ui/aircraft/aircraft_edit_screen.dart';
+import 'package:easa_digital_log/ui/aircraft/aircraft_list_screen.dart';
+import 'package:easa_digital_log/ui/entry/new_flight_screen.dart';
+import 'package:easa_digital_log/ui/io/amc1_fcl050_export_screen.dart';
+import 'package:easa_digital_log/ui/io/export_screen.dart';
+import 'package:easa_digital_log/ui/io/import_screen.dart';
+import 'package:easa_digital_log/ui/logbook/deleted_flights_screen.dart';
+import 'package:easa_digital_log/ui/logbook/flight_detail_screen.dart';
+import 'package:easa_digital_log/ui/logbook/incomplete_flights.dart';
+import 'package:easa_digital_log/ui/providers/aerodrome_providers.dart';
+import 'package:easa_digital_log/ui/providers/currency_providers.dart';
+import 'package:easa_digital_log/ui/providers/database_provider.dart';
+import 'package:easa_digital_log/ui/providers/easa_export_providers.dart';
+import 'package:easa_digital_log/ui/providers/flight_records_providers.dart';
+import 'package:easa_digital_log/ui/providers/jurisdiction_providers.dart';
+import 'package:easa_digital_log/ui/recovery/database_recovery_screen.dart';
+import 'package:easa_digital_log/ui/settings/backup_screen.dart';
+import 'package:easa_digital_log/ui/settings/pilot_record_screen.dart';
+import 'package:easa_digital_log/ui/settings/privacy_screen.dart';
+import 'package:easa_digital_log/ui/settings/starting_totals_screen.dart';
+import 'package:easa_digital_log/ui/shell/app_shell.dart';
+import 'package:easa_digital_log/ui/simulator/simulator_edit_screen.dart';
+import 'package:easa_digital_log/ui/simulator/simulator_session_screen.dart';
+import 'package:easa_digital_log/ui/theme/app_theme.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+
+import '../../tool/seed_dev_data.dart';
+import '../support/preferences.dart';
+import '../support/real_fonts.dart';
+import '../support/sample_currency_data.dart';
+import '../support/sample_fleet.dart';
+import '../support/sample_sessions.dart';
+
+/// #135: the app with the phone's text size turned up. 3x is Flutter's own
+/// ceiling for what a phone can ask for, and 1.3x is a common everyday choice.
+/// Anything that runs off its box throws, which fails the test.
+void main() {
+  setUpAll(() async {
+    await loadAppFonts();
+    PackageInfo.setMockInitialValues(
+      appName: 'DigiLog',
+      packageName: 'com.decadesdesign.easalogbook',
+      version: '0.1.0',
+      buildNumber: '1',
+      buildSignature: '',
+    );
+  });
+
+  /// Lets files and assets load, which only happens in real time, until
+  /// nothing on the screen moves.
+  Future<void> settle(WidgetTester tester) async {
+    for (var i = 0; i < 100; i++) {
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pump(const Duration(milliseconds: 100));
+      if (!tester.binding.hasScheduledFrame) return;
+    }
+    fail('The screen never stopped moving');
+  }
+
+  Future<ProviderContainer> open(
+    WidgetTester tester,
+    double scale, {
+    double height = 844,
+  }) async {
+    // The narrowest phone width still common.
+    tester.view.physicalSize = Size(360, height);
+    tester.view.devicePixelRatio = 1.0;
+    tester.platformDispatcher.textScaleFactorTestValue = scale;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    // An asset cached by the test before would never finish loading in this one.
+    rootBundle.clear();
+    final db = AppDatabase(
+      DatabaseConnection(
+        NativeDatabase.memory(),
+        closeStreamsSynchronously: true,
+      ),
+    );
+    addTearDown(db.close);
+    final support = Directory.systemTemp.createTempSync('large_text_test');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final container = ProviderContainer(
+      overrides: [
+        databaseProvider.overrideWithValue(db),
+        await preferencesOverride(),
+        appSupportDirectoryProvider.overrideWithValue(support),
+      ],
+    );
+    addTearDown(container.dispose);
+    await tester.runAsync(() async {
+      final today = CalendarDate.fromUtcInstant(
+        UtcInstant.fromDateTime(DateTime.now().toUtc()),
+      );
+      await PilotProfileRepository(db).save(samplePilotProfile);
+      for (final licence in sampleLicences) {
+        await LicenceRepository(db).save(licence);
+      }
+      for (final rating in sampleHeldRatings(today)) {
+        await HeldRatingRepository(db).upsert(rating);
+      }
+      for (final medical in sampleMedicalCertificates(today)) {
+        await MedicalCertificateRepository(db).upsert(medical);
+      }
+      await seedDevFlights(db, flightCount: 40, years: 1, random: Random(135));
+      await AircraftRepository(
+        db,
+      ).upsert(sampleFleet.singleWhere((a) => a.requiresMultiCrew));
+      await container.read(easaProjectionProvider.future);
+      await container.read(currencyRuleLoaderProvider.future);
+      await container.read(primaryJurisdictionIdProvider.future);
+      await container.read(aerodromeDirectoryProvider.future);
+      container.listen(allFlightRecordsProvider, (_, _) {});
+      await container.read(allFlightRecordsProvider.future);
+    });
+    return container;
+  }
+
+  Future<void> show(
+    WidgetTester tester,
+    ProviderContainer container,
+    Widget screen,
+  ) async {
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(theme: AppTheme.light(), home: screen),
+      ),
+    );
+    await settle(tester);
+  }
+
+  Future<void> check(WidgetTester tester, String state) async {
+    await settle(tester);
+    expect(tester.takeException(), isNull, reason: state);
+  }
+
+  for (final scale in [1.3, 2.0, 3.0]) {
+    group('at $scale times the normal text size', () {
+      testWidgets('the four tabs fit, top to bottom', (tester) async {
+        final container = await open(tester, scale);
+        await show(tester, container, const AppShell());
+        for (final tab in ['Logbook', 'Currency', 'Totals', 'Settings']) {
+          await tester.tap(find.bySemanticsLabel(tab).last);
+          await check(tester, '$tab $scale');
+          for (var i = 0; i < 12; i++) {
+            await tester.dragFrom(
+              const Offset(180, 600),
+              const Offset(0, -450),
+            );
+            await settle(tester);
+            expect(tester.takeException(), isNull, reason: '$tab, drag $i');
+          }
+        }
+      });
+
+      // Tall enough that a whole screen is laid out at once.
+      testWidgets('every other screen fits', (tester) async {
+        final container = await open(tester, scale, height: 12000);
+        final record = container
+            .read(allFlightRecordsProvider)
+            .requireValue
+            .first;
+        final screens = <String, Widget>{
+          'flight detail': FlightDetailScreen(record: record, isDraft: false),
+          'incomplete flights': const IncompleteFlightsScreen(),
+          'deleted flights': const DeletedFlightsScreen(),
+          'aircraft': const AircraftListScreen(),
+          'edit aircraft': const AircraftEditScreen(),
+          'add aerodrome': const AddCustomAerodromeScreen(),
+          'simulator': const SimulatorEditScreen(),
+          'simulator session': SimulatorSessionScreen(
+            existing: SimulatorSessionRecord(
+              id: 'session',
+              session: fullSession,
+            ),
+          ),
+          'pilot record': const PilotRecordScreen(),
+          'starting totals': const StartingTotalsScreen(),
+          'backup': const BackupScreen(),
+          'privacy': const PrivacyScreen(),
+          'export': const ExportScreen(),
+          'EASA export': const Amc1Fcl050ExportScreen(),
+        };
+        for (final MapEntry(key: name, value: screen) in screens.entries) {
+          await show(tester, container, screen);
+          await check(tester, '$name $scale');
+        }
+      });
+
+      testWidgets('screens that may not scroll fit a short phone', (
+        tester,
+      ) async {
+        final container = await open(tester, scale, height: 640);
+        await show(tester, container, const AerodromesScreen());
+        await check(tester, 'aerodromes map $scale');
+        await tester.tap(find.text('List'));
+        await check(tester, 'aerodromes list $scale');
+        await show(tester, container, const ImportScreen());
+        await check(tester, 'import $scale');
+        final folder = Directory.systemTemp;
+        await show(
+          tester,
+          container,
+          DatabaseRecoveryScreen(
+            dbFile: File('${folder.path}/none.sqlite'),
+            appSupportDirectory: folder,
+            onRestored: () async {},
+            detail: 'file is not a database',
+          ),
+        );
+        await check(tester, 'recovery $scale');
+      });
+
+      testWidgets('the entry form fits with every group open', (tester) async {
+        final container = await open(tester, scale, height: 20000);
+        await show(tester, container, const NewFlightScreen());
+        await check(tester, 'entry empty $scale');
+
+        await tester.enterText(find.byType(TextField).first, 'G-VMPS');
+        await check(tester, 'entry aircraft $scale');
+        for (final crew in [
+          'Just me',
+          'With passengers',
+          'With an instructor',
+          'I was instructing or examining',
+          'With another pilot',
+        ]) {
+          await tester.tap(find.text(crew));
+          await check(tester, 'entry $crew $scale');
+        }
+        // The other pilot in command, which is when PICUS can be claimed.
+        await tester.tap(find.text('Other pilot').first);
+        await check(tester, 'entry other pilot $scale');
+        await tester.tap(
+          find.descendant(
+            of: find.widgetWithText(Row, 'Claim PICUS'),
+            matching: find.byType(Switch),
+          ),
+        );
+        await check(tester, 'entry PICUS $scale');
+        await tester.tap(find.text('Both — split'));
+        await check(tester, 'entry split $scale');
+        await tester.tap(find.text('+ Add approach'));
+        await tester.tap(find.byTooltip('Increase night landings'));
+        await check(tester, 'entry approach $scale');
+      });
+
+      testWidgets('the time picker fits', (tester) async {
+        final container = await open(tester, scale);
+        await show(tester, container, const NewFlightScreen());
+        await tester.scrollUntilVisible(
+          find.text('Flown over without landing'),
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.ensureVisible(find.text('--:--').first);
+        await settle(tester);
+        await tester.tap(find.text('--:--').first);
+        await check(tester, 'time picker $scale');
+        expect(find.byType(TimePickerDialog), findsOneWidget);
+        await tester.tap(find.text('Cancel'));
+        await check(tester, 'time picker closed $scale');
+      });
+    });
+  }
+}
