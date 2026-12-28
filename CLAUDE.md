@@ -210,6 +210,8 @@ Easy to get wrong:
   (issue #100).
 - Domain logic needs unit tests. Where two jurisdictions disagree, test both sides of the
   disagreement against the same input.
+- Open screens with `AppPageRoute` (`lib/ui/widgets/adaptive.dart`), not `MaterialPageRoute`: it
+  keeps them to a readable column on a tablet. Tablet layouts must leave phones unchanged.
 - Prefer adding a fixture to `test/fixtures/` over inventing test data inline.
 - Cite the specific rule (e.g. `§61.51(e)(1)(i)`) in a comment where a line of code depends on
   it. Skip it where it would just be noise.

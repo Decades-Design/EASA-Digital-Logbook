@@ -18,6 +18,7 @@ import '../widgets/date_format.dart';
 import '../widgets/licence_number_field.dart';
 import '../widgets/neu.dart';
 import '../widgets/neu_field.dart';
+import '../widgets/adaptive.dart';
 
 const _easa = 'eu.easa.part-fcl';
 const _faa = 'us.faa.part61';
@@ -630,7 +631,7 @@ class AddLicenceButton extends StatelessWidget {
   Widget build(BuildContext context) => FilledButton(
     onPressed: () => Navigator.of(
       context,
-    ).push<void>(MaterialPageRoute(builder: (_) => const PilotRecordScreen())),
+    ).push<void>(AppPageRoute(builder: (_) => const PilotRecordScreen())),
     child: const Text('Add your licence'),
   );
 }

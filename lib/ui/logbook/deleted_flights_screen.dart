@@ -13,6 +13,7 @@ import '../widgets/duration_text.dart';
 import '../widgets/neu.dart';
 import 'delete_flight.dart';
 import 'revision_history_screen.dart';
+import '../widgets/adaptive.dart';
 
 /// Deleted flights and simulator sessions that had been exported, which is why
 /// they are still here.
@@ -24,9 +25,8 @@ class DeletedFlightsScreen extends ConsumerWidget {
     final flights = ref.watch(deletedFlightsProvider);
     final sessions = ref.watch(deletedSessionsProvider);
     final format = context.dateFormat;
-    void open(Widget screen) => Navigator.of(
-      context,
-    ).push<void>(MaterialPageRoute(builder: (_) => screen));
+    void open(Widget screen) =>
+        Navigator.of(context).push<void>(AppPageRoute(builder: (_) => screen));
 
     final Widget body;
     if (flights.hasError || sessions.hasError) {
@@ -159,7 +159,7 @@ class DeletedFlightsLink extends ConsumerWidget {
     return Center(
       child: TextButton.icon(
         onPressed: () => Navigator.of(context).push<void>(
-          MaterialPageRoute(builder: (_) => const DeletedFlightsScreen()),
+          AppPageRoute(builder: (_) => const DeletedFlightsScreen()),
         ),
         icon: const Icon(Icons.delete_outline, size: 18),
         label: Text('${_deletedLabel(sessions > 0)} (${flights + sessions})'),

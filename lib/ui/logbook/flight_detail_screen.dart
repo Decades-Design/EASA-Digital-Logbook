@@ -31,6 +31,7 @@ import 'logbook_view_model.dart';
 import 'revision_history_screen.dart';
 import '../widgets/date_format.dart';
 import '../widgets/duration_text.dart';
+import '../widgets/adaptive.dart';
 
 /// #57's remaining gap: tapping a Logbook row opens the raw facts, and below
 /// them what each held licence makes of them, one card per licence in the
@@ -48,10 +49,15 @@ class FlightDetailScreen extends ConsumerWidget {
     super.key,
     required this.record,
     required this.isDraft,
+    this.pane = false,
   });
 
   final FlightRecord record;
   final bool isDraft;
+
+  /// Shown beside the logbook rather than opened over it, so there is nothing
+  /// to go back from.
+  final bool pane;
 
   void _handleEdit(BuildContext context, FlightRecord liveRecord) {
     final resolution = resolveEditFormState(
@@ -65,7 +71,7 @@ class FlightDetailScreen extends ConsumerWidget {
       return;
     }
     Navigator.of(context).push<void>(
-      MaterialPageRoute(
+      AppPageRoute(
         builder: (_) =>
             NewFlightScreen.edit(record: liveRecord, isDraft: isDraft),
       ),
@@ -73,7 +79,7 @@ class FlightDetailScreen extends ConsumerWidget {
   }
 
   Future<void> _handleDelete(BuildContext context, FlightRecord record) async {
-    if (await deleteFlight(context, record) && context.mounted) {
+    if (await deleteFlight(context, record) && !pane && context.mounted) {
       Navigator.of(context).pop();
     }
   }
@@ -94,7 +100,10 @@ class FlightDetailScreen extends ConsumerWidget {
         bottom: false,
         child: Column(
           children: [
-            _TopBar(onEdit: () => _handleEdit(context, liveRecord)),
+            _TopBar(
+              canGoBack: !pane,
+              onEdit: () => _handleEdit(context, liveRecord),
+            ),
             Expanded(
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
@@ -146,8 +155,9 @@ class FlightDetailScreen extends ConsumerWidget {
 }
 
 class _TopBar extends StatelessWidget {
-  const _TopBar({required this.onEdit});
+  const _TopBar({required this.canGoBack, required this.onEdit});
 
+  final bool canGoBack;
   final VoidCallback onEdit;
 
   @override
@@ -155,16 +165,17 @@ class _TopBar extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(8, 4, 12, 0),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Tooltip(
-            message: 'Back',
-            child: TextButton.icon(
-              onPressed: () => Navigator.of(context).pop(),
-              icon: const Icon(Icons.chevron_left, size: 24),
-              label: const Text('Logbook'),
+          if (canGoBack)
+            Tooltip(
+              message: 'Back',
+              child: TextButton.icon(
+                onPressed: () => Navigator.of(context).pop(),
+                icon: const Icon(Icons.chevron_left, size: 24),
+                label: const Text('Logbook'),
+              ),
             ),
-          ),
+          const Spacer(),
           TextButton(onPressed: onEdit, child: const Text('Edit')),
         ],
       ),
@@ -1041,9 +1052,7 @@ class _CommittedNote extends ConsumerWidget {
       radius: 18,
       padding: const EdgeInsets.fromLTRB(16, 13, 12, 13),
       onTap: () => Navigator.of(context).push<void>(
-        MaterialPageRoute(
-          builder: (_) => RevisionHistoryScreen(flightId: flightId),
-        ),
+        AppPageRoute(builder: (_) => RevisionHistoryScreen(flightId: flightId)),
       ),
       child: Row(
         children: [

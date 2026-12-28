@@ -15,7 +15,6 @@ import 'ui/recovery/storage_unavailable_screen.dart';
 import 'ui/shell/app_shell.dart';
 import 'ui/theme/app_theme.dart';
 import 'ui/widgets/date_format.dart';
-import 'ui/widgets/desktop_column.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -220,10 +219,8 @@ class MainApp extends ConsumerWidget {
             )
           : null,
       // Above the navigator, so dialogs and pushed screens get it too.
-      builder: (context, child) => DateFormatScope(
-        format: ref.watch(dateFormatProvider),
-        child: kIsWeb ? DesktopColumn(child: child!) : child!,
-      ),
+      builder: (context, child) =>
+          DateFormatScope(format: ref.watch(dateFormatProvider), child: child!),
       home: const AppShell(),
     );
   }

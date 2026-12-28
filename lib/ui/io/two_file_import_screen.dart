@@ -5,6 +5,7 @@ import '../theme/app_colors.dart';
 import 'csv_file_picker.dart';
 import 'import_preview_screen.dart';
 import '../widgets/neu.dart';
+import '../widgets/adaptive.dart';
 
 /// The step list for an export that comes as two files. Each file has its own
 /// numbered step, can be chosen or replaced on its own, and is checked as soon
@@ -95,7 +96,7 @@ class _TwoFileImportScreenState extends State<TwoFileImportScreen> {
       _chosen[1]!.csv.content,
     );
     final imported = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(
+      AppPageRoute(
         builder: (_) => ImportPreviewScreen(
           parseResult: result,
           sourceLabel: widget.format.label,

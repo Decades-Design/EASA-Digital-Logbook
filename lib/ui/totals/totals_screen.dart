@@ -36,6 +36,7 @@ import '../widgets/duration_text.dart';
 import 'figure_flights_screen.dart';
 import 'period_sheet.dart';
 import 'totals_figure.dart';
+import '../widgets/adaptive.dart';
 
 /// #85: totals and summary view (design 3a). The headline total stays put
 /// above five pages, one per section, that turn by tab or by swipe.
@@ -296,11 +297,11 @@ class _TotalsScreenState extends ConsumerState<TotalsScreen> {
 
   static void _openAerodromes(BuildContext context) => Navigator.of(
     context,
-  ).push<void>(MaterialPageRoute(builder: (_) => const AerodromesScreen()));
+  ).push<void>(AppPageRoute(builder: (_) => const AerodromesScreen()));
 
   void _open<T>(TotalsFigure<T> figure, TotalsPeriod period) =>
       Navigator.of(context).push<void>(
-        MaterialPageRoute(
+        AppPageRoute(
           builder: (_) =>
               FigureFlightsScreen<T>(figure: figure, period: period),
         ),
@@ -449,26 +450,30 @@ class _TotalsScreenState extends ConsumerState<TotalsScreen> {
               ),
             ),
           ),
-        for (final classTotal in group.classes)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-            child: _ClassCard(
-              total: classTotal,
-              onOpen: (type) => open(
-                [
-                  type ?? classTotal.classLabel,
-                  if (groups.length > 1)
-                    group.multiPilot ? 'multi-pilot' : 'single-pilot',
-                ].join(', '),
-                (record) =>
-                    isMultiPilot(record) == group.multiPilot &&
-                    aircraftClassLabel(record.aircraft) ==
-                        classTotal.classLabel &&
-                    (type == null ||
-                        aircraftTypeLabel(record.aircraft) == type),
-              ),
-            ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+          child: CardColumns(
+            children: [
+              for (final classTotal in group.classes)
+                _ClassCard(
+                  total: classTotal,
+                  onOpen: (type) => open(
+                    [
+                      type ?? classTotal.classLabel,
+                      if (groups.length > 1)
+                        group.multiPilot ? 'multi-pilot' : 'single-pilot',
+                    ].join(', '),
+                    (record) =>
+                        isMultiPilot(record) == group.multiPilot &&
+                        aircraftClassLabel(record.aircraft) ==
+                            classTotal.classLabel &&
+                        (type == null ||
+                            aircraftTypeLabel(record.aircraft) == type),
+                  ),
+                ),
+            ],
           ),
+        ),
       ],
       if (basis.starting case final starting?)
         Padding(
@@ -660,97 +665,109 @@ class _TotalsScreenState extends ConsumerState<TotalsScreen> {
     final theme = Theme.of(context);
     final link = theme.colorScheme.primary;
     return [
-      const SizedBox(height: 8),
-      _circuitsCard(
-        basis,
-        period,
-        title: 'Day',
-        part: dayStops,
-        startingLandings: (starting) => starting.landingsDay,
-      ),
-      _circuitsCard(
-        basis,
-        period,
-        title: 'Night',
-        part: nightStops,
-        startingLandings: (starting) => starting.landingsNight,
-      ),
       Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-        child: _tile(
-          TotalsFigure(
-            title: 'Approaches',
-            unit: numberUnit,
-            shares: approachShares,
-            starting: (starting) => starting.approaches,
-          ),
-          basis,
-          period,
-        ),
-      ),
-      if (allSessions.isNotEmpty || starting?.simulatorTime != null)
-        _SimulatorTile(
-          fromApp: FlightDuration.sum([
-            for (final record in sessionsToAdd(allSessions, period, basis))
-              record.session.totalTime,
-          ]),
-          starting: starting,
-          onTap: () => Navigator.of(context).push<void>(
-            MaterialPageRoute(
-              builder: (_) => FigureSessionsScreen(period: period),
-            ),
-          ),
-        ),
-      NeuCard(
-        margin: const EdgeInsets.symmetric(horizontal: 16),
-        padding: const EdgeInsets.fromLTRB(18, 16, 12, 16),
-        // The Aerodromes screen is about the whole logbook, so a period opens
-        // the flights that reached these instead.
-        onTap: () => period.isAllTime
-            ? _openAerodromes(context)
-            : _open(
-                TotalsFigure(
-                  title: 'Aerodromes visited',
-                  unit: numberUnit,
-                  shares: newAerodromeShares,
-                  startingPart: StartingPart.ignored,
-                  note:
-                      'Beside each flight is how many aerodromes it was the '
-                      'first to reach in this period.',
-                ),
-                period,
-              ),
-        child: Row(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+        child: CardColumns(
           children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Aerodromes visited',
-                    style: theme.textTheme.titleMedium?.copyWith(color: link),
+            _circuitsCard(
+              basis,
+              period,
+              title: 'Day',
+              part: dayStops,
+              startingLandings: (starting) => starting.landingsDay,
+            ),
+            _circuitsCard(
+              basis,
+              period,
+              title: 'Night',
+              part: nightStops,
+              startingLandings: (starting) => starting.landingsNight,
+            ),
+            _tile(
+              TotalsFigure(
+                title: 'Approaches',
+                unit: numberUnit,
+                shares: approachShares,
+                starting: (starting) => starting.approaches,
+              ),
+              basis,
+              period,
+            ),
+            if (allSessions.isNotEmpty || starting?.simulatorTime != null)
+              _SimulatorTile(
+                fromApp: FlightDuration.sum([
+                  for (final record in sessionsToAdd(
+                    allSessions,
+                    period,
+                    basis,
+                  ))
+                    record.session.totalTime,
+                ]),
+                starting: starting,
+                onTap: () => Navigator.of(context).push<void>(
+                  AppPageRoute(
+                    builder: (_) => FigureSessionsScreen(period: period),
                   ),
-                  const SizedBox(height: 3),
-                  Text(
-                    [
-                      '${visited.countries} '
-                          'countr${visited.countries == 1 ? 'y' : 'ies'}',
-                      if (furthest != null)
-                        'furthest ${furthest.nm.round()} nm',
-                    ].join(' · '),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: context.inkTiers.muted,
+                ),
+              ),
+            NeuCard(
+              padding: const EdgeInsets.fromLTRB(18, 16, 12, 16),
+              // The Aerodromes screen is about the whole logbook, so a period opens
+              // the flights that reached these instead.
+              onTap: () => period.isAllTime
+                  ? _openAerodromes(context)
+                  : _open(
+                      TotalsFigure(
+                        title: 'Aerodromes visited',
+                        unit: numberUnit,
+                        shares: newAerodromeShares,
+                        startingPart: StartingPart.ignored,
+                        note:
+                            'Beside each flight is how many aerodromes it was the '
+                            'first to reach in this period.',
+                      ),
+                      period,
+                    ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Aerodromes visited',
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            color: link,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          [
+                            '${visited.countries} '
+                                'countr${visited.countries == 1 ? 'y' : 'ies'}',
+                            if (furthest != null)
+                              'furthest ${furthest.nm.round()} nm',
+                          ].join(' · '),
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: context.inkTiers.muted,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
+                  Text(
+                    '${visited.aerodromes}',
+                    style: AppMonoText.value(
+                      link,
+                      size: 27,
+                      weight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Icon(Icons.chevron_right, color: link),
                 ],
               ),
             ),
-            Text(
-              '${visited.aerodromes}',
-              style: AppMonoText.value(link, size: 27, weight: FontWeight.w600),
-            ),
-            const SizedBox(width: 6),
-            Icon(Icons.chevron_right, color: link),
           ],
         ),
       ),
@@ -781,19 +798,16 @@ class _SimulatorTile extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-    child: _Tile(
-      'Simulator, not in flight time',
-      (fromApp + (starting?.simulatorTime ?? FlightDuration.zero)).text,
-      onTap: onTap,
-      source: starting == null
-          ? null
-          : _PaperPart(
-              starting!.simulatorTime?.text,
-              missing: 'sessions in the app only',
-            ),
-    ),
+  Widget build(BuildContext context) => _Tile(
+    'Simulator, not in flight time',
+    (fromApp + (starting?.simulatorTime ?? FlightDuration.zero)).text,
+    onTap: onTap,
+    source: starting == null
+        ? null
+        : _PaperPart(
+            starting!.simulatorTime?.text,
+            missing: 'sessions in the app only',
+          ),
   );
 }
 
@@ -1083,8 +1097,8 @@ class _PaperCard extends StatelessWidget {
   );
 }
 
-/// Two tiles a row, each row as tall as its taller one. An odd last tile takes
-/// the whole width.
+/// Two tiles a row, each row as tall as its tallest. An odd last tile takes the
+/// whole width. A tablet fits up to four a row, and leaves a gap instead.
 class _TileGrid extends StatelessWidget {
   const _TileGrid(this.tiles);
 
@@ -1093,28 +1107,48 @@ class _TileGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(horizontal: 16),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (var i = 0; i < tiles.length; i += 2) ...[
-          if (i > 0) const SizedBox(height: 14),
-          if (i + 1 == tiles.length)
-            tiles[i]
-          else
-            IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(child: tiles[i]),
-                  const SizedBox(width: 14),
-                  Expanded(child: tiles[i + 1]),
-                ],
-              ),
-            ),
-        ],
-      ],
+    child: LayoutBuilder(
+      builder: (context, constraints) {
+        final columns = _columns(context, constraints.maxWidth);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var row = 0; row < tiles.length; row += columns) ...[
+              if (row > 0) const SizedBox(height: 14),
+              if (columns == 2 && row + 1 == tiles.length)
+                tiles[row]
+              else
+                IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (var i = row; i < row + columns; i++) ...[
+                        if (i > row) const SizedBox(width: 14),
+                        Expanded(
+                          child: i < tiles.length
+                              ? tiles[i]
+                              : const SizedBox.shrink(),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+            ],
+          ],
+        );
+      },
     ),
   );
+
+  int _columns(BuildContext context, double width) {
+    if (!context.isTablet) return 2;
+    var columns = (width ~/ 210).clamp(2, 4);
+    // Three and two read better than four and one.
+    while (columns > 2 && tiles.length % columns == 1) {
+      columns--;
+    }
+    return columns;
+  }
 }
 
 /// One bar per period, the current one in the accent colour.
@@ -1399,7 +1433,6 @@ class _CircuitsCard extends StatelessWidget {
           ),
         );
     return NeuCard(
-      margin: const EdgeInsets.fromLTRB(16, 0, 16, 14),
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

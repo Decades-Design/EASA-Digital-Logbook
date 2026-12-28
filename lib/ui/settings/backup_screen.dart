@@ -13,6 +13,7 @@ import '../theme/app_colors.dart';
 import '../widgets/confirm_dialog.dart';
 import '../widgets/date_format.dart';
 import '../widgets/neu.dart';
+import '../widgets/adaptive.dart';
 
 const _whereItIsKept = kIsWeb
     ? 'The app keeps your logbook in this browser, and clearing this site’s '
@@ -245,7 +246,7 @@ class BackupReminder extends ConsumerWidget {
       margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
       onTap: () => Navigator.of(
         context,
-      ).push<void>(MaterialPageRoute(builder: (_) => const BackupScreen())),
+      ).push<void>(AppPageRoute(builder: (_) => const BackupScreen())),
       onDismiss: () =>
           ref.read(backupTimesProvider.notifier).dismissReminder(now.toUtc()),
     );

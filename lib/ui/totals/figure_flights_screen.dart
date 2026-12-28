@@ -23,6 +23,7 @@ import '../widgets/date_format.dart';
 import '../widgets/duration_text.dart';
 import '../widgets/neu.dart';
 import 'totals_figure.dart';
+import '../widgets/adaptive.dart';
 
 /// Every flight behind one number on Totals (#85), newest first, each with what
 /// it adds. They come to the number shown, together with any starting total.
@@ -162,7 +163,7 @@ class FigureSessionsScreen extends ConsumerWidget {
             details: sessionRoleLabel(record.session.role),
             value: record.session.totalTime.text,
             onTap: () => Navigator.of(context).push<void>(
-              MaterialPageRoute(
+              AppPageRoute(
                 builder: (_) => SimulatorSessionDetailScreen(record: record),
               ),
             ),
@@ -197,7 +198,7 @@ List<SimulatorSessionRecord> sessionsToAdd(
 void openFlight(BuildContext context, WidgetRef ref, FlightRecord record) {
   final drafts = ref.read(draftFlightRecordsProvider).value ?? const [];
   Navigator.of(context).push<void>(
-    MaterialPageRoute(
+    AppPageRoute(
       builder: (_) => FlightDetailScreen(
         record: record,
         isDraft: drafts.any((draft) => draft.id == record.id),
