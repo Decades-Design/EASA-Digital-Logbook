@@ -3,6 +3,7 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/model/flight_duration.dart';
+import '../../domain/model/incomplete_flight.dart';
 import '../../domain/model/flight_times.dart';
 import '../../domain/repository/flight_read_repository.dart';
 import '../../domain/repository/simulator_session_repository.dart';
@@ -34,6 +35,11 @@ import 'logbook_view_model.dart';
 import '../widgets/date_format.dart';
 import '../widgets/duration_text.dart';
 import '../widgets/adaptive.dart';
+import '../widgets/app_sheet.dart';
+import '../site/site_footer.dart';
+import '../site/site_page_body.dart';
+
+part 'logbook_table.dart';
 
 /// #57: chronological logbook, primary-jurisdiction figures only — per
 /// CLAUDE.md's multi-jurisdiction UX rule, the logbook list is not the
@@ -94,8 +100,9 @@ class _LogbookScreenState extends ConsumerState<LogbookScreen> {
       ref.read(logbookFilterProvider.notifier).set(filter);
 
   Future<void> _openFilters() async {
-    final updated = await Navigator.of(context).push<LogbookFilter>(
-      AppPageRoute(builder: (_) => LogbookFiltersScreen(initial: _filter)),
+    final updated = await openPicker<LogbookFilter>(
+      context,
+      LogbookFiltersScreen(initial: _filter),
     );
     if (updated != null) _setFilter(updated);
   }
@@ -226,6 +233,86 @@ class _LogbookScreenState extends ConsumerState<LogbookScreen> {
       ...committed,
     ].where(isPendingCountersignature).length;
 
+    final header = _LogbookHeader(
+      flightCount: count,
+      totalTime: Duration(minutes: totalTime.inMinutes),
+      filtered: !_filter.isEmpty,
+      sessionsOnly: _scope == LogbookScope.simulator,
+      sessionCount: sessions.length,
+      simulatorTime: Duration(
+        minutes: FlightDuration.sum([
+          for (final record in sessions) record.session.totalTime,
+        ]).inMinutes,
+      ),
+    );
+    final search = _SearchAndFilterRow(
+      controller: _searchController,
+      onOpenFilters: _openFilters,
+    );
+    Widget scopes({required bool expand}) => NeuSegmented<LogbookScope>(
+      value: _scope,
+      options: {
+        for (final scope in LogbookScope.values)
+          if (scope != LogbookScope.simulator || allSessions.isNotEmpty)
+            scope: scope.label,
+      },
+      onChanged: (scope) => setState(() => _scope = scope),
+      expand: expand,
+    );
+    final notices = <Widget>[
+      if (!_filter.isEmpty)
+        _ActiveFiltersRow(
+          filter: _filter,
+          onChanged: _setFilter,
+          onClearAll: _clearAll,
+        ),
+      const BackupReminder(),
+      if (awaitingSignatureCount > 0 || incomplete.isNotEmpty)
+        _AttentionBanner(
+          awaitingSignatureCount: awaitingSignatureCount,
+          incompleteCount: incomplete.length,
+          collapsed: _attentionHidden,
+          onToggle: () => setState(() => _attentionHidden = !_attentionHidden),
+        ),
+    ];
+    final nothing = Padding(
+      padding: const EdgeInsets.all(32),
+      child: Center(
+        child: Text(
+          switch (_scope) {
+            _ when !_filter.isEmpty =>
+              _scope == LogbookScope.simulator
+                  ? 'No sessions match these filters.'
+                  : 'No flights match these filters.',
+            LogbookScope.accepted => 'No accepted flights yet.',
+            _ => 'No drafts. Nothing needs information.',
+          },
+          textAlign: TextAlign.center,
+          style: Theme.of(
+            context,
+          ).textTheme.bodyMedium?.copyWith(color: context.inkTiers.muted),
+        ),
+      ),
+    );
+
+    if (context.isSitePage && context.isTablet) {
+      return _LogbookTable(
+        header: header,
+        toolbar: Row(
+          children: [
+            Expanded(child: search),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(0, 6, 16, 14),
+              child: scopes(expand: false),
+            ),
+          ],
+        ),
+        notices: notices,
+        months: months,
+        empty: nothing,
+      );
+    }
+
     final openRows = [
       for (final month in months)
         for (final row in month.flights)
@@ -244,84 +331,19 @@ class _LogbookScreenState extends ConsumerState<LogbookScreen> {
     final list = Column(
       key: _listKey,
       children: [
-        _LogbookHeader(
-          flightCount: count,
-          totalTime: Duration(minutes: totalTime.inMinutes),
-          filtered: !_filter.isEmpty,
-          sessionsOnly: _scope == LogbookScope.simulator,
-          sessionCount: sessions.length,
-          simulatorTime: Duration(
-            minutes: FlightDuration.sum([
-              for (final record in sessions) record.session.totalTime,
-            ]).inMinutes,
-          ),
-        ),
+        header,
         Expanded(
           child: CustomScrollView(
             slivers: [
-              SliverToBoxAdapter(
-                child: _SearchAndFilterRow(
-                  controller: _searchController,
-                  onOpenFilters: _openFilters,
-                ),
-              ),
+              SliverToBoxAdapter(child: search),
               SliverToBoxAdapter(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
-                  child: NeuSegmented<LogbookScope>(
-                    value: _scope,
-                    options: {
-                      for (final scope in LogbookScope.values)
-                        if (scope != LogbookScope.simulator ||
-                            allSessions.isNotEmpty)
-                          scope: scope.label,
-                    },
-                    onChanged: (scope) => setState(() => _scope = scope),
-                    expand: true,
-                  ),
+                  child: scopes(expand: true),
                 ),
               ),
-              if (!_filter.isEmpty)
-                SliverToBoxAdapter(
-                  child: _ActiveFiltersRow(
-                    filter: _filter,
-                    onChanged: _setFilter,
-                    onClearAll: _clearAll,
-                  ),
-                ),
-              const SliverToBoxAdapter(child: BackupReminder()),
-              if (awaitingSignatureCount > 0 || incomplete.isNotEmpty)
-                SliverToBoxAdapter(
-                  child: _AttentionBanner(
-                    awaitingSignatureCount: awaitingSignatureCount,
-                    incompleteCount: incomplete.length,
-                    collapsed: _attentionHidden,
-                    onToggle: () =>
-                        setState(() => _attentionHidden = !_attentionHidden),
-                  ),
-                ),
-              if (months.isEmpty)
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.all(32),
-                    child: Center(
-                      child: Text(
-                        switch (_scope) {
-                          _ when !_filter.isEmpty =>
-                            _scope == LogbookScope.simulator
-                                ? 'No sessions match these filters.'
-                                : 'No flights match these filters.',
-                          LogbookScope.accepted => 'No accepted flights yet.',
-                          _ => 'No drafts. Nothing needs information.',
-                        },
-                        textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: context.inkTiers.muted,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
+              for (final notice in notices) SliverToBoxAdapter(child: notice),
+              if (months.isEmpty) SliverToBoxAdapter(child: nothing),
               for (final month in months) ...[
                 SliverToBoxAdapter(child: _MonthHeader(month: month)),
                 SliverPadding(
@@ -701,7 +723,9 @@ class _AttentionBanner extends StatelessWidget {
     final needsAttention = awaitingSignatureCount + incompleteCount;
 
     return Container(
-      margin: const EdgeInsets.fromLTRB(20, 0, 20, 4),
+      margin: context.isSitePage
+          ? const EdgeInsets.fromLTRB(16, 0, 16, 4)
+          : const EdgeInsets.fromLTRB(20, 0, 20, 4),
       decoration: BoxDecoration(
         color: semantic.currencyWarningSurface,
         border: Border.all(color: surfaces.warningEdge.withValues(alpha: 0.35)),
@@ -832,17 +856,26 @@ class _MonthHeader extends StatelessWidget {
   Widget build(BuildContext context) => SectionCaps(
     month.label,
     padding: const EdgeInsets.fromLTRB(24, 20, 24, 11),
-    trailing: Text(
-      [
-        if (month.runningCount > 0) ...[
-          '${month.runningCount}',
-          formatHoursMinutes(month.runningTotal),
-        ],
-        if (month.simulatorTotal > Duration.zero)
-          'sim ${formatHoursMinutes(month.simulatorTotal)}',
-      ].join(' · '),
-      style: AppMonoText.value(context.inkTiers.muted, size: 11.5),
-    ),
+    trailing: _MonthTotals(month: month),
+  );
+}
+
+class _MonthTotals extends StatelessWidget {
+  const _MonthTotals({required this.month});
+
+  final LogbookMonth month;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    [
+      if (month.runningCount > 0) ...[
+        '${month.runningCount}',
+        formatHoursMinutes(month.runningTotal),
+      ],
+      if (month.simulatorTotal > Duration.zero)
+        'sim ${formatHoursMinutes(month.simulatorTotal)}',
+    ].join(' · '),
+    style: AppMonoText.value(context.inkTiers.muted, size: 11.5),
   );
 }
 
@@ -1181,6 +1214,16 @@ class _DateColumn extends StatelessWidget {
   }
 }
 
+List<RequiredFact> _missingFrom(WidgetRef ref, IncompleteFlight flight) =>
+    flight.missing(
+      aircraftKnown:
+          findFleetAircraft(
+            ref.watch(aircraftRecordsProvider).value ?? const [],
+            flight.aircraftRegistration,
+          ) !=
+          null,
+    );
+
 /// An imported entry waiting for information. Opens the entry form filled in
 /// with what it does have, and shows no time because it counts towards none.
 class _IncompleteRow extends ConsumerWidget {
@@ -1195,11 +1238,8 @@ class _IncompleteRow extends ConsumerWidget {
     final semantic = context.semanticColors;
     final flight = record.flight;
     final date = incompleteFlightDate(flight);
-    final fleet = ref.watch(aircraftRecordsProvider).value ?? const [];
     final registration = flight.aircraftRegistration;
-    final missing = flight.missing(
-      aircraftKnown: findFleetAircraft(fleet, registration) != null,
-    );
+    final missing = _missingFrom(ref, flight);
 
     return NeuCard(
       radius: 18,

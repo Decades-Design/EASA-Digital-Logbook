@@ -35,6 +35,8 @@ import 'not_covered.dart';
 import 'widgets/currency_hero_card.dart';
 import 'widgets/currency_rule_card.dart';
 import '../widgets/adaptive.dart';
+import '../widgets/app_sheet.dart';
+import '../site/site_page_body.dart';
 
 /// #62: the currency dashboard. What is expired or due soon leads, across every
 /// licence; below it each held licence has its own page (design 2a). Evaluates the pilot's own flights, ratings and medicals;
@@ -56,7 +58,7 @@ class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
   late final CalendarDate _today;
 
   /// One page per licence.
-  final _pages = PageController();
+  final _pages = PagedTabsController();
   bool _heroesCollapsed = false;
 
   /// The `RecencyGroup.key` picked under each jurisdiction. Where there is
@@ -107,11 +109,13 @@ class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
 
     // Closed first: the list is out of date once one is confirmed.
     void open(Widget screen) {
-      Navigator.of(context).pop();
+      // On the website the list is a dialog, which is not on the page's own
+      // navigator.
+      Navigator.of(context, rootNavigator: context.isWebsite).pop();
       Navigator.of(context).push<void>(AppPageRoute(builder: (_) => screen));
     }
 
-    showModalBottomSheet<void>(
+    showAppSheet<void>(
       context: context,
       showDragHandle: true,
       builder: (_) => _FlightsSheet(
@@ -299,13 +303,15 @@ class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
     return Scaffold(
       body: Column(
         children: [
-          titleRow,
+          if (!context.isSitePage) titleRow,
           Expanded(
             child: PagedTabs(
               controller: _pages,
               header: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  // A web page's title scrolls away with the rest.
+                  if (context.isSitePage) titleRow,
                   const IncompleteFlightsNotice(
                     consequence: 'Not counted.',
                     dismissKey: 'currency',
@@ -318,11 +324,7 @@ class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
                     collapsed: _heroesCollapsed,
                     onToggle: () =>
                         setState(() => _heroesCollapsed = !_heroesCollapsed),
-                    onOpenLicence: (index) => _pages.animateToPage(
-                      index,
-                      duration: const Duration(milliseconds: 260),
-                      curve: Curves.easeOutCubic,
-                    ),
+                    onOpenLicence: _pages.show,
                   ),
                 ],
               ),
@@ -460,6 +462,17 @@ class _HeroCards extends StatelessWidget {
           asOf: asOf,
           onTap: () => onOpenLicence(entry.$1),
         );
+
+    // Every one in view, with nothing to swipe or fold away.
+    if (context.isSitePage) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 26),
+        child: CardColumns(
+          gap: 16,
+          children: [for (final entry in ordered) card(entry)],
+        ),
+      );
+    }
 
     return Column(
       children: [

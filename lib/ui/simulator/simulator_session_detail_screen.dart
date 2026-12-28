@@ -15,6 +15,7 @@ import '../widgets/neu.dart';
 import 'session_display.dart';
 import 'simulator_session_screen.dart';
 import '../widgets/adaptive.dart';
+import '../site/site_page_body.dart';
 
 /// One simulator session as it was recorded, with its history once exported.
 ///
@@ -53,7 +54,7 @@ class SimulatorSessionDetailScreen extends ConsumerWidget {
               padding: const EdgeInsets.fromLTRB(8, 4, 12, 0),
               child: Row(
                 children: [
-                  if (!pane)
+                  if (!pane && !context.isSitePage)
                     TextButton.icon(
                       onPressed: () => Navigator.of(context).pop(),
                       icon: const Icon(Icons.chevron_left, size: 24),

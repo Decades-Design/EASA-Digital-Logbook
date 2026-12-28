@@ -38,6 +38,7 @@ import 'figure_flights_screen.dart';
 import 'period_sheet.dart';
 import 'totals_figure.dart';
 import '../widgets/adaptive.dart';
+import '../site/site_page_body.dart';
 
 /// #85: totals and summary view (design 3a). The headline total stays put
 /// above five pages, one per section, that turn by tab or by swipe.
@@ -71,7 +72,7 @@ class TotalsScreen extends ConsumerStatefulWidget {
 
 class _TotalsScreenState extends ConsumerState<TotalsScreen> {
   Granularity _granularity = Granularity.year;
-  final _pages = PageController();
+  final _pages = PagedTabsController();
 
   /// `null` until the pilot explicitly picks a licence from the dropdown —
   /// the primary jurisdiction is then the default, computed fresh in
@@ -197,46 +198,56 @@ class _TotalsScreenState extends ConsumerState<TotalsScreen> {
           },
           onChanged: (id) => setState(() => _selectedJurisdictionId = id),
         );
+        final header = TabHeader(
+          title: 'Totals',
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (context.isSitePage)
+                NeuButton(
+                  label: 'Aerodromes',
+                  compact: true,
+                  onPressed: () => _openAerodromes(context),
+                )
+              else
+                NeuIconButton(
+                  icon: Icons.location_on_outlined,
+                  tooltip: 'Aerodromes',
+                  color: context.surfaces.link,
+                  onPressed: () => _openAerodromes(context),
+                ),
+              const SizedBox(width: 10),
+              NeuButton(
+                label: 'Export',
+                style: NeuButtonStyle.accent,
+                compact: true,
+                onPressed: () => showExportChoice(context),
+              ),
+            ],
+          ),
+          below: _Headline(
+            basis: basis,
+            period: period,
+            picker: NeuDropdown<PeriodPreset?>(
+              value: _preset,
+              label: _periodLabels[_preset]!,
+              options: {..._periodLabels, null: 'Choose dates'},
+              onChanged: _choosePeriod,
+            ),
+            onOpen: () => _open(_totalTimeFigure, period),
+          ),
+        );
         return Scaffold(
           body: Column(
             children: [
-              TabHeader(
-                title: 'Totals',
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    NeuIconButton(
-                      icon: Icons.location_on_outlined,
-                      tooltip: 'Aerodromes',
-                      color: context.surfaces.link,
-                      onPressed: () => _openAerodromes(context),
-                    ),
-                    const SizedBox(width: 10),
-                    NeuButton(
-                      label: 'Export',
-                      style: NeuButtonStyle.accent,
-                      compact: true,
-                      onPressed: () => showExportChoice(context),
-                    ),
-                  ],
-                ),
-                below: _Headline(
-                  basis: basis,
-                  period: period,
-                  picker: NeuDropdown<PeriodPreset?>(
-                    value: _preset,
-                    label: _periodLabels[_preset]!,
-                    options: {..._periodLabels, null: 'Choose dates'},
-                    onChanged: _choosePeriod,
-                  ),
-                  onOpen: () => _open(_totalTimeFigure, period),
-                ),
-              ),
+              if (!context.isSitePage) header,
               Expanded(
                 child: PagedTabs(
                   controller: _pages,
                   header: Column(
                     children: [
+                      // A web page's title scrolls away with the rest.
+                      if (context.isSitePage) header,
                       const IncompleteFlightsNotice(
                         consequence: 'Not counted.',
                         dismissKey: 'totals',
@@ -360,15 +371,18 @@ class _TotalsScreenState extends ConsumerState<TotalsScreen> {
     return [
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
-        child: NeuSegmented<Granularity>(
-          value: _granularity,
-          expand: true,
-          options: const {
-            Granularity.year: 'Year',
-            Granularity.month: 'Month',
-            Granularity.week: 'Week',
-          },
-          onChanged: (value) => setState(() => _granularity = value),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: NeuSegmented<Granularity>(
+            value: _granularity,
+            expand: !context.isSitePage,
+            options: const {
+              Granularity.year: 'Year',
+              Granularity.month: 'Month',
+              Granularity.week: 'Week',
+            },
+            onChanged: (value) => setState(() => _granularity = value),
+          ),
         ),
       ),
       _ChartCard(
@@ -404,18 +418,20 @@ class _TotalsScreenState extends ConsumerState<TotalsScreen> {
             ),
         ]),
       ],
-      NeuCard(
-        margin: const EdgeInsets.fromLTRB(16, 14, 16, 0),
-        padding: const EdgeInsets.fromLTRB(18, 16, 14, 16),
-        onTap: () => _openProgress(context),
-        child: const NeuRowContent(
-          title: 'Progress',
-          subtitle:
-              'What the next licence or rating asks for, and your own '
-              'goals',
-          chevron: true,
+      // On the website it is in the menu.
+      if (!context.isSitePage)
+        NeuCard(
+          margin: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+          padding: const EdgeInsets.fromLTRB(18, 16, 14, 16),
+          onTap: () => _openProgress(context),
+          child: const NeuRowContent(
+            title: 'Progress',
+            subtitle:
+                'What the next licence or rating asks for, and your own '
+                'goals',
+            chevron: true,
+          ),
         ),
-      ),
       if (basis.starting != null)
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),

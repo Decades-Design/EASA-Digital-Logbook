@@ -88,6 +88,8 @@ opt-in; nothing breaks if you skip it, since CI runs the same checks regardless.
 
 The app also runs in a browser, with a logbook of its own that starts empty. Fill it with Settings >
 Back up and restore, using a backup saved on the phone. Nothing is sent anywhere and nothing syncs.
+There it is laid out as a website: a menu across the top, an address for each page, and Back, Forward
+and reload working as on any other site.
 
 ```powershell
 flutter run --release -d web-server --web-hostname localhost --web-port 8080
@@ -112,7 +114,7 @@ lib/
   data/     Drift/SQLite persistence, repositories, revision history.
   io/       Import/export adapters (ForeFlight, Garmin, CSV).
   export/   PDF generation (AMC1 FCL.050 layout).
-  ui/       Flutter widgets, Riverpod providers.
+  ui/       Flutter widgets, Riverpod providers. ui/site/ is the website around the screens.
 ```
 
 `docs/adr/` records decisions that were genuinely hard to reverse; a decision that can live in a

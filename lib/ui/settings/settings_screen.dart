@@ -37,6 +37,8 @@ import '../widgets/duration_text.dart';
 import '../widgets/neu.dart';
 import '../widgets/neu_dropdown.dart';
 import '../widgets/adaptive.dart';
+import '../site/site_page_body.dart';
+import '../site/site_footer.dart';
 
 /// Settings screen (#62): the pilot's own licences, display preferences and
 /// the way in to every data screen. Preferences are persisted via
@@ -98,6 +100,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         Navigator.of(context).push<void>(AppPageRoute(builder: (_) => screen));
 
     final holderName = profile?.holderName;
+    // The website lists the data screens beside this one.
+    final listedBeside = SettingsMenu.isShown(context);
     // Beside each other on a tablet on its side, otherwise one after the other.
     final halves = [
       <Widget>[
@@ -130,85 +134,90 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 : () => _moveLicence(licences, index, up: false),
           ),
         AddAnotherLicence(licences: licences),
-        const SizedBox(height: 12),
-        _Row(
-          title: 'Your details, ratings and medicals',
-          onTap: () => open(const PilotRecordScreen()),
-        ),
+        if (!listedBeside) ...[
+          const SizedBox(height: 12),
+          _Row(
+            title: 'Your details, ratings and medicals',
+            onTap: () => open(const PilotRecordScreen()),
+          ),
+        ],
         const _Section('DISPLAY'),
         const _ThemeRow(),
         const _TimeDisplayRow(),
         const _DateFormatRow(),
       ],
       <Widget>[
-        const _Section('DATA'),
-        _Row(
-          title: 'Starting totals',
-          subtitle: switch (ref.watch(startingTotalsProvider)) {
-            AsyncData(value: final starting?) =>
-              '${starting.totalTime.text} up to '
-                  '${context.dateFormat.format(starting.upTo)}',
-            AsyncData() => 'Carry over hours from a paper logbook',
-            AsyncError() => 'Could not load',
-            _ => 'Loading…',
-          },
-          onTap: () => open(const StartingTotalsScreen()),
-        ),
-        _Row(
-          title: 'Aircraft',
-          subtitle: _aircraftLabel(ref.watch(aircraftRecordsProvider)),
-          onTap: () => open(const AircraftListScreen()),
-        ),
-        _Row(
-          title: 'Aerodromes',
-          subtitle: aerodromesLabel,
-          onTap: () => open(const AerodromesScreen()),
-        ),
-        _Row(
-          title: 'Import',
-          subtitle:
-              '$supportedImportFormatsLabel · preview before '
-              'applying',
-          onTap: () => open(const ImportScreen()),
-        ),
-        _Row(
-          title: 'Export',
-          subtitle:
-              '$faaCsvExportFormatLabel CSV · range-scoped, warns '
-              'about overlap',
-          onTap: () => open(const ExportScreen()),
-        ),
-        _Row(
-          title: 'Print logbook (AMC1 FCL.050)',
-          subtitle: 'PDF, all dates or a range, locks what it exports',
-          onTap: () => open(const Amc1Fcl050ExportScreen()),
-        ),
-        _Row(
-          title: 'Back up and restore',
-          subtitle: lastBackupLabel(
-            context,
-            ref.watch(backupTimesProvider).saved,
+        if (!listedBeside) ...[
+          const _Section('DATA'),
+          _Row(
+            title: 'Starting totals',
+            subtitle: switch (ref.watch(startingTotalsProvider)) {
+              AsyncData(value: final starting?) =>
+                '${starting.totalTime.text} up to '
+                    '${context.dateFormat.format(starting.upTo)}',
+              AsyncData() => 'Carry over hours from a paper logbook',
+              AsyncError() => 'Could not load',
+              _ => 'Loading…',
+            },
+            onTap: () => open(const StartingTotalsScreen()),
           ),
-          onTap: () => open(const BackupScreen()),
-        ),
-        _Row(
-          title: 'Privacy and your data',
-          subtitle: 'What is stored, export it all, erase it all',
-          onTap: () => open(const PrivacyScreen()),
-        ),
-        // #60: history is reached per flight, from a committed
-        // flight's detail screen. There is no "every flight's
-        // history in one place" screen to link to.
-        const _Row(
-          title: 'Revision history',
-          subtitle: 'Open an exported flight, then tap its history',
-        ),
+          _Row(
+            title: 'Aircraft',
+            subtitle: _aircraftLabel(ref.watch(aircraftRecordsProvider)),
+            onTap: () => open(const AircraftListScreen()),
+          ),
+          _Row(
+            title: 'Aerodromes',
+            subtitle: aerodromesLabel,
+            onTap: () => open(const AerodromesScreen()),
+          ),
+          _Row(
+            title: 'Import',
+            subtitle:
+                '$supportedImportFormatsLabel · preview before '
+                'applying',
+            onTap: () => open(const ImportScreen()),
+          ),
+          _Row(
+            title: 'Export',
+            subtitle:
+                '$faaCsvExportFormatLabel CSV · range-scoped, warns '
+                'about overlap',
+            onTap: () => open(const ExportScreen()),
+          ),
+          _Row(
+            title: 'Print logbook (AMC1 FCL.050)',
+            subtitle: 'PDF, all dates or a range, locks what it exports',
+            onTap: () => open(const Amc1Fcl050ExportScreen()),
+          ),
+          _Row(
+            title: 'Back up and restore',
+            subtitle: lastBackupLabel(
+              context,
+              ref.watch(backupTimesProvider).saved,
+            ),
+            onTap: () => open(const BackupScreen()),
+          ),
+          _Row(
+            title: 'Privacy and your data',
+            subtitle: 'What is stored, export it all, erase it all',
+            onTap: () => open(const PrivacyScreen()),
+          ),
+          // #60: history is reached per flight, from a committed
+          // flight's detail screen. There is no "every flight's
+          // history in one place" screen to link to.
+          const _Row(
+            title: 'Revision history',
+            subtitle: 'Open an exported flight, then tap its history',
+          ),
+        ],
         const _Section('ABOUT'),
-        _Row(
-          title: 'What the app can and can’t do',
-          subtitle: 'Your responsibility, and the rules it checks',
-          onTap: () => open(const AboutLogbookScreen()),
-        ),
+        if (!listedBeside)
+          _Row(
+            title: 'What the app can and can’t do',
+            subtitle: 'Your responsibility, and the rules it checks',
+            onTap: () => open(const AboutLogbookScreen()),
+          ),
         _Row(
           title: 'Rule set in use',
           subtitle:
@@ -246,7 +255,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             // Not a lazy list: the whole screen is some twenty short rows.
             child: SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(12, 0, 12, 28),
-              child: context.hasTwoPanes
+              child: context.hasTwoPanes && !context.isSitePage
                   ? Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -256,7 +265,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         ],
                       ],
                     )
-                  : _column([for (final half in halves) ...half]),
+                  : _column([
+                      for (final half in halves) ...half,
+                      if (context.isSitePage) const SiteFooter(),
+                    ]),
             ),
           ),
         ],
