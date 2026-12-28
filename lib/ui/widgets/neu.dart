@@ -734,9 +734,19 @@ class PinnedActions extends StatelessWidget {
 
 /// The title row of a tab. Its colour runs up behind the status bar.
 class TabHeader extends StatelessWidget {
-  const TabHeader({super.key, required this.title, this.trailing, this.below});
+  const TabHeader({
+    super.key,
+    required this.title,
+    this.wordmark = false,
+    this.trailing,
+    this.below,
+  });
 
   final String title;
+
+  /// The app's logo in place of [title], on the tab the app opens on. A web
+  /// page keeps its title: the site's own header already has the logo.
+  final bool wordmark;
   final Widget? trailing;
   final Widget? below;
 
@@ -761,15 +771,18 @@ class TabHeader extends StatelessWidget {
               crossAxisAlignment: WrapCrossAlignment.center,
               spacing: 8,
               children: [
-                Text(
-                  title,
-                  overflow: TextOverflow.ellipsis,
-                  style: context.isSitePage
-                      ? sitePageTitle(context)
-                      : Theme.of(
-                          context,
-                        ).textTheme.displaySmall?.copyWith(fontSize: 27),
-                ),
+                if (wordmark && !context.isSitePage)
+                  const BrandWordmark(height: 32)
+                else
+                  Text(
+                    title,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.isSitePage
+                        ? sitePageTitle(context)
+                        : Theme.of(
+                            context,
+                          ).textTheme.displaySmall?.copyWith(fontSize: 27),
+                  ),
                 ?trailing,
               ],
             ),

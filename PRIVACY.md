@@ -1,12 +1,12 @@
-# DigiLog privacy policy
+# Parallog privacy policy
 
 Last changed: 28 December 2026
 
-DigiLog is a pilot logbook app by Decades Design. This policy covers the Android app and the version that runs in a browser.
+Parallog is a pilot logbook app by Decades Design. This policy covers the Android app and the version that runs in a browser.
 
 ## In short
 
-Your logbook stays with you. DigiLog has no account, no ads and no tracking, and it sends nothing you enter to us or anyone else.
+Your logbook stays with you. Parallog has no account, no ads and no tracking, and it sends nothing you enter to us or anyone else.
 
 ## What the app stores
 
@@ -33,8 +33,8 @@ We hold no copy of your logbook, so we can't show, correct or delete it for you.
 
 ## Children
 
-DigiLog is made for pilots and student pilots, not for children.
+Parallog is made for pilots and student pilots, not for children.
 
 ## Changes and questions
 
-If this policy changes, the new version appears here and in the app, with its date. For questions, write to the developer email address on DigiLog's Google Play page.
+If this policy changes, the new version appears here and in the app, with its date. For questions, write to the developer email address on Parallog's Google Play page.

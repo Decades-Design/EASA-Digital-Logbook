@@ -1,11 +1,11 @@
 {
-    "name": "DigiLog",
-    "short_name": "DigiLog",
+    "name": "Parallog",
+    "short_name": "Parallog",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#ECEAE4",
     "theme_color": "#ECEAE4",
-    "description": "DigiLog, a pilot logbook and currency tracker.",
+    "description": "Parallog, a pilot logbook and currency tracker.",
     "orientation": "any",
     "prefer_related_applications": false,
     "icons": [

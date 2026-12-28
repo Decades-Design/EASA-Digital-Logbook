@@ -77,7 +77,7 @@ void main() {
   setUpAll(() async {
     await loadAppFonts();
     PackageInfo.setMockInitialValues(
-      appName: 'DigiLog',
+      appName: 'Parallog',
       packageName: 'com.decadesdesign.logbook',
       version: '0.1.0',
       buildNumber: '1',

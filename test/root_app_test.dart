@@ -34,7 +34,7 @@ void main() {
     });
     // The shell builds every tab, and Settings asks for the app version.
     PackageInfo.setMockInitialValues(
-      appName: 'DigiLog',
+      appName: 'Parallog',
       packageName: 'test',
       version: '1.0.0',
       buildNumber: '1',

@@ -5,6 +5,80 @@ import '../jurisdiction_display.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
 
+/// The app's logo as artwork, read out as the app's name.
+class BrandWordmark extends StatelessWidget {
+  const BrandWordmark({super.key, required this.height});
+
+  final double height;
+
+  /// Below this the slashes are drawn further apart.
+  static const _smallBelow = 40.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final gap = height < _smallBelow ? wordmarkSmallGap : 0.0;
+    return Semantics(
+      label: appName,
+      image: true,
+      child: CustomPaint(
+        size: Size(height * (wordmarkWidth + gap) / wordmarkHeight, height),
+        painter: _WordmarkPainter(
+          ink: Theme.of(context).colorScheme.onSurface,
+          accent: context.surfaces.accentStart,
+          gap: gap,
+        ),
+      ),
+    );
+  }
+}
+
+class _WordmarkPainter extends CustomPainter {
+  const _WordmarkPainter({
+    required this.ink,
+    required this.accent,
+    required this.gap,
+  });
+
+  final Color ink;
+  final Color accent;
+  final double gap;
+
+  static final _letters = [
+    for (final letter in wordmarkLetters)
+      (
+        x: letter.x,
+        afterSlashes: letter.afterSlashes,
+        path: _outline(letter.path),
+      ),
+  ];
+  static final _first = _outline(wordmarkSlashes.$1);
+  static final _second = _outline(wordmarkSlashes.$2);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..color = ink;
+    canvas
+      ..scale(size.height / wordmarkHeight)
+      ..translate(-wordmarkLeft, -wordmarkTop);
+    for (final letter in _letters) {
+      canvas
+        ..save()
+        ..translate(letter.x + (letter.afterSlashes ? gap : 0), 0)
+        ..scale(1, -1)
+        ..drawPath(letter.path, paint)
+        ..restore();
+    }
+    canvas
+      ..drawPath(_first, paint)
+      ..translate(gap, 0)
+      ..drawPath(_second, paint..color = accent);
+  }
+
+  @override
+  bool shouldRepaint(_WordmarkPainter old) =>
+      ink != old.ink || accent != old.accent || gap != old.gap;
+}
+
 /// The logo's two slashes: before the name of an authority, and before each
 /// section of a form. Decoration, so it is not read out.
 class SlashMark extends StatelessWidget {
@@ -211,9 +285,32 @@ class _DashedBorder extends CustomPainter {
       color != old.color || radius != old.radius;
 }
 
-/// The brand kit's shapes are straight lines between absolute points.
-Path _outline(String data) => Path()
-  ..addPolygon([
-    for (final point in RegExp(r'([\d.]+) ([\d.]+)').allMatches(data))
-      Offset(double.parse(point[1]!), double.parse(point[2]!)),
-  ], true);
+/// The few SVG path commands the logo's files use, all of them absolute.
+Path _outline(String data) {
+  final path = Path();
+  var x = 0.0;
+  var y = 0.0;
+  for (final match in RegExp('([A-Z])([^A-Z]*)').allMatches(data)) {
+    final n = [
+      for (final m in RegExp(r'-?[\d.]+').allMatches(match[2]!))
+        double.parse(m[0]!),
+    ];
+    switch (match[1]) {
+      case 'M':
+        path.moveTo(x = n[0], y = n[1]);
+      case 'L':
+        path.lineTo(x = n[0], y = n[1]);
+      case 'H':
+        path.lineTo(x = n[0], y);
+      case 'V':
+        path.lineTo(x, y = n[0]);
+      case 'Q':
+        path.quadraticBezierTo(n[0], n[1], x = n[2], y = n[3]);
+      case 'Z':
+        path.close();
+      case final command:
+        throw FormatException('Unknown path command $command', data);
+    }
+  }
+  return path;
+}

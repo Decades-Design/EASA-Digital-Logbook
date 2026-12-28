@@ -203,7 +203,7 @@ class _LogbookScreenState extends ConsumerState<LogbookScreen> {
       return const Scaffold(
         body: Column(
           children: [
-            TabHeader(title: 'Logbook'),
+            TabHeader(title: 'Logbook', wordmark: true),
             Expanded(
               child: EmptyStateMessage(
                 icon: Icons.menu_book_outlined,
@@ -482,6 +482,7 @@ class _LogbookHeader extends StatelessWidget {
     final noun = sessionsOnly ? 'session' : 'flight';
     return TabHeader(
       title: 'Logbook',
+      wordmark: true,
       trailing: Text.rich(
         TextSpan(
           children: [

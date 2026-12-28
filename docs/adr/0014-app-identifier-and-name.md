@@ -27,7 +27,9 @@ targets), and Linux (`APPLICATION_ID`, GNOME's convention per
 identifier concept in its native packaging model, so it's out of scope for this field — its
 scaffold-default binary/window naming is still replaced below.
 
-**Display name: DigiLog.** Applied as the platform-visible app name everywhere the OS or window
+**Display name: DigiLog.** _Changed to Parallog on 2026-12-28, in the app on Android, iOS and the web
+(`lib/brand.dart` lists the places). The app ID stays, and the desktop scaffolds below still say
+DigiLog._ Applied as the platform-visible app name everywhere the OS or window
 manager shows one: Android's manifest `android:label`, iOS's `CFBundleDisplayName`/`CFBundleName`,
 macOS's `PRODUCT_NAME` (which is also its window title per that file's own comment, and drives the
 `.app` bundle's actual filename and internal executable name — every literal

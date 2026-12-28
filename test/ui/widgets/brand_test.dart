@@ -11,6 +11,14 @@ void main() {
     ),
   );
 
+  testWidgets('the logo is read out as the name, and never typed', (
+    tester,
+  ) async {
+    await pump(tester, const BrandWordmark(height: 32));
+    expect(find.bySemanticsLabel('Parallog'), findsOneWidget);
+    expect(find.byType(Text), findsNothing);
+  });
+
   testWidgets('a figure names its authority in words, not only by the mark', (
     tester,
   ) async {

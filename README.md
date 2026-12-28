@@ -1,4 +1,4 @@
-# EASA Digital Logbook
+# Parallog
 
 A Flutter (iOS + Android, and a browser version to try) pilot logbook and currency tracker, built for a pilot holding licences
 under **more than one authority** — today EASA (primary) and FAA (secondary), with UK CAA
