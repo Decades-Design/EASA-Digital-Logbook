@@ -5,6 +5,7 @@ import 'package:easa_digital_log/domain/model/flight.dart';
 import 'package:easa_digital_log/domain/model/flight_duration.dart';
 import 'package:easa_digital_log/domain/model/flight_times.dart';
 import 'package:easa_digital_log/domain/model/geo_coordinate.dart';
+import 'package:easa_digital_log/domain/model/instructor_presence.dart';
 import 'package:easa_digital_log/domain/model/pilot_capacity.dart';
 import 'package:easa_digital_log/domain/model/utc_instant.dart';
 import 'package:easa_digital_log/domain/model/aerodrome.dart';
@@ -397,6 +398,37 @@ void main() {
       ];
 
       expect(awaitingCountersignatureTime(flights), const FlightDuration(60));
+    });
+
+    test('includes instruction received with no signature recorded, as an '
+        'import leaves it', () {
+      final dual = _picCapacity.copyWith(
+        commandAuthority: false,
+        instructor: const InstructorPresence(
+          capacity: InstructorCapacity.flightInstructor,
+          influencedFlight: true,
+        ),
+      );
+      FlightDuration awaiting(PilotCapacity capacity) =>
+          awaitingCountersignatureTime([
+            _record(
+              '1',
+              _flight(date: const CalendarDate(2026, 1, 1), capacity: capacity),
+            ),
+          ]);
+
+      expect(awaiting(dual), const FlightDuration(60));
+      expect(
+        awaiting(
+          dual.copyWith(
+            countersignature: const Countersignature(
+              status: CountersignatureStatus.signed,
+            ),
+          ),
+        ),
+        FlightDuration.zero,
+      );
+      expect(awaiting(_picCapacity), FlightDuration.zero);
     });
   });
 

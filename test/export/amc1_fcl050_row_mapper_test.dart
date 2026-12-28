@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:easa_digital_log/domain/model/countersignature.dart';
 import 'package:easa_digital_log/domain/model/flight.dart';
 import 'package:easa_digital_log/domain/jurisdiction/jurisdiction_profile.dart';
 import 'package:easa_digital_log/domain/jurisdiction/jurisdiction_registry.dart';
@@ -57,15 +58,27 @@ void main() {
 
   test('dual received prints group 10 dual time, zero PIC, and group 7 blank '
       "when the fixture never names the instructor", () {
-    final row = buildAmc1Fcl050Row(
-      flight: flightFromFixture('faa_easa_divergence'),
-      aircraft: aircraftFromFixture('g_abcd'),
-      easaProjection: easaProjection,
-    );
+    final flight = flightFromFixture('faa_easa_divergence');
+    Amc1Fcl050Row rowSigned(CountersignatureStatus status) =>
+        buildAmc1Fcl050Row(
+          flight: flight.copyWith(
+            capacity: flight.capacity.copyWith(
+              countersignature: Countersignature(status: status),
+            ),
+          ),
+          aircraft: aircraftFromFixture('g_abcd'),
+          easaProjection: easaProjection,
+        );
+    final row = rowSigned(CountersignatureStatus.signed);
 
     expect(row.namesPic, isEmpty);
     expect(row.pilotFunctionPic.inMinutes, 0);
     expect(row.pilotFunctionDual.inMinutes, greaterThan(0));
+    // AMC1 FCL.050(b)(4): not logged as dual until the instructor signs.
+    expect(
+      rowSigned(CountersignatureStatus.pending).pilotFunctionDual.inMinutes,
+      0,
+    );
   });
 
   test('landings are combined day/night, not split full-stop vs T&G', () {

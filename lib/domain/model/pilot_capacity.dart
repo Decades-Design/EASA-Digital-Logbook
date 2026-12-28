@@ -215,3 +215,20 @@ enum OtherPilotRole {
   /// need reading under the other in ten years.
   safetyPilot,
 }
+
+/// Whether a flight flown in [capacity] still waits for a signature: one recorded as pending, or
+/// instruction received with none recorded at all, which is how an import
+/// leaves it. Neither authority counts such instruction until it is signed
+/// (`AMC1 FCL.050(b)(4)`, `§61.51(h)(2)`).
+bool awaitsCountersignature(PilotCapacity capacity) {
+  final countersignature = capacity.countersignature;
+  if (countersignature != null) {
+    return countersignature.status == CountersignatureStatus.pending;
+  }
+  final instructor = capacity.instructor;
+  return instructor != null &&
+      instructor.capacity == InstructorCapacity.flightInstructor &&
+      instructor.influencedFlight &&
+      !capacity.commandAuthority &&
+      !capacity.actingAsInstructor;
+}

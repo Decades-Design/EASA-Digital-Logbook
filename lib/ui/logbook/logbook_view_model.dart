@@ -1,5 +1,4 @@
 import '../../domain/model/calendar_date.dart';
-import '../../domain/model/countersignature.dart';
 import '../../domain/model/flight_duration.dart';
 import '../../domain/model/flight_times.dart';
 import '../../domain/model/instructor_presence.dart';
@@ -180,8 +179,7 @@ String _crewRoleLabel(PilotCapacity capacity) {
 /// time doesn't count yet (CLAUDE.md rule 2), regardless of draft/committed
 /// state.
 bool isPendingCountersignature(FlightRecord record) =>
-    record.flight.capacity.countersignature?.status ==
-    CountersignatureStatus.pending;
+    awaitsCountersignature(record.flight.capacity);
 
 FlightRowView _toRowView(
   FlightRecord record, {

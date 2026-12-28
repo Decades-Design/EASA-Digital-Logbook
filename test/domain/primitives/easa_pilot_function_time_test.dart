@@ -239,6 +239,27 @@ void main() {
     });
   });
 
+  test('dual counts only once the instructor has signed '
+      '(AMC1 FCL.050(b)(4))', () {
+    final signed = pilotCapacityFromFixture('dual_received_not_manipulating');
+    DerivedQuantity dual(Countersignature? countersignature) =>
+        easaPilotFunctionTime(
+          _flightWith(signed.copyWith(countersignature: countersignature)),
+          _block,
+        )['dual']!;
+
+    expect(dual(signed.countersignature).creditable, isTrue);
+    for (final unsigned in [
+      null,
+      const Countersignature(status: CountersignatureStatus.pending),
+      const Countersignature(status: CountersignatureStatus.refused),
+    ]) {
+      expect(dual(unsigned).value, _block, reason: 'not silently 0');
+      expect(dual(unsigned).creditable, isFalse);
+    }
+    expect(dual(null).explanation, contains('awaiting countersignature'));
+  });
+
   group('a test or check with an examiner in command '
       '(AMC1 FCL.050(b)(1)(ii))', () {
     PilotCapacity candidate(CountersignatureStatus status) =>

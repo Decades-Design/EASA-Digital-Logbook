@@ -1,10 +1,10 @@
 import '../model/aircraft.dart';
 import '../model/aerodrome_directory.dart';
 import '../model/calendar_date.dart';
-import '../model/countersignature.dart';
 import '../model/flight.dart';
 import '../model/flight_duration.dart';
 import '../model/flight_times.dart';
+import '../model/pilot_capacity.dart';
 import '../projection/projection.dart';
 import '../repository/flight_read_repository.dart';
 import 'starting_totals.dart';
@@ -313,17 +313,11 @@ FlightDuration soloTime(List<FlightRecord> flights) => FlightDuration.sum([
     if (record.flight.capacity.soleOccupant) record.flight.blockTime,
 ]);
 
-/// Sum of block time for flights whose countersignature is still
-/// [CountersignatureStatus.pending] — a raw fact straight off
-/// [PilotCapacity.countersignature], not something [Projection] needs to
-/// compute: this is the same fact `easa_pilot_function_time.dart`'s own
-/// `_countersignedQuantity` already branches on, just summed directly
-/// rather than folded into an excluded-total string.
+/// Sum of block time for flights that wait for a signature.
 FlightDuration awaitingCountersignatureTime(List<FlightRecord> flights) =>
     FlightDuration.sum([
       for (final record in flights)
-        if (record.flight.capacity.countersignature?.status ==
-            CountersignatureStatus.pending)
+        if (awaitsCountersignature(record.flight.capacity))
           record.flight.blockTime,
     ]);
 

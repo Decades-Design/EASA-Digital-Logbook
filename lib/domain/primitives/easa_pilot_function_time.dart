@@ -189,7 +189,8 @@ Map<String, DerivedQuantity> easaPilotFunctionTime(
   // sole_manipulator_receiving_instruction.yaml, dual_received_not_
   // manipulating.yaml. Mutually exclusive with SPIC under FCL.010 — SPIC
   // (branch 4a) requires commandAuthority, which this branch has already
-  // ruled out.
+  // ruled out. AMC1 FCL.050(b)(4): it may be logged "if certified by" the
+  // instructor, so unsigned instruction has a value that does not count yet.
   final instructor = capacity.instructor;
   if (instructor != null &&
       instructor.capacity == InstructorCapacity.flightInstructor &&
@@ -198,9 +199,10 @@ Map<String, DerivedQuantity> easaPilotFunctionTime(
       blockTime,
       reason: 'dual instruction received instead',
       overrides: {
-        _dual: DerivedQuantity.creditable(
+        _dual: _countersignedQuantity(
           blockTime,
-          'FCL.010: dual instruction received',
+          capacity.countersignature,
+          claim: 'dual instruction received',
         ),
       },
     );
@@ -254,9 +256,9 @@ Map<String, DerivedQuantity> _result(
   return result;
 }
 
-/// The shared shape of SPIC and PICUS: both are logged as [claim] in the PIC
-/// column, creditable only once countersigned — `AMC1 FCL.050` requires the
-/// signature for both, and an unsigned entry must be reported as *not
+/// The shared shape of SPIC, PICUS, passed tests and dual instruction: [claim]
+/// is creditable only once countersigned — `AMC1 FCL.050(b)` requires the
+/// signature for each, and an unsigned entry must be reported as *not
 /// creditable, with a reason*, never silently 0 and never silently valid
 /// (`test/fixtures/capacities/picus_pending.yaml`,
 /// `test/fixtures/capacities/spic.yaml`).
@@ -274,13 +276,13 @@ DerivedQuantity _countersignedQuantity(
     case CountersignatureStatus.refused:
       return DerivedQuantity.notCreditable(
         blockTime,
-        'AMC1 FCL.050: $claim claimed; countersignature refused',
+        'AMC1 FCL.050: $claim; countersignature refused',
       );
     case CountersignatureStatus.pending:
     case null:
       return DerivedQuantity.notCreditable(
         blockTime,
-        'AMC1 FCL.050: $claim claimed; awaiting countersignature',
+        'AMC1 FCL.050: $claim; awaiting countersignature',
       );
   }
 }

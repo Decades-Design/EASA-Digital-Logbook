@@ -11,7 +11,7 @@ import 'entry_toggle_row.dart';
 /// §4C PICUS case — `NewFlightScreen` decides when to show it
 /// (`crew == instructor || (crew == otherPilot && picus)`).
 ///
-/// Uncountersigned SPIC/PICUS time is not creditable — see
+/// Uncountersigned dual/SPIC/PICUS time is not creditable — see
 /// `flight_draft_mapper.dart`'s `_countersignature`, which returns
 /// [CountersignatureStatus.pending] rather than silently treating a
 /// deferred signature as valid.
@@ -43,8 +43,8 @@ class CountersignatureBlock extends StatelessWidget {
         const SizedBox(height: 4),
         EntryHint(
           !signed
-              ? 'Queued as awaiting countersignature. Uncountersigned SPIC or '
-                    'PICUS time shows as not creditable.'
+              ? 'Queued as awaiting countersignature. Dual, SPIC and '
+                    'PICUS time does not count until it is signed.'
               : signedAt == null
               ? 'Signed.'
               : 'Signed ${_formatSignedAt(context, signedAt)}.',
