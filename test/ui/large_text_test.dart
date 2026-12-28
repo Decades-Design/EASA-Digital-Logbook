@@ -30,6 +30,7 @@ import 'package:easa_digital_log/ui/providers/easa_export_providers.dart';
 import 'package:easa_digital_log/ui/providers/flight_records_providers.dart';
 import 'package:easa_digital_log/ui/providers/jurisdiction_providers.dart';
 import 'package:easa_digital_log/ui/recovery/database_recovery_screen.dart';
+import 'package:easa_digital_log/ui/settings/about_logbook_screen.dart';
 import 'package:easa_digital_log/ui/settings/backup_screen.dart';
 import 'package:easa_digital_log/ui/settings/pilot_record_screen.dart';
 import 'package:easa_digital_log/ui/settings/privacy_screen.dart';
@@ -197,6 +198,8 @@ void main() {
           'pilot record': const PilotRecordScreen(),
           'starting totals': const StartingTotalsScreen(),
           'backup': const BackupScreen(),
+          'about': const AboutLogbookScreen(),
+          'before you start': AboutLogbookScreen(onAccepted: () {}),
           'privacy': const PrivacyScreen(),
           'export': const ExportScreen(),
           'EASA export': const Amc1Fcl050ExportScreen(),
