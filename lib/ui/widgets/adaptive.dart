@@ -1,8 +1,19 @@
 import 'dart:math';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart' show Drag;
 import 'package:flutter/material.dart';
+
+import '../site/site_page_body.dart';
+
+/// Marks everything below it as the website rather than the app: what a browser
+/// gets, laid out by `ui/site/`. A phone or tablet has none above it, so each
+/// `context.isWebsite` branch leaves those layouts as they are.
+class Website extends InheritedWidget {
+  const Website({super.key, required super.child});
+
+  @override
+  bool updateShouldNotify(Website oldWidget) => false;
+}
 
 /// How the app uses a screen larger than a phone's (#136). Everything here
 /// leaves a phone alone, in either orientation.
@@ -13,8 +24,10 @@ extension AdaptiveLayout on BuildContext {
   bool get isTablet {
     final size = MediaQuery.sizeOf(this);
     // A browser window can be short and still have a desktop's width.
-    return size.shortestSide >= 600 || (kIsWeb && size.width >= 840);
+    return isWebsite ? size.width >= 840 : size.shortestSide >= 600;
   }
+
+  bool get isWebsite => getInheritedWidgetOfExactType<Website>() != null;
 
   /// Room for two phone-width panes side by side: a tablet on its side.
   bool get hasTwoPanes => isTablet && MediaQuery.sizeOf(this).width >= 900;
@@ -32,9 +45,31 @@ abstract interface class UsesFullWidth {}
 class AppPageRoute<T> extends MaterialPageRoute<T> {
   AppPageRoute({required super.builder});
 
+  bool get _onWebsite => navigator!.context.isWebsite;
+
+  /// A web page is simply there. It does not slide in.
+  @override
+  Duration get transitionDuration =>
+      _onWebsite ? Duration.zero : super.transitionDuration;
+
+  @override
+  Duration get reverseTransitionDuration =>
+      _onWebsite ? Duration.zero : super.reverseTransitionDuration;
+
+  @override
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) => _onWebsite
+      ? child
+      : super.buildTransitions(context, animation, secondaryAnimation, child);
+
   @override
   Widget buildContent(BuildContext context) {
     final screen = super.buildContent(context);
+    if (_onWebsite) return SitePageBody(screen: screen, child: screen);
     return screen is UsesFullWidth ? screen : _ReadableColumn(child: screen);
   }
 }

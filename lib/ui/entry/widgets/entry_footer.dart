@@ -4,6 +4,7 @@ import '../../../domain/projection/derived_quantity.dart';
 import '../../../domain/projection/licence_comparison.dart';
 import '../../../domain/projection/projection_result.dart';
 import '../../jurisdiction_display.dart';
+import '../../site/site_page_body.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_typography.dart';
 import '../../widgets/neu.dart';
@@ -155,7 +156,7 @@ class _EntryFooterState extends State<EntryFooter> {
         children: [
           Expanded(child: figures),
           const SizedBox(width: 18),
-          SizedBox(width: 260, child: save),
+          if (context.isSitePage) save else SizedBox(width: 260, child: save),
         ],
       );
     }
@@ -178,6 +179,8 @@ class _EntryFooterState extends State<EntryFooter> {
       height: 1.5,
     );
     return Column(
+      // Beside the save button it is offered the height of the whole screen.
+      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (final result in results) ...[

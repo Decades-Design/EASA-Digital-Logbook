@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
+import '../site/site_page_body.dart';
 
 /// The app's neumorphic building blocks. Everything sits on one flat surface:
 /// a thing you can press or a group you can read is *raised* from it, a thing
@@ -235,7 +236,15 @@ class NeuButton extends StatelessWidget {
     final theme = Theme.of(context);
     final surfaces = context.surfaces;
     final enabled = onPressed != null;
-    final radius = BorderRadius.circular(compact ? 20 : 18);
+    // Across the whole of a phone, but no wider than a button on a web page.
+    final onPage = !compact && context.isSitePage;
+    final radius = BorderRadius.circular(
+      compact
+          ? 20
+          : onPage
+          ? 14
+          : 18,
+    );
     final (Color? color, Gradient? gradient, Color ink) = switch (style) {
       _ when !enabled => (surfaces.track, null, context.inkTiers.muted),
       NeuButtonStyle.soft => (
@@ -254,7 +263,7 @@ class NeuButton extends StatelessWidget {
         theme.colorScheme.surface,
       ),
     };
-    return Semantics(
+    final button = Semantics(
       button: true,
       enabled: enabled,
       child: DecoratedBox(
@@ -280,11 +289,25 @@ class NeuButton extends StatelessWidget {
           child: InkWell(
             onTap: onPressed,
             borderRadius: radius,
+            // The theme's own would not show on a button of the same colour.
+            focusColor: style == NeuButtonStyle.soft
+                ? null
+                : ink.withValues(alpha: 0.35),
             child: ConstrainedBox(
-              constraints: BoxConstraints(minHeight: compact ? 40 : 54),
+              constraints: BoxConstraints(
+                minHeight: compact
+                    ? 40
+                    : onPage
+                    ? 46
+                    : 54,
+              ),
               child: Padding(
                 padding: EdgeInsets.symmetric(
-                  horizontal: compact ? 15 : 16,
+                  horizontal: compact
+                      ? 15
+                      : onPage
+                      ? 28
+                      : 16,
                   vertical: 8,
                 ),
                 child: Center(
@@ -318,6 +341,9 @@ class NeuButton extends StatelessWidget {
         ),
       ),
     );
+    return onPage
+        ? Align(alignment: Alignment.centerLeft, heightFactor: 1, child: button)
+        : button;
   }
 }
 
@@ -646,14 +672,21 @@ class PushedScreenBar extends StatelessWidget {
     padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
     child: Row(
       children: [
-        NeuIconButton(
-          icon: Icons.arrow_back,
-          tooltip: 'Back',
-          onPressed: () => Navigator.of(context).maybePop(),
-        ),
-        const SizedBox(width: 14),
+        if (!context.isSitePage) ...[
+          NeuIconButton(
+            icon: Icons.arrow_back,
+            tooltip: 'Back',
+            onPressed: () => Navigator.of(context).maybePop(),
+          ),
+          const SizedBox(width: 14),
+        ],
         Expanded(
-          child: Text(title, style: Theme.of(context).textTheme.headlineMedium),
+          child: Text(
+            title,
+            style: context.isSitePage
+                ? sitePageTitle(context)
+                : Theme.of(context).textTheme.headlineMedium,
+          ),
         ),
         for (final action in actions) ...[const SizedBox(width: 8), action],
       ],
@@ -672,14 +705,28 @@ class PinnedActions extends StatelessWidget {
     top: false,
     child: Padding(
       padding: const EdgeInsets.fromLTRB(18, 10, 18, 14),
-      child: Row(
-        children: [
-          for (final (index, child) in children.indexed) ...[
-            if (index > 0) const SizedBox(width: 12),
-            Expanded(child: child),
-          ],
-        ],
-      ),
+      child: context.isSitePage
+          // At their own size, together at the end of the form.
+          ? Align(
+              alignment: Alignment.centerRight,
+              heightFactor: 1,
+              child: Wrap(
+                alignment: WrapAlignment.end,
+                spacing: 12,
+                runSpacing: 10,
+                children: [
+                  for (final child in children) IntrinsicWidth(child: child),
+                ],
+              ),
+            )
+          : Row(
+              children: [
+                for (final (index, child) in children.indexed) ...[
+                  if (index > 0) const SizedBox(width: 12),
+                  Expanded(child: child),
+                ],
+              ],
+            ),
     ),
   );
 }
@@ -694,11 +741,16 @@ class TabHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ColoredBox(
-    color: context.surfaces.header,
+    // A phone's darker band joins its status bar. A web page has none.
+    color: context.isSitePage
+        ? Theme.of(context).scaffoldBackgroundColor
+        : context.surfaces.header,
     child: SafeArea(
       bottom: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 10),
+        padding: context.isSitePage
+            ? const EdgeInsets.fromLTRB(16, 28, 16, 18)
+            : const EdgeInsets.fromLTRB(20, 12, 20, 10),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -711,9 +763,11 @@ class TabHeader extends StatelessWidget {
                 Text(
                   title,
                   overflow: TextOverflow.ellipsis,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.displaySmall?.copyWith(fontSize: 27),
+                  style: context.isSitePage
+                      ? sitePageTitle(context)
+                      : Theme.of(
+                          context,
+                        ).textTheme.displaySmall?.copyWith(fontSize: 27),
                 ),
                 ?trailing,
               ],

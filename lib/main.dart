@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -14,6 +13,7 @@ import 'ui/recovery/database_recovery_screen.dart';
 import 'ui/recovery/storage_unavailable_screen.dart';
 import 'ui/settings/about_logbook_screen.dart';
 import 'ui/shell/app_shell.dart';
+import 'ui/site/site_app.dart';
 import 'ui/theme/app_theme.dart';
 import 'ui/widgets/date_format.dart';
 
@@ -52,6 +52,7 @@ class RootApp extends StatefulWidget {
 
 class _RootAppState extends State<RootApp> {
   DatabaseBootstrapResult? _result;
+  bool _swapped = false;
   final _messenger = GlobalKey<ScaffoldMessengerState>();
 
   @override
@@ -114,7 +115,10 @@ class _RootAppState extends State<RootApp> {
   }) async {
     // Takes down every screen and provider, so that nothing still reads the
     // database when it closes.
-    setState(() => _result = null);
+    setState(() {
+      _result = null;
+      _swapped = true;
+    });
     await WidgetsBinding.instance.endOfFrame;
     var outcome = done;
     try {
@@ -138,7 +142,9 @@ class _RootAppState extends State<RootApp> {
         debugShowCheckedModeBanner: false,
         theme: AppTheme.light(),
         darkTheme: AppTheme.dark(),
-        home: const Scaffold(body: Center(child: CircularProgressIndicator())),
+        // Not `home`, whose navigator would put its own address in a browser.
+        builder: (_, _) =>
+            const Scaffold(body: Center(child: CircularProgressIndicator())),
       );
     }
 
@@ -179,7 +185,12 @@ class _RootAppState extends State<RootApp> {
         restoreLogbookProvider.overrideWithValue(_restore),
         eraseEverythingProvider.overrideWithValue(_erase),
       ],
-      child: MainApp(messengerKey: _messenger),
+      child: MainApp(
+        messengerKey: _messenger,
+        // After a restore or an erase, the page it was asked for on no longer
+        // fits what is there.
+        startAt: _swapped ? Uri(path: '/') : null,
+      ),
     );
   }
 }
@@ -200,12 +211,24 @@ final class _FailureLogger extends ProviderObserver {
 }
 
 class MainApp extends ConsumerWidget {
-  const MainApp({super.key, this.messengerKey});
+  const MainApp({
+    super.key,
+    this.messengerKey,
+    this.website = kIsWeb,
+    this.startAt,
+  });
 
   final GlobalKey<ScaffoldMessengerState>? messengerKey;
 
+  /// Only tests say otherwise.
+  final bool website;
+
+  /// The website's address to start from, in place of the browser's.
+  final Uri? startAt;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (website) return SiteApp(messengerKey: messengerKey, startAt: startAt);
     return MaterialApp(
       title: 'DigiLog',
       scaffoldMessengerKey: messengerKey,
@@ -213,12 +236,6 @@ class MainApp extends ConsumerWidget {
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
       themeMode: ref.watch(themeModeProvider),
-      // Lets a mouse drag what a finger swipes, such as the currency cards.
-      scrollBehavior: kIsWeb
-          ? const MaterialScrollBehavior().copyWith(
-              dragDevices: PointerDeviceKind.values.toSet(),
-            )
-          : null,
       // Above the navigator, so dialogs and pushed screens get it too.
       builder: (context, child) =>
           DateFormatScope(format: ref.watch(dateFormatProvider), child: child!),

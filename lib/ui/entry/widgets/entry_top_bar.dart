@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../theme/app_colors.dart';
 import '../../widgets/neu.dart';
+import '../../site/site_page_body.dart';
 
 /// Close, title and the quick save of the entry form.
 class EntryTopBar extends StatelessWidget {
@@ -22,6 +23,25 @@ class EntryTopBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (context.isSitePage) {
+      return PushedScreenBar(
+        title: title,
+        actions: [
+          NeuButton(
+            label: 'Cancel',
+            compact: true,
+            onPressed: () => Navigator.of(context).maybePop(),
+          ),
+          if (onSaveDraft != null)
+            NeuButton(
+              label: saveLabel,
+              style: NeuButtonStyle.accent,
+              compact: true,
+              onPressed: onSaveDraft,
+            ),
+        ],
+      );
+    }
     return ColoredBox(
       color: context.surfaces.header,
       child: SafeArea(

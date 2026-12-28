@@ -266,4 +266,14 @@ void main() {
     await resize(tester, Size(upright.height, upright.width));
     expect(typed(), halfTyped);
   });
+
+  testWidgets('what an edited flight logs leaves the form in view', (
+    tester,
+  ) async {
+    await pumpApp(tester, landscape);
+    await tester.tap(find.text('Edit'));
+    await tester.pumpAndSettle();
+    expect(find.text('Show working'), findsOneWidget);
+    expect(rect(tester, find.text('Show working')).top, greaterThan(600));
+  });
 }

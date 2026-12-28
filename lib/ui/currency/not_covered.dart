@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
+import '../widgets/app_sheet.dart';
 
 /// The flying each authority has rules for that the app does not, by
 /// jurisdiction id. A gap has to be said: a pilot who sees no row for their
@@ -53,7 +54,7 @@ class NotCoveredButton extends StatelessWidget {
     if (items == null) return const SizedBox.shrink();
     return Center(
       child: TextButton(
-        onPressed: () => showModalBottomSheet<void>(
+        onPressed: () => showAppSheet<void>(
           context: context,
           showDragHandle: true,
           isScrollControlled: true,
