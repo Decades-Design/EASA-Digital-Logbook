@@ -393,7 +393,11 @@ class _LicenceRow extends StatelessWidget {
           ),
           const SizedBox(width: 10),
           Expanded(
-            child: NeuRowContent(title: label, subtitle: summary),
+            child: NeuRowContent(
+              title: label,
+              subtitle: summary,
+              isAuthority: true,
+            ),
           ),
           const SizedBox(width: 8),
           NeuIconButton(

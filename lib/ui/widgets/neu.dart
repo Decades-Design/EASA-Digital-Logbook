@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
+import 'brand.dart';
 import '../site/site_page_body.dart';
 
 /// The app's neumorphic building blocks. Everything sits on one flat surface:
@@ -797,10 +798,14 @@ class NeuRowContent extends StatelessWidget {
     required this.title,
     this.subtitle,
     this.chevron = false,
+    this.isAuthority = false,
     this.trailing,
   });
 
   final String title;
+
+  /// Marks [title] as the name of an authority.
+  final bool isAuthority;
   final String? subtitle;
   final bool chevron;
   final Widget? trailing;
@@ -817,7 +822,10 @@ class NeuRowContent extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(title, style: theme.textTheme.titleMedium),
+              if (isAuthority)
+                AuthorityName(title, style: theme.textTheme.titleMedium)
+              else
+                Text(title, style: theme.textTheme.titleMedium),
               if (subtitle case final subtitle?) ...[
                 const SizedBox(height: 2),
                 Text(

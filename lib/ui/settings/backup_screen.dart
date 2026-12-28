@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../brand.dart';
 import '../../data/database_backup.dart';
 import '../../data/logbook_storage.dart';
 import '../../domain/model/calendar_date.dart';
@@ -89,7 +90,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
   Future<void> _save() => _run(_Work.saving, () async {
     final now = DateTime.now();
     final backup = await _storage.backUp(ref.read(databaseProvider));
-    final fileName = 'digilog-backup-${_localDay(now)}.sqlite';
+    final fileName = '${appName.toLowerCase()}-backup-${_localDay(now)}.sqlite';
     if (!await widget.saveFile(fileName, backup)) return;
     if (!mounted) return;
     ref.read(backupTimesProvider.notifier).markSaved(now.toUtc());

@@ -7,7 +7,8 @@ import 'package:flutter/services.dart';
 /// what fits on a screen would be about the wrong text.
 Future<void> loadAppFonts() async {
   const families = {
-    'Manrope': ['Regular', 'Medium', 'SemiBold', 'Bold', 'ExtraBold'],
+    'Inter': ['Regular', 'Medium', 'SemiBold', 'Bold', 'ExtraBold'],
+    'Space Grotesk': ['SemiBold', 'Bold'],
     'IBM Plex Sans': ['Regular', 'Medium', 'SemiBold', 'Bold', 'Italic'],
     'IBM Plex Mono': ['Regular', 'Medium', 'SemiBold'],
   };
