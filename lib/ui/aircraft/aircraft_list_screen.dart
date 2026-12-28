@@ -10,6 +10,7 @@ import '../providers/simulator_session_providers.dart';
 import '../simulator/session_display.dart';
 import '../simulator/simulator_edit_screen.dart';
 import '../providers/pilot_profile_providers.dart';
+import '../site/site_page_body.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
 import 'aircraft_edit_screen.dart';
@@ -25,6 +26,9 @@ class AircraftListScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final recordsAsync = ref.watch(aircraftRecordsProvider);
+    void add() => Navigator.of(
+      context,
+    ).push<void>(AppPageRoute(builder: (_) => const AircraftEditScreen()));
 
     return Scaffold(
       body: SafeArea(
@@ -34,13 +38,18 @@ class AircraftListScreen extends ConsumerWidget {
             PushedScreenBar(
               title: 'Aircraft',
               actions: [
-                NeuIconButton(
-                  icon: Icons.add,
-                  tooltip: 'Add aircraft',
-                  onPressed: () => Navigator.of(context).push<void>(
-                    AppPageRoute(builder: (_) => const AircraftEditScreen()),
+                if (context.isSitePage)
+                  NeuButton(
+                    label: 'Add aircraft',
+                    compact: true,
+                    onPressed: add,
+                  )
+                else
+                  NeuIconButton(
+                    icon: Icons.add,
+                    tooltip: 'Add aircraft',
+                    onPressed: add,
                   ),
-                ),
               ],
             ),
             Expanded(

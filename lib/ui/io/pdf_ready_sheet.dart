@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../theme/app_colors.dart';
 import '../widgets/neu.dart';
 import 'pdf_output.dart';
+import '../widgets/app_sheet.dart';
 
 /// Offers to save, share or print a finished PDF, as many times as the pilot
 /// likes. Returns whether any of them was done.
@@ -24,7 +25,7 @@ Future<bool> showPdfReadySheet(
   Future<void> Function()? seal,
 }) async {
   var used = false;
-  await showModalBottomSheet<void>(
+  await showAppSheet<void>(
     context: context,
     isScrollControlled: true,
     // Dragging it shut would skip the PopScope that holds it open while it is

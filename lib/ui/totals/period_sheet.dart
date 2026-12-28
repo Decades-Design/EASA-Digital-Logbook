@@ -6,12 +6,13 @@ import '../theme/app_colors.dart';
 import '../widgets/date_field.dart';
 import '../widgets/date_format.dart';
 import '../widgets/neu.dart';
+import '../widgets/app_sheet.dart';
 
 /// Asks for the first and last day to total. Null if closed without choosing.
 Future<TotalsPeriod?> showPeriodSheet(
   BuildContext context, {
   required TotalsPeriod initial,
-}) => showModalBottomSheet<TotalsPeriod>(
+}) => showAppSheet<TotalsPeriod>(
   context: context,
   showDragHandle: true,
   isScrollControlled: true,

@@ -12,7 +12,7 @@ import '../widgets/date_format.dart';
 import 'logbook_filter.dart';
 import '../widgets/neu.dart';
 import '../widgets/neu_field.dart';
-import '../widgets/adaptive.dart';
+import '../widgets/app_sheet.dart';
 
 /// #64: the structured side of Logbook's search/filter — date range,
 /// aircraft, aerodrome, capacity dimensions, day/night, IFR. Free text
@@ -74,7 +74,7 @@ class _LogbookFiltersScreenState extends ConsumerState<LogbookFiltersScreen> {
       onTap: () => Navigator.of(context).pop(record.id),
     );
 
-    final selected = await showModalBottomSheet<String?>(
+    final selected = await showAppSheet<String?>(
       context: context,
       builder: (context) => SafeArea(
         child: ListView(
@@ -110,9 +110,10 @@ class _LogbookFiltersScreenState extends ConsumerState<LogbookFiltersScreen> {
   }
 
   Future<void> _pickAerodrome() async {
-    final identifier = await Navigator.of(
+    final identifier = await openPicker<String>(
       context,
-    ).push<String>(AppPageRoute(builder: (_) => const AerodromePickerScreen()));
+      const AerodromePickerScreen(),
+    );
     if (identifier == null) return;
     setState(() => _filter = _filter.copyWith(aerodromeIdentifier: identifier));
   }

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../domain/repository/flight_read_repository.dart';
 import 'new_flight_screen.dart';
 import '../widgets/adaptive.dart';
+import '../widgets/app_sheet.dart';
 
 /// #65: "reachable in one or two taps from the flight detail and from the
 /// list" — the single entry point both call. Opens straight into
@@ -20,7 +21,7 @@ Future<void> showDuplicateFlightMenu(
     return;
   }
 
-  final reversed = await showModalBottomSheet<bool>(
+  final reversed = await showAppSheet<bool>(
     context: context,
     showDragHandle: true,
     builder: (context) => SafeArea(

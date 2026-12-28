@@ -24,6 +24,8 @@ import 'custom_goal_figure.dart';
 import 'custom_goal_screen.dart';
 import 'goal_screen.dart';
 import 'goal_text.dart';
+import '../site/site_footer.dart';
+import '../site/site_page_body.dart';
 
 /// How far the logbook has got towards further licences and ratings, and
 /// towards goals of the pilot's own (#86).
@@ -102,6 +104,7 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
                       style: muted,
                     ),
                   ],
+                  if (context.isSitePage) const SiteFooter(margin: 0),
                 ],
               ),
             ),

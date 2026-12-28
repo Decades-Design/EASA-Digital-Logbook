@@ -65,6 +65,8 @@ import 'widgets/remarks_section.dart';
 import 'widgets/special_operations_fields.dart';
 import 'widgets/times_section.dart';
 import '../widgets/adaptive.dart';
+import '../widgets/app_sheet.dart';
+import '../site/site_page_body.dart';
 
 /// The exit-confirmation dialog's three choices — see
 /// `_NewFlightScreenState._confirmExit`.
@@ -1554,6 +1556,10 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     final picked = await showTimePicker(
       context: context,
       initialTime: initial ?? TimeOfDay.now(),
+      // A clock face is for a finger. At a keyboard the time is typed.
+      initialEntryMode: context.isWebsite
+          ? TimePickerEntryMode.input
+          : TimePickerEntryMode.dial,
       helpText: helpText,
       // Entry is Zulu, not local (see times_section.dart's dartdoc) — a
       // 12-hour AM/PM picker would invite exactly the local/UTC confusion
@@ -1611,9 +1617,10 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
   /// the text field itself stays the fast path for a pilot who already
   /// knows the code.
   Future<void> _pickAerodromeForLeg(int index) async {
-    final identifier = await Navigator.of(
+    final identifier = await openPicker<String>(
       context,
-    ).push<String>(AppPageRoute(builder: (_) => const AerodromePickerScreen()));
+      const AerodromePickerScreen(),
+    );
     if (identifier == null) return;
     setState(() => _legControllers[index].text = identifier);
     final next = index + 1 < _legFocusNodes.length
@@ -2213,7 +2220,10 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
               // A committed edit goes through the footer's diff/reason flow
               // only — no quick shortcut that would skip it. A draft edit
               // gets a single unified "Save", same as the footer's own.
-              onSaveDraft: completing != null
+              // A web page has its save button at the foot of the form only.
+              onSaveDraft: context.isSitePage
+                  ? null
+                  : completing != null
                   ? () => _ifDateValid(_saveCompleted)
                   : editingRecord == null
                   ? () => _ifDateValid(_saveNewFlight)

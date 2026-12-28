@@ -32,6 +32,7 @@ import 'revision_history_screen.dart';
 import '../widgets/date_format.dart';
 import '../widgets/duration_text.dart';
 import '../widgets/adaptive.dart';
+import '../site/site_page_body.dart';
 
 /// #57's remaining gap: tapping a Logbook row opens the raw facts, and below
 /// them what each held licence makes of them, one card per licence in the
@@ -95,6 +96,26 @@ class FlightDetailScreen extends ConsumerWidget {
     final flight = liveRecord.flight;
     final projectionsAsync = ref.watch(jurisdictionProjectionsProvider);
 
+    final figures = projectionsAsync.when(
+      loading: () => const Padding(
+        padding: EdgeInsets.all(20),
+        child: Center(child: CircularProgressIndicator()),
+      ),
+      error: (error, stackTrace) => const Padding(
+        padding: EdgeInsets.all(20),
+        child: Text('Derived figures could not be loaded.'),
+      ),
+      data: (projections) => _LicenceCards(
+        results: [
+          for (final projection in projections.values)
+            projection.project(flight, liveRecord.aircraft),
+        ],
+      ),
+    );
+
+    if (context.isSitePage) {
+      return _site(context, liveRecord, figures);
+    }
     return Scaffold(
       body: SafeArea(
         bottom: false,
@@ -113,22 +134,7 @@ class FlightDetailScreen extends ConsumerWidget {
                   _FactsCard(flight: flight),
                   const SizedBox(height: 16),
                   _EverythingRecorded(flight: flight),
-                  projectionsAsync.when(
-                    loading: () => const Padding(
-                      padding: EdgeInsets.all(20),
-                      child: Center(child: CircularProgressIndicator()),
-                    ),
-                    error: (error, stackTrace) => const Padding(
-                      padding: EdgeInsets.all(20),
-                      child: Text('Derived figures could not be loaded.'),
-                    ),
-                    data: (projections) => _LicenceCards(
-                      results: [
-                        for (final projection in projections.values)
-                          projection.project(flight, liveRecord.aircraft),
-                      ],
-                    ),
-                  ),
+                  figures,
                   if (!isDraft) ...[
                     _CommittedNote(flightId: record.id),
                     const SizedBox(height: 16),
@@ -149,6 +155,80 @@ class FlightDetailScreen extends ConsumerWidget {
             _BottomBar(record: liveRecord),
           ],
         ),
+      ),
+    );
+  }
+
+  /// What was flown beside what it logs, with everything that can be done to
+  /// the flight at the top.
+  Widget _site(BuildContext context, FlightRecord record, Widget figures) {
+    final facts = [
+      _FactsCard(flight: record.flight),
+      const SizedBox(height: 16),
+      _EverythingRecorded(flight: record.flight),
+    ];
+    final logged = [figures, if (!isDraft) _CommittedNote(flightId: record.id)];
+    Widget column(List<Widget> children) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: children,
+    );
+    final buttons = Wrap(
+      spacing: 12,
+      runSpacing: 10,
+      children: [
+        NeuButton(
+          label: 'Edit',
+          style: NeuButtonStyle.accent,
+          compact: true,
+          onPressed: () => _handleEdit(context, record),
+        ),
+        NeuButton(
+          label: 'Repeat',
+          compact: true,
+          onPressed: () => showDuplicateFlightMenu(context, record),
+        ),
+        TextButton(
+          style: TextButton.styleFrom(
+            foregroundColor: Theme.of(context).colorScheme.error,
+          ),
+          onPressed: () => _handleDelete(context, record),
+          child: const Text('Delete'),
+        ),
+      ],
+    );
+    return Scaffold(
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 18, 16, 48),
+        children: [
+          if (context.isTablet)
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: _Hero(record: record, isDraft: isDraft),
+                ),
+                const SizedBox(width: 24),
+                buttons,
+              ],
+            )
+          else ...[
+            _Hero(record: record, isDraft: isDraft),
+            const SizedBox(height: 16),
+            buttons,
+          ],
+          const SizedBox(height: 24),
+          if (context.isTablet)
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: column(facts)),
+                const SizedBox(width: 24),
+                Expanded(child: column(logged)),
+              ],
+            )
+          else
+            column([...facts, ...logged]),
+        ],
       ),
     );
   }
