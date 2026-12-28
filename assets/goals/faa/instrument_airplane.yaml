@@ -1,0 +1,48 @@
+# Sec.61.65(d), with the device limits of (h), (i) and (j).
+id: faa.instrument_airplane
+jurisdiction: us.faa.part61
+title: Instrument rating
+subtitle: Airplane
+citation: §61.65(d)
+effective_from: 2025-01-21
+held_when: {rating: [instrumentRating]}
+
+requirements:
+  - title: Cross-country as PIC
+    citation: §61.65(d)(1)
+    hours: 50
+    time: [{any_of: [crossCountryPrivateCommercialInstrument, crossCountryRotorcraft]}, loggedPic]
+    of_which:
+      - title: In airplanes
+        citation: §61.65(d)(1)
+        hours: 10
+        time: [crossCountryPrivateCommercialInstrument, loggedPic]
+        aircraft: &airplane {category: [aeroplane]}
+  - title: Instrument time, actual or simulated
+    citation: §61.65(d)(2)
+    hours: 40
+    time: [instrument]
+    simulator: &device
+      up_to: 20
+      approved_course_up_to: 30
+      time: instrument
+      instruction: true
+      devices: [{types: [ffs, ftd]}, {types: [batd], up_to: 10}, {types: [aatd], up_to: 20}]
+    of_which:
+      - title: Instrument training
+        citation: §61.65(d)(2)
+        hours: 15
+        time: [instrument, dualReceived]
+        simulator: *device
+      - title: IFR cross-country of 250 NM in training
+        citation: §61.65(d)(2)(ii)
+        flight: {route_nm: 250, ifr_plan: true, approach_kinds: 3, approach_at_each_landing: true}
+        time: [dualReceived]
+        aircraft: *airplane
+
+check_yourself:
+  - The 15 hours must come from an instructor who holds an instrument-airplane rating.
+  - 3 hours of instrument training in an airplane in the 2 calendar months before the test.
+  - >-
+    The 250 NM are along airways or as cleared. The app measures straight lines between the
+    airports, so it may say a flight was shorter than it was.

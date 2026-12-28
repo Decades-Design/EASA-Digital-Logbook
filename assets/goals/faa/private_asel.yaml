@@ -1,0 +1,87 @@
+# Sec.61.109(a) and (k)(1), (2). Checked against eCFR as of 22 December 2026, last
+# amended on 21 January 2025. The same goes for every file in this folder.
+id: faa.private_asel
+jurisdiction: us.faa.part61
+title: Private pilot
+subtitle: Airplane, single-engine
+citation: §61.109(a)
+effective_from: 2025-01-21
+held_when: {level: [ppl, cpl, atpl]}
+
+requirements:
+  - title: Flight time
+    citation: §61.109(a)
+    hours: 40
+    time: [&pilot {any_of: [loggedPic, dualReceived, sic, solo]}]
+    simulator: &device
+      up_to: 2.5
+      approved_course_up_to: 5
+      time: total
+      instruction: true
+      aircraft: &single {category: [aeroplane], engines: single}
+      devices: [{types: [ffs, ftd]}]
+    starting: total
+    of_which:
+      - title: Flight training
+        citation: §61.109(a)
+        hours: 20
+        time: [dualReceived]
+        simulator: *device
+        starting: dualReceived
+        of_which:
+          - title: Cross-country training
+            citation: §61.109(a)(1)
+            hours: 3
+            time: [dualReceived, crossCountryPrivateCommercialInstrument]
+            aircraft: *single
+          - title: Night training
+            citation: §61.109(a)(2)
+            hours: 3
+            time: [dualReceived, nightFlightTime]
+            aircraft: *single
+          - title: Night cross-country of over 100 NM
+            citation: §61.109(a)(2)(i)
+            flight: {route_nm_over: 100}
+            time: [dualReceived, nightFlightTime, crossCountryPrivateCommercialInstrument]
+            aircraft: *single
+          - title: Night takeoffs in training
+            citation: §61.109(a)(2)(ii)
+            takeoffs: 10
+            night: true
+            time: [dualReceived]
+            aircraft: *single
+          - title: Night full-stop landings in training
+            citation: §61.109(a)(2)(ii)
+            landings: 10
+            night: true
+            full_stop: true
+            time: [dualReceived]
+            aircraft: *single
+          - title: Instrument training
+            citation: §61.109(a)(3)
+            hours: 3
+            time: [dualReceived, instrument]
+            aircraft: *single
+      - title: Solo
+        citation: §61.109(a)(5)
+        hours: 10
+        time: [solo]
+        aircraft: *single
+        starting: solo
+        of_which:
+          - title: Solo cross-country
+            citation: §61.109(a)(5)(i)
+            hours: 5
+            time: [solo, crossCountryPrivateCommercialInstrument]
+            aircraft: *single
+          - title: Solo cross-country of 150 NM
+            citation: §61.109(a)(5)(ii)
+            flight: {route_nm: 150, landing_points: 3, full_stops: true, leg_nm_over: 50}
+            time: [solo, crossCountryPrivateCommercialInstrument]
+            aircraft: *single
+
+check_yourself:
+  - 3 hours of training for the practical test, in the 2 calendar months before it (§61.109(a)(4)).
+  - >-
+    3 solo takeoffs and full-stop landings at an airport with an operating control tower
+    (§61.109(a)(5)(iii)).

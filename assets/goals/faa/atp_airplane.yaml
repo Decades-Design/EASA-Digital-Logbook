@@ -1,0 +1,78 @@
+# Sec.61.159(a).
+#
+# (a)(1) and (a)(5)(i)(A) use the airline-transport definition of cross-country,
+# Sec.61.1(b) (vi): more than 50 NM from departure, with no landing needed there.
+id: faa.atp_airplane
+jurisdiction: us.faa.part61
+title: Airline transport pilot
+subtitle: Airplane
+citation: §61.159(a)
+effective_from: 2025-01-21
+held_when: {level: [atpl]}
+
+requirements:
+  - title: Total time as a pilot
+    citation: §61.159(a)
+    hours: 1500
+    time: [{any_of: [loggedPic, dualReceived, sic, solo]}]
+    simulator:
+      approved_course_up_to: 100
+      time: total
+      aircraft: &airplane {category: [aeroplane]}
+      devices: [{types: [ffs, ftd]}]
+    starting: total
+    of_which:
+      - title: Cross-country
+        citation: §61.159(a)(1)
+        hours: 500
+        time: [crossCountryAirlineTransportPilot, &pilot {any_of: [loggedPic, dualReceived, sic, solo]}]
+      - title: Night
+        citation: §61.159(a)(2)
+        hours: 100
+        time: [nightFlightTime, *pilot]
+        starting: nightFlightTime
+      - title: In one class of airplane
+        citation: §61.159(a)(3)
+        hours: 50
+        time: [*pilot]
+        aircraft: *airplane
+        in_one: faa.class
+        note: The class has to be the one of the rating you apply for.
+      - title: Instrument time, actual or simulated
+        citation: §61.159(a)(4)
+        hours: 75
+        time: [instrument]
+        simulator:
+          up_to: 25
+          approved_course_up_to: 50
+          time: instrument
+          aircraft: *airplane
+          devices: [{types: [ffs, ftd]}]
+      - title: PIC in airplanes
+        citation: §61.159(a)(5)
+        hours: 250
+        time: [loggedPic]
+        aircraft: *airplane
+        starting: loggedPic
+        note: Time as SIC doing the PIC's duties also counts, but the app does not record it.
+        of_which:
+          - title: Cross-country as PIC
+            citation: §61.159(a)(5)(i)(A)
+            hours: 100
+            time: [loggedPic, crossCountryAirlineTransportPilot]
+            aircraft: *airplane
+          - title: Night as PIC
+            citation: §61.159(a)(5)(i)(B)
+            hours: 25
+            time: [loggedPic, nightFlightTime]
+            aircraft: *airplane
+
+check_yourself:
+  - >-
+    After 20 night takeoffs and full-stop landings, each further one can stand for an hour of night
+    time, up to 25 hours (§61.159(b)).
+  - >-
+    A restricted certificate for multiengine airplanes needs only 200 hours of cross-country, and
+    fewer hours in total for military pilots and some graduates (§61.160).
+  - The multiengine class also needs the ATP training course (§61.156).
+  - The app only asks about part 142 courses. Simulator time in an approved part 121, 135 or 141 course counts too.

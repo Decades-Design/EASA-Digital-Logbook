@@ -1,4 +1,6 @@
+import 'package:easa_digital_log/data/repositories/custom_goal_repository.dart';
 import 'package:easa_digital_log/data/repositories/simulator_repository.dart';
+import 'package:easa_digital_log/domain/experience/custom_goal.dart';
 import 'package:easa_digital_log/data/repositories/simulator_session_repository_drift.dart';
 import 'package:easa_digital_log/domain/totals/starting_totals.dart';
 import 'package:easa_digital_log/domain/model/flight_duration.dart';
@@ -997,6 +999,26 @@ void main() {
     );
     await LicenceRepository(db).save(lapl);
     expect(await LicenceRepository(db).findAll(), [lapl]);
+  });
+
+  test('v23 to v24 adds the pilot\'s own goals and keeps the rest', () async {
+    final current = AppDatabase(NativeDatabase(dbFile));
+    const ppl = Licence(
+      jurisdictionId: 'eu.easa.part-fcl',
+      level: LicenceLevel.ppl,
+    );
+    await LicenceRepository(current).save(ppl);
+    await current.customStatement('DROP TABLE custom_goals');
+    await current.customStatement('PRAGMA user_version = 23');
+    await current.close();
+
+    final db = AppDatabase(NativeDatabase(dbFile));
+    addTearDown(db.close);
+    expect(await LicenceRepository(db).findAll(), const [ppl]);
+    const goal = CustomGoal(title: 'Hours', measure: 'total', target: 6000);
+    await CustomGoalRepository(db).save(goal);
+    final saved = await CustomGoalRepository(db).watchAll().first;
+    expect(saved.single.goal, goal);
   });
 
   test('#61: migrating a real v6 database to v7 preserves an existing aircraft '

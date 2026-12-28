@@ -1,0 +1,88 @@
+# FCL.510.A(b) and (c), as last amended by Regulation (EU) 2024/2076.
+id: easa.atpl_a
+jurisdiction: eu.easa.part-fcl
+title: ATPL(A)
+citation: FCL.510.A
+effective_from: 2024-08-14
+held_when: {level: [atpl]}
+
+requirements:
+  - title: Flight time in aeroplanes
+    citation: FCL.510.A(b)
+    hours: 1500
+    time: [&flown {any_of: [pic, dual, copilot]}]
+    aircraft: &aeroplane {category: [aeroplane]}
+    credits:
+      - title: PIC in TMGs and sailplanes
+        up_to: 30
+        time: [&pic {quantity: pic, except: [spic, picus]}]
+        aircraft: {category: [touringMotorGlider, glider]}
+    simulator:
+      up_to: 100
+      time: total
+      devices: [{types: [ffs]}, {types: [fnpt_i, fnpt_ii], up_to: 25}]
+    starting: total
+    of_which:
+      - title: Multi-pilot operations
+        citation: FCL.510.A(b)(1)
+        hours: 500
+        time: [multiPilot, *flown]
+        aircraft: *aeroplane
+        starting: multiPilot
+      - title: PIC or PICUS
+        citation: FCL.510.A(b)(2)
+        either:
+          - title: PIC
+            citation: FCL.510.A(b)(2)(ii)
+            hours: 250
+            time: [*pic]
+            aircraft: *aeroplane
+            starting: pic
+          - title: PIC and PICUS together
+            citation: FCL.510.A(b)(2)(iii)
+            hours: 250
+            time: [&picOrPicus {quantity: pic, except: [spic]}]
+            aircraft: *aeroplane
+            starting: pic
+            of_which:
+              - title: PIC
+                citation: FCL.510.A(b)(2)(iii)
+                hours: 70
+                time: [*pic]
+                aircraft: *aeroplane
+                starting: pic
+          - title: PICUS
+            citation: FCL.510.A(b)(2)(i)
+            hours: 500
+            time: [picus]
+            aircraft: *aeroplane
+            starting: picus
+      - title: Cross-country
+        citation: FCL.510.A(b)(3)
+        hours: 200
+        time: [crossCountry, *flown]
+        aircraft: *aeroplane
+        starting: crossCountry
+        of_which:
+          - title: Cross-country as PIC or PICUS
+            citation: FCL.510.A(b)(3)
+            hours: 100
+            time: [crossCountry, *picOrPicus]
+            aircraft: *aeroplane
+            starting: crossCountryPic
+      - title: Instrument time
+        citation: FCL.510.A(b)(4)
+        hours: 75
+        time: [instrument]
+        aircraft: *aeroplane
+        simulator: {up_to: 30, time: instrument, instruction: true}
+        note: Time by sole reference to instruments, which is less than IFR time.
+      - title: Night, as PIC or co-pilot
+        citation: FCL.510.A(b)(5)
+        hours: 100
+        time: [night, {any_of: [pic, copilot]}]
+        aircraft: *aeroplane
+
+check_yourself:
+  - You need an MPL, or a CPL(A) with a multi-engine IR and MCC training (FCL.510.A(a)).
+  - With a helicopter licence, helicopter time counts for up to half of each figure (FCL.510.A(c)).

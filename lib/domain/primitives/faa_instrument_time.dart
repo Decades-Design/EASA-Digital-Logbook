@@ -9,6 +9,9 @@ import 'faa_flight_time.dart';
 /// concept of "flew under an IFR flight plan" as a loggable quantity at all,
 /// so [Flight.ifrFlightPlanFiled] is never read here.
 ///
+/// `instrument` is the two together, which is what §61.65(d)(2) and
+/// §61.159(a)(4) ask for.
+///
 /// Both figures are stored, not derived from [blockTime]: `Flight.dart`
 /// already carries [Flight.actualInstrumentTime] and
 /// [Flight.simulatedInstrumentTime] as raw pilot-entered facts (rule 2 —
@@ -22,9 +25,25 @@ Map<String, DerivedQuantity> faaInstrumentTime(
   final exclusion = faaAircraftExclusion(flight);
   if (exclusion != null) {
     final nothing = DerivedQuantity.zero(exclusion);
-    return {'actualInstrument': nothing, 'simulatedInstrument': nothing};
+    return {
+      'instrument': nothing,
+      'actualInstrument': nothing,
+      'simulatedInstrument': nothing,
+    };
   }
+  final both = flight.actualInstrumentTime + flight.simulatedInstrumentTime;
   return {
+    'instrument': both > flight.faaFlightTime
+        ? DerivedQuantity.notCreditable(
+            both,
+            '§61.51(g)(1): the instrument time recorded is longer than the '
+            'flight',
+          )
+        : DerivedQuantity.creditable(
+            both,
+            '§61.51(g)(1): time by sole reference to instruments, actual or '
+            'simulated',
+          ),
     'actualInstrument': DerivedQuantity.creditable(
       flight.actualInstrumentTime,
       '§61.51(g)(1): time by sole reference to instruments, actual '
