@@ -216,6 +216,11 @@ Easy to get wrong:
   Give a new screen its address and breadcrumb in `site_pages.dart`. Open sheets with `showAppSheet`
   and pickers with `openPicker` (`lib/ui/widgets/app_sheet.dart`), which are dialogs there. Ask
   `context.isSitePage` for a layout only the website needs, never `kIsWeb`.
+- Keep the page "What the app can and can't do" true (`lib/ui/settings/about_logbook_screen.dart`).
+  In the change that adds or drops rules, update `notCovered` in `lib/ui/currency/not_covered.dart`;
+  the rules checked are listed from the YAML by themselves. Update its text when storage, backup,
+  syncing or export changes. The owner approved the wording, so show them any new wording, and raise
+  `aboutLogbookVersion` when pilots should read and accept it again.
 - Prefer adding a fixture to `test/fixtures/` over inventing test data inline.
 - Cite the specific rule (e.g. `§61.51(e)(1)(i)`) in a comment where a line of code depends on
   it. Skip it where it would just be noise.
