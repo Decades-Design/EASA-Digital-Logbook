@@ -184,9 +184,8 @@ String _crewRoleLabel(PilotCapacity capacity) {
   return 'Dual';
 }
 
-/// Whether [record]'s countersignature is still pending — the flight's
-/// time doesn't count yet (CLAUDE.md rule 2), regardless of draft/committed
-/// state.
+/// Whether [record] is without a signature it should have, regardless of
+/// draft/committed state.
 bool isPendingCountersignature(FlightRecord record) =>
     awaitsCountersignature(record.flight.capacity);
 
@@ -224,7 +223,8 @@ FlightRowView _toRowView(
       if (nightCircuits > 0) FlightRowBadge.night,
       if (diverges) FlightRowBadge.mismatch,
     },
-    timeState: pending
+    // Whether instruction counts unsigned depends on the authority.
+    timeState: pending && !receivedInstruction(record.flight.capacity)
         ? FlightTimeState.notYetCreditable
         : FlightTimeState.block,
   );

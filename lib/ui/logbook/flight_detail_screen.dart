@@ -273,7 +273,12 @@ class _Hero extends ConsumerWidget {
           ),
           if (isPendingCountersignature(record)) ...[
             const SizedBox(height: 14),
-            const NeuNote('Countersignature pending. Not yet creditable.'),
+            NeuNote(
+              receivedInstruction(record.flight.capacity)
+                  ? 'Unsigned. Each licence below shows whether the time '
+                        'counts without a signature.'
+                  : 'Countersignature pending. Not yet creditable.',
+            ),
           ],
         ],
       ),
@@ -1019,7 +1024,7 @@ class _QuantityRow extends StatelessWidget {
                           ? quantity.explanation
                           : 'Not creditable. ${quantity.explanation}',
                       style: theme.textTheme.bodySmall?.copyWith(
-                        color: quantity.creditable
+                        color: quantity.creditable && !quantity.unsigned
                             ? context.inkTiers.muted
                             : warn,
                       ),

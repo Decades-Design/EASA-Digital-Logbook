@@ -296,6 +296,36 @@ void main() {
     expect(find.textContaining('no longer in the app'), findsOneWidget);
   });
 
+  testWidgets('unsigned dual counts, and is marked on every level', (
+    tester,
+  ) async {
+    await hold(easa, LicenceLevel.ppl);
+    await save([
+      logbook.flight(seat: Seat.dual),
+      logbook.flight(seat: Seat.unsignedDual),
+    ]);
+    await CustomGoalRepository(db).save(
+      const CustomGoal(
+        title: 'Dual hours',
+        measure: 'dual',
+        jurisdictionId: easa,
+        target: 600,
+      ),
+    );
+    await pump(tester);
+    expect(find.textContaining('unsigned: 2:00'), findsOneWidget);
+    await tester.tap(find.text('CPL(A)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Unsigned: 2:00 of this'), findsWidgets);
+    await tester.tap(find.text('Unsigned: 2:00 of this').first);
+    await settle(tester);
+    expect(find.byType(FigureFlightsScreen<FlightDuration>), findsOneWidget);
+    expect(find.text('4:00'), findsOneWidget);
+    expect(find.text('Unsigned: 2:00 of the time in the app.'), findsOneWidget);
+    expect(find.text('Unsigned'), findsOneWidget);
+    expect(find.text('NOT COUNTED YET'), findsNothing);
+  });
+
   testWidgets('fits a small phone with the largest text', (tester) async {
     await hold(easa, LicenceLevel.ppl);
     await save(logbook.hoursOf(20, logbook.flight));

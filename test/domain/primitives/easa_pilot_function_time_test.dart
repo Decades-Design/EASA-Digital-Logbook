@@ -239,8 +239,7 @@ void main() {
     });
   });
 
-  test('dual counts only once the instructor has signed '
-      '(AMC1 FCL.050(b)(4))', () {
+  test('dual counts without a signature, but is marked as unsigned', () {
     final signed = pilotCapacityFromFixture('dual_received_not_manipulating');
     DerivedQuantity dual(Countersignature? countersignature) =>
         easaPilotFunctionTime(
@@ -249,15 +248,18 @@ void main() {
         )['dual']!;
 
     expect(dual(signed.countersignature).creditable, isTrue);
+    expect(dual(signed.countersignature).unsigned, isFalse);
     for (final unsigned in [
       null,
       const Countersignature(status: CountersignatureStatus.pending),
-      const Countersignature(status: CountersignatureStatus.refused),
     ]) {
-      expect(dual(unsigned).value, _block, reason: 'not silently 0');
-      expect(dual(unsigned).creditable, isFalse);
+      expect(dual(unsigned).value, _block);
+      expect(dual(unsigned).creditable, isTrue);
+      expect(dual(unsigned).unsigned, isTrue);
+      expect(dual(unsigned).explanation, contains('not signed'));
     }
-    expect(dual(null).explanation, contains('awaiting countersignature'));
+    const refused = Countersignature(status: CountersignatureStatus.refused);
+    expect(dual(refused).creditable, isFalse);
   });
 
   group('a test or check with an examiner in command '

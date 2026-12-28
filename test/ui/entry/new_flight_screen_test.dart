@@ -842,7 +842,7 @@ void main() {
         findsOneWidget,
       );
 
-      expect(find.textContaining('awaiting countersignature'), findsOneWidget);
+      expect(find.textContaining('Marked as unsigned'), findsOneWidget);
       await tester.tap(
         find.descendant(
           of: find.byType(CountersignatureBlock),
@@ -850,7 +850,7 @@ void main() {
         ),
       );
       await tester.pump();
-      expect(find.textContaining('awaiting countersignature'), findsNothing);
+      expect(find.textContaining('Marked as unsigned'), findsNothing);
       expect(find.textContaining(RegExp(r'^Signed .*Z\.$')), findsOneWidget);
 
       expect(tester.takeException(), isNull);

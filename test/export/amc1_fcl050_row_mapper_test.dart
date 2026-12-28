@@ -74,10 +74,10 @@ void main() {
     expect(row.namesPic, isEmpty);
     expect(row.pilotFunctionPic.inMinutes, 0);
     expect(row.pilotFunctionDual.inMinutes, greaterThan(0));
-    // AMC1 FCL.050(b)(4): not logged as dual until the instructor signs.
     expect(
-      rowSigned(CountersignatureStatus.pending).pilotFunctionDual.inMinutes,
-      0,
+      rowSigned(CountersignatureStatus.pending).pilotFunctionDual,
+      row.pilotFunctionDual,
+      reason: 'EASA dual counts unsigned',
     );
   });
 

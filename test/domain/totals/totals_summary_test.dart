@@ -470,13 +470,14 @@ void main() {
           influencedFlight: true,
         ),
       );
-      FlightDuration awaiting(PilotCapacity capacity) =>
-          awaitingCountersignatureTime([
-            _record(
-              '1',
-              _flight(date: const CalendarDate(2026, 1, 1), capacity: capacity),
-            ),
-          ]);
+      FlightDuration awaiting(PilotCapacity capacity) => _counted(
+        unsignedShares([
+          _record(
+            '1',
+            _flight(date: const CalendarDate(2026, 1, 1), capacity: capacity),
+          ),
+        ]),
+      );
 
       expect(awaiting(dual), const FlightDuration(60));
       expect(
