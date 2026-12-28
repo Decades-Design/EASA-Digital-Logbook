@@ -3,6 +3,7 @@ import 'package:drift/native.dart';
 import 'package:easa_digital_log/data/database.dart';
 import 'package:easa_digital_log/main.dart';
 import 'package:easa_digital_log/ui/preferences/app_preferences.dart';
+import 'package:easa_digital_log/ui/entry/widgets/entry_footer.dart';
 import 'package:easa_digital_log/ui/logbook/flight_detail_screen.dart';
 import 'package:easa_digital_log/ui/logbook/logbook_screen.dart';
 import 'package:easa_digital_log/ui/providers/database_provider.dart';
@@ -155,6 +156,27 @@ void main() {
     expect(find.byType(FlightDetailScreen), findsNothing);
     await resize(tester, landscape);
     expect(pane().record.id, second);
+  });
+
+  testWidgets('the entry form keeps its bottom bar small once it has figures', (
+    tester,
+  ) async {
+    await pumpApp(tester, landscape);
+    // Of the newest flights, one the form can edit.
+    await tester.tap(rows().at(1));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Edit').hitTestable());
+    await tester.pumpAndSettle();
+    expect(find.text('Edit flight'), findsOneWidget);
+
+    double barTop() => rect(tester, find.byType(EntryFooter)).top;
+    expect(find.textContaining('Show working'), findsOneWidget);
+    expect(barTop(), greaterThan(600));
+    // Opened, the working takes at most two fifths of the height.
+    await tester.tap(find.textContaining('Show working'));
+    await tester.pumpAndSettle();
+    expect(barTop(), greaterThan(400));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('deleting the flight beside the list shows another', (
