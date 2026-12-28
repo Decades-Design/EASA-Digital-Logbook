@@ -3,6 +3,12 @@
 **Status:** Accepted
 **Date:** 2026-09-29
 
+**Changed 2026-12-28:** the identifier is now `com.decadesdesign.logbook`, on every platform. The
+owner chose it before the app was first created on Google Play, where it can never change: the app
+covers several authorities and isn't made by EASA. Read it wherever the text below says
+`com.decadesdesign.easalogbook`. An installed build with the old identifier is a separate app, so
+its logbook moves over with a backup.
+
 ## Context
 
 `flutter create`'s scaffold defaults (`com.example.easa_digital_log` as the reverse-DNS

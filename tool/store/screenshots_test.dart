@@ -51,7 +51,7 @@ void main() {
     // ignore: invalid_use_of_visible_for_testing_member
     PackageInfo.setMockInitialValues(
       appName: 'DigiLog',
-      packageName: 'com.decadesdesign.easalogbook',
+      packageName: 'com.decadesdesign.logbook',
       version: '0.1.0',
       buildNumber: '1',
       buildSignature: '',
