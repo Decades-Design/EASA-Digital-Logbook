@@ -78,7 +78,7 @@ void main() {
     await loadAppFonts();
     PackageInfo.setMockInitialValues(
       appName: 'DigiLog',
-      packageName: 'com.decadesdesign.easalogbook',
+      packageName: 'com.decadesdesign.logbook',
       version: '0.1.0',
       buildNumber: '1',
       buildSignature: '',
