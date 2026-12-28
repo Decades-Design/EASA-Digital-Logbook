@@ -39,6 +39,7 @@ void main() {
     WidgetTester tester,
     Size size, {
     double textScale = 1,
+    bool seeded = true,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -52,7 +53,7 @@ void main() {
       ),
     );
     addTearDown(db.close);
-    await seedSampleData(db);
+    if (seeded) await seedSampleData(db);
     final container = ProviderContainer(
       overrides: [
         databaseProvider.overrideWithValue(db),
@@ -119,6 +120,17 @@ void main() {
     await resize(tester, const Size(998, 448));
     expect(rect(tester, find.text('Settings').first).left, greaterThan(700));
     expect(find.byType(FlightDetailScreen), findsNothing);
+  });
+
+  testWidgets('a message for an empty logbook is in the middle', (
+    tester,
+  ) async {
+    await pumpApp(tester, landscape, seeded: false);
+    final rail = rect(tester, find.text('Settings').first).right;
+    expect(
+      rect(tester, find.text('Add your licence').hitTestable()).center.dx,
+      closeTo((rail + 1280) / 2, 20),
+    );
   });
 
   testWidgets('in landscape a tapped flight opens beside the list', (
