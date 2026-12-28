@@ -35,7 +35,9 @@ class CountersignatureBlock extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         EntryToggleRow(
-          label: 'Countersigned now (never required to save)',
+          // A switch proves nothing, so it must not read as a check.
+          label: 'I have the signature for this flight',
+          subtitle: 'Never required to save',
           value: signed,
           onChanged: (value) =>
               onSignChanged(value ? SignChoice.now : SignChoice.defer),
@@ -46,8 +48,9 @@ class CountersignatureBlock extends StatelessWidget {
               ? 'Marked as unsigned. EASA dual time still counts. SPIC, PICUS '
                     'and FAA training do not count until signed.'
               : signedAt == null
-              ? 'Signed.'
-              : 'Signed ${_formatSignedAt(context, signedAt)}.',
+              ? 'This is your own note. The app doesn\'t check it.'
+              : 'This is your own note, made ${_formatSignedAt(context, signedAt)}. '
+                    'The app doesn\'t check it.',
         ),
       ],
     );

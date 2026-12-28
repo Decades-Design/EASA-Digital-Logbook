@@ -851,7 +851,10 @@ void main() {
       );
       await tester.pump();
       expect(find.textContaining('Marked as unsigned'), findsNothing);
-      expect(find.textContaining(RegExp(r'^Signed .*Z\.$')), findsOneWidget);
+      expect(
+        find.textContaining(RegExp(r'^This is your own note, made .*Z\.')),
+        findsOneWidget,
+      );
 
       expect(tester.takeException(), isNull);
     },

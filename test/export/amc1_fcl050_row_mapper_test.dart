@@ -130,7 +130,7 @@ void main() {
 
       expect(
         row.countersignature,
-        'Countersigned by K. Almqvist (SWE.ATPL.90233)',
+        'Signature held by pilot: K. Almqvist (SWE.ATPL.90233)',
       );
     },
   );
@@ -226,7 +226,7 @@ void main() {
         'Proficiency check, A320/IR, passed. '
         'Instrument rating proficiency check, A320/IR, passed. '
         'Engine failures after take-off\n'
-        'Countersigned by E. Xaminer (IT.FCL.9)',
+        'Signature held by pilot: E. Xaminer (IT.FCL.9)',
       );
     });
 
