@@ -239,6 +239,29 @@ void main() {
     });
   });
 
+  test('dual counts without a signature, but is marked as unsigned', () {
+    final signed = pilotCapacityFromFixture('dual_received_not_manipulating');
+    DerivedQuantity dual(Countersignature? countersignature) =>
+        easaPilotFunctionTime(
+          _flightWith(signed.copyWith(countersignature: countersignature)),
+          _block,
+        )['dual']!;
+
+    expect(dual(signed.countersignature).creditable, isTrue);
+    expect(dual(signed.countersignature).unsigned, isFalse);
+    for (final unsigned in [
+      null,
+      const Countersignature(status: CountersignatureStatus.pending),
+    ]) {
+      expect(dual(unsigned).value, _block);
+      expect(dual(unsigned).creditable, isTrue);
+      expect(dual(unsigned).unsigned, isTrue);
+      expect(dual(unsigned).explanation, contains('not signed'));
+    }
+    const refused = Countersignature(status: CountersignatureStatus.refused);
+    expect(dual(refused).creditable, isFalse);
+  });
+
   group('a test or check with an examiner in command '
       '(AMC1 FCL.050(b)(1)(ii))', () {
     PilotCapacity candidate(CountersignatureStatus status) =>

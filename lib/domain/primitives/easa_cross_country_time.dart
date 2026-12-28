@@ -67,6 +67,12 @@ DerivedQuantity _generalCrossCountry(Flight flight, FlightDuration blockTime) {
   );
 }
 
+/// `FCL.210.A(a)(2)`: "at least 270 km (150 NM)". 270 km is 145.8 NM, so the
+/// two figures disagree. The kilometres are the requirement; the miles in
+/// brackets are its rounded conversion.
+const _qualifyingDistanceKm = 270;
+const _kmPerNm = 1.852;
+
 DerivedQuantity _qualifyingCrossCountry(
   Flight flight,
   AerodromeDirectory aerodromes,
@@ -84,6 +90,8 @@ DerivedQuantity _qualifyingCrossCountry(
     );
   }
 
+  final totalDistanceKm = totalDistanceNm * _kmPerNm;
+
   // The route records where the aircraft landed but not which landings were
   // full stops. The last one always is, so when the flight ended back at the
   // departure aerodrome one full stop is spent there.
@@ -93,9 +101,9 @@ DerivedQuantity _qualifyingCrossCountry(
   final missing = [
     if (!flight.capacity.soleOccupant) 'not flown solo',
     if (!flight.prePlannedNavigation) 'not recorded as a pre-planned route',
-    if (totalDistanceNm < 150)
-      '${totalDistanceNm.toStringAsFixed(1)} NM total '
-          '(needs at least 150 NM / 270 km)',
+    if (totalDistanceKm < _qualifyingDistanceKm)
+      '${totalDistanceKm.toStringAsFixed(1)} km total '
+          '(needs at least 270 km)',
     if (otherAerodromes.length < 2)
       'landings at ${otherAerodromes.length} aerodrome(s) other than '
           'departure (needs at least 2)'
@@ -112,8 +120,8 @@ DerivedQuantity _qualifyingCrossCountry(
   return DerivedQuantity.creditable(
     blockTime,
     'FCL.210.A(a)(2) qualifying cross-country flight: solo, '
-    '${totalDistanceNm.toStringAsFixed(1)} NM total, full-stop landings '
+    '${totalDistanceKm.toStringAsFixed(1)} km total, full-stop landings '
     'at ${otherAerodromes.length} aerodromes other than departure — '
-    'requires at least 150 NM (270 km) and two',
+    'requires at least 270 km and two',
   );
 }

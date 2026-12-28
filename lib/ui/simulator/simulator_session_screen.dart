@@ -837,8 +837,10 @@ class _SimulatorSessionScreenState
             ],
             const SizedBox(height: 8),
             EntryToggleRow(
-              label: 'Signed by the ${person.toLowerCase()}',
-              subtitle: 'Never required to save',
+              label: 'I have the ${person.toLowerCase()}\'s signature',
+              subtitle:
+                  'Never required to save. This is your own note, which the '
+                  'app doesn\'t check.',
               value: _signed,
               onChanged: (v) => _set(() => _signed = v),
             ),

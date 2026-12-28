@@ -68,6 +68,12 @@ class AboutLogbookScreen extends ConsumerWidget {
                       'electronic logbooks, so ask yours what it accepts.',
                       style: muted,
                     ),
+                    heading('SIGNATURES FROM INSTRUCTORS AND OTHERS'),
+                    Text(
+                      'The app doesn’t check signatures. It only records what '
+                      'you tell it.',
+                      style: muted,
+                    ),
                     heading('KEEP YOUR PAPER LOGBOOK'),
                     Text(
                       'Keep the paper logbook you have. Your entries here are '

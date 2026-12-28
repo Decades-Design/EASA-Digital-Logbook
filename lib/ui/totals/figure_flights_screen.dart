@@ -89,6 +89,7 @@ class FigureFlightsScreen<T> extends ConsumerWidget {
             ? record.flight.blockTime.text
             : null,
         notCounted: share.notCounted,
+        unsigned: share.unsigned,
         onTap: () => openFlight(context, ref, record),
       );
     }
@@ -113,6 +114,8 @@ class FigureFlightsScreen<T> extends ConsumerWidget {
       ],
       notes: [
         ?figure.note,
+        if (unit.unsigned(shares) case final unsigned?)
+          'Unsigned: $unsigned of the time in the app.',
         if (starting != null) ...[
           if (figure.startingPart == StartingPart.notSplit)
             'Your starting totals are not split this way, so what you carried '
@@ -256,6 +259,7 @@ class _Line {
     required this.onTap,
     this.partOf,
     this.notCounted,
+    this.unsigned = false,
   });
 
   final String title;
@@ -266,6 +270,7 @@ class _Line {
   /// The whole flight's time, where [value] is only some of it.
   final String? partOf;
   final String? notCounted;
+  final bool unsigned;
   final VoidCallback onTap;
 }
 
@@ -457,7 +462,8 @@ class _LineCard extends StatelessWidget {
                   '${context.dateFormat.format(line.date)} · ${line.details}',
                   style: AppMonoText.value(muted, size: 11.5),
                 ),
-                if (line.notCounted case final reason?) ...[
+                if (line.notCounted ?? (line.unsigned ? 'Unsigned' : null)
+                    case final reason?) ...[
                   const SizedBox(height: 3),
                   Text(
                     reason,

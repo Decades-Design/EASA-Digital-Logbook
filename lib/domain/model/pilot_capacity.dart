@@ -215,3 +215,24 @@ enum OtherPilotRole {
   /// need reading under the other in ten years.
   safetyPilot,
 }
+
+/// Whether the pilot was being instructed, and not in command.
+bool receivedInstruction(PilotCapacity capacity) {
+  final instructor = capacity.instructor;
+  return instructor != null &&
+      instructor.capacity == InstructorCapacity.flightInstructor &&
+      instructor.influencedFlight &&
+      !capacity.commandAuthority &&
+      !capacity.actingAsInstructor;
+}
+
+/// Whether a flight flown in [capacity] is without a signature it should have:
+/// one recorded as pending, or instruction received with none recorded at all,
+/// which is how an import leaves it. Whether the time counts meanwhile is up to
+/// each authority: EASA dual does, `§61.51(h)(2)` training does not.
+bool awaitsCountersignature(PilotCapacity capacity) =>
+    switch (capacity.countersignature) {
+      final countersignature? =>
+        countersignature.status == CountersignatureStatus.pending,
+      null => receivedInstruction(capacity),
+    };
