@@ -32,7 +32,7 @@ Exactly one of these says what is asked:
 `time: [night, dual]` is dual instruction at night. An item can also be
 
 - `soleOccupant`, the raw fact, for an authority whose projection has no solo quantity
-- `{any_of: [pic, copilot]}`
+- `{any_of: [pic, copilot]}`, whose items can be any of these too
 - `{quantity: pic, except: [spic, picus]}`, leaving out flights that have any of the others
 - `{outside: ifr}`, the rest of the flight
 
