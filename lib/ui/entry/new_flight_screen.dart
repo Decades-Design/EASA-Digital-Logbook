@@ -1560,7 +1560,14 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
       // this screen exists to avoid, and aviation time is conventionally
       // written 24-hour regardless.
       builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
+        data: MediaQuery.of(context).copyWith(
+          alwaysUse24HourFormat: true,
+          // Flutter's dial does not fit a phone at the largest text sizes: its
+          // buttons fall off the bottom.
+          textScaler: MediaQuery.textScalerOf(
+            context,
+          ).clamp(maxScaleFactor: 1.3),
+        ),
         child: child!,
       ),
     );

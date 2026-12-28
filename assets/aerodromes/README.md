@@ -8,20 +8,25 @@
 file records provenance anyway so the source is traceable if the data ever needs re-verifying or
 re-downloading.
 
-**Format:** one CSV, one row per aerodrome, header:
+**Filter (#106):** the app looks aerodromes up by ICAO or IATA code only, so every row with neither is
+dropped, along with any row whose position can't be read. That leaves 11,681 of 85,836. A closed
+aerodrome that still has a code is kept, because old flights may name it. OurAirports'
+`countries.csv` and `regions.csv` were bundled too and never read, so they are gone.
+
+**Format:** one CSV, one row per aerodrome, with only the columns the app reads:
 
 ```
-id, ident, type, name, latitude_deg, longitude_deg, elevation_ft, continent, iso_country,
-iso_region, municipality, scheduled_service, icao_code, iata_code, gps_code, local_code,
-home_link, wikipedia_link, keywords
+icao_code, iata_code, name, latitude_deg, longitude_deg, elevation_ft, iso_country
 ```
 
-Parsed by `lib/domain/model/aerodrome_directory.dart`. Only `icao_code`, `iata_code`, `name`,
-`latitude_deg`, `longitude_deg`, `elevation_ft` and `iso_country` are used — see #14. A row with
-both `icao_code` and `iata_code` blank is skipped: those fields are the only public identifiers
-the app looks aerodromes up by, and OurAirports carries thousands of closed strips and heliports
-identified only by an internal `gps_code`/`local_code`.
+The rule itself is `parseOurAirportsCsv` in `lib/domain/model/aerodrome_directory.dart`, which reads
+the full download and this cut of it alike.
 
-**Unfiltered, ~12 MB, ~85,800 rows.** Every entry worldwide, including closed and non-flying
-types. Deliberately left as-is for now — see #106 for the decision to slim it down before a
-release build, and how.
+**To update it:** download `airports.csv` somewhere outside the repository, then run this and change
+the date above:
+
+```
+dart run tool/slim_aerodromes.dart <downloaded.csv> assets/aerodromes/airports.csv
+```
+
+The full download stays out of git.

@@ -12,6 +12,7 @@ import 'ui/preferences/app_preferences.dart';
 import 'ui/providers/database_provider.dart';
 import 'ui/recovery/database_recovery_screen.dart';
 import 'ui/recovery/storage_unavailable_screen.dart';
+import 'ui/settings/about_logbook_screen.dart';
 import 'ui/shell/app_shell.dart';
 import 'ui/theme/app_theme.dart';
 import 'ui/widgets/date_format.dart';
@@ -221,7 +222,7 @@ class MainApp extends ConsumerWidget {
       // Above the navigator, so dialogs and pushed screens get it too.
       builder: (context, child) =>
           DateFormatScope(format: ref.watch(dateFormatProvider), child: child!),
-      home: const AppShell(),
+      home: const AboutLogbookGate(child: AppShell()),
     );
   }
 }

@@ -7,6 +7,7 @@ import 'package:easa_digital_log/data/database.dart';
 import 'package:easa_digital_log/data/logbook_storage_io.dart';
 import 'package:easa_digital_log/domain/repository/flight_read_repository.dart';
 import 'package:easa_digital_log/main.dart';
+import 'package:easa_digital_log/ui/preferences/app_preferences.dart';
 import 'package:easa_digital_log/ui/providers/flight_records_providers.dart';
 import 'package:easa_digital_log/ui/settings/pilot_record_screen.dart';
 import 'package:easa_digital_log/ui/settings/settings_screen.dart';
@@ -28,7 +29,9 @@ void main() {
     WidgetTester tester, {
     required bool seeded,
   }) async {
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({
+      aboutLogbookAcceptedKey: aboutLogbookVersion,
+    });
     // The shell builds every tab, and Settings asks for the app version.
     PackageInfo.setMockInitialValues(
       appName: 'DigiLog',

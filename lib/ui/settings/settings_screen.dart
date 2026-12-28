@@ -27,6 +27,7 @@ import '../providers/pilot_profile_providers.dart';
 import '../providers/repository_providers.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
+import 'about_logbook_screen.dart';
 import 'backup_screen.dart';
 import 'pilot_record_screen.dart';
 import 'privacy_screen.dart';
@@ -203,6 +204,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           subtitle: 'Open an exported flight, then tap its history',
         ),
         const _Section('ABOUT'),
+        _Row(
+          title: 'What the app can and can’t do',
+          subtitle: 'Your responsibility, and the rules it checks',
+          onTap: () => open(const AboutLogbookScreen()),
+        ),
         _Row(
           title: 'Rule set in use',
           subtitle:
@@ -422,9 +428,12 @@ class _PreferenceCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
             children: [
-              Expanded(child: Text(title, style: theme.textTheme.titleMedium)),
+              Text(title, style: theme.textTheme.titleMedium),
               if (aside case final aside?)
                 Text(
                   aside,

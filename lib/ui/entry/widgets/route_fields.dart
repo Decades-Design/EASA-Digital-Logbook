@@ -41,7 +41,8 @@ class RouteFields extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         // The same three columns as the times underneath.
-        final width = (constraints.maxWidth - 2 * _gap) / 3;
+        final columns = columnsThatFit(context, 3);
+        final width = (constraints.maxWidth - (columns - 1) * _gap) / columns;
         return Wrap(
           spacing: _gap,
           runSpacing: 12,

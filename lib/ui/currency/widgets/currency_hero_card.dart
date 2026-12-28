@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../domain/currency/currency_dashboard.dart';
 import '../../../domain/model/calendar_date.dart';
 import '../../theme/app_typography.dart';
+import '../../widgets/neu.dart';
 import 'currency_progress_bar.dart';
 import 'currency_rule_card.dart';
 
@@ -55,6 +56,55 @@ class CurrencyHeroCard extends StatelessWidget {
         : 'NOT CURRENT';
     const white = Colors.white;
 
+    // Whether the title keeps enough width with the days next to it.
+    final beside = columnsThatFit(context, 2) == 2;
+    final heading = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '$kind · $authority',
+          style: AppMonoText.tag(white).copyWith(letterSpacing: 1.1),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          row.title,
+          style: theme.textTheme.titleLarge?.copyWith(
+            color: white,
+            fontSize: 22,
+            fontWeight: FontWeight.w700,
+            height: 1.2,
+          ),
+        ),
+      ],
+    );
+    final count = days == null
+        ? null
+        : Column(
+            crossAxisAlignment: beside
+                ? CrossAxisAlignment.end
+                : CrossAxisAlignment.start,
+            children: [
+              Text(
+                '${days.abs()}',
+                style: theme.textTheme.displayLarge?.copyWith(
+                  color: white,
+                  fontSize: 48,
+                  fontWeight: FontWeight.w800,
+                  height: 1,
+                ),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                '${days.abs() == 1 ? 'DAY' : 'DAYS'} '
+                '${days < 0 ? 'AGO' : 'LEFT'}',
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: white,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          );
+
     return DecoratedBox(
       decoration: BoxDecoration(
         gradient: gradient,
@@ -79,60 +129,18 @@ class CurrencyHeroCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '$kind · $authority',
-                            style: AppMonoText.tag(
-                              white,
-                            ).copyWith(letterSpacing: 1.1),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            row.title,
-                            style: theme.textTheme.titleLarge?.copyWith(
-                              color: white,
-                              fontSize: 22,
-                              fontWeight: FontWeight.w700,
-                              height: 1.2,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (days != null) ...[
-                      const SizedBox(width: 12),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Text(
-                            '${days.abs()}',
-                            style: theme.textTheme.displayLarge?.copyWith(
-                              color: white,
-                              fontSize: 48,
-                              fontWeight: FontWeight.w800,
-                              height: 1,
-                            ),
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            '${days.abs() == 1 ? 'DAY' : 'DAYS'} '
-                            '${days < 0 ? 'AGO' : 'LEFT'}',
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: white,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ],
-                      ),
+                if (beside)
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(child: heading),
+                      if (count != null) ...[const SizedBox(width: 12), count],
                     ],
-                  ],
-                ),
+                  )
+                else ...[
+                  heading,
+                  if (count != null) ...[const SizedBox(height: 12), count],
+                ],
                 const SizedBox(height: 20),
                 if (progress != null) ...[
                   Builder(

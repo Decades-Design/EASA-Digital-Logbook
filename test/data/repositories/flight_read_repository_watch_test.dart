@@ -277,4 +277,73 @@ void main() {
     expect(results[0].map((p) => p.record.id), contains(id));
     expect(results[1].map((p) => p.record.id), isNot(contains(id)));
   });
+
+  group('flights read together', () {
+    test('each keep their own route, approaches and aircraft', () async {
+      // More than one query's worth of ids (`_idsPerQuery`).
+      const count = 905;
+      Approach approach(int i, String runway) => Approach(
+        type: ApproachType.ils,
+        aerodromeIcao: 'EGKB',
+        runway: runway,
+        count: 1 + i % 3,
+      );
+      final expected = <String, (Flight, String)>{};
+      await db.transaction(() async {
+        for (var i = 0; i < count; i++) {
+          final flight = _flight(
+            route: ['EGKA', 'WP$i', 'EGKB'],
+            approaches: i.isEven
+                ? const []
+                : [approach(i, '21'), approach(i, '03')],
+          );
+          final second = i % 5 == 0;
+          final id = await writes.createDraft(
+            flight,
+            aircraftId: second ? secondAircraftId : aircraftId,
+          );
+          expected[id] = (flight, second ? 'G-WXYZ' : 'G-ABCD');
+        }
+      });
+
+      final records = await reads.watchDrafts().first;
+
+      expect(records, hasLength(count));
+      for (final record in records) {
+        final (flight, registration) = expected[record.id]!;
+        expect(record.aircraft.registration, registration);
+        expect(
+          record.flight,
+          flight.copyWith(aircraftRegistration: registration),
+        );
+      }
+    });
+
+    test('are the same objects until something about them changes', () async {
+      final id = await writes.createDraft(_flight(), aircraftId: aircraftId);
+      final otherId = await writes.createDraft(
+        _flight(),
+        aircraftId: secondAircraftId,
+      );
+      Future<Map<String, FlightRecord>> read() async => {
+        for (final record in await reads.watchDrafts().first) record.id: record,
+      };
+      final before = await read();
+
+      // Only the route changes, which is not in the flight's own row.
+      await writes.updateDraft(id, _flight(route: const ['EGKA', 'EGTB']));
+      final rerouted = await read();
+      expect(rerouted[id]!.flight.route, ['EGKA', 'EGTB']);
+      expect(rerouted[otherId], same(before[otherId]));
+
+      final aircraft = AircraftRepository(db);
+      await aircraft.upsert(
+        (await aircraft.find(secondAircraftId))!.copyWith(model: 'PA-28R'),
+        id: secondAircraftId,
+      );
+      final edited = await read();
+      expect(edited[otherId]!.aircraft.model, 'PA-28R');
+      expect(edited[id], same(rerouted[id]));
+    });
+  });
 }

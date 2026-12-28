@@ -50,7 +50,29 @@ Future<void> main(List<String> args) async {
   await dbFile.parent.create(recursive: true);
 
   final db = AppDatabase(NativeDatabase(dbFile));
-  await db.customStatement('SELECT 1');
+  final seeded = await seedDevFlights(
+    db,
+    flightCount: flightCount,
+    years: years,
+    random: random,
+  );
+  await db.close();
+
+  stdout.writeln(
+    'Seeded $flightCount flights across ${_seedAircraft.length} aircraft '
+    'into $dbPath (seed=$seed): ${seeded.committed} committed, '
+    '${seeded.revised} revised, ${seeded.tombstoned} tombstoned.',
+  );
+}
+
+/// Adds [flightCount] made-up flights over the last [years] to [db]. The
+/// benchmark in `test/performance/` uses it too.
+Future<({int committed, int revised, int tombstoned})> seedDevFlights(
+  AppDatabase db, {
+  required int flightCount,
+  required int years,
+  required Random random,
+}) => db.transaction(() async {
   final aircraftRepo = AircraftRepository(db);
   final flightRepo = DriftFlightRepository(db);
 
@@ -112,14 +134,8 @@ Future<void> main(List<String> args) async {
     }
   }
 
-  await db.close();
-
-  stdout.writeln(
-    'Seeded $flightCount flights across ${aircraftIds.length} aircraft '
-    'into $dbPath (seed=$seed): $committed committed, $revised revised, '
-    '$tombstoned tombstoned.',
-  );
-}
+  return (committed: committed, revised: revised, tombstoned: tombstoned);
+});
 
 const _capacityBase = PilotCapacity(
   commandAuthority: true,
