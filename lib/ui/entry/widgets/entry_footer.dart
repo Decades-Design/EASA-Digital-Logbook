@@ -178,6 +178,7 @@ class _EntryFooterState extends State<EntryFooter> {
       height: 1.5,
     );
     return Column(
+      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (final result in results) ...[

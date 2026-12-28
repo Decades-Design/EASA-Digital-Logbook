@@ -1,4 +1,5 @@
 import 'cross_country_time.dart';
+import 'flight_time.dart';
 import 'instrument_time.dart';
 import 'multi_pilot_time.dart';
 import 'night_time.dart';
@@ -24,6 +25,7 @@ class PrimitiveRegistry {
     required this.crossCountryRules,
     required this.instrumentTimeRules,
     required this.multiPilotTimeRules,
+    this.flightTimeRules = const {},
   });
 
   final Map<String, PilotFunctionTimeRule> pilotFunctionTimeRules;
@@ -31,6 +33,7 @@ class PrimitiveRegistry {
   final Map<String, CrossCountryRule> crossCountryRules;
   final Map<String, InstrumentTimeRule> instrumentTimeRules;
   final Map<String, MultiPilotTimeRule> multiPilotTimeRules;
+  final Map<String, FlightTimeRule> flightTimeRules;
 
   /// Throws [ArgumentError] naming [ruleId] if nothing is registered under
   /// it — a profile referencing a primitive that was never wired up is a
@@ -95,6 +98,19 @@ class PrimitiveRegistry {
         ruleId,
         'ruleId',
         'no multi-pilot-time primitive is registered under this id',
+      );
+    }
+    return rule;
+  }
+
+  /// As [pilotFunctionTime], for a profile's `flight_time_rule` key.
+  FlightTimeRule flightTime(String ruleId) {
+    final rule = flightTimeRules[ruleId];
+    if (rule == null) {
+      throw ArgumentError.value(
+        ruleId,
+        'ruleId',
+        'no flight-time primitive is registered under this id',
       );
     }
     return rule;

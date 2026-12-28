@@ -5,6 +5,7 @@ import 'ulid.dart';
 import 'tables/aircraft_tables.dart';
 import 'tables/csv_mapping_profile_table.dart';
 import 'tables/custom_aerodrome_table.dart';
+import 'tables/custom_goal_table.dart';
 import 'tables/export_record_table.dart';
 import 'tables/flight_tables.dart';
 import 'tables/held_qualification_tables.dart';
@@ -42,13 +43,14 @@ part 'database.g.dart';
     SimulatorsTable,
     SimulatorSessionsTable,
     SimulatorSessionRevisionsTable,
+    CustomGoalsTable,
   ],
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 
   @override
-  int get schemaVersion => 23;
+  int get schemaVersion => 24;
 
   // SQLite does not enforce foreign keys — including this schema's
   // `onDelete: KeyAction.cascade` on the flight/aircraft child tables —
@@ -302,6 +304,10 @@ class AppDatabase extends _$AppDatabase {
       if (from >= 14 && from < 23) {
         await m.addColumn(licencesTable, licencesTable.issueDate);
         await m.addColumn(licencesTable, licencesTable.heldHigherLicence);
+      }
+      // #86: goals the pilot sets for themselves.
+      if (from < 24) {
+        await m.createTable(customGoalsTable);
       }
       // A device used to be described in each session, so the ones already
       // logged give the first saved simulators, each as it last was.

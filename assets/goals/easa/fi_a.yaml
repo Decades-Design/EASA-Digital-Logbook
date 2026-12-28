@@ -1,0 +1,58 @@
+# FCL.915.FI(a) and (b), as last amended by Regulation (EU) 2025/134.
+id: easa.fi_a
+jurisdiction: eu.easa.part-fcl
+title: FI(A)
+subtitle: Flight instructor
+citation: FCL.915.FI
+effective_from: 2026-02-18
+held_when: {designator: [FI, "FI(A)"]}
+
+requirements:
+  - title: Flight time in aeroplanes or TMGs
+    citation: FCL.915.FI(b)(2)(ii)
+    hours: 200
+    time: [&flown {any_of: [pic, dual, copilot]}]
+    aircraft: &both {category: [aeroplane, touringMotorGlider]}
+    starting: total
+    unless_level: [cpl, atpl]
+    of_which:
+      - title: PIC
+        citation: FCL.915.FI(b)(2)(ii)
+        hours: 150
+        time: [&pic {quantity: pic, except: [spic, picus]}]
+        aircraft: *both
+        starting: pic
+  - title: Instrument instruction
+    citation: FCL.915.FI(a)(1)
+    hours: 10
+    time: [instrument, dual]
+    aircraft: &aeroplane {category: [aeroplane]}
+    simulator: {up_to: 5, time: instrument, instruction: true}
+  - title: VFR cross-country as PIC
+    citation: FCL.915.FI(a)(2)
+    hours: 20
+    time: [crossCountry, *pic, {outside: ifr}]
+    aircraft: *aeroplane
+  - title: VFR cross-country of 540 km as PIC
+    citation: FCL.915.FI(b)(4)
+    flight: {route_km: 540, other_aerodromes: 2, vfr: true}
+    time: [crossCountry, *pic]
+    aircraft: *aeroplane
+  - title: In the class or type of the course
+    citation: FCL.915.FI(b)(3)
+    hours: 30
+    time: [*flown]
+    aircraft: *both
+    in_one: easa.class_or_type
+    of_which:
+      - title: In the last 6 months
+        citation: FCL.915.FI(b)(3)
+        hours: 5
+        time: [*flown]
+        aircraft: *both
+        within_months: 6
+        note: The 6 months end at the pre-entry flight assessment.
+
+check_yourself:
+  - Without a CPL(A), you need to have passed the CPL theory exam, except to teach the LAPL(A) only.
+  - A pre-entry flight assessment in the 6 months before the course starts (FCL.930.FI(a)).

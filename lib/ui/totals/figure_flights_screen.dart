@@ -41,10 +41,14 @@ class FigureFlightsScreen<T> extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final flights = ref.watch(allFlightRecordsProvider);
     final startingTotals = ref.watch(startingTotalsProvider);
-    if (!flights.hasValue || !startingTotals.hasValue) {
+    final sessions = figure.extras == null
+        ? const AsyncData(<SimulatorSessionRecord>[])
+        : ref.watch(simulatorSessionsProvider);
+    if (!flights.hasValue || !startingTotals.hasValue || !sessions.hasValue) {
       return _Unready(
         title: figure.title,
-        failed: flights.hasError || startingTotals.hasError,
+        failed:
+            flights.hasError || startingTotals.hasError || sessions.hasError,
       );
     }
     final basis = TotalsBasis(
@@ -53,12 +57,20 @@ class FigureFlightsScreen<T> extends ConsumerWidget {
       period: period,
     );
     final unit = figure.unit;
-    final shares = figure.shares(figure.flightsOf(basis))
+    final behind = figure.flightsOf(basis);
+    final extras =
+        figure.extras?.call(behind, [
+          for (final record in sessions.requireValue) record.session,
+        ]) ??
+        const [];
+    final shares = figure.shares(behind)
       ..sort(
         (a, b) =>
             b.record.flight.offBlocks.compareTo(a.record.flight.offBlocks),
       );
-    final fromFlights = unit.sum(shares);
+    final inApp = [
+      for (final extra in extras) extra.value,
+    ].fold(unit.sum(shares), unit.add);
     final starting = figure.startingPart == StartingPart.ignored
         ? null
         : basis.starting;
@@ -85,9 +97,11 @@ class FigureFlightsScreen<T> extends ConsumerWidget {
       title: figure.title,
       jurisdictionId: figure.jurisdictionId,
       period: period,
-      total: unit.text(
-        carried == null ? fromFlights : unit.add(fromFlights, carried),
-      ),
+      total: unit.text(carried == null ? inApp : unit.add(inApp, carried)),
+      extras: [
+        for (final extra in extras)
+          (extra.title, extra.detail, unit.text(extra.value)),
+      ],
       noun: 'flight',
       counted: [
         for (final share in shares)
@@ -267,8 +281,11 @@ class _FigureList extends StatelessWidget {
     required this.starting,
     this.jurisdictionId,
     this.notCounted = const [],
+    this.extras = const [],
   });
 
+  /// Title, detail and value of each [FigureExtra].
+  final List<(String, String, String)> extras;
   final String title;
   final String? jurisdictionId;
   final TotalsPeriod period;
@@ -323,18 +340,26 @@ class _FigureList extends StatelessWidget {
         Text(note, style: small),
       ],
       const SizedBox(height: 16),
-      if (carried case final carried?) ...[
+      for (final (name, detail, value) in [
+        if (carried case final carried?)
+          (
+            'Carried over',
+            [
+              starting!.source ?? 'Your starting totals',
+              'up to ${format.format(starting.upTo)}',
+            ].join(', '),
+            carried,
+          ),
+        ...extras,
+      ]) ...[
         NeuCard(
           radius: 18,
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
           child: NeuRowContent(
-            title: 'Carried over',
-            subtitle: [
-              starting!.source ?? 'Your starting totals',
-              'up to ${format.format(starting.upTo)}',
-            ].join(', '),
+            title: name,
+            subtitle: detail,
             trailing: Text(
-              carried,
+              value,
               style: AppMonoText.value(
                 theme.colorScheme.onSurface,
                 size: 16,
@@ -345,7 +370,10 @@ class _FigureList extends StatelessWidget {
         ),
         const SizedBox(height: 11),
       ],
-      if (counted.isEmpty && notCounted.isEmpty && carried == null)
+      if (counted.isEmpty &&
+          notCounted.isEmpty &&
+          extras.isEmpty &&
+          carried == null)
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 32),
           child: Text(

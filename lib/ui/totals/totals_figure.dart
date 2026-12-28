@@ -1,4 +1,5 @@
 import '../../domain/model/flight_duration.dart';
+import '../../domain/model/simulator_session.dart';
 import '../../domain/repository/flight_read_repository.dart';
 import '../../domain/totals/flight_shares.dart';
 import '../../domain/totals/starting_totals.dart';
@@ -52,6 +53,20 @@ enum StartingPart {
   ignored,
 }
 
+/// A part of a figure that no list of its flights adds up to, because it counts
+/// only up to a limit.
+class FigureExtra<T> {
+  const FigureExtra({
+    required this.title,
+    required this.detail,
+    required this.value,
+  });
+
+  final String title;
+  final String detail;
+  final T value;
+}
+
 /// One number on Totals, with what it takes to list the flights behind it.
 class TotalsFigure<T> {
   const TotalsFigure({
@@ -62,6 +77,7 @@ class TotalsFigure<T> {
     this.startingPart = StartingPart.added,
     this.starting,
     this.note,
+    this.extras,
   });
 
   final String title;
@@ -84,8 +100,24 @@ class TotalsFigure<T> {
   /// How to read the number beside each flight, where it is not plain.
   final String? note;
 
+  /// What to add besides [shares], from the same flights and from simulators.
+  final List<FigureExtra<T>> Function(
+    List<FlightRecord> flights,
+    List<SimulatorSession> sessions,
+  )?
+  extras;
+
   List<FlightRecord> flightsOf(TotalsBasis basis) =>
       startingPart == StartingPart.ignored ? basis.flights : basis.added;
+
+  /// The figure over [basis], leaving out any [extras].
+  T totalOf(TotalsBasis basis) {
+    final fromFlights = unit.sum(shares(flightsOf(basis)));
+    final carried = startingPart == StartingPart.added && basis.starting != null
+        ? starting?.call(basis.starting!)
+        : null;
+    return carried == null ? fromFlights : unit.add(fromFlights, carried);
+  }
 }
 
 /// [period] in the pilot's own date format.

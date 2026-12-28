@@ -1,0 +1,119 @@
+# Appendix 3, Section E, points 3 and 12: the modular route from a PPL(A).
+#
+# FCL.035(a)(3) credits PICUS towards total time, and FCL.035(a)(2) credits SPIC
+# as PIC only to graduates of an integrated course, so neither counts as PIC here.
+id: easa.cpl_a
+jurisdiction: eu.easa.part-fcl
+title: CPL(A)
+subtitle: Modular course
+citation: FCL.315, Appendix 3 E
+effective_from: 2022-10-30
+held_when: {level: [cpl, mpl, atpl]}
+
+requirements:
+  - title: Flight time before the flying course
+    citation: Appendix 3 E 3(a)
+    hours: 150
+    time: [&flown {any_of: [pic, dual, copilot]}]
+    aircraft: &aeroplane {category: [aeroplane]}
+    credits:
+      - title: PIC in TMGs and sailplanes
+        up_to: 10
+        time: [&pic {quantity: pic, except: [spic, picus]}]
+        aircraft: &gliders {category: [touringMotorGlider, glider]}
+    starting: total
+    of_which:
+      - title: PIC before the flying course
+        citation: Appendix 3 E 3(a)
+        hours: 50
+        time: [*pic]
+        aircraft: *aeroplane
+        starting: pic
+  - title: Flight time
+    citation: Appendix 3 E 12
+    hours: 200
+    time: [*flown]
+    aircraft: *aeroplane
+    credits:
+      - title: PIC in TMGs and sailplanes
+        up_to: 30
+        time: [*pic]
+        aircraft: *gliders
+    starting: total
+    of_which:
+      - title: PIC
+        citation: Appendix 3 E 12(a)
+        hours: 100
+        time: [*pic]
+        aircraft: *aeroplane
+        starting: pic
+        of_which:
+          - title: Cross-country as PIC
+            citation: Appendix 3 E 12(a)
+            hours: 20
+            time: [crossCountry, *pic]
+            aircraft: *aeroplane
+            starting: crossCountryPic
+          - title: VFR cross-country of 540 km as PIC
+            citation: Appendix 3 E 12(a)
+            flight: {route_km: 540, other_aerodromes: 2, vfr: true}
+            time: [crossCountry, *pic]
+            aircraft: *aeroplane
+      - title: Flight time at night
+        citation: Appendix 3 E 12(b)
+        hours: 5
+        time: [night, *flown]
+        aircraft: *aeroplane
+        starting: night
+        of_which:
+          - title: Dual at night
+            citation: Appendix 3 E 12(b)
+            hours: 3
+            time: [night, dual]
+            aircraft: *aeroplane
+          - title: Dual cross-country navigation at night
+            citation: Appendix 3 E 12(b)
+            hours: 1
+            time: [night, dual, crossCountry]
+            aircraft: *aeroplane
+          - title: Solo take-offs at night
+            citation: Appendix 3 E 12(b)
+            takeoffs: 5
+            night: true
+            time: [soleOccupant]
+            aircraft: *aeroplane
+          - title: Solo full-stop landings at night
+            citation: Appendix 3 E 12(b)
+            landings: 5
+            night: true
+            full_stop: true
+            time: [soleOccupant]
+            aircraft: *aeroplane
+      - title: Instrument instruction
+        citation: Appendix 3 E 12(c)
+        hours: 10
+        time: [instrument, dual]
+        aircraft: *aeroplane
+        simulator:
+          up_to: 5
+          time: instrument
+          instruction: true
+          devices: [{types: [fnpt_i, fnpt_ii, ffs]}]
+      - title: Multi-engine aeroplanes
+        citation: Appendix 3 E 12(d)
+        hours: 6
+        time: [*flown]
+        aircraft: {category: [aeroplane], engines: multi}
+        only_if: the skill test is in a multi-engine aeroplane
+
+check_yourself:
+  - >-
+    The course has its own minimum: 25 hours of dual instruction, or 15 with a valid IR
+    (Appendix 3 E 8 to 10).
+  - >-
+    At least 5 hours of the course are in an aeroplane with 4 seats, a variable-pitch propeller and
+    retractable gear (Appendix 3 E 11).
+  - >-
+    Time as PIC in helicopters or airships can count towards the total if you hold a licence for
+    them (Appendix 3 E 12(e)).
+  - A BIR gives up to 10 hours of credit for the instrument instruction (Appendix 3 E 12(c)).

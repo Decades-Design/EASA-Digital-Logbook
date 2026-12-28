@@ -1,0 +1,45 @@
+# FCL.210.A, as last amended by Regulation (EU) 2024/2076.
+id: easa.ppl_a
+jurisdiction: eu.easa.part-fcl
+title: PPL(A)
+citation: FCL.210.A
+effective_from: 2024-08-14
+held_when: {level: [ppl, cpl, mpl, atpl]}
+
+requirements:
+  - title: Flight instruction
+    citation: FCL.210.A(a)
+    hours: 45
+    time: [{any_of: [dual, soleOccupant]}]
+    aircraft: {category: [aeroplane, touringMotorGlider]}
+    simulator: {up_to: 5, time: total, instruction: true}
+    of_which:
+      - title: Dual
+        citation: FCL.210.A(a)(1)
+        hours: 25
+        time: [dual]
+        aircraft: {category: [aeroplane, touringMotorGlider]}
+        starting: dual
+      - title: Supervised solo
+        citation: FCL.210.A(a)(2)
+        hours: 10
+        time: [soleOccupant]
+        aircraft: {category: [aeroplane, touringMotorGlider]}
+        starting: solo
+        of_which:
+          - title: Solo cross-country
+            citation: FCL.210.A(a)(2)
+            hours: 5
+            time: [soleOccupant, crossCountry]
+            aircraft: {category: [aeroplane, touringMotorGlider]}
+          - title: Solo cross-country of 270 km
+            citation: FCL.210.A(a)(2)
+            flight: {route_km: 270, other_aerodromes: 2}
+            time: [soleOccupant, crossCountry]
+            aircraft: {category: [aeroplane, touringMotorGlider]}
+
+check_yourself:
+  - >-
+    With a LAPL(A) and 45 hours of flight time, 40 hours of instruction and 21 hours of dual are
+    enough (FCL.210.A(b)).
+  - Time as PIC in another category of aircraft can count for up to 10 hours (FCL.210.A(d)).
