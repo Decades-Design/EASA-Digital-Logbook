@@ -1,0 +1,21 @@
+# Sec.61.183(j). The rest of the section is not flight time.
+id: faa.cfi_airplane
+jurisdiction: us.faa.part61
+title: Flight instructor
+subtitle: Airplane
+citation: §61.183
+effective_from: 2009-10-20
+held_when: {designator: [CFI]}
+
+requirements:
+  - title: PIC in one class of airplane
+    citation: §61.183(j)
+    hours: 15
+    time: [loggedPic]
+    aircraft: {category: [aeroplane]}
+    in_one: faa.class
+    note: The class has to be the one of the rating you apply for.
+
+check_yourself:
+  - You need a commercial or airline transport certificate and an instrument rating (§61.183(c)).
+  - The knowledge tests, the endorsements for teaching and for spins, and the practical test.

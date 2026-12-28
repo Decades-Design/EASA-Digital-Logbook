@@ -4,6 +4,7 @@
 # not a variant of EASA, so it does not extend anything.
 id: us.faa.part61
 
+flight_time_rule: faa.flight_time
 pic_rule: faa.pilot_function_time
 night_rule: faa.night_time
 cross_country_rule: faa.cross_country_time

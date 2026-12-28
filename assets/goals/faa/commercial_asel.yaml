@@ -1,0 +1,129 @@
+# Sec.61.129(a), with the device limits of (i)(1)(i) and (2)(i).
+id: faa.commercial_asel
+jurisdiction: us.faa.part61
+title: Commercial pilot, single-engine
+subtitle: Airplane
+citation: §61.129(a)
+effective_from: 2025-01-21
+held_when: {level: [cpl, atpl]}
+
+requirements:
+  - title: Flight time as a pilot
+    citation: §61.129(a)
+    hours: 250
+    time: [&pilot {any_of: [loggedPic, dualReceived, sic, solo]}]
+    simulator:
+      up_to: 50
+      approved_course_up_to: 100
+      time: total
+      instruction: true
+      aircraft: &class {category: [aeroplane], engines: single}
+      devices: [{types: [ffs, ftd]}]
+    starting: total
+    of_which:
+      - title: Powered aircraft
+        citation: §61.129(a)(1)
+        hours: 100
+        time: [*pilot]
+        aircraft: {category: [aeroplane, helicopter, poweredLift, airship, poweredParachute]}
+        of_which:
+          - title: Airplanes
+            citation: §61.129(a)(1)
+            hours: 50
+            time: [*pilot]
+            aircraft: &airplane {category: [aeroplane]}
+      - title: PIC
+        citation: §61.129(a)(2)
+        hours: 100
+        time: [loggedPic]
+        starting: loggedPic
+        of_which:
+          - title: PIC in airplanes
+            citation: §61.129(a)(2)(i)
+            hours: 50
+            time: [loggedPic]
+            aircraft: *airplane
+          - title: Cross-country as PIC
+            citation: §61.129(a)(2)(ii)
+            hours: 50
+            time: [loggedPic, crossCountryPrivateCommercialInstrument]
+            of_which:
+              - title: In airplanes
+                citation: §61.129(a)(2)(ii)
+                hours: 10
+                time: [loggedPic, crossCountryPrivateCommercialInstrument]
+                aircraft: *airplane
+      - title: Training
+        citation: §61.129(a)(3)
+        hours: 20
+        time: [dualReceived]
+        aircraft: *airplane
+        note: Only training for the commercial certificate counts. The app counts all of it.
+        of_which:
+          - title: Instrument training under a hood
+            citation: §61.129(a)(3)(i)
+            hours: 10
+            time: [dualReceived, simulatedInstrument]
+            of_which:
+              - title: In a single-engine airplane
+                citation: §61.129(a)(3)(i)
+                hours: 5
+                time: [dualReceived, simulatedInstrument]
+                aircraft: *class
+          - title: Training in a complex or turbine airplane
+            citation: §61.129(a)(3)(ii)
+            hours: 10
+            time: [dualReceived]
+            aircraft:
+              category: [aeroplane]
+              requires: [faaComplex]
+              or_engine: [turboprop, turbojet, turbofan]
+          - title: 2-hour day cross-country of over 100 NM
+            citation: §61.129(a)(3)(iii)
+            flight: {hours: 2, furthest_nm_over: 100}
+            time: [dualReceived, crossCountryPrivateCommercialInstrument, {outside: nightFlightTime}]
+            aircraft: *class
+          - title: 2-hour night cross-country of over 100 NM
+            citation: §61.129(a)(3)(iv)
+            flight: {hours: 2, furthest_nm_over: 100}
+            time: [dualReceived, crossCountryPrivateCommercialInstrument, nightFlightTime]
+            aircraft: *class
+      - title: Solo, single-engine
+        citation: §61.129(a)(4)
+        hours: 10
+        time: [solo]
+        aircraft: *class
+        note: Or 10 hours as PIC with an instructor aboard, which the app cannot tell apart from training.
+        of_which:
+          - title: Solo cross-country of 300 NM
+            citation: §61.129(a)(4)(i)
+            flight: {route_nm: 300, landing_points: 3, furthest_nm: 250}
+            time: [solo, crossCountryPrivateCommercialInstrument]
+            aircraft: *class
+          - title: Solo at night, VFR
+            citation: §61.129(a)(4)(ii)
+            hours: 5
+            time: [solo, nightFlightTime]
+            aircraft: *class
+          - title: Solo takeoffs at night
+            citation: §61.129(a)(4)(ii)
+            takeoffs: 10
+            night: true
+            time: [solo]
+            aircraft: *class
+          - title: Solo landings at night
+            citation: §61.129(a)(4)(ii)
+            landings: 10
+            night: true
+            time: [solo]
+            aircraft: *class
+
+check_yourself:
+  - >-
+    A technically advanced airplane also counts for the 10 hours in a complex airplane, but the app
+    does not record which airplanes are (§61.129(a)(3)(ii)).
+  - The solo night landings must be at an airport with an operating control tower.
+  - >-
+    3 hours with an instructor to prepare for the test, in the 2 calendar months before it
+    (§61.129(a)(3)(v)).
+  - In Hawaii, 150 NM is enough for the longest leg of the 300 NM cross-country.

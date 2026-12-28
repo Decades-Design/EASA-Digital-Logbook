@@ -1,0 +1,24 @@
+# FCL.915.CRI(b).
+id: easa.cri_se_a
+jurisdiction: eu.easa.part-fcl
+title: CRI(A), single-engine
+subtitle: Class rating instructor
+citation: FCL.915.CRI(b)
+effective_from: 2012-04-08
+
+requirements:
+  - title: Flight time in aeroplanes
+    citation: FCL.915.CRI(b)(1)
+    hours: 300
+    time: [{any_of: [pic, dual, copilot]}]
+    aircraft: {category: [aeroplane]}
+    starting: total
+  - title: PIC in the class or type
+    citation: FCL.915.CRI(b)(2)
+    hours: 30
+    time: [{quantity: pic, except: [spic, picus]}]
+    aircraft: {category: [aeroplane], engines: single}
+    in_one: easa.class_or_type
+
+check_yourself:
+  - The CRI training course and an assessment of competence (FCL.930.CRI, FCL.935).

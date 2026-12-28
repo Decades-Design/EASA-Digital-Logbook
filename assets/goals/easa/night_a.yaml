@@ -1,0 +1,47 @@
+# FCL.810(a), as last amended by Regulation (EU) 2025/134.
+id: easa.night_a
+jurisdiction: eu.easa.part-fcl
+title: Night rating
+citation: FCL.810(a)
+effective_from: 2026-02-18
+held_when: {rating: [nightRating]}
+
+requirements:
+  - title: Flight time at night
+    citation: FCL.810(a)(1)(ii)
+    hours: 5
+    time: [night, {any_of: [dual, soleOccupant]}]
+    aircraft: {category: [aeroplane, touringMotorGlider]}
+    of_which:
+      - title: Dual at night
+        citation: FCL.810(a)(1)(ii)
+        hours: 3
+        time: [night, dual]
+        aircraft: {category: [aeroplane, touringMotorGlider]}
+      - title: Cross-country navigation at night
+        citation: FCL.810(a)(1)(ii)
+        hours: 1
+        time: [night, dual, crossCountry]
+        aircraft: {category: [aeroplane, touringMotorGlider]}
+      - title: Dual cross-country of 50 km at night
+        citation: FCL.810(a)(1)(ii)
+        flight: {route_km: 50}
+        time: [night, dual, crossCountry]
+        aircraft: {category: [aeroplane, touringMotorGlider]}
+      - title: Solo take-offs at night
+        citation: FCL.810(a)(1)(ii)
+        takeoffs: 5
+        night: true
+        time: [soleOccupant]
+        aircraft: {category: [aeroplane, touringMotorGlider]}
+      - title: Solo full-stop landings at night
+        citation: FCL.810(a)(1)(ii)
+        landings: 5
+        night: true
+        full_stop: true
+        time: [soleOccupant]
+        aircraft: {category: [aeroplane, touringMotorGlider]}
+
+check_yourself:
+  - All of it is one course at a DTO or ATO, finished within 6 months, with theory.
+  - LAPL holders need the PPL's basic instrument training first (FCL.810(a)(2)).

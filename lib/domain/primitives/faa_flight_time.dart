@@ -1,5 +1,6 @@
 import '../model/flight.dart';
 import '../model/flight_duration.dart';
+import '../projection/derived_quantity.dart';
 
 /// `§1.1` "flight time": from when an aircraft "moves under its own power for
 /// the purpose of flight" until it comes to rest after landing. Starts later
@@ -22,3 +23,13 @@ String? faaAircraftExclusion(Flight flight) =>
     ? '§61.51(j): the aircraft held none of the airworthiness bases that '
           'allow its time to be logged'
     : null;
+
+/// FAA `flight_time_rule` primitive.
+Map<String, DerivedQuantity> faaFlightTimeQuantity(Flight flight) {
+  final exclusion = faaAircraftExclusion(flight);
+  return {
+    'flightTime': exclusion == null
+        ? DerivedQuantity.creditable(flight.faaFlightTime, "§1.1 'flight time'")
+        : DerivedQuantity.zero(exclusion),
+  };
+}

@@ -1,0 +1,24 @@
+# FCL.915.IRI(a)(2), as last amended by Regulation (EU) 2021/2227.
+id: easa.iri_a
+jurisdiction: eu.easa.part-fcl
+title: IRI(A)
+subtitle: Instrument rating instructor, teaching in an aeroplane
+citation: FCL.915.IRI(a)(2)
+effective_from: 2022-10-30
+
+requirements:
+  - title: Flight time under IFR
+    citation: FCL.915.IRI(a)(2)
+    hours: 800
+    time: [ifr, {any_of: [pic, dual, copilot]}]
+    starting: ifr
+    of_which:
+      - title: In aeroplanes
+        citation: FCL.915.IRI(a)(2)
+        hours: 400
+        time: [ifr, {any_of: [pic, dual, copilot]}]
+        aircraft: {category: [aeroplane]}
+
+check_yourself:
+  - To teach only in simulators, 200 hours under IFR after getting the BIR or IR are enough.
+  - The IRI training course and an assessment of competence (FCL.930.IRI, FCL.935).
