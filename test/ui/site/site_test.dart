@@ -12,6 +12,7 @@ import 'package:easa_digital_log/ui/preferences/app_preferences.dart';
 import 'package:easa_digital_log/ui/providers/database_provider.dart';
 import 'package:easa_digital_log/ui/providers/jurisdiction_projection_providers.dart';
 import 'package:easa_digital_log/ui/settings/backup_screen.dart';
+import 'package:easa_digital_log/ui/settings/pilot_record_screen.dart';
 import 'package:easa_digital_log/ui/site/site_app.dart';
 import 'package:easa_digital_log/ui/site/site_pages.dart';
 import 'package:easa_digital_log/ui/totals/figure_flights_screen.dart';
@@ -63,6 +64,7 @@ void main() {
     double textScale = 1,
     bool seeded = true,
     bool accepted = true,
+    bool welcomed = true,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -100,6 +102,7 @@ void main() {
         databaseProvider.overrideWithValue(db),
         await preferencesOverride({
           if (accepted) aboutLogbookAcceptedKey: aboutLogbookVersion,
+          if (welcomed) welcomeFinishedKey: true,
         }),
         logbookStorageProvider.overrideWithValue(
           FileLogbookStorage(File('${folder.path}/none.sqlite'), folder),
@@ -223,6 +226,50 @@ void main() {
     await settle(tester);
     expect(find.byType(BackupScreen), findsOneWidget);
     expect(address(), '/settings/backup');
+  });
+
+  testWidgets('the welcome comes before the page asked for, and what it opens '
+      'has a way back', (tester) async {
+    await pumpSite(
+      tester,
+      at: '/settings/backup',
+      seeded: false,
+      welcomed: false,
+    );
+    expect(find.byType(BackupScreen), findsNothing);
+    await tester.tap(find.text('Get started'));
+    await settle(tester);
+    await tester.tap(find.text('Add your details'));
+    await settle(tester);
+    expect(find.byType(PilotRecordScreen), findsOneWidget);
+    // There are no breadcrumbs yet.
+    await tester.tap(find.byTooltip('Back'));
+    await settle(tester);
+    expect(find.byType(PilotRecordScreen), findsNothing);
+    await tester.tap(find.text('Skip'));
+    await settle(tester);
+    await tester.tap(find.text('Skip anyway'));
+    await settle(tester);
+    expect(find.byType(BackupScreen), findsOneWidget);
+    expect(address(), '/settings/backup');
+  });
+
+  testWidgets('the welcome guide is a page of Settings', (tester) async {
+    await pumpSite(tester, at: '/settings/welcome');
+    await tester.tap(find.text('Get started'));
+    await settle(tester);
+    await tester.tap(
+      find.textContaining(RegExp('Add the rest|Change your details')),
+    );
+    await settle(tester);
+    expect(address(), '/settings/profile');
+    await browserGoesTo(tester, '/settings/welcome');
+    await tester.tap(find.text('Next'));
+    await settle(tester);
+    // The menu still works from any of its pages.
+    await tester.tap(menu('Totals'));
+    await settle(tester);
+    expect(address(), '/totals');
   });
 
   testWidgets('an address that leads nowhere is replaced, so Back is not sent '

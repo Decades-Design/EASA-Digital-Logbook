@@ -103,22 +103,24 @@ class _SitePageBodyState extends State<SitePageBody> {
         ? min(room, _formWidth)
         : room - (sidebar ? SettingsMenu.width : 0);
 
-    final page = _OnPage(
-      besideMenu: sidebar,
-      child: MediaQuery(
-        data: media.copyWith(size: Size(width, media.size.height)),
-        child: ScrollConfiguration(
-          behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
-          child: PrimaryScrollController(
-            controller: _scroll,
-            automaticallyInheritForPlatforms: TargetPlatform.values.toSet(),
-            child: ClipRect(
-              child: SelectionArea(focusNode: _selection, child: widget.child),
-            ),
+    final content = MediaQuery(
+      data: media.copyWith(size: Size(width, media.size.height)),
+      child: ScrollConfiguration(
+        behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+        child: PrimaryScrollController(
+          controller: _scroll,
+          automaticallyInheritForPlatforms: TargetPlatform.values.toSet(),
+          child: ClipRect(
+            child: SelectionArea(focusNode: _selection, child: widget.child),
           ),
         ),
       ),
     );
+    // Opened over the menu, from the welcome guide, a screen has no breadcrumbs
+    // and needs its own way back.
+    final page = router == null
+        ? content
+        : _OnPage(besideMenu: sidebar, child: content);
     return Material(
       color: Theme.of(context).scaffoldBackgroundColor,
       child: Listener(

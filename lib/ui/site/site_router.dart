@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
 import '../settings/about_logbook_screen.dart';
+import '../welcome/welcome_screen.dart';
 import '../widgets/adaptive.dart';
 import 'leave_guard.dart'
     if (dart.library.js_interop) 'leave_guard_web.dart'
@@ -157,7 +158,9 @@ class SiteRouter extends RouterDelegate<Uri> with ChangeNotifier {
     key: _rootKey,
     pages: [
       MaterialPage<void>(
-        child: AboutLogbookGate(child: SiteShell(router: this)),
+        child: AboutLogbookGate(
+          child: WelcomeGate(child: SiteShell(router: this)),
+        ),
       ),
     ],
     onDidRemovePage: (_) {},

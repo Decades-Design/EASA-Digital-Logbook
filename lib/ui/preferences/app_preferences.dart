@@ -165,6 +165,40 @@ final aboutLogbookAcceptedProvider =
       AboutLogbookAcceptedNotifier.new,
     );
 
+const welcomeFinishedKey = 'welcome.finished';
+const _welcomeStepKey = 'welcome.step';
+
+/// How far the pilot is through the welcome guide on a new install. The step is
+/// kept because the phone may close the app while a file is being chosen in
+/// another one. Null until the guide has been started.
+class WelcomeProgressNotifier extends Notifier<({bool finished, int? step})> {
+  @override
+  ({bool finished, int? step}) build() {
+    final prefs = ref.watch(sharedPreferencesProvider);
+    return (
+      finished: prefs.getBool(welcomeFinishedKey) ?? false,
+      step: prefs.getInt(_welcomeStepKey),
+    );
+  }
+
+  void goTo(int step) {
+    state = (finished: state.finished, step: step);
+    ref.read(sharedPreferencesProvider).setInt(_welcomeStepKey, step);
+  }
+
+  void finish() {
+    state = (finished: true, step: null);
+    ref.read(sharedPreferencesProvider)
+      ..setBool(welcomeFinishedKey, true)
+      ..remove(_welcomeStepKey);
+  }
+}
+
+final welcomeProgressProvider =
+    NotifierProvider<WelcomeProgressNotifier, ({bool finished, int? step})>(
+      WelcomeProgressNotifier.new,
+    );
+
 /// The entries needing information that the pilot has waved away on one screen,
 /// by id, so a notice about them comes back when a later import adds another.
 class DismissedIncompleteNotifier extends Notifier<Set<String>> {

@@ -36,6 +36,7 @@ import '../simulator/simulator_session_detail_screen.dart';
 import '../simulator/simulator_session_screen.dart';
 import '../totals/figure_flights_screen.dart';
 import '../totals/totals_screen.dart';
+import '../welcome/welcome_screen.dart';
 import '../widgets/large_title_scaffold.dart';
 import '../widgets/neu.dart';
 
@@ -73,6 +74,7 @@ const settingsPages = <(String path, String label, Widget screen)>[
   ('print', 'Print logbook', Amc1Fcl050ExportScreen()),
   ('backup', 'Back up and restore', BackupScreen()),
   ('privacy', 'Privacy and your data', PrivacyScreen()),
+  ('welcome', 'Welcome guide', WelcomeScreen()),
   ('about', 'What the app can and can’t do', AboutLogbookScreen()),
 ];
 

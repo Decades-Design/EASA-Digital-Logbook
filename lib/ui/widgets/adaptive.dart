@@ -36,6 +36,25 @@ extension AdaptiveLayout on BuildContext {
 /// The widest a single column of cards or fields gets.
 const readableWidth = 760.0;
 
+/// A page shown in place of the app, before it opens. No route opens it, which
+/// would keep it to [readableWidth].
+class BeforeAppPage extends StatelessWidget {
+  const BeforeAppPage({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+    color: Theme.of(context).scaffoldBackgroundColor,
+    child: Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: readableWidth),
+        child: child,
+      ),
+    ),
+  );
+}
+
 /// A screen that lays itself out for the full width of a tablet. Any other
 /// screen opened with [AppPageRoute] stays in a column.
 abstract interface class UsesFullWidth {}

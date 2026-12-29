@@ -31,6 +31,7 @@ void main() {
   }) async {
     SharedPreferences.setMockInitialValues({
       aboutLogbookAcceptedKey: aboutLogbookVersion,
+      welcomeFinishedKey: true,
     });
     // The shell builds every tab, and Settings asks for the app version.
     PackageInfo.setMockInitialValues(

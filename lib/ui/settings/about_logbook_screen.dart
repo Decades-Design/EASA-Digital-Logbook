@@ -190,18 +190,9 @@ class AboutLogbookGate extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) =>
       ref.watch(aboutLogbookAcceptedProvider)
       ? child
-      : ColoredBox(
-          color: Theme.of(context).scaffoldBackgroundColor,
-          // Not opened with a route, which would keep it to this width.
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: readableWidth),
-              child: AboutLogbookScreen(
-                onAccepted: ref
-                    .read(aboutLogbookAcceptedProvider.notifier)
-                    .accept,
-              ),
-            ),
+      : BeforeAppPage(
+          child: AboutLogbookScreen(
+            onAccepted: ref.read(aboutLogbookAcceptedProvider.notifier).accept,
           ),
         );
 }
