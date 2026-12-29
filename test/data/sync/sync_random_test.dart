@@ -114,17 +114,17 @@ void main() {
           }
           await device.join();
         }
-        final revisions = <String, String>{};
-        final exported = <String>{};
+        // Every version an exported flight ever had, by its remarks. The same
+        // correction made on two devices is kept once.
+        final versions = <String, Set<String>>{};
         Future<void> remember(Device device) async {
-          for (final r
-              in await device.db.select(device.db.flightRevisionsTable).get()) {
-            // Deleting it on two devices is deleting it once.
-            if (r.kind == 'edit') revisions[r.id] = r.flightId;
-          }
           for (final f
               in await device.db.select(device.db.flightsTable).get()) {
-            if (f.committedAt != null) exported.add(f.id);
+            if (f.committedAt == null) continue;
+            final history = await device.flightReads.revisionHistory(f.id);
+            (versions[f.id] ??= {}).addAll([
+              for (final entry in history!.entries) entry.after.remarks,
+            ]);
           }
         }
 
@@ -165,17 +165,12 @@ void main() {
         await syncAll(devices);
         await expectSame(devices);
 
-        final db = devices.first.db;
-        final kept = {
-          for (final r in await db.select(db.flightRevisionsTable).get()) r.id,
-        };
-        for (final MapEntry(key: revision, value: flight)
-            in revisions.entries) {
-          expect(kept, contains(revision), reason: 'revision of $flight');
-        }
-        for (final id in exported) {
+        for (final MapEntry(key: id, value: seen) in versions.entries) {
           final history = await devices.first.flightReads.revisionHistory(id);
-          final times = [for (final e in history!.entries) e.recordedAt];
+          expect({
+            for (final entry in history!.entries) entry.after.remarks,
+          }, containsAll(seen));
+          final times = [for (final e in history.entries) e.recordedAt];
           expect(times.toSet().length, times.length);
           // Each version follows from the one before it.
           final steps = history.entries.reversed.toList();
