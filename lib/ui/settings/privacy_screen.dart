@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../brand.dart';
 import '../../data/data_export.dart';
 import '../../data/database_backup.dart';
 import '../../domain/model/calendar_date.dart';
@@ -63,7 +64,7 @@ class _PrivacyScreenState extends ConsumerState<PrivacyScreen> {
       final now = DateTime.now();
       final json = await exportAllData(ref.read(databaseProvider), at: now);
       final fileName =
-          'digilog-data-${CalendarDate(now.year, now.month, now.day)}.json';
+          '${appName.toLowerCase()}-data-${CalendarDate(now.year, now.month, now.day)}.json';
       if (await widget.saveFile(fileName, utf8.encode(json))) {
         _showMessage('Your data was saved to $fileName.');
       }

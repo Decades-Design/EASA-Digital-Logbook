@@ -179,4 +179,35 @@ void main() {
       throwsFormatException,
     );
   });
+
+  test('cross-country time means a pre-planned route, and only then', () {
+    final result =
+        GenericCsvAdapter(
+          const GenericCsvMapping(
+            name: 'Cross-country',
+            columnByField: {
+              GenericCsvField.date: 'Date',
+              GenericCsvField.offBlocksTime: 'Off',
+              GenericCsvField.onBlocksTime: 'On',
+              GenericCsvField.aircraftRegistration: 'Reg',
+              GenericCsvField.departure: 'From',
+              GenericCsvField.destination: 'To',
+              GenericCsvField.crossCountryDuration: 'XC',
+            },
+            dateFormat: CsvDateFormat.isoYmd,
+            durationFormat: CsvDurationFormat.hoursMinutes,
+          ),
+        ).parse({
+          GenericCsvAdapter.csvKey:
+              'Date,Off,On,Reg,From,To,XC\n'
+              '2026-01-01,10:00,11:30,N100AB,KABC,KDEF,1:30\n'
+              '2026-01-02,10:00,11:30,N100AB,KABC,KDEF,\n'
+              '2026-01-03,10:00,11:30,N100AB,KABC,KDEF,0:00\n',
+        });
+
+    expect(
+      [for (final row in result.rows) row.flight.prePlannedNavigation],
+      [true, false, false],
+    );
+  });
 }

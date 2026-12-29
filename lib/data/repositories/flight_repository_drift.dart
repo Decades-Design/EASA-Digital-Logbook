@@ -164,21 +164,7 @@ class DriftFlightRepository implements FlightRepository {
       changed.addAll(await _diffChildren(flightId, flight));
 
       if (changed.isNotEmpty) {
-        await _db
-            .into(_db.flightRevisionsTable)
-            .insert(
-              FlightRevisionRow(
-                id: generateUlid(),
-                flightId: flightId,
-                recordedAt: await _nextRevisionTimestamp(
-                  flightId,
-                  current.committedAt!,
-                ),
-                kind: 'edit',
-                reason: reason,
-                changedFields: jsonEncode(changed),
-              ),
-            );
+        await _recordEdit(current, changed, reason);
       }
 
       await (_db.update(
@@ -187,6 +173,80 @@ class DriftFlightRepository implements FlightRepository {
       await _replaceChildren(flightId, flight);
     });
   }
+
+  Future<void> _recordEdit(
+    FlightRow current,
+    Map<String, Object?> changed,
+    String? reason,
+  ) async {
+    await _db
+        .into(_db.flightRevisionsTable)
+        .insert(
+          FlightRevisionRow(
+            id: generateUlid(),
+            flightId: current.id,
+            recordedAt: await _nextRevisionTimestamp(
+              current.id,
+              current.committedAt!,
+            ),
+            kind: 'edit',
+            reason: reason,
+            changedFields: jsonEncode(changed),
+          ),
+        );
+  }
+
+  @override
+  Future<List<({String id, bool exported})>> importedAsNotPrePlanned(
+    Iterable<String> flightIds,
+  ) => _db.transaction(() async {
+    final wanted = flightIds.toSet();
+    final rows =
+        await (_db.select(_db.flightsTable)..where(
+              (t) =>
+                  t.importBatchId.isNotNull() &
+                  t.tombstonedAt.isNull() &
+                  t.prePlannedNavigation.equals(false),
+            ))
+            .get();
+    final answered = {
+      for (final revision in await _db.select(_db.flightRevisionsTable).get())
+        if ((jsonDecode(revision.changedFields) as Map).containsKey(
+          _prePlannedKey,
+        ))
+          revision.flightId,
+    };
+    return [
+      for (final row in rows)
+        if (wanted.contains(row.id) && !answered.contains(row.id))
+          (id: row.id, exported: row.committedAt != null),
+    ];
+  });
+
+  @override
+  Future<void> setPrePlannedNavigation(
+    List<String> flightIds, {
+    required bool value,
+    String? reason,
+  }) => _db.transaction(() async {
+    for (final id in flightIds) {
+      final current = await _requireRow(id);
+      if (current.tombstonedAt != null) {
+        throw StateError('Flight $id is tombstoned — restore it first');
+      }
+      if (current.prePlannedNavigation == value) {
+        throw StateError('Flight $id was changed since');
+      }
+      if (current.committedAt != null) {
+        await _recordEdit(current, {
+          _prePlannedKey: current.prePlannedNavigation,
+        }, reason);
+      }
+      await (_db.update(_db.flightsTable)..where((t) => t.id.equals(id))).write(
+        FlightsTableCompanion(prePlannedNavigation: Value(value)),
+      );
+    }
+  });
 
   /// [current] with its facts replaced by [flight]'s, and everything that is
   /// not a fact about the flight kept.
@@ -558,6 +618,9 @@ class DriftFlightRepository implements FlightRepository {
     return now > floor ? now : floor + 1;
   }
 }
+
+/// [FlightRow.prePlannedNavigation] in a revision's `changedFields`.
+const _prePlannedKey = 'prePlannedNavigation';
 
 bool _listEquals<T>(List<T> a, List<T> b) {
   if (a.length != b.length) return false;

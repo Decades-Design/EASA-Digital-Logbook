@@ -1,4 +1,5 @@
 import 'package:easa_digital_log/domain/model/flight_duration.dart';
+import 'package:easa_digital_log/domain/model/utc_instant.dart';
 import 'package:easa_digital_log/export/amc1_fcl050_row.dart';
 
 /// Fixed inputs for the AMC1 FCL.050 determinism suite (#79) — shared by
@@ -66,3 +67,8 @@ List<Amc1Fcl050Row> amc1Fcl050GoldenRows() => [
     countersignature: 'Countersigned by E. Xaminer (IT.FCL.9)',
   ),
 ];
+
+/// When the fixture's logbook was exported, as its footer says.
+final amc1Fcl050GoldenExportedAt = UtcInstant.fromDateTime(
+  DateTime.utc(2026, 7, 1, 9, 30),
+);

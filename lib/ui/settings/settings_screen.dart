@@ -34,6 +34,7 @@ import 'privacy_screen.dart';
 import 'starting_totals_screen.dart';
 import '../widgets/date_format.dart';
 import '../widgets/duration_text.dart';
+import '../widgets/brand.dart';
 import '../widgets/neu.dart';
 import '../widgets/neu_dropdown.dart';
 import '../widgets/adaptive.dart';
@@ -237,6 +238,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         children: [
           TabHeader(
             title: 'Settings',
+            trailing: context.isSitePage
+                ? null
+                : const BrandWordmark(height: 20),
             below: Text(
               [
                 if (holderName != null && holderName.isNotEmpty) holderName,
@@ -393,7 +397,11 @@ class _LicenceRow extends StatelessWidget {
           ),
           const SizedBox(width: 10),
           Expanded(
-            child: NeuRowContent(title: label, subtitle: summary),
+            child: NeuRowContent(
+              title: label,
+              subtitle: summary,
+              isAuthority: true,
+            ),
           ),
           const SizedBox(width: 8),
           NeuIconButton(

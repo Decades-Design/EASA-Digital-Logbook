@@ -5,8 +5,10 @@ import 'package:easa_digital_log/data/database.dart';
 import 'package:easa_digital_log/data/repositories/aircraft_repository.dart';
 import 'package:easa_digital_log/data/repositories/flight_repository_drift.dart';
 import 'package:easa_digital_log/domain/model/aircraft.dart';
+import 'package:easa_digital_log/domain/model/calendar_date.dart';
 import 'package:easa_digital_log/domain/model/flight.dart';
 import 'package:easa_digital_log/domain/model/flight_duration.dart';
+import 'package:easa_digital_log/domain/model/incomplete_flight.dart';
 import 'package:easa_digital_log/domain/model/pilot_capacity.dart';
 import 'package:easa_digital_log/domain/model/utc_instant.dart';
 import 'package:easa_digital_log/domain/repository/flight_read_repository.dart';
@@ -77,6 +79,55 @@ ImportParseResult _parseForeFlight() => ForeFlightAdapter().parse({
 
 void main() {
   group('buildImportPreview', () {
+    test('names stored flights the file marks as cross-country, also from '
+        'wheel times, unless an unmarked row matches them too', () {
+      FlightRecord stored(String id, int hour) => FlightRecord(
+        id: id,
+        flight: _flight(hour: hour),
+        aircraft: _importedAircraft,
+      );
+      CanonicalImportRow row(int number, int hour, {required bool marked}) =>
+          CanonicalImportRow(
+            sourceRowNumber: number,
+            flight: _flight(hour: hour).copyWith(prePlannedNavigation: marked),
+            aircraft: _importedAircraft,
+          );
+
+      final preview = buildImportPreview(
+        parseResult: ImportParseResult(
+          rows: [
+            row(2, 8, marked: true),
+            row(3, 10, marked: false),
+            row(4, 12, marked: true),
+            row(5, 12, marked: false),
+            row(6, 18, marked: true),
+          ],
+          incomplete: [
+            IncompleteImportRow(
+              sourceRowNumber: 7,
+              flight: IncompleteFlight(
+                aircraftRegistration: 'N100AB',
+                route: const ['KABC', 'KDEF'],
+                date: const CalendarDate(2026, 1, 1),
+                takeoff: UtcInstant.utc(2026, 1, 1, 14),
+                landing: UtcInstant.utc(2026, 1, 1, 15),
+                prePlannedNavigation: true,
+              ),
+            ),
+          ],
+          errors: const [],
+        ),
+        existingFlights: [
+          stored('marked', 8),
+          stored('unmarked', 10),
+          stored('both', 12),
+          stored('wheels', 14),
+        ],
+      );
+
+      expect(preview.crossCountryDuplicateIds, {'marked', 'wheels'});
+    });
+
     test('pairs every row with its duplicate verdict and passes errors '
         'through unchanged', () {
       final duplicateFlight = _flight(hour: 10);

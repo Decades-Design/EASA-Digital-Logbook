@@ -189,6 +189,7 @@ DuplicateMatch? findIncompleteDuplicate({
   // An entry may have had its wheel times switched to block times since.
   IncompleteFlight withoutText(IncompleteFlight flight) =>
       (flight.wheelTimesAsBlockTimes ?? flight).copyWith(
+        prePlannedNavigation: null,
         remarks: '',
         notes: const [],
       );

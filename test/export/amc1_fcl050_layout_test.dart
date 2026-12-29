@@ -4,6 +4,7 @@ import 'dart:math';
 
 import 'package:easa_digital_log/domain/model/calendar_date.dart';
 import 'package:easa_digital_log/domain/model/flight_duration.dart';
+import 'package:easa_digital_log/domain/model/utc_instant.dart';
 import 'package:easa_digital_log/domain/pilot_record/holder_address.dart';
 import 'package:easa_digital_log/export/amc1_fcl050_layout.dart';
 import 'package:easa_digital_log/export/amc1_fcl050_row.dart';
@@ -63,6 +64,15 @@ void main() {
       '(#78)', () {
     expect(amc1Fcl050PageFooterText(3, 12), 'Page 3 of 12');
     expect(amc1Fcl050PageFooterText(1, 1), 'Page 1 of 1');
+  });
+
+  test('the footer says when the logbook was exported, in UTC', () {
+    expect(
+      amc1Fcl050ExportedText(
+        UtcInstant.fromDateTime(DateTime.utc(2026, 12, 28, 22, 18, 59)),
+      ),
+      'Exported 2026-12-28 22:18 UTC',
+    );
   });
 
   test('AMC1 FCL.050 is cited in the layout source itself', () {

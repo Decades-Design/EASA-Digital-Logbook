@@ -139,4 +139,12 @@ void main() {
       expect(() => parse('just,some,csv\n1,2,3\n'), throwsFormatException);
     },
   );
+
+  test('cross-country time means a pre-planned route, and only then', () {
+    final credited = parse(
+      csv,
+    ).rows.where((row) => row.flight.prePlannedNavigation);
+
+    expect(credited.single.flight.route, ['KABC', 'KGHI']);
+  });
 }

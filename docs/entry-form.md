@@ -342,7 +342,7 @@ licences held.
 |---|---|---|
 | Night time | Always | Blank means worked out from the route and times. A typed figure is saved and used instead, for every licence |
 | IFR time | EASA licence held | Time operated under IFR (FCL.010), regardless of meteorological conditions. Entered by the pilot, never assumed from a filed plan |
-| Navigated a pre-planned route | Always | EASA cross-country needs it (FCL.010). Only the pilot knows |
+| Navigated a pre-planned route | Always | EASA cross-country needs it (FCL.010). Only the pilot knows. An import says yes where the source logged cross-country time |
 | Actual instrument | FAA licence held | Time solely by reference to instruments, §61.51(g)(1) |
 | Simulated instrument | FAA licence held | Separate condition; reveals the safety pilot field in 4C |
 | Approaches flown | FAA IR held, or FAA IR training in progress | One row per distinct procedure: type (picker — ILS, RNAV, GPS, VOR, LOC, NDB, back course, LDA, SDF, TACAN, PAR, ASR, MLS, roughly most to least common), aerodrome ICAO identifier (pre-filled from the flight's destination, editable), runway (`01`-`36`, plus `L`/`C`/`R` for parallel runways), and a repeat count. §61.51(g)(3) requires type and location per approach for §61.57(c) currency. Not shown to an EASA-only pilot |

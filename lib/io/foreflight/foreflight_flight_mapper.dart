@@ -402,19 +402,10 @@ ForeFlightFlightMapping mapForeFlightFlight({
   }
   if (circuits.note != null) notes.add(circuits.note!);
 
-  // Scoped to ForeFlight actually having logged cross-country hours, not
-  // merely "the route touches two different aerodromes" — the ordinary
-  // case for most flights, and flagging every one of them would drown out
-  // the genuinely useful notes in a full import.
+  // Not the same test: ForeFlight's is about distance, FCL.010's about
+  // following a pre-planned route. The pilot decided that a flight they logged
+  // as cross-country was planned as one.
   final crossCountry = _duration(row, 'CrossCountry');
-  if (crossCountry.inMinutes > 0) {
-    notes.add(
-      "ForeFlight's CrossCountry column measures its own (FAA-style, "
-      "distance-based) definition, not EASA's FCL.010 pre-planned-"
-      'navigation test — prePlannedNavigation is left false. Set it '
-      'manually if this flight qualifies.',
-    );
-  }
 
   final ifrTime = _duration(row, 'IFR');
   final ifrFlightPlanFiled = ifrTime.inMinutes > 0;
@@ -460,7 +451,7 @@ ForeFlightFlightMapping mapForeFlightFlight({
     aircraftRegistration: registration,
     route: viaAreStops ? route : [route.first, route.last],
     overflownPoints: viaAreStops ? const [] : via,
-    prePlannedNavigation: false,
+    prePlannedNavigation: crossCountry.inMinutes > 0,
     offBlocks: offBlocks,
     onBlocks: onBlocks,
     takeoff: takeoff,

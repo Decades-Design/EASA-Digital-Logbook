@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
+import 'brand.dart';
 import '../site/site_page_body.dart';
 
 /// The app's neumorphic building blocks. Everything sits on one flat surface:
@@ -733,9 +734,19 @@ class PinnedActions extends StatelessWidget {
 
 /// The title row of a tab. Its colour runs up behind the status bar.
 class TabHeader extends StatelessWidget {
-  const TabHeader({super.key, required this.title, this.trailing, this.below});
+  const TabHeader({
+    super.key,
+    required this.title,
+    this.wordmark = false,
+    this.trailing,
+    this.below,
+  });
 
   final String title;
+
+  /// The app's logo in place of [title], on the tab the app opens on. A web
+  /// page keeps its title: the site's own header already has the logo.
+  final bool wordmark;
   final Widget? trailing;
   final Widget? below;
 
@@ -760,15 +771,18 @@ class TabHeader extends StatelessWidget {
               crossAxisAlignment: WrapCrossAlignment.center,
               spacing: 8,
               children: [
-                Text(
-                  title,
-                  overflow: TextOverflow.ellipsis,
-                  style: context.isSitePage
-                      ? sitePageTitle(context)
-                      : Theme.of(
-                          context,
-                        ).textTheme.displaySmall?.copyWith(fontSize: 27),
-                ),
+                if (wordmark && !context.isSitePage)
+                  const BrandWordmark(height: 32)
+                else
+                  Text(
+                    title,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.isSitePage
+                        ? sitePageTitle(context)
+                        : Theme.of(
+                            context,
+                          ).textTheme.displaySmall?.copyWith(fontSize: 27),
+                  ),
                 ?trailing,
               ],
             ),
@@ -797,10 +811,14 @@ class NeuRowContent extends StatelessWidget {
     required this.title,
     this.subtitle,
     this.chevron = false,
+    this.isAuthority = false,
     this.trailing,
   });
 
   final String title;
+
+  /// Marks [title] as the name of an authority.
+  final bool isAuthority;
   final String? subtitle;
   final bool chevron;
   final Widget? trailing;
@@ -817,7 +835,10 @@ class NeuRowContent extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(title, style: theme.textTheme.titleMedium),
+              if (isAuthority)
+                AuthorityName(title, style: theme.textTheme.titleMedium)
+              else
+                Text(title, style: theme.textTheme.titleMedium),
               if (subtitle case final subtitle?) ...[
                 const SizedBox(height: 2),
                 Text(

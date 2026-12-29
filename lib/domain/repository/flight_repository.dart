@@ -154,6 +154,24 @@ abstract class FlightRepository {
   /// asserted to anyone, so nothing is kept.
   Future<void> deleteIncomplete(String incompleteId);
 
+  /// Which of [flightIds] still have the "no" that an import used to fill in
+  /// for [Flight.prePlannedNavigation]. Leaves out flights entered by hand and
+  /// exported ones where the pilot has changed that answer. A draft keeps no
+  /// history, so one edited by hand cannot be told apart: ask the pilot.
+  /// [exported] flights keep a history of changes.
+  Future<List<({String id, bool exported})>> importedAsNotPrePlanned(
+    Iterable<String> flightIds,
+  );
+
+  /// Sets [Flight.prePlannedNavigation] to [value] on all of [flightIds] or
+  /// none, recording [reason] in the history of a committed one (rule 4).
+  /// Throws [StateError] if one is gone, deleted or already [value].
+  Future<void> setPrePlannedNavigation(
+    List<String> flightIds, {
+    required bool value,
+    String? reason,
+  });
+
   /// Every recorded import batch, most recent first.
   Future<List<ImportBatchSummary>> listImportBatches();
 

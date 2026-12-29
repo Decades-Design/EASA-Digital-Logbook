@@ -10,13 +10,13 @@ import '../../domain/totals/starting_totals.dart';
 import '../../domain/totals/totals_period.dart';
 import '../../domain/totals/totals_summary.dart';
 import '../currency/widgets/currency_progress_bar.dart';
-import '../jurisdiction_display.dart';
 import '../providers/jurisdiction_projection_providers.dart';
 import '../providers/progress_providers.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
 import '../totals/figure_flights_screen.dart';
 import '../totals/totals_figure.dart';
+import '../widgets/brand.dart';
 import '../widgets/adaptive.dart';
 import '../widgets/date_format.dart';
 import '../widgets/duration_text.dart';
@@ -95,7 +95,7 @@ class GoalScreen extends ConsumerWidget {
               ),
             ),
             const SizedBox(width: 12),
-            NeuTag(jurisdictionLabels[jurisdictionId] ?? jurisdictionId),
+            Flexible(child: AuthorityPill(jurisdictionId: jurisdictionId)),
           ],
         ),
         const SizedBox(height: 4),

@@ -27,9 +27,9 @@ void main() {
     );
     final bytes = await document.save();
 
-    // /CreationDate is only ever written inside a PdfInfo object, which
-    // `pw.Document()` only creates when given a title/author/producer/etc
-    // — buildAmc1Fcl050Logbook passes none, so no PdfInfo, no timestamp.
+    // The file does carry its details, which is where the package would write
+    // the current time.
+    expect(String.fromCharCodes(bytes), contains('/Author'));
     expect(String.fromCharCodes(bytes), isNot(contains('/CreationDate')));
   });
 
@@ -59,6 +59,7 @@ void main() {
         holderName: amc1Fcl050GoldenHolderName,
         holderLicenceNumber: amc1Fcl050GoldenHolderLicenceNumber,
         rows: amc1Fcl050GoldenRows(),
+        exportedAt: amc1Fcl050GoldenExportedAt,
       ),
     );
 

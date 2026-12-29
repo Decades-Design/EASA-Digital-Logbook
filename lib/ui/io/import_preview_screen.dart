@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -11,8 +13,10 @@ import '../logbook/incomplete_flights.dart';
 import '../providers/flight_records_providers.dart';
 import '../providers/repository_providers.dart';
 import '../theme/app_colors.dart';
+import '../widgets/adaptive.dart';
 import '../widgets/date_format.dart';
 import '../widgets/neu.dart';
+import 'credit_cross_country_screen.dart';
 
 String _formatUtcTime(UtcInstant instant) {
   final d = instant.asUtcDateTime;
@@ -48,6 +52,39 @@ class _ImportPreviewScreenState extends ConsumerState<ImportPreviewScreen> {
   bool _importing = false;
   bool _unreadableRowsAcknowledged = false;
   bool _wheelTimesAreBlockTimes = false;
+
+  /// Flights already in the logbook that this file says were cross-country.
+  List<CrossCountryCandidate> _crossCountry = const [];
+
+  Future<void> _findCrossCountry() async {
+    final ids = _preview?.crossCountryDuplicateIds ?? const {};
+    if (ids.isEmpty) return;
+    final found = await ref
+        .read(flightRepositoryProvider)
+        .importedAsNotPrePlanned(ids);
+    final exportedById = {for (final f in found) f.id: f.exported};
+    final records = await ref.read(allFlightRecordsProvider.future);
+    if (!mounted) return;
+    setState(
+      () => _crossCountry = [
+        for (final record in records)
+          if (exportedById[record.id] case final exported?)
+            (record: record, exported: exported),
+      ],
+    );
+  }
+
+  Future<void> _creditCrossCountry() async {
+    await Navigator.of(context).push<void>(
+      AppPageRoute(
+        builder: (_) => CreditCrossCountryScreen(
+          candidates: _crossCountry,
+          sourceLabel: widget.sourceLabel,
+        ),
+      ),
+    );
+    if (mounted) await _findCrossCountry();
+  }
 
   ImportPreview _buildPreview(
     List<FlightRecord> existingFlights,
@@ -167,10 +204,14 @@ class _ImportPreviewScreenState extends ConsumerState<ImportPreviewScreen> {
                   if (incompleteAsync.isLoading) {
                     return const Center(child: CircularProgressIndicator());
                   }
-                  final parsed = _preview ??= _buildPreview(
-                    existingFlights,
-                    incompleteAsync.value ?? const [],
-                  );
+                  if (_preview == null) {
+                    _preview = _buildPreview(
+                      existingFlights,
+                      incompleteAsync.value ?? const [],
+                    );
+                    unawaited(_findCrossCountry());
+                  }
+                  final parsed = _preview!;
                   final preview = _wheelTimesAreBlockTimes
                       ? parsed.withWheelTimesAsBlockTimes()
                       : parsed;
@@ -180,6 +221,8 @@ class _ImportPreviewScreenState extends ConsumerState<ImportPreviewScreen> {
                     wheelTimesAreBlockTimes: _wheelTimesAreBlockTimes,
                     onWheelTimesChanged: (value) =>
                         setState(() => _wheelTimesAreBlockTimes = value),
+                    crossCountryCount: _crossCountry.length,
+                    onCreditCrossCountry: _creditCrossCountry,
                     excludedRowNumbers: _excludedRowNumbers,
                     importing: _importing,
                     unreadableRowsAcknowledged: _unreadableRowsAcknowledged,
@@ -205,6 +248,8 @@ class _PreviewBody extends StatelessWidget {
     required this.wheelTimesCount,
     required this.wheelTimesAreBlockTimes,
     required this.onWheelTimesChanged,
+    required this.crossCountryCount,
+    required this.onCreditCrossCountry,
     required this.excludedRowNumbers,
     required this.importing,
     required this.unreadableRowsAcknowledged,
@@ -219,6 +264,10 @@ class _PreviewBody extends StatelessWidget {
   final int wheelTimesCount;
   final bool wheelTimesAreBlockTimes;
   final ValueChanged<bool> onWheelTimesChanged;
+
+  /// Flights already stored that the file marks as cross-country.
+  final int crossCountryCount;
+  final VoidCallback onCreditCrossCountry;
   final Set<int> excludedRowNumbers;
   final bool importing;
   final bool unreadableRowsAcknowledged;
@@ -289,6 +338,22 @@ class _PreviewBody extends StatelessWidget {
           child: ListView(
             padding: const EdgeInsets.only(top: 6, bottom: 24),
             children: [
+              if (crossCountryCount > 0)
+                NeuCard(
+                  radius: 18,
+                  margin: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+                  onTap: onCreditCrossCountry,
+                  child: NeuRowContent(
+                    title: 'Credit cross-country flights',
+                    subtitle: crossCountryCount == 1
+                        ? '1 flight in your logbook is cross-country in this '
+                              'file but not counted as EASA cross-country.'
+                        : '$crossCountryCount flights in your logbook are '
+                              'cross-country in this file but not counted as '
+                              'EASA cross-country.',
+                    chevron: true,
+                  ),
+                ),
               if (wheelTimesCount > 0)
                 NeuCard(
                   radius: 18,

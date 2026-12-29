@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_launcher_background">#0F1E2E</color>
+    <!-- The app's own background, so that starting it doesn't flash. Keep in
+         step with lib/ui/theme/app_colors.dart. -->
+    <color name="window_background">#ECEAE4</color>
+</resources>

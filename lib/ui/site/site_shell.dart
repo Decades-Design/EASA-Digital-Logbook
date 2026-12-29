@@ -2,7 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../brand.dart';
 import '../theme/app_colors.dart';
+import '../widgets/brand.dart';
 import '../widgets/neu.dart';
 import 'site_page_body.dart';
 import 'site_pages.dart';
@@ -116,7 +118,7 @@ class _TopMenu extends StatelessWidget {
     void open(Uri uri) => unawaited(router.go(uri));
     final wide = MediaQuery.sizeOf(context).width >= 840;
     return Title(
-      title: '${router.title} · DigiLog',
+      title: '${router.title} · $appName',
       color: Theme.of(context).colorScheme.primary,
       child: Container(
         height: _height,
@@ -204,27 +206,12 @@ class _Logo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final surfaces = context.surfaces;
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(12),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-        child: Row(
-          children: [
-            Container(
-              width: 32,
-              height: 32,
-              decoration: BoxDecoration(
-                gradient: surfaces.accentGradient,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Icon(Icons.flight, size: 19, color: surfaces.onAccent),
-            ),
-            const SizedBox(width: 10),
-            Text('DigiLog', style: Theme.of(context).textTheme.headlineMedium),
-          ],
-        ),
+      child: const Padding(
+        padding: EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+        child: BrandWordmark(height: 32),
       ),
     );
   }

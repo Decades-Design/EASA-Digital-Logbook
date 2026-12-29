@@ -116,7 +116,7 @@ class EditFormState {
   final InstructingRole instructingRole;
   final bool? examinerInPilotSeat;
 
-  /// Null for an [IncompleteFlight]: its source never said.
+  /// Null for an [IncompleteFlight] whose source did not say.
   final bool? prePlannedNavigation;
   final bool instructorSoleManipulator;
   final FlightDuration? instructorManipulationTime;
@@ -439,6 +439,7 @@ EditFormState incompleteFormState(IncompleteFlight flight) {
     onBlocks: time(flight.onBlocks),
     takeoff: time(flight.takeoff),
     landing: time(flight.landing),
+    prePlannedNavigation: flight.prePlannedNavigation,
     crew: crew?.$1,
     arrangement: crew?.$2 ?? InstructorArrangement.receivingInstruction,
     instructorName: capacity?.instructor?.name ?? '',

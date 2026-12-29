@@ -1,11 +1,11 @@
 {
-    "name": "DigiLog",
-    "short_name": "DigiLog",
+    "name": "Quillog",
+    "short_name": "Quillog",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#E4E9F2",
-    "theme_color": "#E4E9F2",
-    "description": "DigiLog, a pilot logbook and currency tracker.",
+    "background_color": "#ECEAE4",
+    "theme_color": "#ECEAE4",
+    "description": "Quillog, a pilot logbook and currency tracker.",
     "orientation": "any",
     "prefer_related_applications": false,
     "icons": [

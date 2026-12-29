@@ -351,9 +351,9 @@ void main() {
     testWidgets('no answer breaks inside a word, $width wide with text at '
         '$scale', (tester) async {
       // The font tests use by default is much wider than the app's.
-      final font = FontLoader('Manrope');
+      final font = FontLoader('Inter');
       for (final weight in ['Regular', 'Medium', 'SemiBold', 'Bold']) {
-        font.addFont(rootBundle.load('assets/fonts/Manrope-$weight.ttf'));
+        font.addFont(rootBundle.load('assets/fonts/Inter-$weight.ttf'));
       }
       await tester.runAsync(font.load);
       await openDatabase();

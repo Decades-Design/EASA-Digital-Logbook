@@ -35,6 +35,9 @@ abstract class IncompleteFlight with _$IncompleteFlight {
     UtcInstant? takeoff,
     UtcInstant? landing,
 
+    /// As [Flight.prePlannedNavigation]. Null when the source does not say.
+    bool? prePlannedNavigation,
+
     /// Null when the source gives no indication of the pilot's role. Never
     /// defaulted: command authority cannot be recovered later (rule 2).
     PilotCapacity? capacity,
@@ -118,7 +121,7 @@ abstract class IncompleteFlight with _$IncompleteFlight {
     return Flight(
       aircraftRegistration: aircraftRegistration,
       route: route,
-      prePlannedNavigation: false,
+      prePlannedNavigation: prePlannedNavigation ?? false,
       offBlocks: off,
       onBlocks: on,
       takeoff: takeoff,

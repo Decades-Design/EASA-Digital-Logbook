@@ -26,6 +26,7 @@ import '../simulator/simulator_session_detail_screen.dart';
 import '../settings/pilot_record_screen.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
+import '../widgets/brand.dart';
 import '../widgets/date_format.dart';
 import '../widgets/large_title_scaffold.dart';
 import '../widgets/neu.dart';
@@ -553,7 +554,7 @@ class _LicenceTab extends StatelessWidget {
         : (surfaces.ok, 'all current');
     return Column(
       children: [
-        Text(
+        AuthorityName(
           jurisdictionShortLabels[group.jurisdictionId] ?? group.label,
           style: theme.textTheme.labelLarge?.copyWith(
             fontWeight: FontWeight.w700,

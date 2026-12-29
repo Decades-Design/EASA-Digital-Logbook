@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../theme/app_colors.dart';
 import '../../theme/app_typography.dart';
+import '../../widgets/brand.dart';
 import '../../widgets/neu.dart';
 
 /// The small uppercase mono label above a group of settings on the shorter
@@ -18,7 +19,7 @@ class EntrySectionLabel extends StatelessWidget {
   );
 }
 
-/// One card of the flight entry form: a title with the accent dot, an optional
+/// One card of the flight entry form: a title with the slashes, an optional
 /// trailing note, then its fields.
 class EntrySection extends StatelessWidget {
   const EntrySection({
@@ -34,7 +35,6 @@ class EntrySection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final surfaces = context.surfaces;
     return NeuCard(
       radius: 26,
       depth: NeuDepth.large,
@@ -45,20 +45,7 @@ class EntrySection extends StatelessWidget {
         children: [
           Row(
             children: [
-              Container(
-                width: 10,
-                height: 10,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: surfaces.accentGradient,
-                  boxShadow: [
-                    BoxShadow(
-                      color: surfaces.accentStart.withValues(alpha: 0.4),
-                      blurRadius: 6,
-                    ),
-                  ],
-                ),
-              ),
+              const SlashMark(height: 15),
               const SizedBox(width: 9),
               Expanded(
                 child: Wrap(
@@ -73,7 +60,7 @@ class EntrySection extends StatelessWidget {
                         style: Theme.of(context).textTheme.titleMedium
                             ?.copyWith(
                               fontSize: 16.5,
-                              fontWeight: FontWeight.w700,
+                              fontWeight: FontWeight.w800,
                             ),
                       ),
                     ),

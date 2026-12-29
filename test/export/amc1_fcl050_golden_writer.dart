@@ -18,6 +18,7 @@ void main() {
       holderName: amc1Fcl050GoldenHolderName,
       holderLicenceNumber: amc1Fcl050GoldenHolderLicenceNumber,
       rows: amc1Fcl050GoldenRows(),
+      exportedAt: amc1Fcl050GoldenExportedAt,
     );
     final bytes = await document.save();
 

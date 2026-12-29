@@ -210,6 +210,9 @@ Easy to get wrong:
   (issue #100).
 - Domain logic needs unit tests. Where two jurisdictions disagree, test both sides of the
   disagreement against the same input.
+- The app's name and symbol are in `lib/brand.dart`, colours in `lib/ui/theme/app_colors.dart` and brand
+  widgets in `lib/ui/widgets/brand.dart`. Never type the name or a colour elsewhere in Dart. The browser
+  database's name and the app ID stay as they are whatever the brand is.
 - Open screens with `AppPageRoute` (`lib/ui/widgets/adaptive.dart`), not `MaterialPageRoute`: it
   keeps them to a readable column on a tablet. Tablet layouts must leave phones unchanged.
 - In a browser the same screens are pages of a website (`lib/ui/site/`, tested in `test/ui/site/`).

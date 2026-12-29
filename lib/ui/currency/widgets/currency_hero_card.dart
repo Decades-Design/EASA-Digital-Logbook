@@ -2,14 +2,14 @@ import 'package:flutter/material.dart';
 
 import '../../../domain/currency/currency_dashboard.dart';
 import '../../../domain/model/calendar_date.dart';
+import '../../theme/app_colors.dart';
 import '../../theme/app_typography.dart';
 import '../../widgets/neu.dart';
 import 'currency_progress_bar.dart';
 import 'currency_rule_card.dart';
 
 /// One at-risk rule, called out above the licence pages: never a healthy one.
-/// Red for lapsed, amber for due soon, the same in light and dark mode, with
-/// white text that clears 4.5:1 over the whole of either gradient.
+/// Red for lapsed, copper for due soon.
 class CurrencyHeroCard extends StatelessWidget {
   const CurrencyHeroCard({
     super.key,
@@ -30,24 +30,15 @@ class CurrencyHeroCard extends StatelessWidget {
 
   static const _radius = 24.0;
 
-  static const _lapsed = LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [Color(0xFFB4232A), Color(0xFF7A1F5C)],
-  );
-  static const _dueSoon = LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [Color(0xFF8A5200), Color(0xFF7C3410)],
-  );
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final result = row.evaluation.result;
     final progress = result.progress;
     final days = currencyLapseDate(row)?.differenceInDays(asOf);
-    final gradient = row.isNotCurrent ? _lapsed : _dueSoon;
+    final gradient = row.isNotCurrent
+        ? AppSurfaces.lapsedGradient
+        : AppSurfaces.dueSoonGradient;
     // "Expired" needs a date it expired on. A recency never met has none.
     final kind = !row.isNotCurrent
         ? 'DUE SOON'
@@ -70,8 +61,8 @@ class CurrencyHeroCard extends StatelessWidget {
           row.title,
           style: theme.textTheme.titleLarge?.copyWith(
             color: white,
-            fontSize: 22,
-            fontWeight: FontWeight.w700,
+            fontSize: 21,
+            fontWeight: FontWeight.w800,
             height: 1.2,
           ),
         ),
@@ -86,12 +77,11 @@ class CurrencyHeroCard extends StatelessWidget {
             children: [
               Text(
                 '${days.abs()}',
-                style: theme.textTheme.displayLarge?.copyWith(
-                  color: white,
-                  fontSize: 48,
-                  fontWeight: FontWeight.w800,
-                  height: 1,
-                ),
+                style: AppMonoText.value(
+                  white,
+                  size: 46,
+                  weight: FontWeight.w600,
+                ).copyWith(height: 1),
               ),
               const SizedBox(height: 3),
               Text(
@@ -112,7 +102,7 @@ class CurrencyHeroCard extends StatelessWidget {
         // Only a drop shadow: the colour already lifts it off the page.
         boxShadow: const [
           BoxShadow(
-            color: Color(0x8C0A0E1E),
+            color: AppSurfaces.heroShadow,
             offset: Offset(0, 7),
             blurRadius: 14,
             spreadRadius: -3,

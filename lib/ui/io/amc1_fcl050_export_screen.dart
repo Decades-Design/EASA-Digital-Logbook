@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/model/calendar_date.dart';
+import '../../domain/model/utc_instant.dart';
 import '../../domain/pilot_record/holder_address.dart';
 import '../../domain/pilot_record/licence.dart';
 import '../../domain/pilot_record/pilot_profile.dart';
@@ -240,6 +241,7 @@ class _Amc1Fcl050ExportScreenState
     openingBalanceNote: await _openingBalanceNote(),
     addresses: await _addresses(),
     signature: signature,
+    exportedAt: UtcInstant.fromDateTime(DateTime.now().toUtc()),
     isDraftPreview: isDraftPreview,
   );
 

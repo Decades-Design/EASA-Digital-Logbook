@@ -5,8 +5,10 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
+import '../brand.dart';
 import '../domain/model/calendar_date.dart';
 import '../domain/model/flight_duration.dart';
+import '../domain/model/utc_instant.dart';
 import '../domain/pilot_record/holder_address.dart';
 import 'amc1_fcl050_row.dart';
 import 'amc1_fcl050_totals.dart';
@@ -211,12 +213,11 @@ const _totalsRowHeight = _dataRowHeight * 1.5;
 // spanning all three rows' combined height, not a separate fourth row.
 const _bottomBandRowCount = 3;
 const _bottomBandHeight = _totalsRowHeight * _bottomBandRowCount;
-// The page-number footer's own height (8pt text plus its own top
-// padding) — reserved alongside the header and bottom band in
+// The footer's own height, with the space above its line — reserved alongside the header and bottom band in
 // [_packEntrySpreads]'s own budget so a tightly-packed page never leaves
 // so little slack that the footer, the last child of the page's column,
 // is the one pushed past the bottom edge and clipped.
-const _footerHeight = 14.0;
+const _footerHeight = 22.0;
 
 double get _contentWidth => _pageFormat.landscape.width - _pageMargin * 2;
 
@@ -1288,16 +1289,73 @@ pw.Widget _withDraftWatermark(
   );
 }
 
-pw.Widget _pageNumberFooter(int pageNumber, int totalPages) => pw.Align(
-  alignment: pw.Alignment.bottomRight,
-  child: pw.Padding(
-    padding: const pw.EdgeInsets.only(top: 4),
-    child: pw.Text(
-      amc1Fcl050PageFooterText(pageNumber, totalPages),
-      style: const pw.TextStyle(fontSize: 8),
-    ),
-  ),
-);
+/// The line at the foot of every page: what made the page, when, and under whose
+/// rules, so that a loose page still says where it comes from. Black only, for
+/// any printer.
+class _Footer {
+  const _Footer({
+    required this.pageNumber,
+    required this.totalPages,
+    required this.exportedAt,
+    required this.isDraftPreview,
+  });
+
+  final int pageNumber;
+  final int totalPages;
+  final UtcInstant? exportedAt;
+  final bool isDraftPreview;
+
+  pw.Widget build() {
+    const small = pw.TextStyle(fontSize: 7);
+    final gap = pw.SizedBox(width: 14);
+    final exportedAt = this.exportedAt;
+    return pw.Padding(
+      padding: const pw.EdgeInsets.only(top: 5),
+      child: pw.Container(
+        height: _footerHeight - 5,
+        padding: const pw.EdgeInsets.only(top: 4),
+        decoration: const pw.BoxDecoration(
+          border: pw.Border(top: _thinBorderSide),
+        ),
+        child: pw.Row(
+          children: [
+            pw.SvgImage(
+              svg:
+                  '<svg viewBox="0 0 8 9"><path d="${markSlashes.$1}"/>'
+                  '<path d="${markSlashes.$2}"/></svg>',
+              height: 9,
+              width: 8,
+            ),
+            pw.SizedBox(width: 5),
+            pw.Text(
+              appName,
+              style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold),
+            ),
+            if (isDraftPreview) ...[
+              gap,
+              pw.Text('Preview, not exported', style: small),
+            ] else if (exportedAt != null) ...[
+              gap,
+              pw.Text(amc1Fcl050ExportedText(exportedAt), style: small),
+            ],
+            gap,
+            pw.Text('Authority: EASA Part-FCL', style: small),
+            pw.Spacer(),
+            pw.Text(
+              amc1Fcl050PageFooterText(pageNumber, totalPages),
+              style: const pw.TextStyle(fontSize: 8),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// `Exported 2026-12-28 22:18 UTC`, the same on every page and never the clock's
+/// time while the file is drawn, so that the same input gives the same file.
+String amc1Fcl050ExportedText(UtcInstant exportedAt) =>
+    'Exported ${exportedAt.toIso8601String().substring(0, 16).replaceFirst('T', ' ')} UTC';
 
 /// Page 1 (`docs/amc1-fcl050-layout.md` §1): the holder's name and
 /// licence number, centred, alone on their own page — matching the real
@@ -1308,8 +1366,7 @@ pw.Page _buildFrontMatterPage({
   required String? openingBalanceNote,
   required String holderName,
   required String holderLicenceNumber,
-  required int pageNumber,
-  required int totalPages,
+  required _Footer footer,
   required bool isDraftPreview,
 }) => pw.Page(
   pageFormat: _pageFormat.landscape,
@@ -1354,7 +1411,7 @@ pw.Page _buildFrontMatterPage({
             ),
           ),
         ),
-        _pageNumberFooter(pageNumber, totalPages),
+        footer.build(),
       ],
     ),
     isDraftPreview: isDraftPreview,
@@ -1448,8 +1505,7 @@ pw.Page _buildAddressPage({
   required _Fonts fonts,
   required List<HolderAddress> addresses,
   required int firstBlock,
-  required int pageNumber,
-  required int totalPages,
+  required _Footer footer,
   required bool isDraftPreview,
 }) {
   final until = HolderAddress.untilDates(addresses);
@@ -1490,7 +1546,7 @@ pw.Page _buildAddressPage({
             ],
           ),
           pw.Expanded(child: pw.SizedBox()),
-          _pageNumberFooter(pageNumber, totalPages),
+          footer.build(),
         ],
       ),
       isDraftPreview: isDraftPreview,
@@ -1509,8 +1565,7 @@ pw.Page _buildEntryPageOne({
   required List<double> rowHeights,
   required List<double> fontSizes,
   required Amc1Fcl050SpreadTotals spreadTotals,
-  required int pageNumber,
-  required int totalPages,
+  required _Footer footer,
   required bool isDraftPreview,
 }) {
   final columns = _physicalColumns(_pageOneGroups);
@@ -1563,7 +1618,7 @@ pw.Page _buildEntryPageOne({
             hasRemarksColumn: false,
           ),
           pw.Expanded(child: pw.SizedBox()),
-          _pageNumberFooter(pageNumber, totalPages),
+          footer.build(),
         ],
       ),
       isDraftPreview: isDraftPreview,
@@ -1583,8 +1638,7 @@ pw.Page _buildEntryPageTwo({
   required List<double> rowHeights,
   required List<double> fontSizes,
   required Amc1Fcl050SpreadTotals spreadTotals,
-  required int pageNumber,
-  required int totalPages,
+  required _Footer footer,
   required PilotSignature? signature,
   required bool isDraftPreview,
 }) {
@@ -1637,7 +1691,7 @@ pw.Page _buildEntryPageTwo({
             signature: signature,
           ),
           pw.Expanded(child: pw.SizedBox()),
-          _pageNumberFooter(pageNumber, totalPages),
+          footer.build(),
         ],
       ),
       isDraftPreview: isDraftPreview,
@@ -1669,6 +1723,8 @@ pw.Page _buildEntryPageTwo({
 /// [addresses], oldest first, fills the address page; empty leaves it blank to
 /// write on.
 ///
+/// [exportedAt] is printed at the foot of every page, except on a preview.
+///
 /// Async only to load the fonts.
 Future<pw.Document> buildAmc1Fcl050Logbook({
   required String holderName,
@@ -1678,6 +1734,7 @@ Future<pw.Document> buildAmc1Fcl050Logbook({
   String? openingBalanceNote,
   List<HolderAddress> addresses = const [],
   PilotSignature? signature,
+  UtcInstant? exportedAt,
   bool isDraftPreview = false,
 }) async => _buildLogbook(
   await _loadFontFiles(),
@@ -1688,6 +1745,7 @@ Future<pw.Document> buildAmc1Fcl050Logbook({
   openingBalanceNote: openingBalanceNote,
   addresses: addresses,
   signature: signature,
+  exportedAt: exportedAt,
   isDraftPreview: isDraftPreview,
 );
 
@@ -1702,6 +1760,7 @@ Future<Uint8List> amc1Fcl050LogbookPdf({
   String? openingBalanceNote,
   List<HolderAddress> addresses = const [],
   PilotSignature? signature,
+  UtcInstant? exportedAt,
   bool isDraftPreview = false,
 }) async {
   final fontFiles = await _loadFontFiles();
@@ -1717,6 +1776,7 @@ Future<Uint8List> amc1Fcl050LogbookPdf({
       openingBalanceNote: openingBalanceNote,
       addresses: addresses,
       signature: signature,
+      exportedAt: exportedAt,
       isDraftPreview: isDraftPreview,
     ).save(),
     null,
@@ -1732,10 +1792,15 @@ pw.Document _buildLogbook(
   required String? openingBalanceNote,
   required List<HolderAddress> addresses,
   required PilotSignature? signature,
+  required UtcInstant? exportedAt,
   required bool isDraftPreview,
 }) {
   final fonts = _Fonts(fontFiles);
   final document = pw.Document();
+  // The package stamps the moment it runs into the file's details, which would
+  // make every copy different. The footer says when it was exported.
+  final info = PdfInfo(document.document, author: appName, creator: appName);
+  info.params.values.remove('/CreationDate');
   var pageNumber = 1;
 
   // Packed before any page is built, so that both of a spread's pages use the
@@ -1749,14 +1814,20 @@ pw.Document _buildLogbook(
   // front since every spread is already packed before any page is built.
   final totalPages = 1 + addressPages + spreads.length * 2;
 
+  _Footer nextFooter() => _Footer(
+    pageNumber: pageNumber++,
+    totalPages: totalPages,
+    exportedAt: exportedAt,
+    isDraftPreview: isDraftPreview,
+  );
+
   document.addPage(
     _buildFrontMatterPage(
       fonts: fonts,
       openingBalanceNote: openingBalanceNote,
       holderName: holderName,
       holderLicenceNumber: holderLicenceNumber,
-      pageNumber: pageNumber++,
-      totalPages: totalPages,
+      footer: nextFooter(),
       isDraftPreview: isDraftPreview,
     ),
   );
@@ -1766,8 +1837,7 @@ pw.Document _buildLogbook(
         fonts: fonts,
         addresses: addresses,
         firstBlock: page * _addressBlocksPerPage,
-        pageNumber: pageNumber++,
-        totalPages: totalPages,
+        footer: nextFooter(),
         isDraftPreview: isDraftPreview,
       ),
     );
@@ -1784,8 +1854,7 @@ pw.Document _buildLogbook(
         rowHeights: spread.rowHeights,
         fontSizes: spread.fontSizes,
         spreadTotals: spreadTotals[s],
-        pageNumber: pageNumber++,
-        totalPages: totalPages,
+        footer: nextFooter(),
         isDraftPreview: isDraftPreview,
       ),
     );
@@ -1797,8 +1866,7 @@ pw.Document _buildLogbook(
         rowHeights: spread.rowHeights,
         fontSizes: spread.fontSizes,
         spreadTotals: spreadTotals[s],
-        pageNumber: pageNumber++,
-        totalPages: totalPages,
+        footer: nextFooter(),
         signature: isDraftPreview ? null : signature,
         isDraftPreview: isDraftPreview,
       ),

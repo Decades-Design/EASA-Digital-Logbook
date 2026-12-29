@@ -10,7 +10,6 @@ import '../../domain/totals/flight_shares.dart';
 import '../../domain/totals/starting_totals.dart';
 import '../../domain/totals/totals_period.dart';
 import '../../domain/totals/totals_summary.dart';
-import '../jurisdiction_display.dart';
 import '../logbook/flight_detail_screen.dart';
 import '../providers/flight_records_providers.dart';
 import '../providers/pilot_profile_providers.dart';
@@ -19,6 +18,7 @@ import '../simulator/session_display.dart';
 import '../simulator/simulator_session_detail_screen.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
+import '../widgets/brand.dart';
 import '../widgets/date_format.dart';
 import '../widgets/duration_text.dart';
 import '../widgets/neu.dart';
@@ -330,8 +330,8 @@ class _FigureList extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 12),
-          if (jurisdictionId != null)
-            NeuTag(jurisdictionLabels[jurisdictionId] ?? jurisdictionId),
+          if (jurisdictionId case final id?)
+            Flexible(child: AuthorityPill(jurisdictionId: id)),
         ],
       ),
       const SizedBox(height: 2),

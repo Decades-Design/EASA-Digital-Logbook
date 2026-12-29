@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../brand.dart';
 import '../preferences/app_preferences.dart';
 import '../theme/app_theme.dart';
 import '../widgets/adaptive.dart';
@@ -43,7 +44,7 @@ class _SiteAppState extends ConsumerState<SiteApp> {
 
   @override
   Widget build(BuildContext context) => MaterialApp.router(
-    title: 'DigiLog',
+    title: appName,
     scaffoldMessengerKey: widget.messengerKey,
     debugShowCheckedModeBanner: false,
     theme: _forMouse(AppTheme.light()),

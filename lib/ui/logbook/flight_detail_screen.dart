@@ -24,6 +24,7 @@ import '../providers/flight_records_providers.dart';
 import '../providers/jurisdiction_projection_providers.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
+import '../widgets/brand.dart';
 import '../widgets/detail_row.dart';
 import '../widgets/neu.dart';
 import 'delete_flight.dart';
@@ -135,10 +136,8 @@ class FlightDetailScreen extends ConsumerWidget {
                   const SizedBox(height: 16),
                   _EverythingRecorded(flight: flight),
                   figures,
-                  if (!isDraft) ...[
-                    _CommittedNote(flightId: record.id),
-                    const SizedBox(height: 16),
-                  ],
+                  _ExportState(flightId: record.id, exported: !isDraft),
+                  const SizedBox(height: 16),
                   Center(
                     child: TextButton.icon(
                       style: TextButton.styleFrom(
@@ -167,7 +166,10 @@ class FlightDetailScreen extends ConsumerWidget {
       const SizedBox(height: 16),
       _EverythingRecorded(flight: record.flight),
     ];
-    final logged = [figures, if (!isDraft) _CommittedNote(flightId: record.id)];
+    final logged = [
+      figures,
+      _ExportState(flightId: record.id, exported: !isDraft),
+    ];
     Widget column(List<Widget> children) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: children,
@@ -572,9 +574,11 @@ class _CardToggle extends StatelessWidget {
     required this.trailing,
     required this.onTap,
     this.below,
+    this.isAuthority = false,
   });
 
   final String title;
+  final bool isAuthority;
   final String trailing;
   final VoidCallback onTap;
   final String? below;
@@ -593,7 +597,7 @@ class _CardToggle extends StatelessWidget {
             Row(
               children: [
                 Expanded(
-                  child: Text(
+                  child: (isAuthority ? AuthorityName.new : Text.new)(
                     title,
                     style: theme.textTheme.titleSmall?.copyWith(
                       fontWeight: FontWeight.w700,
@@ -1043,6 +1047,7 @@ class _LicenceCardState extends State<_LicenceCard> {
         children: [
           _CardToggle(
             title: jurisdictionLabels[id] ?? id,
+            isAuthority: true,
             trailing: widget.initiallyOpen
                 ? (_open ? 'Hide' : 'Show')
                 : '$differs · ${_open ? 'Hide' : 'Show'}',
@@ -1129,49 +1134,44 @@ class _QuantityRow extends StatelessWidget {
   }
 }
 
-/// How the flight came to be committed, and the way in to its history.
-class _CommittedNote extends ConsumerWidget {
-  const _CommittedNote({required this.flightId});
+/// Whether an export has locked the flight, and if so the way in to its history.
+class _ExportState extends ConsumerWidget {
+  const _ExportState({required this.flightId, required this.exported});
 
   final String flightId;
+  final bool exported;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (!exported) {
+      return const ExportSeal(
+        locked: false,
+        title: 'Not exported',
+        detail: 'You can still change this flight freely.',
+      );
+    }
     final entries =
         ref.watch(flightHistoryProvider(flightId)).value?.entries ?? const [];
     final commit = entries
         .where((e) => e.kind == FlightRevisionKind.commit)
         .firstOrNull;
-    final revisions = entries.length - (commit == null ? 0 : 1);
-    final when = commit == null
-        ? ''
-        : ' on ${commit.sealedByExport == null ? '' : 'export '}'
-              '${context.dateFormat.formatInstant(commit.recordedAt)}';
-    return NeuCard(
-      radius: 18,
-      padding: const EdgeInsets.fromLTRB(16, 13, 12, 13),
+    return InkWell(
+      borderRadius: BorderRadius.circular(16),
       onTap: () => Navigator.of(context).push<void>(
         AppPageRoute(builder: (_) => RevisionHistoryScreen(flightId: flightId)),
       ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              'Exported$when · $revisions '
-              'revision${revisions == 1 ? '' : 's'} retained. Further changes '
-              'append a revision rather than overwrite.',
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(color: context.inkTiers.muted),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Icon(
-            Icons.chevron_right,
-            semanticLabel: 'History',
-            color: context.inkTiers.muted,
-          ),
-        ],
+      child: ExportSeal(
+        locked: true,
+        title: 'Locked',
+        // The export itself is the first revision.
+        detail: [
+          'Exported',
+          if (commit != null)
+            context.dateFormat.formatInstant(commit.recordedAt),
+          if (entries.isNotEmpty) '· revision ${entries.length}',
+          '\nChanges are added as new revisions.',
+        ].join(' ').replaceAll(' \n', '\n'),
+        trailing: const Icon(Icons.chevron_right, semanticLabel: 'History'),
       ),
     );
   }

@@ -7,6 +7,7 @@ import '../aircraft/aircraft_list_screen.dart';
 import '../currency/currency_screen.dart';
 import '../entry/new_flight_screen.dart';
 import '../io/amc1_fcl050_export_screen.dart';
+import '../io/credit_cross_country_screen.dart';
 import '../io/export_screen.dart';
 import '../io/generic_csv_mapping_screen.dart';
 import '../io/import_preview_screen.dart';
@@ -159,6 +160,10 @@ SitePage sitePageOf(Widget screen) {
     TwoFileImportScreen() => const SitePage.below('files', 'Choose files'),
     GenericCsvMappingScreen() => const SitePage.below('columns', 'Map columns'),
     ImportPreviewScreen() => const SitePage.below('preview', 'Preview'),
+    CreditCrossCountryScreen() => const SitePage.below(
+      'cross-country',
+      'Cross-country',
+    ),
     _ => const SitePage.below('details', 'Details'),
   };
 }

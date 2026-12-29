@@ -358,4 +358,90 @@ void main() {
       );
     },
   );
+
+  group('crediting imported cross-country flights', () {
+    /// A draft and an exported flight from one import.
+    Future<(String, String)> imported() async {
+      await flights.applyImportBatch(
+        sourceLabel: 'Garmin Pilot',
+        flights: [
+          for (final remarks in ['draft', 'exported'])
+            (flight: _draft(remarks: remarks), aircraftId: aircraftId),
+        ],
+      );
+      final rows = await db.select(db.flightsTable).get();
+      String id(String remarks) =>
+          rows.firstWhere((row) => row.remarks == remarks).id;
+      await flights.commit(id('exported'));
+      return (id('draft'), id('exported'));
+    }
+
+    test('finds imported flights still at "no", and neither hand-entered '
+        'ones nor those not asked about', () async {
+      final (draft, exported) = await imported();
+      final byHand = await flights.createDraft(
+        _draft(),
+        aircraftId: aircraftId,
+      );
+
+      expect(
+        await flights.importedAsNotPrePlanned([draft, exported, byHand]),
+        unorderedEquals([
+          (id: draft, exported: false),
+          (id: exported, exported: true),
+        ]),
+      );
+      expect(await flights.importedAsNotPrePlanned([byHand]), isEmpty);
+    });
+
+    test('leaves out an exported flight the pilot answered "no" '
+        'themselves', () async {
+      final (_, exported) = await imported();
+      await flights.updateCommitted(
+        exported,
+        _draft().copyWith(prePlannedNavigation: true),
+      );
+      await flights.updateCommitted(exported, _draft());
+
+      expect(await flights.importedAsNotPrePlanned([exported]), isEmpty);
+    });
+
+    test('changes only that answer, and records it for an exported '
+        'flight', () async {
+      final (draft, exported) = await imported();
+      Future<Map<String, Object?>> stored(String id) async => (await (db.select(
+        db.flightsTable,
+      )..where((t) => t.id.equals(id))).getSingle()).toJson();
+      final before = await stored(exported);
+
+      await flights.setPrePlannedNavigation(
+        [draft, exported],
+        value: true,
+        reason: 'Marked as cross-country in Garmin Pilot',
+      );
+
+      expect((await stored(draft))['prePlannedNavigation'], isTrue);
+      expect(await stored(exported), {...before, 'prePlannedNavigation': true});
+      final revision = await db.select(db.flightRevisionsTable).getSingle();
+      expect(revision.flightId, exported);
+      expect(revision.kind, 'edit');
+      expect(revision.reason, 'Marked as cross-country in Garmin Pilot');
+      expect(jsonDecode(revision.changedFields), {
+        'prePlannedNavigation': false,
+      });
+    });
+
+    test('changes nothing if one of the flights changed since', () async {
+      final (draft, exported) = await imported();
+      await flights.setPrePlannedNavigation([exported], value: true);
+
+      await expectLater(
+        flights.setPrePlannedNavigation([draft, exported], value: true),
+        throwsStateError,
+      );
+      expect(await flights.importedAsNotPrePlanned([draft]), [
+        (id: draft, exported: false),
+      ]);
+    });
+  });
 }

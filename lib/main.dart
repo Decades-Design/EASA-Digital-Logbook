@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'brand.dart';
 import 'data/app_database_bootstrap.dart';
 import 'data/logbook_storage.dart';
 import 'ui/preferences/app_preferences.dart';
@@ -150,7 +151,7 @@ class _RootAppState extends State<RootApp> {
 
     if (result is DatabaseBootstrapCorrupt) {
       return MaterialApp(
-        title: 'DigiLog',
+        title: appName,
         debugShowCheckedModeBanner: false,
         theme: AppTheme.light(),
         darkTheme: AppTheme.dark(),
@@ -164,7 +165,7 @@ class _RootAppState extends State<RootApp> {
 
     if (result is DatabaseBootstrapUnavailable) {
       return MaterialApp(
-        title: 'DigiLog',
+        title: appName,
         debugShowCheckedModeBanner: false,
         theme: AppTheme.light(),
         darkTheme: AppTheme.dark(),
@@ -230,7 +231,7 @@ class MainApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     if (website) return SiteApp(messengerKey: messengerKey, startAt: startAt);
     return MaterialApp(
-      title: 'DigiLog',
+      title: appName,
       scaffoldMessengerKey: messengerKey,
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light(),

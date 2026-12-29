@@ -296,10 +296,15 @@ GenericCsvRowMapping mapGenericCsvRow(
     requiresMultiCrew: false,
   );
 
+  final crossCountry = _parseDuration(
+    _value(row, mapping, GenericCsvField.crossCountryDuration),
+    mapping.durationFormat,
+  );
+
   final flight = Flight(
     aircraftRegistration: registration,
     route: [departure, destination],
-    prePlannedNavigation: false,
+    prePlannedNavigation: crossCountry.inMinutes > 0,
     offBlocks: offBlocks,
     onBlocks: onBlocks,
     capacity: capacity,

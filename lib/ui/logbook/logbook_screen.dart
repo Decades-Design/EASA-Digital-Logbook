@@ -203,7 +203,7 @@ class _LogbookScreenState extends ConsumerState<LogbookScreen> {
       return const Scaffold(
         body: Column(
           children: [
-            TabHeader(title: 'Logbook'),
+            TabHeader(title: 'Logbook', wordmark: true),
             Expanded(
               child: EmptyStateMessage(
                 icon: Icons.menu_book_outlined,
@@ -482,6 +482,7 @@ class _LogbookHeader extends StatelessWidget {
     final noun = sessionsOnly ? 'session' : 'flight';
     return TabHeader(
       title: 'Logbook',
+      wordmark: true,
       trailing: Text.rich(
         TextSpan(
           children: [
@@ -888,7 +889,7 @@ typedef _RowAction = ({
   VoidCallback onTap,
 });
 
-/// "Repeat" and "Repeat reversed" (design 1i), then "Delete".
+/// "Repeat" and "Reverse", which repeats it the other way round, then "Delete".
 List<_RowAction> _flightActions(BuildContext context, FlightRecord record) {
   final surfaces = context.surfaces;
   return [
@@ -901,10 +902,12 @@ List<_RowAction> _flightActions(BuildContext context, FlightRecord record) {
     ),
     if (reversingChangesRoute(record))
       (
-        label: 'Repeat reversed',
+        label: 'Reverse',
         icon: Icons.swap_horiz,
-        background: LinearGradient(colors: [surfaces.link, surfaces.link]),
-        ink: surfaces.onAccent,
+        background: LinearGradient(
+          colors: [surfaces.secondAction, surfaces.secondAction],
+        ),
+        ink: Colors.white,
         onTap: () => openRepeatedFlight(context, record, reversed: true),
       ),
     _deleteAction(context, () => deleteFlight(context, record)),
@@ -1436,7 +1439,7 @@ class _RowBadge extends StatelessWidget {
     return switch (badge) {
       FlightRowBadge.notExported => const NeuTag('NOT EXPORTED'),
       FlightRowBadge.unsigned => attention('UNSIGNED'),
-      FlightRowBadge.mismatch => attention('⇄ MISMATCH'),
+      FlightRowBadge.mismatch => attention('MISMATCH'),
       FlightRowBadge.night => NeuTag(
         'NIGHT',
         color: semantic.nightBadgeSurface,
