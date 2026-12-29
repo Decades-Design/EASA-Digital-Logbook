@@ -12,6 +12,7 @@
 | [0008](0008-night-time-position-interpolation.md) | Approximate in-flight position as a straight great-circle line between two waypoints | Accepted | Night-time primitives interpolate position linearly, by elapsed time, along the great circle between the first and last resolvable route waypoints — not every intermediate stop, since `Flight` records no per-waypoint timestamp to split time against. |
 | [0009](0009-date-boundary-policy.md) | A flight's logbook date is the UTC calendar date of departure | Accepted | `Flight.logbookDate` is the UTC calendar date of `offBlocks`, never of `onBlocks` and never a local date — the one place list ordering, PDF pagination and currency windows must read it from. |
 | [0010](0010-migration-safety.md) | Two-layer migration safety, backup scoped to migration only | Accepted | A schema migration is protected by SQL transactional rollback and a separate file-level backup; the backup is internal-only, not a first cut of #37's backup/restore feature. |
+| [0015](0015-syncing-by-comparison.md) | Sync end-to-end encrypted records, found by comparison | Accepted | Devices merge encrypted records themselves, finding changes by comparing with the last synced copy, and ask the pilot where the same entry changed twice. |
 
 New ADRs are numbered sequentially and are never renumbered. A decision that is later reversed
 is superseded by a new ADR, not edited in place — the old record stays as evidence of what was

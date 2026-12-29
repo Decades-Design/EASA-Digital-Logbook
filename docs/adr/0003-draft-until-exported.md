@@ -70,3 +70,8 @@ which is exactly what rule 4's delta-revision behaviour after commit implements.
 **Amended 2026-12-27.** #58's commit-on-save is gone: it marked flights as exported that never were.
 Only an export commits a flight now, and `lib/data/unexported_flights.dart` reopens those saved the
 old way that no logbook PDF has included since.
+
+**Amended 2026-12-30.** Revision history is synced after all, encrypted like the rest: the owner chose
+so when approving the syncing plan (ADR-0015). Without it, a correction made on one device would
+reach the others as a silent rewrite, and a lost phone would take the history with it. Two devices
+correcting the same exported flight get one history with both corrections in it.
