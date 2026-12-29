@@ -1,11 +1,11 @@
 {
-    "name": "Parallog",
-    "short_name": "Parallog",
+    "name": "Quillog",
+    "short_name": "Quillog",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#ECEAE4",
     "theme_color": "#ECEAE4",
-    "description": "Parallog, a pilot logbook and currency tracker.",
+    "description": "Quillog, a pilot logbook and currency tracker.",
     "orientation": "any",
     "prefer_related_applications": false,
     "icons": [

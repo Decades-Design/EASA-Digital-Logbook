@@ -34,7 +34,7 @@ void main() {
   setUpAll(() async {
     await loadAppFonts();
     PackageInfo.setMockInitialValues(
-      appName: 'Parallog',
+      appName: 'Quillog',
       packageName: 'digilog',
       version: '1',
       buildNumber: '1',

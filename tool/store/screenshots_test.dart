@@ -50,7 +50,7 @@ void main() {
     await loadAppFonts();
     // ignore: invalid_use_of_visible_for_testing_member
     PackageInfo.setMockInitialValues(
-      appName: 'Parallog',
+      appName: 'Quillog',
       packageName: 'com.decadesdesign.logbook',
       version: '0.1.0',
       buildNumber: '1',

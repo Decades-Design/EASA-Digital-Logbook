@@ -24,7 +24,7 @@ void main() {
 
   setUpAll(
     () => PackageInfo.setMockInitialValues(
-      appName: 'Parallog',
+      appName: 'Quillog',
       packageName: 'digilog',
       version: '1',
       buildNumber: '1',

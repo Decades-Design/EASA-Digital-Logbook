@@ -49,7 +49,7 @@ void main() {
     });
     prefs = await SharedPreferences.getInstance();
     PackageInfo.setMockInitialValues(
-      appName: 'Parallog',
+      appName: 'Quillog',
       packageName: 'test',
       version: '1.0.0',
       buildNumber: '1',
@@ -135,7 +135,7 @@ void main() {
           tester.any(find.textContaining('saved to')) &&
           !File('${directory.path}/backup_to_save.sqlite').existsSync(),
     );
-    expect(savedAs, matches(r'^parallog-backup-\d{4}-\d\d-\d\d\.sqlite$'));
+    expect(savedAs, matches(r'^quillog-backup-\d{4}-\d\d-\d\d\.sqlite$'));
     expect(prefs.getInt('backup.last_saved'), isNotNull);
     expect(find.textContaining('Last saved'), findsOneWidget);
     final flights = (await tester.runAsync(() => flightCount(backup)))!;
@@ -275,7 +275,7 @@ void main() {
       tester,
       () => tester.any(find.textContaining('Your data was saved')),
     );
-    expect(name, matches(r'^parallog-data-\d{4}-\d\d-\d\d\.json$'));
+    expect(name, matches(r'^quillog-data-\d{4}-\d\d-\d\d\.json$'));
     final json = jsonDecode(utf8.decode(saved)) as Map<String, dynamic>;
     final flights = (json['tables'] as Map<String, dynamic>)['flights'] as List;
     expect(

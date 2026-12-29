@@ -15,7 +15,7 @@ void main() {
     tester,
   ) async {
     await pump(tester, const BrandWordmark(height: 32));
-    expect(find.bySemanticsLabel('Parallog'), findsOneWidget);
+    expect(find.bySemanticsLabel('Quillog'), findsOneWidget);
     expect(find.byType(Text), findsNothing);
   });
 

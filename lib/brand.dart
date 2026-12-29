@@ -8,7 +8,7 @@ library;
 
 /// How the name is written everywhere it is text. The form with two slashes is
 /// artwork only ([wordmarkLetters] and [wordmarkSlashes]).
-const appName = 'Parallog';
+const appName = 'Quillog';
 
 /// The two slashes on their own, in a box of 8 by 9 with y downwards.
 const markSlashes = ('M0 9L2.8 0L4.6 0L1.8 9Z', 'M3.4 9L6.2 0L8 0L5.2 9Z');
@@ -18,7 +18,7 @@ const markSlashes = ('M0 9L2.8 0L4.6 0L1.8 9Z', 'M3.4 9L6.2 0L8 0L5.2 9Z');
 const wordmarkTop = -740.0;
 const wordmarkLeft = -20.0;
 const wordmarkHeight = 980.0;
-const wordmarkWidth = 3903.0;
+const wordmarkWidth = 3311.0;
 
 /// What the small version adds before the second slash, "o" and "g".
 const wordmarkSmallGap = 34.5;
@@ -26,38 +26,37 @@ const wordmarkSmallGap = 34.5;
 /// Each letter's outline, with y upwards, and how far along it stands. Those
 /// marked as after the slashes move with [wordmarkSmallGap].
 const wordmarkLetters = [
-  (x: 0.0, afterSlashes: false, path: _p),
-  (x: 597.0, afterSlashes: false, path: _a),
-  (x: 1168.0, afterSlashes: false, path: _r),
-  (x: 1553.0, afterSlashes: false, path: _a),
-  (x: 2623.2, afterSlashes: true, path: _o),
-  (x: 3230.2, afterSlashes: true, path: _g),
+  (x: 0.0, afterSlashes: false, path: _capitalQ),
+  (x: 668.0, afterSlashes: false, path: _u),
+  (x: 1277.0, afterSlashes: false, path: _i),
+  (x: 2031.2, afterSlashes: true, path: _o),
+  (x: 2638.2, afterSlashes: true, path: _g),
 ];
 
 /// The slashes with y downwards, unlike the letters.
 const wordmarkSlashes = (
-  'M2134 0L2348 -700L2476.3 -700L2262.3 0Z',
-  'M2377.2 0L2591.2 -700L2719.5 -700L2505.5 0Z',
+  'M1542 0L1756 -700L1884.3 -700L1670.3 0Z',
+  'M1785.2 0L1999.2 -700L2127.5 -700L1913.5 0Z',
 );
 
-const _p =
-    'M69 0V700H352Q418 700 468.0 674.0Q518 648 547.0 600.5'
-    'Q576 553 576 488V474Q576 410 546.5 362.0Q517 314 466.5 288.0'
-    'Q416 262 352 262H190V0ZM190 371H340Q392 371 423.5 399.0'
-    'Q455 427 455 476V486Q455 535 424.0 563.0Q393 591 340 591H190Z';
-const _a =
-    'M226 -14Q174 -14 132.0 4.5Q90 23 65.5 58.0Q41 93 41 144'
-    'Q41 194 65.5 228.0Q90 262 133.0 279.5Q176 297 231 297H374V327'
-    'Q374 366 350.0 390.5Q326 415 275 415Q225 415 199.5 391.5'
-    'Q174 368 166 331L60 366Q72 405 98.5 437.0Q125 469 169.0 488.5'
-    'Q213 508 277 508Q374 508 429.5 459.5Q485 411 485 319V125'
-    'Q485 95 513 95H555V0H474Q438 0 415.0 18.0Q392 36 392 67V69H375'
-    'Q369 55 354.0 35.0Q339 15 308.5 0.5Q278 -14 226 -14ZM245 80'
-    'Q302 80 338.0 112.5Q374 145 374 200V210H238Q201 210 178.0 194.0'
-    'Q155 178 155 147Q155 117 179.0 98.5Q203 80 245 80Z';
-const _r =
-    'M73 0V494H186V437H203Q214 468 240.0 482.0Q266 496 302 496H362V394'
-    'H300Q250 394 219.0 367.5Q188 341 188 286V0Z';
+// Space Grotesk SemiBold, the brand kit's own letters.
+const _capitalQ =
+    'M337 -14Q207 -14 129.5 58.5Q52 131 52 267V433Q52 569 129.5 641.5'
+    'Q207 714 337 714Q468 714 545.0 641.5Q622 569 622 433V267'
+    'Q622 131 545.0 58.5Q468 -14 337 -14ZM337 94Q415 94 458.5 139.5'
+    'Q502 185 502 263V437Q502 515 458.5 560.5Q415 606 337 606'
+    'Q260 606 216.5 560.5Q173 515 173 437V263Q173 185 216.5 139.5'
+    'Q260 94 337 94ZM382 -175Q336 -175 307.5 -146.5Q279 -118 279 -70V0'
+    'H395V-52Q395 -82 423 -82H484V-175Z';
+const _u =
+    'M262 -8Q205 -8 161.0 17.5Q117 43 93.0 89.5Q69 136 69 198V494H183'
+    'V207Q183 147 212.5 118.0Q242 89 296 89Q357 89 392.5 129.0'
+    'Q428 169 428 244V494H542V0H430V69H413Q400 42 365.5 17.0'
+    'Q331 -8 262 -8Z';
+const _i =
+    'M73 0V494H188V0ZM130 557Q99 557 76.5 577.5Q54 598 54 632'
+    'Q54 666 76.5 686.5Q99 707 130 707Q163 707 184.5 686.5'
+    'Q206 666 206 632Q206 598 184.5 577.5Q163 557 130 557Z';
 const _o =
     'M307 -14Q233 -14 174.5 16.5Q116 47 82.5 103.5Q49 160 49 239V255'
     'Q49 334 82.5 391.0Q116 448 174.5 478.0Q233 508 307 508'
