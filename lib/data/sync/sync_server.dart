@@ -7,7 +7,10 @@
 abstract interface class SyncServer {
   /// Every record changed after [after], each once, as it is now. Deleted ones
   /// are included, without content. 0 gives everything.
-  Future<SyncDownload> download({required int after});
+  ///
+  /// [after] was counted in [epoch]. If the online copy is in another one by
+  /// now, the changes mean nothing: ask again from 0.
+  Future<SyncDownload> download({required int after, String? epoch});
 
   /// Stores all of [changes], or none and returns null if the online copy has
   /// moved past [expectedSequence]. Otherwise returns its new sequence.

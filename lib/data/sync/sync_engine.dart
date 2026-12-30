@@ -102,7 +102,10 @@ class SyncEngine {
     for (var attempt = 0; attempt < 5; attempt++) {
       final state = await _state();
       if (state == null) throw SyncJoinNeeded();
-      var download = await server.download(after: state.sequence);
+      var download = await server.download(
+        after: state.sequence,
+        epoch: state.epoch,
+      );
       if (download.account != state.account) throw SyncJoinNeeded();
       final restarted = download.epoch != state.epoch;
       if (restarted) download = await server.download(after: 0);

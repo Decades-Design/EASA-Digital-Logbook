@@ -80,6 +80,19 @@ dart run tool/check_domain_types.dart  # lib/domain/ must never construct a naiv
 flutter test
 ```
 
+Building also compiles [libsodium](https://libsodium.org), the encryption library, from the source in
+the `sodium` package. On Windows, `flutter build` and `flutter run` for Android need two things on the
+`PATH` for that: `C:\Program Files\Git\bin` (Git for Windows) and `make` (`choco install make` or
+`scoop install main/make`). `flutter test` and `dart run` compile it for Windows itself, which needs
+Visual Studio's build tools for C++. To do without those, skip it in that window only; the tests of
+the encryption then fail:
+
+```powershell
+$env:NIX_SKIP_SODIUM_BUILD_HOOKS = "1"
+```
+
+Never build the app in that window: it would come out without its encryption.
+
 An optional pre-commit hook mirrors the fast checks above (not the full test suite) so failures
 surface before you push rather than after — see [`tool/hooks/`](tool/hooks/) to install it. It is
 opt-in; nothing breaks if you skip it, since CI runs the same checks regardless.

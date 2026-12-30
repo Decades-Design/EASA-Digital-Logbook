@@ -22,8 +22,18 @@ the owner included.
   the version not chosen stays in the revision history, which is synced (amends ADR-0003).
 - Joining two logbooks and restoring a backup are explicit choices, never guessed.
 
-Hosting is to be PocketBase at PikaPods in the EU. Only the merging is built so far, in
-`lib/data/sync/`, tested against a server in memory. Nothing in the app uses it.
+- One random key per pilot locks everything and never changes with the password. The server holds it
+  locked with the password and with a recovery code, so either opens it, and neither can be worked out
+  from what the server is sent to sign in. With both lost and no device signed in, the data is gone:
+  that is what "nobody but the pilot" costs.
+- The server sees how many records there are, their length to the nearest 256 bytes, when each
+  changed and which belong together over time. It can't change, swap or replay a record unnoticed. It
+  can hold back new ones, or show a device that is new, or told that the server was restored, an old
+  copy: no device alone can tell.
+
+Hosting is to be PocketBase at PikaPods in the EU. The merging (`lib/data/sync/`) and the encryption
+(`lib/data/sync/crypto/`, with libsodium) are built and tested against a server in memory. Nothing in
+the app uses them.
 
 ## Alternatives considered
 

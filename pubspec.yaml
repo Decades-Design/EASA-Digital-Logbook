@@ -46,6 +46,10 @@ dependencies:
   # The system print window and share sheet for the logbook PDF (#84). Held
   # below 6.0.0, which needs a newer Flutter than CI pins.
   printing: ^5.16.0
+  # Encryption for syncing (lib/data/sync/crypto/, ADR-0015). Compiles libsodium
+  # during the build, which for Android on Windows needs Git Bash and make: see
+  # README.md.
+  sodium: ^4.0.4
 
 dev_dependencies:
   # freezed is pinned to ^3.2.5 deliberately, NOT ^3.0.0.

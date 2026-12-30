@@ -45,6 +45,7 @@ const Set<String> allowedPackages = {
   'path_provider',
   'pdf',
   'shared_preferences',
+  'sodium',
   'sqlite3_flutter_libs',
   'yaml',
 
@@ -58,6 +59,11 @@ const Set<String> allowedPackages = {
   'json_serializable',
   'path',
   'sqlite3',
+
+  // ---- Only for sodium's own command that prepares web/ by hand, which the
+  // app never runs.
+  'csslib',
+  'html',
 
   // ---- Ordinary transitive support packages — collections, path
   // handling, code-generation plumbing, platform channels for the
