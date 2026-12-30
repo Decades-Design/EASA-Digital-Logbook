@@ -14,6 +14,7 @@ import 'tables/incomplete_flight_table.dart';
 import 'tables/pilot_record_tables.dart';
 import 'tables/simulator_session_tables.dart';
 import 'tables/starting_totals_tables.dart';
+import 'tables/sync_tables.dart';
 import 'unexported_flights.dart';
 
 part 'database.g.dart';
@@ -44,13 +45,15 @@ part 'database.g.dart';
     SimulatorSessionsTable,
     SimulatorSessionRevisionsTable,
     CustomGoalsTable,
+    SyncBaseTable,
+    SyncStateTable,
   ],
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 
   @override
-  int get schemaVersion => 24;
+  int get schemaVersion => 25;
 
   // SQLite does not enforce foreign keys — including this schema's
   // `onDelete: KeyAction.cascade` on the flight/aircraft child tables —
@@ -308,6 +311,11 @@ class AppDatabase extends _$AppDatabase {
       // #86: goals the pilot sets for themselves.
       if (from < 24) {
         await m.createTable(customGoalsTable);
+      }
+      // What syncing needs to find changes. Empty: nothing was ever synced.
+      if (from < 25) {
+        await m.createTable(syncBaseTable);
+        await m.createTable(syncStateTable);
       }
       // A device used to be described in each session, so the ones already
       // logged give the first saved simulators, each as it last was.

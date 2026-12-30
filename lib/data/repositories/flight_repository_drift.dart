@@ -22,8 +22,19 @@ class DriftFlightRepository implements FlightRepository {
     Flight flight, {
     required String aircraftId,
     String? importBatchId,
+  }) => _createDraft(
+    generateUlid(),
+    flight,
+    aircraftId: aircraftId,
+    importBatchId: importBatchId,
+  );
+
+  Future<String> _createDraft(
+    String id,
+    Flight flight, {
+    required String aircraftId,
+    String? importBatchId,
   }) {
-    final id = generateUlid();
     return _db.transaction(() async {
       await _db
           .into(_db.flightsTable)
@@ -429,7 +440,10 @@ class DriftFlightRepository implements FlightRepository {
   }) {
     return _db.transaction(() async {
       final row = await _requireIncomplete(incompleteId);
-      final flightId = await createDraft(
+      // Keeps the entry's id: completed on two devices, it is still one flight
+      // when they sync.
+      final flightId = await _createDraft(
+        incompleteId,
         flight,
         aircraftId: aircraftId,
         importBatchId: row.importBatchId,
