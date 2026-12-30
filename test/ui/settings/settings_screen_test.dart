@@ -68,7 +68,8 @@ void main() {
     expect(find.text('Settings'), findsOneWidget);
     expect(find.text('Aircraft'), findsOneWidget);
     expect(find.text('Theme'), findsOneWidget);
-    expect(find.text('Time display'), findsOneWidget);
+    // Hidden until flight times can really be shown in local time.
+    expect(find.text('Time display'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

@@ -147,7 +147,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ],
         const _Section('DISPLAY'),
         const _ThemeRow(),
-        const _TimeDisplayRow(),
         const _DateFormatRow(),
       ],
       <Widget>[
@@ -445,11 +444,9 @@ class _PreferenceCard extends StatelessWidget {
     required this.title,
     required this.child,
     required this.below,
-    this.aside,
   });
 
   final String title;
-  final String? aside;
   final Widget child;
   final Widget below;
 
@@ -463,21 +460,7 @@ class _PreferenceCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 8,
-            children: [
-              Text(title, style: theme.textTheme.titleMedium),
-              if (aside case final aside?)
-                Text(
-                  aside,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: context.inkTiers.muted,
-                  ),
-                ),
-            ],
-          ),
+          Text(title, style: theme.textTheme.titleMedium),
           const SizedBox(height: 9),
           child,
           const SizedBox(height: 9),
@@ -520,51 +503,6 @@ class _ThemeRow extends ConsumerWidget {
         onChanged: (m) => ref.read(themeModeProvider.notifier).set(m),
       ),
     );
-  }
-}
-
-class _TimeDisplayRow extends ConsumerWidget {
-  const _TimeDisplayRow();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final preference = ref.watch(timeDisplayProvider);
-    return _PreferenceCard(
-      title: 'Time display',
-      aside: 'stored in UTC either way',
-      below: Text(
-        _clockSample(preference),
-        style: AppMonoText.value(context.inkTiers.muted, size: 12.5),
-      ),
-      child: NeuSegmented<TimeDisplayPreference>(
-        value: preference,
-        expand: true,
-        options: const {
-          TimeDisplayPreference.localWithUtc: 'Local, UTC echo',
-          TimeDisplayPreference.utcOnly: 'UTC only',
-        },
-        onChanged: (p) => ref.read(timeDisplayProvider.notifier).set(p),
-      ),
-    );
-  }
-
-  /// Previews the *device's own current* offset via plain `DateTime`
-  /// (`.timeZoneName`/`.timeZoneOffset` need no timezone database for "right
-  /// now") — never a stored flight instant resolved against a named zone,
-  /// which is the historical-lookup case CLAUDE.md reserves for M4.
-  String _clockSample(TimeDisplayPreference preference) {
-    final now = DateTime.now();
-    final utc = now.toUtc();
-    final utcLabel =
-        '${utc.hour.toString().padLeft(2, '0')}'
-        '${utc.minute.toString().padLeft(2, '0')}Z';
-    if (preference == TimeDisplayPreference.utcOnly) {
-      return utcLabel;
-    }
-    final localLabel =
-        '${now.hour.toString().padLeft(2, '0')}:'
-        '${now.minute.toString().padLeft(2, '0')} ${now.timeZoneName}';
-    return '$localLabel · $utcLabel';
   }
 }
 

@@ -51,11 +51,10 @@ final themeModeProvider = NotifierProvider<ThemeModeNotifier, ThemeMode>(
   ThemeModeNotifier.new,
 );
 
-/// Whether the Settings clock-sample row shows the device's local time
-/// alongside Zulu, or Zulu only. Doesn't yet drive any rendering outside
-/// Settings itself — no other screen in the app currently displays a flight
-/// time in anything but UTC (CLAUDE.md rule 3), so there is nowhere else for
-/// this preference to apply yet.
+/// Whether flight times are shown in local time with UTC beside it, or in UTC
+/// only. Nothing reads it yet: every screen shows UTC, so Settings doesn't offer
+/// the choice. Put the row back once screens can show an aerodrome's local time,
+/// which needs its time zone and past clock changes.
 enum TimeDisplayPreference { localWithUtc, utcOnly }
 
 const _timeDisplayKey = 'settings.time_display';
