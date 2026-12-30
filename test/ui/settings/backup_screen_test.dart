@@ -46,6 +46,7 @@ void main() {
     liveFile = File('${directory.path}/live.sqlite');
     SharedPreferences.setMockInitialValues({
       aboutLogbookAcceptedKey: aboutLogbookVersion,
+      welcomeFinishedKey: true,
     });
     prefs = await SharedPreferences.getInstance();
     PackageInfo.setMockInitialValues(

@@ -61,6 +61,7 @@ void main() {
         databaseProvider.overrideWithValue(db),
         await preferencesOverride({
           aboutLogbookAcceptedKey: aboutLogbookVersion,
+          welcomeFinishedKey: true,
         }),
       ],
     );

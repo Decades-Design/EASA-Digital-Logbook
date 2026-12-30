@@ -7,6 +7,7 @@ import '../settings/settings_screen.dart';
 import '../theme/app_colors.dart';
 import '../totals/totals_screen.dart';
 import '../widgets/adaptive.dart';
+import '../widgets/tab_icon.dart';
 
 /// The four tab destinations plus the "New flight" action live here (#55).
 ///
@@ -24,8 +25,6 @@ class AppShell extends StatefulWidget {
   State<AppShell> createState() => _AppShellState();
 }
 
-enum _TabGlyph { lines, ring, bars, sliders }
-
 class _AppShellState extends State<AppShell> {
   int _index = 0;
 
@@ -34,10 +33,10 @@ class _AppShellState extends State<AppShell> {
   final _screensKey = GlobalKey();
 
   static const _tabs = [
-    (_TabGlyph.lines, 'Logbook'),
-    (_TabGlyph.ring, 'Currency'),
-    (_TabGlyph.bars, 'Totals'),
-    (_TabGlyph.sliders, 'Settings'),
+    (TabGlyph.lines, 'Logbook'),
+    (TabGlyph.ring, 'Currency'),
+    (TabGlyph.bars, 'Totals'),
+    (TabGlyph.sliders, 'Settings'),
   ];
 
   static const _screens = [
@@ -243,7 +242,7 @@ class _NavTabButton extends StatelessWidget {
     required this.onTap,
   });
 
-  final _TabGlyph glyph;
+  final TabGlyph glyph;
   final String label;
   final bool selected;
   final VoidCallback onTap;
@@ -266,13 +265,7 @@ class _NavTabButton extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              CustomPaint(
-                size: const Size.square(22),
-                painter: _GlyphPainter(
-                  glyph: glyph,
-                  color: selected ? color : ink.faint,
-                ),
-              ),
+              TabIcon(glyph, color: selected ? color : ink.faint),
               const SizedBox(height: 5),
               Text(
                 label,
@@ -290,47 +283,4 @@ class _NavTabButton extends StatelessWidget {
       ),
     );
   }
-}
-
-/// The redesign's own tab icons: plain strokes, matched to the bars, rings and
-/// rules used on the screens they open.
-class _GlyphPainter extends CustomPainter {
-  const _GlyphPainter({required this.glyph, required this.color});
-
-  final _TabGlyph glyph;
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final stroke = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.4
-      ..strokeCap = StrokeCap.round;
-    final fill = Paint()..color = color;
-    void line(double x1, double y1, double x2, double y2) =>
-        canvas.drawLine(Offset(x1, y1), Offset(x2, y2), stroke);
-    switch (glyph) {
-      case _TabGlyph.lines:
-        line(2, 5, 20, 5);
-        line(2, 11, 20, 11);
-        line(2, 17, 13, 17);
-      case _TabGlyph.ring:
-        canvas.drawCircle(size.center(Offset.zero), 8.5, stroke);
-      case _TabGlyph.bars:
-        stroke.strokeWidth = 3.4;
-        line(4, 15, 4, 18.5);
-        line(11, 9, 11, 18.5);
-        line(18, 4, 18, 18.5);
-      case _TabGlyph.sliders:
-        line(2, 6.5, 20, 6.5);
-        line(2, 15.5, 20, 15.5);
-        canvas.drawCircle(const Offset(8, 6.5), 3.8, fill);
-        canvas.drawCircle(const Offset(14, 15.5), 3.8, fill);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_GlyphPainter old) =>
-      old.glyph != glyph || old.color != color;
 }
