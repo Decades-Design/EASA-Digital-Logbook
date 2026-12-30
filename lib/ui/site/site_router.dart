@@ -153,13 +153,19 @@ class SiteRouter extends RouterDelegate<Uri> with ChangeNotifier {
     return await pagesKey.currentState?.maybePop() ?? false;
   }
 
+  Widget _before(Widget page) => SiteShell(router: this, before: page);
+
   @override
   Widget build(BuildContext context) => Navigator(
     key: _rootKey,
     pages: [
       MaterialPage<void>(
         child: AboutLogbookGate(
-          child: WelcomeGate(child: SiteShell(router: this)),
+          frame: _before,
+          child: WelcomeGate(
+            frame: _before,
+            child: SiteShell(router: this),
+          ),
         ),
       ),
     ],

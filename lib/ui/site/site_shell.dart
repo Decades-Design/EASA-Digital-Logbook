@@ -13,8 +13,22 @@ import 'site_router.dart';
 /// Gives the pages below it their [SiteRouter], and rebuilds those that show
 /// where they are when that changes. Dialogs are not below it.
 class SiteScope extends InheritedNotifier<SiteRouter> {
-  const SiteScope({super.key, required SiteRouter router, required super.child})
-    : super(notifier: router);
+  const SiteScope({
+    super.key,
+    required SiteRouter router,
+    this.before,
+    required super.child,
+  }) : super(notifier: router);
+
+  /// See [SiteShell.before].
+  final Widget? before;
+
+  @override
+  bool updateShouldNotify(SiteScope oldWidget) =>
+      before != oldWidget.before || super.updateShouldNotify(oldWidget);
+
+  static Widget? beforeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<SiteScope>()?.before;
 
   static SiteRouter? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<SiteScope>()?.notifier;
@@ -22,9 +36,13 @@ class SiteScope extends InheritedNotifier<SiteRouter> {
 
 /// The menu across the top, which stays, over the page being read.
 class SiteShell extends StatefulWidget {
-  const SiteShell({super.key, required this.router});
+  const SiteShell({super.key, required this.router, this.before});
 
   final SiteRouter router;
+
+  /// What a new pilot has to see first, in place of the sections. There is no
+  /// menu until it is done, and the page asked for waits.
+  final Widget? before;
 
   @override
   State<SiteShell> createState() => _SiteShellState();
@@ -34,6 +52,16 @@ class _SiteShellState extends State<SiteShell> {
   @override
   void initState() {
     super.initState();
+    if (widget.before == null) _start();
+  }
+
+  @override
+  void didUpdateWidget(SiteShell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.before != null && widget.before == null) _start();
+  }
+
+  void _start() {
     // The navigator the pages open on is not there until the first frame.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) widget.router.start();
@@ -43,6 +71,7 @@ class _SiteShellState extends State<SiteShell> {
   @override
   Widget build(BuildContext context) => SiteScope(
     router: widget.router,
+    before: widget.before,
     child: Material(
       color: Theme.of(context).scaffoldBackgroundColor,
       child: Column(
@@ -92,6 +121,9 @@ class _SectionsState extends State<_Sections> {
 
   @override
   Widget build(BuildContext context) {
+    if (SiteScope.beforeOf(context) case final before?) {
+      return SitePageBody(screen: before, child: before);
+    }
     final section = SiteScope.maybeOf(context)!.section;
     _opened.add(section);
     return IndexedStack(
@@ -116,9 +148,10 @@ class _TopMenu extends StatelessWidget {
     final surfaces = context.surfaces;
     final router = SiteScope.maybeOf(context)!;
     void open(Uri uri) => unawaited(router.go(uri));
+    final before = SiteScope.beforeOf(context) != null;
     final wide = MediaQuery.sizeOf(context).width >= 840;
     return Title(
-      title: '${router.title} · $appName',
+      title: before ? appName : '${router.title} · $appName',
       color: Theme.of(context).colorScheme.primary,
       child: Container(
         height: _height,
@@ -143,7 +176,9 @@ class _TopMenu extends StatelessWidget {
                 child: Row(
                   children: [
                     _Logo(onTap: () => open(SiteSection.logbook.uri)),
-                    if (wide) ...[
+                    if (before)
+                      const Spacer()
+                    else if (wide) ...[
                       const SizedBox(width: 28),
                       Expanded(
                         // Scrolls at a very large text size.
@@ -165,13 +200,14 @@ class _TopMenu extends StatelessWidget {
                       const SizedBox(width: 12),
                     ] else
                       const Spacer(),
-                    NeuButton(
-                      label: 'New flight',
-                      style: NeuButtonStyle.accent,
-                      compact: true,
-                      onPressed: () => open(Uri(path: '/new-flight')),
-                    ),
-                    if (!wide) ...[
+                    if (!before)
+                      NeuButton(
+                        label: 'New flight',
+                        style: NeuButtonStyle.accent,
+                        compact: true,
+                        onPressed: () => open(Uri(path: '/new-flight')),
+                      ),
+                    if (!before && !wide) ...[
                       const SizedBox(width: 6),
                       PopupMenuButton<SiteSection>(
                         tooltip: 'Menu',

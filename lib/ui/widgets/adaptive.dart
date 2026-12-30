@@ -37,7 +37,7 @@ extension AdaptiveLayout on BuildContext {
 const readableWidth = 760.0;
 
 /// A page shown in place of the app, before it opens. No route opens it, which
-/// would keep it to [readableWidth].
+/// would keep it to [readableWidth]. The website has a frame of its own.
 class BeforeAppPage extends StatelessWidget {
   const BeforeAppPage({super.key, required this.child});
 

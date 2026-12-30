@@ -8,6 +8,7 @@ import '../currency/not_covered.dart';
 import '../jurisdiction_display.dart';
 import '../preferences/app_preferences.dart';
 import '../providers/currency_providers.dart';
+import '../site/site_page_body.dart';
 import '../theme/app_colors.dart';
 import '../widgets/adaptive.dart';
 import '../widgets/neu.dart';
@@ -48,7 +49,9 @@ class AboutLogbookScreen extends ConsumerWidget {
                       const SizedBox(height: 28),
                       Text(
                         'Before you start',
-                        style: theme.textTheme.headlineMedium,
+                        style: context.isSitePage
+                            ? sitePageTitle(context)
+                            : theme.textTheme.headlineMedium,
                       ),
                       const SizedBox(height: 12),
                     ],
@@ -182,17 +185,19 @@ class _RuleList extends StatelessWidget {
 /// Shows [AboutLogbookScreen] until the pilot has accepted it once, then
 /// [child].
 class AboutLogbookGate extends ConsumerWidget {
-  const AboutLogbookGate({super.key, required this.child});
+  const AboutLogbookGate({super.key, this.frame, required this.child});
+
+  /// What to show the page in, when not alone on the screen.
+  final Widget Function(Widget page)? frame;
 
   final Widget child;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) =>
-      ref.watch(aboutLogbookAcceptedProvider)
-      ? child
-      : BeforeAppPage(
-          child: AboutLogbookScreen(
-            onAccepted: ref.read(aboutLogbookAcceptedProvider.notifier).accept,
-          ),
-        );
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (ref.watch(aboutLogbookAcceptedProvider)) return child;
+    final page = AboutLogbookScreen(
+      onAccepted: ref.read(aboutLogbookAcceptedProvider.notifier).accept,
+    );
+    return frame?.call(page) ?? BeforeAppPage(child: page);
+  }
 }

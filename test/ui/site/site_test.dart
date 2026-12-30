@@ -16,6 +16,7 @@ import 'package:easa_digital_log/ui/settings/pilot_record_screen.dart';
 import 'package:easa_digital_log/ui/site/site_app.dart';
 import 'package:easa_digital_log/ui/site/site_pages.dart';
 import 'package:easa_digital_log/ui/totals/figure_flights_screen.dart';
+import 'package:easa_digital_log/ui/welcome/welcome_screen.dart';
 import 'package:flutter/gestures.dart' show PointerScrollEvent;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -237,16 +238,25 @@ void main() {
       welcomed: false,
     );
     expect(find.byType(BackupScreen), findsNothing);
-    await tester.tap(find.text('Get started'));
-    await settle(tester);
+    // No menu yet.
+    expect(find.widgetWithText(InkWell, 'Progress'), findsNothing);
     await tester.tap(find.text('Add your details'));
     await settle(tester);
     expect(find.byType(PilotRecordScreen), findsOneWidget);
-    // There are no breadcrumbs yet.
-    await tester.tap(find.byTooltip('Back'));
+    expect(address(), '/settings/profile');
+    // The breadcrumbs lead back.
+    await tester.tap(find.text('Welcome'));
     await settle(tester);
     expect(find.byType(PilotRecordScreen), findsNothing);
-    await tester.tap(find.text('Skip'));
+
+    await tester.tap(find.text('Add your details'));
+    await settle(tester);
+    // As the browser's Back does.
+    await browserGoesTo(tester, '/settings');
+    expect(find.byType(PilotRecordScreen), findsNothing);
+    expect(find.byType(WelcomeScreen), findsOneWidget);
+
+    await tester.tap(find.text('Skip set-up'));
     await settle(tester);
     await tester.tap(find.text('Skip anyway'));
     await settle(tester);
@@ -254,19 +264,41 @@ void main() {
     expect(address(), '/settings/backup');
   });
 
+  for (final size in [desktop, const Size(860, 700), const Size(420, 800)]) {
+    for (final textScale in [1.0, 1.5]) {
+      testWidgets('what a new pilot sees first fits a window ${size.width} '
+          'wide, text ×$textScale', (tester) async {
+        await pumpSite(
+          tester,
+          size: size,
+          textScale: textScale,
+          seeded: false,
+          accepted: false,
+          welcomed: false,
+        );
+        expect(tester.takeException(), isNull);
+        await tester.tap(find.text('I understand'));
+        await settle(tester);
+        expect(find.byType(WelcomeScreen), findsOneWidget);
+        await tester.ensureVisible(find.text('Open my logbook'));
+        await settle(tester);
+        await tester.tap(find.text('Open my logbook'));
+        await settle(tester);
+        expect(find.byType(WelcomeScreen), findsNothing);
+        expect(tester.takeException(), isNull);
+      });
+    }
+  }
+
   testWidgets('the welcome guide is a page of Settings', (tester) async {
     await pumpSite(tester, at: '/settings/welcome');
-    await tester.tap(find.text('Get started'));
-    await settle(tester);
     await tester.tap(
       find.textContaining(RegExp('Add the rest|Change your details')),
     );
     await settle(tester);
     expect(address(), '/settings/profile');
     await browserGoesTo(tester, '/settings/welcome');
-    await tester.tap(find.text('Next'));
-    await settle(tester);
-    // The menu still works from any of its pages.
+    expect(find.text('Skip set-up'), findsNothing);
     await tester.tap(menu('Totals'));
     await settle(tester);
     expect(address(), '/totals');

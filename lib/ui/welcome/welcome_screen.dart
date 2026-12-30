@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../brand.dart';
 import '../../io/supported_import_formats.dart';
 import '../aircraft/aircraft_list_screen.dart';
 import '../io/import_screen.dart';
@@ -15,6 +16,8 @@ import '../providers/pilot_profile_providers.dart';
 import '../settings/backup_screen.dart';
 import '../settings/pilot_record_screen.dart';
 import '../settings/starting_totals_screen.dart';
+import '../site/site_footer.dart';
+import '../site/site_page_body.dart';
 import '../theme/app_colors.dart';
 import '../widgets/adaptive.dart';
 import '../widgets/brand.dart';
@@ -22,6 +25,10 @@ import '../widgets/date_format.dart';
 import '../widgets/duration_text.dart';
 import '../widgets/neu.dart';
 import '../widgets/tab_icon.dart';
+
+const _welcomeText =
+    'A few minutes now, and the app can work out your totals and currency '
+    'under each licence you hold.';
 
 enum _Step { hello, licence, flights, tour }
 
@@ -31,6 +38,9 @@ enum _Step { hello, licence, flights, tour }
 ///
 /// With [onFinished] it is what a new pilot sees before the app, and can skip.
 /// Without, it was opened from Settings to look at again.
+///
+/// On the website it is one page to scroll, not four to go through: the
+/// browser's Back would leave the site from any of them.
 class WelcomeScreen extends ConsumerStatefulWidget {
   const WelcomeScreen({super.key, this.onFinished});
 
@@ -95,7 +105,16 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
     if (skip == true && mounted) widget.onFinished!();
   }
 
-  Future<void> _open(Widget screen) =>
+  Future<void> _open(Widget screen) {
+    // The website has no steps to have gone through. Without one, a licence
+    // added before the page is reloaded would look like an older logbook's.
+    if (_isFirstRun && _step == _Step.hello) {
+      ref.read(welcomeProgressProvider.notifier).goTo(_Step.licence.index);
+    }
+    return _push(screen);
+  }
+
+  Future<void> _push(Widget screen) =>
       Navigator.of(context).push<void>(AppPageRoute(builder: (_) => screen));
 
   /// Restoring starts the app again on the backup's licences and flights, which
@@ -103,12 +122,92 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
   Future<void> _restore() async {
     final progress = ref.read(welcomeProgressProvider.notifier)
       ..goTo(_Step.tour.index);
-    await _open(const BackupScreen());
+    await _push(const BackupScreen());
     if (mounted) progress.goTo(_step.index);
+  }
+
+  Widget _buildWebPage(BuildContext context) {
+    final theme = Theme.of(context);
+    final muted = theme.textTheme.bodyLarge?.copyWith(
+      color: context.inkTiers.muted,
+    );
+    // After a restore there is nothing left to set up.
+    final setUp = !_isFirstRun || _step != _Step.tour;
+    return Scaffold(
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 28, 16, 0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 16,
+              runSpacing: 8,
+              children: [
+                Semantics(
+                  header: true,
+                  child: Text(
+                    _isFirstRun ? 'Welcome to $appName' : 'Welcome guide',
+                    style: sitePageTitle(context),
+                  ),
+                ),
+                if (_isFirstRun && setUp)
+                  NeuButton(
+                    label: 'Skip set-up',
+                    compact: true,
+                    onPressed: _skip,
+                  ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Text(
+              setUp
+                  ? _welcomeText
+                  : 'Your logbook is set up. Here is where to find things.',
+              style: muted,
+            ),
+            if (_isFirstRun && setUp) ...[
+              const SizedBox(height: 16),
+              Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 14,
+                runSpacing: 8,
+                children: [
+                  Text('Have a backup from this app?', style: muted),
+                  NeuButton(
+                    label: 'Restore it instead',
+                    compact: true,
+                    onPressed: _restore,
+                  ),
+                ],
+              ),
+            ],
+            for (final section in [
+              if (setUp) ...[
+                _YourLicence(open: _open),
+                _YourFlights(open: _open),
+              ],
+              const _Tour(),
+            ]) ...[const Divider(height: 65), section],
+            if (_isFirstRun) ...[
+              const Divider(height: 65),
+              NeuButton(
+                label: 'Open my logbook',
+                style: NeuButtonStyle.accent,
+                onPressed: widget.onFinished,
+              ),
+            ],
+            const SiteFooter(margin: 0),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    if (context.isSitePage) return _buildWebPage(context);
     final first = _step == _Step.values.first;
     final last = _step == _Step.values.last;
     return PopScope(
@@ -182,6 +281,59 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
   }
 }
 
+/// Lines or cards one under another, or on a web page side by side, as many as
+/// fit and each row as tall as its tallest.
+class _Grid extends StatelessWidget {
+  const _Grid({required this.children, this.gap = 0});
+
+  final List<Widget> children;
+
+  /// Between cards. Lines bring their own space.
+  final double gap;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!context.isSitePage) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: gap,
+        children: children,
+      );
+    }
+    final between = gap == 0 ? 24.0 : gap;
+    final narrowest = MediaQuery.textScalerOf(context).scale(230);
+    // Four in rows of three would leave one alone.
+    final most = children.length == 4 ? 2 : 3;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final columns =
+            ((constraints.maxWidth + between) ~/ (narrowest + between)).clamp(
+              1,
+              most,
+            );
+        return Column(
+          spacing: gap,
+          children: [
+            for (var row = 0; row < children.length; row += columns)
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: between,
+                  children: [
+                    for (var i = row; i < row + columns; i++)
+                      Expanded(
+                        child: children.elementAtOrNull(i) ?? const SizedBox(),
+                      ),
+                  ],
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
 class _StepsDone extends StatelessWidget {
   const _StepsDone({required this.step, required this.of});
 
@@ -227,23 +379,49 @@ class _Page extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final onSite = context.isSitePage;
+    final opening = [
+      Semantics(
+        header: true,
+        child: Text(
+          title,
+          style: onSite
+              ? theme.textTheme.displaySmall
+              : theme.textTheme.headlineMedium,
+        ),
+      ),
+      const SizedBox(height: 10),
+      Text(
+        text,
+        style: theme.textTheme.bodyMedium?.copyWith(
+          color: context.inkTiers.muted,
+        ),
+      ),
+    ];
+    if (onSite && context.isTablet) {
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 250,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: opening,
+            ),
+          ),
+          const SizedBox(width: 40),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: children,
+            ),
+          ),
+        ],
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Semantics(
-          header: true,
-          child: Text(title, style: theme.textTheme.headlineMedium),
-        ),
-        const SizedBox(height: 10),
-        Text(
-          text,
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: context.inkTiers.muted,
-          ),
-        ),
-        const SizedBox(height: 20),
-        ...children,
-      ],
+      children: [...opening, const SizedBox(height: 20), ...children],
     );
   }
 }
@@ -268,7 +446,7 @@ class _Line extends StatelessWidget {
       children: [
         SizedBox(
           width: 28,
-          child: Align(alignment: Alignment.centerLeft, child: leading),
+          child: Align(alignment: Alignment.topLeft, child: leading),
         ),
         const SizedBox(width: 10),
         Expanded(
@@ -299,9 +477,7 @@ class _Hello extends StatelessWidget {
         const SizedBox(height: 28),
         _Page(
           title: 'Welcome',
-          text:
-              'A few minutes now, and the app can work out your totals and '
-              'currency under each licence you hold.',
+          text: _welcomeText,
           children: [
             NeuCard(
               padding: const EdgeInsets.fromLTRB(18, 9, 18, 9),
@@ -377,28 +553,32 @@ class _YourLicence extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              item(
-                hasProfile,
-                'Name and date of birth',
-                'How long a medical lasts depends on your age',
+              _Grid(
+                children: [
+                  item(
+                    hasProfile,
+                    'Name and date of birth',
+                    'How long a medical lasts depends on your age',
+                  ),
+                  item(
+                    licences.isNotEmpty,
+                    'Licence',
+                    licences.isEmpty
+                        ? 'Hold more than one? Add your main one first'
+                        : [
+                            for (final licence in licences)
+                              jurisdictionLabels[licence.jurisdictionId] ??
+                                  licence.jurisdictionId,
+                          ].join(', '),
+                  ),
+                  item(
+                    hasRatings,
+                    'Ratings',
+                    'Class, type, night, instrument and others',
+                  ),
+                  item(hasMedical, 'Medical', 'Class and date of examination'),
+                ],
               ),
-              item(
-                licences.isNotEmpty,
-                'Licence',
-                licences.isEmpty
-                    ? 'Hold more than one? Add your main one first'
-                    : [
-                        for (final licence in licences)
-                          jurisdictionLabels[licence.jurisdictionId] ??
-                              licence.jurisdictionId,
-                      ].join(', '),
-              ),
-              item(
-                hasRatings,
-                'Ratings',
-                'Class, type, night, instrument and others',
-              ),
-              item(hasMedical, 'Medical', 'Class and date of examination'),
               const SizedBox(height: 10),
               NeuButton(
                 label: licences.isEmpty
@@ -433,7 +613,6 @@ class _YourFlights extends ConsumerWidget {
     final aircraft = ref.watch(aircraftRecordsProvider).value?.length ?? 0;
 
     Widget row(String title, String subtitle, Widget screen) => NeuCard(
-      margin: const EdgeInsets.only(bottom: 14),
       onTap: () => open(screen),
       child: NeuRowContent(title: title, subtitle: subtitle, chevron: true),
     );
@@ -444,35 +623,40 @@ class _YourFlights extends ConsumerWidget {
           'Use whichever fits you. If you are starting a new logbook, go '
           'straight on.',
       children: [
-        row(
-          'Import from another app',
-          flights == 0
-              ? '$supportedImportFormatsLabel. You see every flight before '
-                    'anything is saved'
-              : [
-                  '${flights == 1 ? '1 flight' : '$flights flights'} in your '
-                      'logbook',
-                  if (incomplete > 0)
-                    '$incomplete ${incomplete == 1 ? 'needs' : 'need'} '
-                        'information',
-                ].join(' · '),
-          const ImportScreen(),
-        ),
-        row(
-          'Carry over a paper logbook',
-          starting == null
-              ? 'Enter its totals, without typing in every flight'
-              : '${starting.totalTime.text} up to '
-                    '${context.dateFormat.format(starting.upTo)}',
-          const StartingTotalsScreen(),
-        ),
-        row(
-          'Add your aircraft',
-          aircraft == 0
-              ? 'An import adds its own. You can also add one while logging a '
-                    'flight'
-              : '$aircraft aircraft',
-          const AircraftListScreen(),
+        _Grid(
+          gap: 14,
+          children: [
+            row(
+              'Import from another app',
+              flights == 0
+                  ? '$supportedImportFormatsLabel. You see every flight before '
+                        'anything is saved'
+                  : [
+                      '${flights == 1 ? '1 flight' : '$flights flights'} in your '
+                          'logbook',
+                      if (incomplete > 0)
+                        '$incomplete ${incomplete == 1 ? 'needs' : 'need'} '
+                            'information',
+                    ].join(' · '),
+              const ImportScreen(),
+            ),
+            row(
+              'Carry over a paper logbook',
+              starting == null
+                  ? 'Enter its totals, without typing in every flight'
+                  : '${starting.totalTime.text} up to '
+                        '${context.dateFormat.format(starting.upTo)}',
+              const StartingTotalsScreen(),
+            ),
+            row(
+              'Add your aircraft',
+              aircraft == 0
+                  ? 'An import adds its own. You can also add one while logging a '
+                        'flight'
+                  : '$aircraft aircraft',
+              const AircraftListScreen(),
+            ),
+          ],
         ),
       ],
     );
@@ -489,14 +673,14 @@ class _Tour extends StatelessWidget {
     return _Page(
       title: 'Where things are',
       text: onSite
-          ? 'Everything is in the menu at the top.'
+          ? 'You find all of this in the menu at the top.'
           : context.isTablet
           ? 'Everything is in the bar on the left.'
           : 'Everything is in the bar at the bottom.',
       children: [
         NeuCard(
           padding: const EdgeInsets.fromLTRB(18, 9, 18, 9),
-          child: Column(
+          child: _Grid(
             children: [
               _Line(
                 leading: Icon(Icons.add_circle, size: 24, color: color),
@@ -517,12 +701,17 @@ class _Tour extends StatelessWidget {
               ),
               _Line(
                 leading: TabIcon(TabGlyph.bars, color: color),
-                title: onSite ? 'Totals and Progress' : 'Totals',
+                title: 'Totals',
                 detail: onSite
-                    ? 'Your hours, and how far you are towards your next '
-                          'licence'
+                    ? 'Your hours, by period and by licence'
                     : 'Your hours, and your progress towards the next licence',
               ),
+              if (onSite)
+                _Line(
+                  leading: Icon(Icons.flag_outlined, size: 24, color: color),
+                  title: 'Progress',
+                  detail: 'How far you are towards your next licence',
+                ),
               _Line(
                 leading: TabIcon(TabGlyph.sliders, color: color),
                 title: 'Settings',
@@ -537,26 +726,30 @@ class _Tour extends StatelessWidget {
           'GOOD TO KNOW',
           padding: EdgeInsets.fromLTRB(4, 26, 4, 6),
         ),
-        const _Line(
-          leading: Icon(Icons.save_outlined, size: 22),
-          title: 'Save backups',
-          detail:
-              'Your logbook is only ${kIsWeb ? 'in this browser' : 'on this device'}. '
-              'Settings, then Back up and restore',
-        ),
-        const _Line(
-          leading: Icon(Icons.help_outline, size: 22),
-          title: 'Some imported flights need information',
-          detail:
-              'The app asks you for what the file didn’t say, rather than '
-              'guessing. The Logbook lists them',
-        ),
-        const _Line(
-          leading: Icon(Icons.lock_outline, size: 22),
-          title: 'Printing locks a flight',
-          detail:
-              'You can still correct it after it was in a logbook PDF, but its '
-              'history keeps what it said before',
+        const _Grid(
+          children: [
+            _Line(
+              leading: Icon(Icons.save_outlined, size: 22),
+              title: 'Save backups',
+              detail:
+                  'Your logbook is only ${kIsWeb ? 'in this browser' : 'on this device'}. '
+                  'Settings, then Back up and restore',
+            ),
+            _Line(
+              leading: Icon(Icons.help_outline, size: 22),
+              title: 'Some imported flights need information',
+              detail:
+                  'The app asks you for what the file didn’t say, rather than '
+                  'guessing. The Logbook lists them',
+            ),
+            _Line(
+              leading: Icon(Icons.lock_outline, size: 22),
+              title: 'Printing locks a flight',
+              detail:
+                  'You can still correct it after it was in a logbook PDF, but its '
+                  'history keeps what it said before',
+            ),
+          ],
         ),
       ],
     );
@@ -566,7 +759,10 @@ class _Tour extends StatelessWidget {
 /// Shows [WelcomeScreen] on a new install until the pilot has finished or
 /// skipped it, then [child].
 class WelcomeGate extends ConsumerStatefulWidget {
-  const WelcomeGate({super.key, required this.child});
+  const WelcomeGate({super.key, this.frame, required this.child});
+
+  /// What to show the guide in, when not alone on the screen.
+  final Widget Function(Widget page)? frame;
 
   final Widget child;
 
@@ -617,10 +813,9 @@ class _WelcomeGateState extends ConsumerState<WelcomeGate> {
     if (!_ready) {
       return ColoredBox(color: Theme.of(context).scaffoldBackgroundColor);
     }
-    return BeforeAppPage(
-      child: WelcomeScreen(
-        onFinished: ref.read(welcomeProgressProvider.notifier).finish,
-      ),
+    final guide = WelcomeScreen(
+      onFinished: ref.read(welcomeProgressProvider.notifier).finish,
     );
+    return widget.frame?.call(guide) ?? BeforeAppPage(child: guide);
   }
 }
