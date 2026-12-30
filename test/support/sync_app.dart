@@ -41,6 +41,12 @@ class FakeSyncAccount implements SyncAccount {
   }
 
   @override
+  Future<bool> saveKey() async => false;
+
+  @override
+  Future<bool> isKeySaved() async => false;
+
+  @override
   Future<void> signOut() async {
     email = null;
     signedIn = false;

@@ -63,3 +63,8 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    // Keeps the key to a pilot's online logbook in their Google account. See MainActivity.
+    implementation("com.google.android.gms:play-services-auth-blockstore:16.4.0")
+}

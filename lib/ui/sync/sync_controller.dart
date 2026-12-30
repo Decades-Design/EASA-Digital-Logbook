@@ -7,12 +7,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sodium/sodium_sumo.dart';
 
 import '../../data/sync/crypto/locked_sync_server.dart';
+import '../../data/sync/online/key_backup.dart';
 import '../../data/sync/online/key_store.dart';
 import '../../data/sync/online/sync_account.dart';
 import '../../data/sync/online/sync_api.dart';
 import '../../data/sync/sync_engine.dart';
 import '../../data/sync/sync_kinds.dart';
 import '../../data/sync/sync_server.dart';
+import '../preferences/app_preferences.dart';
 import '../providers/csv_mapping_profile_providers.dart';
 import '../providers/database_provider.dart';
 import '../providers/easa_export_providers.dart';
@@ -31,6 +33,9 @@ final syncAddressProvider = Provider<Uri?>((ref) {
 
 final keyStoreProvider = Provider<KeyStore>((ref) => const PhoneKeyStore());
 
+/// Null where the phone has no place for it.
+final keyBackupProvider = Provider<KeyBackup?>((ref) => phoneKeyBackup());
+
 final syncAccountProvider = FutureProvider<SyncAccount>((ref) async {
   final api = SyncApi(ref.watch(syncAddressProvider)!);
   ref.onDispose(api.close);
@@ -38,6 +43,7 @@ final syncAccountProvider = FutureProvider<SyncAccount>((ref) async {
     await SodiumSumoInit.init(),
     api,
     ref.watch(keyStoreProvider),
+    backup: ref.watch(keyBackupProvider),
   );
   try {
     await account.load();
@@ -48,6 +54,14 @@ final syncAccountProvider = FutureProvider<SyncAccount>((ref) async {
   }
   return account;
 });
+
+/// Whether the key is in the pilot's Google or Apple account now. Another of
+/// their devices may have removed it.
+/// [SyncController] refreshes it, so it must not depend on that.
+final keySavedProvider = FutureProvider.autoDispose<bool>((ref) async {
+  return (await ref.watch(syncAccountProvider.future)).isKeySaved();
+  // A phone without Google's services won't have them a second later either.
+}, retry: (_, _) => null);
 
 final syncEngineProvider = Provider<SyncEngine>(
   (ref) => SyncEngine(ref.watch(databaseProvider)),
@@ -236,6 +250,7 @@ class SyncController extends AsyncNotifier<SyncState> {
   /// [join]s, or finds out that the pilot has to choose how. Also for an
   /// account the device belonged to before: then it goes on where it was.
   Future<void> connect() async {
+    if (ref.read(saveSyncKeyProvider)) await _saveKey();
     await _run(() async {
       final server = await _account.server();
       try {
@@ -248,6 +263,38 @@ class SyncController extends AsyncNotifier<SyncState> {
         return _engine.join(server, JoinChoice.combine);
       }
     });
+  }
+
+  /// Syncing works without it, so a failure stops nothing.
+  Future<bool> _saveKey() async {
+    var saved = false;
+    try {
+      saved = await _account.saveKey();
+    } catch (error) {
+      debugPrint('the key could not be saved: $error');
+    }
+    if (ref.mounted) ref.invalidate(keySavedProvider);
+    return saved;
+  }
+
+  /// Puts the key in the pilot's Google or Apple account, or takes it out.
+  /// False if that didn't work.
+  Future<bool> keepKeyInAccount(bool keep) async {
+    if (keep) {
+      final saved = await _saveKey();
+      if (saved) ref.read(saveSyncKeyProvider.notifier).set(true);
+      return saved;
+    }
+    try {
+      await _account.forgetSavedKey();
+    } catch (error) {
+      debugPrint('the saved key could not be removed: $error');
+      return false;
+    } finally {
+      if (ref.mounted) ref.invalidate(keySavedProvider);
+    }
+    ref.read(saveSyncKeyProvider.notifier).set(false);
+    return true;
   }
 
   Future<SyncPreview> preview() async =>

@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:easa_digital_log/data/sync/crypto/account_keys.dart';
 import 'package:easa_digital_log/data/sync/crypto/recovery_code.dart';
+import 'package:easa_digital_log/data/sync/online/key_backup.dart';
 import 'package:easa_digital_log/data/sync/online/key_store.dart';
 import 'package:flutter/material.dart';
 import 'package:sodium/sodium_sumo.dart';
@@ -14,8 +15,14 @@ import 'package:sodium/sodium_sumo.dart';
 ///
 /// Shows only the result, in place of the app. It doesn't open the logbook,
 /// and `flutter run` puts the app back.
-void main() =>
-    runApp(const MaterialApp(home: EncryptionCheck(store: PhoneKeyStore())));
+void main() => runApp(
+  MaterialApp(
+    home: EncryptionCheck(
+      store: const PhoneKeyStore(),
+      backup: phoneKeyBackup(),
+    ),
+  ),
+);
 
 // A key, and a line locked with it, made on a Linux computer. Opening them
 // here shows that devices of different kinds understand each other.
@@ -34,9 +41,10 @@ const _box =
     'KXP2T7Rw==';
 
 class EncryptionCheck extends StatefulWidget {
-  const EncryptionCheck({super.key, required this.store});
+  const EncryptionCheck({super.key, required this.store, this.backup});
 
   final KeyStore store;
+  final KeyBackup? backup;
 
   @override
   State<EncryptionCheck> createState() => _EncryptionCheckState();
@@ -57,6 +65,17 @@ class _EncryptionCheckState extends State<EncryptionCheck> {
     await check();
     if (mounted) {
       setState(() => _lines.add('$name: OK, ${watch.elapsedMilliseconds} ms'));
+    }
+  }
+
+  Future<void> _keep(KeyStore store) async {
+    // Someone's key is in here. Reading it shows as much.
+    if (await store.read() != null) return;
+    await store.write('check');
+    final kept = await store.read();
+    await store.delete();
+    if (kept != 'check' || await store.read() != null) {
+      throw StateError('Kept "$kept"');
     }
   }
 
@@ -104,17 +123,27 @@ class _EncryptionCheckState extends State<EncryptionCheck> {
         }
         keys.dispose();
       });
-      await _step('Keep a key in the protected storage', () async {
-        final before = await widget.store.read();
-        // Someone is signed in here. Reading theirs shows as much.
-        if (before != null) return;
-        await widget.store.write('check');
-        final kept = await widget.store.read();
-        await widget.store.delete();
-        if (kept != 'check' || await widget.store.read() != null) {
-          throw StateError('Kept "$kept"');
+      await _step(
+        'Keep a key in the protected storage',
+        () => _keep(widget.store),
+      );
+      if (widget.backup case final backup?) {
+        late final bool safe;
+        await _step('Ask whether the ${backup.place} is safe', () async {
+          safe = await backup.isSafe();
+        });
+        if (mounted) {
+          setState(
+            () => _lines.add(
+              safe
+                  ? 'It is, so the app would save the key there'
+                  : 'It is not, so the app would not save the key there. '
+                        'Is there a screen lock?',
+            ),
+          );
         }
-      });
+        await _step('Keep a key for the ${backup.place}', () => _keep(backup));
+      }
       passed = true;
     } catch (error, stack) {
       debugPrint('$error\n$stack');

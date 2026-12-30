@@ -40,12 +40,16 @@ void main() {
     });
 
     /// The app on one more device, with nobody signed in unless [store] says.
-    Future<SyncAccount> app([MemoryKeyStore? store]) async {
+    Future<SyncAccount> app([
+      MemoryKeyStore? store,
+      MemoryKeyBackup? backup,
+    ]) async {
       final account = SyncAccount(
         sodium,
         server.api,
         store ?? MemoryKeyStore(),
         now: () => now,
+        backup: backup,
       );
       await account.load();
       return account;
@@ -189,6 +193,39 @@ void main() {
         wrong,
       );
       await (await app()).signIn(email, 'the new one');
+    });
+
+    test('a forgotten password: the key in the Google account opens the '
+        'logbook, but only the one it belongs to', () async {
+      final store = MemoryKeyStore();
+      final first = await signUp(store: store);
+      final google = MemoryKeyBackup();
+      final phone = await app(store, google);
+
+      google.safe = false;
+      expect(await phone.saveKey(), isFalse);
+      expect(google.value, isNull);
+      google.safe = true;
+      expect(await phone.saveKey(), isTrue);
+      expect(await phone.isKeySaved(), isTrue);
+
+      final newPhone = await app(null, google);
+      final pilot = await byEmail(newPhone);
+      expect(await newPhone.hasSavedKeyOf(pilot), isTrue);
+      await newPhone.unlockWithSavedKey(pilot, 'the new one');
+      await expectReads(newPhone, first.device);
+      await (await app()).signIn(email, 'the new one');
+
+      // Another pilot on the same phone.
+      email = 'pilot${++pilots}@example.com';
+      await signUp();
+      final other = await app(null, google);
+      final otherPilot = await byEmail(other);
+      expect(await other.hasSavedKeyOf(otherPilot), isFalse);
+      await expectLater(
+        other.unlockWithSavedKey(otherPilot, 'the new one'),
+        wrong,
+      );
     });
 
     test('a forgotten password: a device with the key sets a new one, and the '

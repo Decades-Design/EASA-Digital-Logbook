@@ -34,6 +34,10 @@ the owner included.
   code. We keep no spare key. The email alone can't change or erase a logbook: the server asks for
   proof that the device has the key. Without any of the three, the pilot can start a new online copy,
   and the old one is kept locked for 30 days.
+- The phone saves the key in the Google or Apple account by itself, and the pilot can turn that off:
+  in Google's Block Store, only on phones where it is end-to-end encrypted (Android 9 and a screen
+  lock), and in the iCloud Keychain. Someone who gets into that account still needs a code from the
+  pilot's email.
 
 Hosting is to be PocketBase at PikaPods in the EU. The merging (`lib/data/sync/`), the encryption
 (`lib/data/sync/crypto/`, with libsodium) and the server (`server/`) are built and tested together.

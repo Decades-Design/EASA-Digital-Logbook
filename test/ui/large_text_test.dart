@@ -78,6 +78,7 @@ import '../support/real_fonts.dart';
 import '../support/sample_currency_data.dart';
 import '../support/sample_fleet.dart';
 import '../support/sample_sessions.dart';
+import '../support/memory_key_store.dart';
 import '../support/sync_app.dart';
 import '../support/sync_devices.dart';
 
@@ -293,6 +294,7 @@ void main() {
               Uri.parse('https://example.com'),
             ),
             syncAccountProvider.overrideWith((ref) => account),
+            keyBackupProvider.overrideWithValue(MemoryKeyBackup()),
           ],
         );
         await tester.runAsync(() async {

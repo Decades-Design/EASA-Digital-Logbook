@@ -84,7 +84,7 @@ Building also compiles [libsodium](https://libsodium.org), the encryption librar
 the `sodium` package. On Windows, `flutter build` and `flutter run` for Android need two things on the
 `PATH` for that: `C:\Program Files\Git\bin` (Git for Windows) and `make` (`winget
 install ezwinports.make`, then a new window). `flutter run -t tool/check_encryption.dart` shows whether the
-encryption works on a phone. `flutter test` and `dart run` compile it for Windows itself, which needs
+encryption and the place for the pilot's key work on a phone. `flutter test` and `dart run` compile it for Windows itself, which needs
 Visual Studio's build tools for C++. To do without those, skip it in that window only; the tests of
 the encryption then fail:
 

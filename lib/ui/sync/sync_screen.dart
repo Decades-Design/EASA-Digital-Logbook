@@ -156,6 +156,32 @@ class _SyncScreenState extends ConsumerState<SyncScreen> {
     );
   }
 
+  Future<void> _keepKey(bool keep, String place) async {
+    if (!keep &&
+        !await confirmAction(
+          context,
+          title: 'Remove the key from your $place?',
+          message:
+              'If you forget your password after that, you need your recovery '
+              'code or a device that still syncs.',
+          action: 'Remove',
+        )) {
+      return;
+    }
+    if (!mounted) return;
+    setState(() => _busy = true);
+    final done = await _controller.keepKeyInAccount(keep);
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (done) return;
+    _say(
+      keep
+          ? 'The key could not be saved. Your phone needs a screen lock and a '
+                '$place for it.'
+          : 'The key could not be removed. Please try again.',
+    );
+  }
+
   List<Widget> _off() => [
     const SyncText(
       'Keeps the same logbook on all your devices, and brings it back if you '
@@ -166,6 +192,12 @@ class _SyncScreenState extends ConsumerState<SyncScreen> {
       'you, so you get a recovery code to keep somewhere safe.\n\n'
       'A saved signature and the app’s settings stay on this device.',
     ),
+    if (ref.watch(keyBackupProvider)?.place case final place?)
+      SyncText(
+        'So that a forgotten password is no trouble, your phone also keeps the '
+        'key in your $place, where only you can use it. You can turn that off '
+        'here.',
+      ),
     NeuButton(
       label: 'Create an account',
       style: NeuButtonStyle.accent,
@@ -263,6 +295,23 @@ class _SyncScreenState extends ConsumerState<SyncScreen> {
           ).push<void>(AppPageRoute(builder: (_) => const _NewCodeScreen())),
         ),
       ],
+      if (ref.watch(keyBackupProvider)?.place case final place?)
+        NeuCard(
+          radius: 18,
+          margin: const EdgeInsets.only(bottom: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+          child: NeuRowContent(
+            title: 'Key in your $place',
+            subtitle: 'For a new phone or a forgotten password',
+            trailing: Semantics(
+              label: 'Key in your $place',
+              child: Switch(
+                value: ref.watch(keySavedProvider).value ?? false,
+                onChanged: busy ? null : (keep) => _keepKey(keep, place),
+              ),
+            ),
+          ),
+        ),
       row(
         'Sign out',
         'Your logbook stays on this device',

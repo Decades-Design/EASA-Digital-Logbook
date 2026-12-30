@@ -30,11 +30,15 @@ void main() {
       addTearDown(() => tester.runAsync(server.stop));
       const email = 'pilot@example.com';
 
-      Future<SyncApp> device() => SyncApp.start(
+      // What two of the phones share, being set up with the same one.
+      final google = MemoryKeyBackup();
+
+      Future<SyncApp> device([MemoryKeyBackup? backup]) => SyncApp.start(
         tester,
         overrides: [
           syncAddressProvider.overrideWithValue(Uri.parse(server.url)),
           keyStoreProvider.overrideWithValue(MemoryKeyStore()),
+          keyBackupProvider.overrideWithValue(backup),
         ],
       );
       Future<Map<Object, String>> logbook(SyncApp app) async =>
@@ -53,7 +57,7 @@ void main() {
       final synced = find.text('Synced just now');
 
       // ---- A new account
-      final phone = await device();
+      final phone = await device(google);
       await tester.runAsync(
         () => seedDevFlights(
           phone.db,
@@ -185,14 +189,56 @@ void main() {
       await phone.tap('Sign in');
       await phone.waitFor(synced);
 
+      // ---- Forgotten once more, on a phone that got the key from Google
+      final lastPhone = await device(google);
+      await lastPhone.show(const SyncScreen());
+      await lastPhone.tap('Sign in');
+      await lastPhone.type('Email', email);
+      await lastPhone.tap('I forgot my password');
+      await enterEmailedCode(lastPhone);
+      await lastPhone.waitFor(
+        find.textContaining('was in your Google account'),
+      );
+      expect(find.text('Recovery code'), findsNothing);
+      await lastPhone.type('New password', 'a third teapot rain');
+      await lastPhone.tap('Save the new password');
+      await lastPhone.waitFor(synced);
+      expect(await logbook(lastPhone), await logbook(phone));
+
+      await phone.show(const SyncScreen());
+      await phone.tap('Sync now');
+      await phone.waitFor(find.textContaining('You have been signed out'));
+      await phone.tap('Sign in');
+      await phone.type('Password', 'a third teapot rain');
+      await phone.tap('Sign in');
+      await phone.waitFor(synced);
+
+      // ---- The key out of the Google account, and in again
+      final keySwitch = find.byType(Switch);
+      bool isOn() => tester.widget<Switch>(keySwitch).value;
+      await phone.until(isOn);
+      await tester.tap(keySwitch);
+      await phone.tap('Remove');
+      await phone.until(() => !isOn());
+      expect(google.value, isNull);
+      google.safe = false;
+      await tester.tap(keySwitch);
+      await phone.waitFor(find.textContaining('needs a screen lock'));
+      expect((google.value, isOn()), (null, false));
+      google.safe = true;
+      await tester.tap(keySwitch);
+      await phone.until(isOn);
+      expect(google.value, isNotNull);
+
       // ---- Leaving
       final before = await logbook(phone);
       await phone.tap('Delete your account');
       await phone.tap('Delete the account');
       await phone.waitFor(find.text('Create an account'));
       expect(await logbook(phone), before);
+      expect(google.value, isNull);
       expect(await tester.runAsync(() => server.rows('pilots')), isEmpty);
-      for (final app in [phone, tablet, newPhone]) {
+      for (final app in [phone, tablet, newPhone, lastPhone]) {
         await app.close();
       }
     },

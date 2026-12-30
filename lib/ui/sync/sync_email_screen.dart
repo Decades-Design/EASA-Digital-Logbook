@@ -25,6 +25,9 @@ enum _Step {
   /// For a device that still has the key.
   resetHere,
 
+  /// With the key from the pilot's Google or Apple account.
+  savedKey,
+
   /// With the recovery code, on any other device.
   unlock,
   noCode,
@@ -117,6 +120,8 @@ class _SyncEmailScreenState extends ConsumerState<SyncEmailScreen> {
         if (!mounted) return;
         if (_account.hasKeyOf(_pilot)) {
           _show(_Step.resetHere);
+        } else if (await _keyIsSaved()) {
+          _show(_Step.savedKey);
         } else if (_pilot.logbooks.isNotEmpty) {
           _show(_Step.unlock);
         } else if (widget.forgotten) {
@@ -128,6 +133,16 @@ class _SyncEmailScreenState extends ConsumerState<SyncEmailScreen> {
           _show(_Step.newPassword);
         }
       });
+
+  Future<bool> _keyIsSaved() async {
+    try {
+      return await _account.hasSavedKeyOf(_pilot);
+    } catch (error) {
+      // The recovery code still works.
+      debugPrint('the saved key could not be read: $error');
+      return false;
+    }
+  }
 
   bool _passwordIsFine() {
     final problem = passwordProblem(_password.text, email: _email.text);
@@ -158,6 +173,18 @@ class _SyncEmailScreenState extends ConsumerState<SyncEmailScreen> {
       await _account.changePassword(_password.text, pilot: _pilot);
       _finish();
     });
+  }
+
+  Future<void> _useSavedKey() async {
+    if (!_passwordIsFine()) return;
+    await _run(
+      wrong:
+          'The saved key no longer fits. Go back and use your recovery code.',
+      () async {
+        await _account.unlockWithSavedKey(_pilot, _password.text);
+        _finish();
+      },
+    );
   }
 
   Future<void> _unlock() async {
@@ -311,6 +338,20 @@ class _SyncEmailScreenState extends ConsumerState<SyncEmailScreen> {
           PasswordField(controller: _password, isNew: true),
           ...problem,
           _button('Save the new password', _resetHere),
+        ],
+        _Step.savedKey => [
+          SyncText(
+            'The key to your logbook was in your ${_account.backup!.place}, so '
+            'all you need is a new password. Your other devices have to sign in '
+            'again with it.',
+          ),
+          PasswordField(controller: _password, isNew: true),
+          ...problem,
+          _button('Save the new password', _useSavedKey),
+          _otherButton(
+            'Use my recovery code instead',
+            () => _show(_Step.unlock),
+          ),
         ],
         _Step.unlock => [
           SyncText(

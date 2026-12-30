@@ -6,6 +6,7 @@ import '../crypto/account_keys.dart';
 import '../crypto/locked_sync_server.dart';
 import '../crypto/recovery_code.dart';
 import '../sync_server.dart';
+import 'key_backup.dart';
 import 'key_store.dart';
 import 'sync_api.dart';
 
@@ -42,15 +43,25 @@ class OnlineCopy {
 /// Who is signed in on this device, and what they can do about their account.
 ///
 /// Forgetting the password loses nothing as long as the pilot has a device with
-/// the key ([changePassword], also when it was signed out) or the recovery code
-/// ([unlock]). Otherwise all that is left is to [start] again.
+/// the key ([changePassword], also when it was signed out), the recovery code
+/// ([unlock]) or the key saved in their Google or Apple account
+/// ([unlockWithSavedKey]). Otherwise all that is left is to [start] again.
 class SyncAccount {
-  SyncAccount(this._sodium, this._api, this._store, {this._now = DateTime.now});
+  SyncAccount(
+    this._sodium,
+    this._api,
+    this._store, {
+    this._now = DateTime.now,
+    this.backup,
+  });
 
   final SodiumSumo _sodium;
   final SyncApi _api;
   final KeyStore _store;
   final DateTime Function() _now;
+
+  /// Null where the phone has no such place.
+  final KeyBackup? backup;
 
   _Saved? _saved;
 
@@ -219,6 +230,55 @@ class SyncAccount {
     newPassword,
   );
 
+  /// Like [unlock], with the key from [backup]. Throws [WrongSecret] if that
+  /// isn't the one, which [hasSavedKeyOf] tells before.
+  Future<void> unlockWithSavedKey(EmailSignIn pilot, String newPassword) async {
+    final keys = await _savedKey();
+    if (keys == null || keys.account != pilot.open?.id) {
+      keys?.dispose();
+      throw WrongSecret();
+    }
+    await _setPassword(pilot.email, pilot._token, keys, newPassword);
+  }
+
+  Future<bool> hasSavedKeyOf(EmailSignIn pilot) =>
+      _isSavedKeyOf(pilot.open?.id);
+
+  // ---- The key in the pilot's Google or Apple account
+
+  /// Whether [backup] has the key of the logbook this device syncs.
+  Future<bool> isKeySaved() => _isSavedKeyOf(_saved?.keys.account);
+
+  /// False if it can't be stored safely there.
+  Future<bool> saveKey() async {
+    final (backup, keys) = (this.backup, _saved?.keys);
+    if (backup == null || keys == null || !await backup.isSafe()) return false;
+    await backup.write(
+      jsonEncode({'logbook': keys.account, 'key': base64Encode(keys.export())}),
+    );
+    return true;
+  }
+
+  Future<void> forgetSavedKey() async => backup?.delete();
+
+  Future<bool> _isSavedKeyOf(String? logbook) async {
+    if (logbook == null) return false;
+    final keys = await _savedKey();
+    keys?.dispose();
+    return keys?.account == logbook;
+  }
+
+  Future<AccountKeys?> _savedKey() async {
+    final text = await backup?.read();
+    if (text == null) return null;
+    final json = (jsonDecode(text) as Map).cast<String, Object?>();
+    return AccountKeys.import(
+      _sodium,
+      json['logbook']! as String,
+      base64Decode(json['key']! as String),
+    );
+  }
+
   // ---- On a device that has the key
 
   /// Signs out every other device. Needs [pilot] if this one is signed out.
@@ -266,6 +326,12 @@ class SyncAccount {
       token: pilot?._token ?? _signedIn.token,
       proof: saved == null ? null : _proof(saved.keys),
     );
+    try {
+      // It opens nothing any more.
+      if (await isKeySaved()) await forgetSavedKey();
+    } catch (_) {
+      // The account is gone all the same.
+    }
     await signOut();
     return answer['deleted']! as bool;
   });

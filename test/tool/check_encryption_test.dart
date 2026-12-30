@@ -9,7 +9,12 @@ import '../support/memory_key_store.dart';
 void main() {
   testWidgets('what was locked before still opens', (tester) async {
     final store = MemoryKeyStore();
-    await tester.pumpWidget(MaterialApp(home: EncryptionCheck(store: store)));
+    final backup = MemoryKeyBackup();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: EncryptionCheck(store: store, backup: backup),
+      ),
+    );
     for (var i = 0; i < 400; i++) {
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 25)),
@@ -19,6 +24,6 @@ void main() {
     }
     expect(find.textContaining('FAILED'), findsNothing);
     expect(find.text('All checks passed'), findsOneWidget);
-    expect(store.value, isNull);
+    expect((store.value, backup.value), (null, null));
   });
 }
