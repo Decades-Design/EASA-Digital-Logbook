@@ -19,41 +19,47 @@ void main() {
     (jsonDecode(jsonEncode(lock.toJson())) as Map).cast<String, Object?>(),
   );
 
-  test('the password opens the account key, and another does not', () {
-    final lock = stored(keys.lockWithPassword('długie hasło 1').lock);
-    final opened = AccountKeys.openWithPassword(
-      sodium,
-      'account-1',
-      lock,
-      'długie hasło 1',
-    );
-    expect(opened.export(), keys.export());
-    expect(
-      () => AccountKeys.openWithPassword(
+  Future<StretchedPassword> stretch(KeyLock lock, String password) =>
+      StretchedPassword.from(
         sodium,
-        'account-1',
-        lock,
-        'długie hasło 2',
-      ),
-      throwsA(isA<WrongSecret>()),
-    );
+        password,
+        salt: lock.salt,
+        passes: lock.passes,
+        memory: lock.memory,
+      );
+
+  Future<AccountKeys> open(
+    KeyLock lock,
+    String password,
+    String account,
+  ) async => AccountKeys.openWithPassword(
+    sodium,
+    account,
+    lock,
+    await stretch(lock, password),
+  );
+
+  final wrong = throwsA(isA<WrongSecret>());
+
+  test('the password opens the account key, and another does not', () async {
+    final lock = stored((await keys.lockWithPassword('długie hasło 1')).lock);
+    final opened = await open(lock, 'długie hasło 1', 'account-1');
+    expect(opened.export(), keys.export());
+    await expectLater(open(lock, 'długie hasło 2', 'account-1'), wrong);
   });
 
   test('the recovery code opens it, and a new password then works while the '
-      'data stays readable', () {
+      'data stays readable', () async {
     final box = keys.seal(utf8.encode('flight'), ['id']);
     final code = RecoveryCode.random(sodium);
     final lock = stored(keys.lockWithCode(code));
 
     final typed = RecoveryCode.tryParse(code.toString().toLowerCase())!;
     final opened = AccountKeys.openWithCode(sodium, 'account-1', lock, typed);
-    final renewed = stored(opened.lockWithPassword('a new password').lock);
-    final again = AccountKeys.openWithPassword(
-      sodium,
-      'account-1',
-      renewed,
-      'a new password',
+    final renewed = stored(
+      (await opened.lockWithPassword('a new password')).lock,
     );
+    final again = await open(renewed, 'a new password', 'account-1');
     expect(utf8.decode(again.unseal(box, ['id'])), 'flight');
     expect(
       () => AccountKeys.openWithCode(
@@ -62,33 +68,19 @@ void main() {
         lock,
         RecoveryCode.random(sodium),
       ),
-      throwsA(isA<WrongSecret>()),
+      wrong,
     );
   });
 
-  test('a lock from another account does not open', () {
-    final lock = keys.lockWithPassword('a long password').lock;
-    expect(
-      () => AccountKeys.openWithPassword(
-        sodium,
-        'account-2',
-        lock,
-        'a long password',
-      ),
-      throwsA(isA<WrongSecret>()),
-    );
+  test('a lock from another account does not open', () async {
+    final lock = (await keys.lockWithPassword('a long password')).lock;
+    await expectLater(open(lock, 'a long password', 'account-2'), wrong);
   });
 
   test('signing in gives the server the same secret each time, and nothing '
-      'that opens the lock', () {
-    final made = keys.lockWithPassword('a long password');
-    final secret = AccountKeys.signInWithPassword(
-      sodium,
-      'a long password',
-      salt: made.lock.salt,
-      passes: made.lock.passes,
-      memory: made.lock.memory,
-    );
+      'that opens the lock', () async {
+    final made = await keys.lockWithPassword('a long password');
+    final secret = (await stretch(made.lock, 'a long password')).signInSecret;
     expect(secret, made.signInSecret);
     // Used as the key to the box, as a dishonest server would try.
     final aead = sodium.crypto.aeadXChaCha20Poly1305IETF;
@@ -103,24 +95,21 @@ void main() {
     );
   });
 
-  test('a server cannot ask for less work, to guess the password', () {
-    final lock = keys.lockWithPassword('a long password').lock;
+  test('a server cannot ask for less work, to guess the password', () async {
+    final lock = (await keys.lockWithPassword('a long password')).lock;
     for (final (passes, memory) in [
       (1, lock.memory),
       (lock.passes, 8192),
       (lock.passes, 1 << 40),
       (1 << 30, lock.memory),
     ]) {
-      expect(
-        () => AccountKeys.signInWithPassword(
-          sodium,
-          'a long password',
-          salt: lock.salt,
-          passes: passes,
-          memory: memory,
-        ),
-        throwsA(isA<WrongSecret>()),
+      final asked = KeyLock(
+        salt: lock.salt,
+        passes: passes,
+        memory: memory,
+        box: lock.box,
       );
+      await expectLater(stretch(asked, 'a long password'), wrong);
     }
   });
 
@@ -141,7 +130,7 @@ void main() {
 
   // Every lock and record online depends on these staying the same. If this
   // fails, pilots can no longer read what they synced.
-  test('what is stored today can always be opened', () {
+  test('what is stored today can always be opened', () async {
     final fixed = AccountKeys.import(
       sodium,
       'account-1',
@@ -174,12 +163,7 @@ void main() {
           '5H+DmgOnud85HBXmPmlVHGDxo5EmTUIVu4T2IsRH2avxZdRy4bubzYaLCqI5O+0tsx9nNtGHErBvm9ovZ9YyYEdRP5bvWJIR',
     });
     expect(
-      AccountKeys.openWithPassword(
-        sodium,
-        'account-1',
-        password,
-        'correct horse',
-      ).export(),
+      (await open(password, 'correct horse', 'account-1')).export(),
       fixed.export(),
     );
     final code = KeyLock.fromJson(const {

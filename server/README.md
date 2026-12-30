@@ -1,7 +1,7 @@
 # The syncing server
 
 [PocketBase](https://pocketbase.io) 0.40 with our own rules on top (ADR-0015). It keeps accounts and
-locked records, and can't read a logbook. It isn't running anywhere yet, and the app can't reach it.
+locked records, and can't read a logbook. It isn't running anywhere yet, and no screen in the app uses it.
 
 - `pb_migrations/`: the collections, the emails and the limits on requests.
 - `pb_hooks/sync.pb.js`: what the app can ask for. The work is in `logbooks.js`.

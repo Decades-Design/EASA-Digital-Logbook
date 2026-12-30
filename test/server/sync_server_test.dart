@@ -5,6 +5,9 @@ import 'dart:math';
 import 'package:easa_digital_log/data/sync/crypto/account_keys.dart';
 import 'package:easa_digital_log/data/sync/crypto/locked_sync_server.dart';
 import 'package:easa_digital_log/data/sync/crypto/recovery_code.dart';
+import 'package:easa_digital_log/data/sync/online/key_store.dart';
+import 'package:easa_digital_log/data/sync/online/sync_account.dart';
+import 'package:easa_digital_log/data/sync/online/sync_api.dart';
 import 'package:easa_digital_log/data/sync/sync_engine.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,8 +17,19 @@ import '../../tool/seed_dev_data.dart';
 import '../support/sync_devices.dart';
 import '../support/sync_test_server.dart';
 
-/// The real server in server/, with the app's own locking and merging. Runs
-/// only with POCKETBASE set to the PocketBase program: see server/README.md.
+class _Store implements KeyStore {
+  String? value;
+
+  @override
+  Future<String?> read() async => value;
+  @override
+  Future<void> write(String value) async => this.value = value;
+  @override
+  Future<void> delete() async => value = null;
+}
+
+/// The app's syncing against the real server in server/. Runs only with
+/// POCKETBASE set to the PocketBase program: see server/README.md.
 void main() {
   final program = Platform.environment['POCKETBASE'];
 
@@ -24,135 +38,97 @@ void main() {
     late SyncTestServer server;
     var pilots = 0;
     late String email;
+    late DateTime now;
 
     setUpAll(() async {
       sodium = await SodiumSumoInit.init();
       server = await SyncTestServer.start(program!);
     });
     tearDownAll(() => server.stop());
-    setUp(() => email = 'pilot${++pilots}@example.com');
+    setUp(() {
+      email = 'pilot${++pilots}@example.com';
+      now = DateTime.now();
+    });
 
-    Future<String> post(String path, Object body, {String? token}) async =>
-        (await server.call('POST', path, body: body, token: token))['token']!
-            as String;
+    /// The app on one more device, with nobody signed in unless [store] says.
+    Future<SyncAccount> app([_Store? store]) async {
+      final account = SyncAccount(
+        sodium,
+        server.api,
+        store ?? _Store(),
+        now: () => now,
+      );
+      await account.load();
+      return account;
+    }
 
-    /// Signs in with a code from the pilot's inbox. Gives the token.
-    Future<String> signInByEmail() async {
+    /// With the code from the pilot's inbox.
+    Future<EmailSignIn> byEmail(SyncAccount account) async {
       final before = server.inbox.length;
-      final asked = await server.call(
-        'POST',
-        '/api/collections/pilots/request-otp',
-        body: {'email': email},
-      );
+      final request = await account.requestCode(email);
       final mail = await server.mailTo(email, from: before);
-      return post('/api/collections/pilots/auth-with-otp', {
-        'otpId': asked['otpId'],
-        'password': RegExp(r'\b\d{8}\b').firstMatch(mail)![0],
-      });
-    }
-
-    Map<String, Object?> passwordPart(AccountKeys keys, String password) {
-      final made = keys.lockWithPassword(password);
-      return {
-        'signInSecret': base64Encode(made.signInSecret),
-        'passwordLock': made.lock.toJson(),
-      };
-    }
-
-    /// Starts an online copy for whoever has [token]. Gives the new token.
-    Future<String> create(
-      String token,
-      AccountKeys keys,
-      String password,
-      RecoveryCode code, {
-      String? replaces,
-    }) => post('/api/sync/logbooks', {
-      'id': keys.account,
-      'proof': base64Encode(keys.proof),
-      ...passwordPart(keys, password),
-      'codeLock': keys.lockWithCode(code).toJson(),
-      'replaces': replaces,
-    }, token: token);
-
-    /// What a new device does with only email and password.
-    Future<({String token, AccountKeys keys})> signIn(String password) async {
-      final salt = await server.call(
-        'POST',
-        '/api/sync/password/salt',
-        body: {'email': email},
-      );
-      final secret = base64Encode(
-        AccountKeys.signInWithPassword(
-          sodium,
-          password,
-          salt: base64Decode(salt['salt']! as String),
-          passes: salt['passes']! as int,
-          memory: salt['memory']! as int,
-        ),
-      );
-      final token = await post('/api/collections/pilots/auth-with-password', {
-        'identity': email,
-        'password': secret,
-      });
-      final open = await server.call(
-        'POST',
-        '/api/sync/password/lock',
-        body: {'signInSecret': secret},
-        token: token,
-      );
-      return (
-        token: token,
-        keys: AccountKeys.openWithPassword(
-          sodium,
-          open['id']! as String,
-          KeyLock.fromJson((open['lock']! as Map).cast()),
-          password,
-        ),
+      return account.enterCode(
+        email,
+        request,
+        RegExp(r'\b\d{8}\b').firstMatch(mail)![0]!,
       );
     }
 
-    Future<List<Map<String, Object?>>> logbooks(String token) async =>
-        ((await server.call(
-                  'GET',
-                  '/api/sync/logbooks',
-                  token: token,
-                ))['logbooks']!
-                as List)
-            .cast();
+    /// A new pilot with [flights] online, on their first device.
+    Future<({SyncAccount account, Device device, RecoveryCode code})> signUp({
+      int flights = 5,
+      String password = 'a long password',
+      _Store? store,
+    }) async {
+      final account = await app(store);
+      final code = account.newCode();
+      await account.start(await byEmail(account), password, code);
+      final device = Device(await account.server());
+      await seedDevFlights(
+        device.db,
+        flightCount: flights,
+        years: 2,
+        random: Random(flights),
+      );
+      await device.join();
+      return (account: account, device: device, code: code);
+    }
 
-    Device device(String token, AccountKeys keys, {int batchSize = 500}) =>
-        Device(
-          LockedSyncServer(TestConnection(server, token, keys), sodium, keys),
-          batchSize: batchSize,
-        );
+    /// Checks that whoever is signed in with [account] gets [logbook].
+    Future<void> expectReads(SyncAccount account, Device logbook) async {
+      final device = Device(await account.server());
+      await device.join();
+      expect(await device.records.readAll(), await logbook.records.readAll());
+    }
 
-    Future<void> fill(Device device, int flights) => seedDevFlights(
-      device.db,
-      flightCount: flights,
-      years: 2,
-      random: Random(flights),
-    );
+    AccountKeys keysIn(_Store store) {
+      final saved = (jsonDecode(store.value!) as Map).cast<String, Object?>();
+      return AccountKeys.import(
+        sodium,
+        saved['logbook']! as String,
+        base64Decode(saved['key']! as String),
+      );
+    }
+
+    String tokenIn(_Store store) =>
+        (jsonDecode(store.value!) as Map)['token'] as String;
 
     Matcher refused(int status) =>
-        throwsA(isA<Refused>().having((r) => r.status, 'status', status));
+        throwsA(isA<SyncRefused>().having((r) => r.status, 'status', status));
+    final wrong = throwsA(isA<WrongSecret>());
+    final signInNeeded = throwsA(isA<SyncSignInNeeded>());
+
+    /// The last email so far, which has to be to this test's pilot.
+    Future<String> lastMail() =>
+        server.mailTo(email, from: server.inbox.length - 1);
 
     test('a pilot signs up, and a second device gets the logbook', () async {
-      final keys = AccountKeys.create(sodium);
-      final code = RecoveryCode.random(sodium);
-      final token = await create(
-        await signInByEmail(),
-        keys,
-        'a long password',
-        code,
-      );
-      final phone = device(token, keys);
-      await fill(phone, 30);
-      await phone.join();
-
-      final second = await signIn('a long password');
-      final computer = device(second.token, second.keys);
+      final phone = await signUp(flights: 30);
+      final second = await app();
+      await second.signIn(' $email ', 'a long password');
+      final computer = Device(await second.server());
       await computer.join();
-      await expectSame([phone, computer]);
+      await expectSame([phone.device, computer]);
 
       final flight =
           await (computer.db.select(computer.db.flightsTable)
@@ -160,77 +136,146 @@ void main() {
                 ..limit(1))
               .getSingle();
       await computer.flights.tombstone(flight.id);
-      await syncAll([phone, computer]);
-      await expectSame([phone, computer]);
-      expect((await phone.sync()).sent, 0);
+      await syncAll([phone.device, computer]);
+      await expectSame([phone.device, computer]);
+      expect((await phone.device.sync()).sent, 0);
+    });
+
+    test('a wrong code, password or email gets nowhere', () async {
+      final phone = await signUp();
+      final other = await app();
+      final request = await other.requestCode(email);
+      await expectLater(other.enterCode(email, request, '00000000'), wrong);
+      await expectLater(other.signIn(email, 'another password'), wrong);
+      await expectLater(other.signIn('x$email', 'a long password'), wrong);
+      expect(other.email, isNull);
+      expect(phone.account.signedIn, isTrue);
+    });
+
+    test('who is signed in is still there after a restart', () async {
+      final store = _Store();
+      final phone = await signUp(store: store);
+      final restarted = await app(store);
+      expect((restarted.email, restarted.signedIn), (email, true));
+      await expectReads(restarted, phone.device);
+
+      await restarted.signOut();
+      expect((await app(store)).email, isNull);
+      await expectLater(restarted.server(), signInNeeded);
+    });
+
+    test('a sign-in in use is renewed', () async {
+      final store = _Store();
+      final phone = await signUp(store: store);
+      DateTime since() =>
+          DateTime.parse((jsonDecode(store.value!) as Map)['since'] as String);
+      final start = since();
+      now = now.add(const Duration(days: 6));
+      await phone.account.server();
+      expect(since(), start);
+      now = now.add(const Duration(days: 2));
+      final renewed = await phone.account.server();
+      expect(since().isAtSameMomentAs(now), isTrue);
+      expect((await renewed.download(after: 0)).changes, isNotEmpty);
     });
 
     test('a forgotten password: a code by email, then the recovery code, and '
         'nothing is lost', () async {
-      final keys = AccountKeys.create(sodium);
-      final code = RecoveryCode.random(sodium);
-      final old = await create(
-        await signInByEmail(),
-        keys,
-        'the forgotten one',
-        code,
+      final phone = await signUp(flights: 30, password: 'the forgotten one');
+      final newPhone = await app();
+      final pilot = await byEmail(newPhone);
+      await expectLater(
+        newPhone.unlock(pilot, pilot.open!, newPhone.newCode(), 'the new one'),
+        wrong,
       );
-      final phone = device(old, keys);
-      await fill(phone, 30);
-      await phone.join();
-
-      final token = await signInByEmail();
-      final [logbook] = await logbooks(token);
-      final opened = AccountKeys.openWithCode(
-        sodium,
-        logbook['id']! as String,
-        KeyLock.fromJson((logbook['codeLock']! as Map).cast()),
-        code,
-      );
-      await server.call(
-        'PUT',
-        '/api/sync/logbooks/${opened.account}/password',
-        body: passwordPart(opened, 'the new one'),
-        token: token,
-        proof: base64Encode(opened.proof),
-      );
-
-      await expectLater(signIn('the forgotten one'), refused(400));
-      final again = await signIn('the new one');
-      final newPhone = device(again.token, again.keys);
-      await newPhone.join();
-      expect(await newPhone.records.readAll(), await phone.records.readAll());
-      // Whoever was signed in with the old password no longer is.
-      await expectLater(phone.sync(), refused(401));
+      await newPhone.unlock(pilot, pilot.open!, phone.code, 'the new one');
+      await expectReads(newPhone, phone.device);
       expect(
-        await server.mailTo(email, from: server.inbox.length - 1),
+        await lastMail(),
         contains('password of your account was changed'),
       );
+
+      await expectLater(
+        (await app()).signIn(email, 'the forgotten one'),
+        wrong,
+      );
+      await (await app()).signIn(email, 'the new one');
+    });
+
+    test('a forgotten password: a device with the key sets a new one, and the '
+        'others sign in again', () async {
+      final phone = await signUp();
+      final computer = await app();
+      await computer.signIn(email, 'a long password');
+      final onComputer = Device(await computer.server());
+      await onComputer.join();
+
+      await phone.account.changePassword('the new one');
+      await expectLater(onComputer.sync(), signInNeeded);
+      expect((computer.email, computer.signedIn), (email, false));
+      await expectLater(computer.changePassword('mine'), signInNeeded);
+      // It has the key, so a code by email is enough there too.
+      await computer.changePassword(
+        'the newest one',
+        pilot: await byEmail(computer),
+      );
+      expect(computer.signedIn, isTrue);
+      await expectReads(computer, phone.device);
+      await (await app()).signIn(email, 'the newest one');
+    });
+
+    test('a new recovery code replaces the old one', () async {
+      final phone = await signUp();
+      final code = phone.account.newCode();
+      await phone.account.changeCode(code);
+      final other = await app();
+      final pilot = await byEmail(other);
+      await expectLater(
+        other.unlock(pilot, pilot.open!, phone.code, 'a new password'),
+        wrong,
+      );
+      await other.unlock(pilot, pilot.open!, code, 'a new password');
+      await expectReads(other, phone.device);
     });
 
     test('the email alone opens and changes nothing', () async {
-      final keys = AccountKeys.create(sodium);
-      final token = await create(
-        await signInByEmail(),
-        keys,
-        'a long password',
-        RecoveryCode.random(sodium),
-      );
-      final phone = device(token, keys);
-      await fill(phone, 5);
-      await phone.join();
+      final store = _Store();
+      final phone = await signUp(store: store);
+      final id = keysIn(store).account;
 
-      final thief = await signInByEmail();
-      final guess = AccountKeys.create(sodium, keys.account);
-      final path = '/api/sync/logbooks/${keys.account}';
+      final before = server.inbox.length;
+      final asked = await server.api.call(
+        'POST',
+        '/api/collections/pilots/request-otp',
+        body: {'email': email},
+      );
+      final code = RegExp(
+        r'\b\d{8}\b',
+      ).firstMatch(await server.mailTo(email, from: before))![0];
+      final thief =
+          (await server.api.call(
+                'POST',
+                '/api/collections/pilots/auth-with-otp',
+                body: {'otpId': asked['otpId'], 'password': code},
+              ))['token']!
+              as String;
+      final guess = AccountKeys.create(sodium, id);
+      final made = await guess.lockWithPassword('my own password');
       for (final (method, end, body) in [
-        ('GET', 'records?after=0', null),
+        ('GET', 'records', null),
         (
           'POST',
           'records',
           {'expected': 0, 'epoch': '', 'records': <Object>[]},
         ),
-        ('PUT', 'password', passwordPart(guess, 'my own password')),
+        (
+          'PUT',
+          'password',
+          {
+            'signInSecret': base64Encode(made.signInSecret),
+            'passwordLock': made.lock.toJson(),
+          },
+        ),
         (
           'PUT',
           'code',
@@ -243,9 +288,9 @@ void main() {
       ]) {
         for (final proof in [null, base64Encode(guess.proof)]) {
           await expectLater(
-            server.call(
+            server.api.call(
               method,
-              '$path/$end',
+              '/api/sync/logbooks/$id/$end',
               body: body,
               token: thief,
               proof: proof,
@@ -255,11 +300,19 @@ void main() {
           );
         }
       }
-      // Nor is the key as locked with the password, to try passwords on.
-      final [logbook] = await logbooks(thief);
-      expect(logbook.keys, isNot(contains('passwordLock')));
+      // Nor does it get the key as locked with the password, to try passwords
+      // on.
+      final list = await server.api.call(
+        'GET',
+        '/api/sync/logbooks',
+        token: thief,
+      );
+      expect(
+        ((list['logbooks']! as List).single as Map).keys,
+        isNot(contains('passwordLock')),
+      );
       await expectLater(
-        server.call(
+        server.api.call(
           'POST',
           '/api/sync/password/lock',
           body: {'signInSecret': base64Encode(guess.proof)},
@@ -267,86 +320,91 @@ void main() {
         ),
         refused(403),
       );
-      expect((await phone.sync()).conflicts, 0);
+      expect((await phone.device.sync()).conflicts, 0);
     });
 
     test('starting over keeps the old copy, which its code opens '
         'again', () async {
-      final keys = AccountKeys.create(sodium);
-      final code = RecoveryCode.random(sodium);
-      final phone = device(
-        await create(await signInByEmail(), keys, 'forgotten', code),
-        keys,
-      );
-      await fill(phone, 20);
-      await phone.join();
-
-      final token = await signInByEmail();
-      final newKeys = AccountKeys.create(sodium);
-      final newCode = RecoveryCode.random(sodium);
+      final phone = await signUp(flights: 20, password: 'forgotten');
+      final other = await app();
+      final pilot = await byEmail(other);
+      final newCode = other.newCode();
       await expectLater(
-        create(token, newKeys, 'another password', newCode),
-        refused(409),
+        other.start(pilot, 'another password', newCode),
+        throwsA(isA<SyncAlreadyStarted>()),
       );
-      final newToken = await create(
-        token,
-        newKeys,
-        'another password',
-        newCode,
-        replaces: keys.account,
-      );
+      await other.start(pilot, 'another password', newCode, replace: true);
+      expect(await lastMail(), contains('kept for 30 days'));
       expect(
-        await server.mailTo(email, from: server.inbox.length - 1),
-        contains('kept for 30 days'),
+        (await (await other.server()).download(after: 0)).changes,
+        isEmpty,
       );
-      expect((await signIn('another password')).keys.account, newKeys.account);
+      // The old phone has to sign in again, and then sees it is another one.
+      await expectLater(phone.device.sync(), signInNeeded);
+      await phone.account.signIn(email, 'another password');
+      final onPhone = await phone.account.server();
+      await expectLater(
+        phone.device.engine.sync(onPhone),
+        throwsA(isA<SyncJoinNeeded>()),
+      );
 
       // The code turns up.
-      final reopened = await server.call(
-        'PUT',
-        '/api/sync/logbooks/${keys.account}/password',
-        body: passwordPart(keys, 'third password'),
-        token: newToken,
-        proof: base64Encode(keys.proof),
+      final found = await app();
+      final again = await byEmail(found);
+      expect(again.logbooks, hasLength(2));
+      final old = again.logbooks.singleWhere((copy) => copy.closed != null);
+      await found.unlock(again, old, phone.code, 'third password');
+      await expectReads(found, phone.device);
+      final now = await byEmail(found);
+      expect(now.open!.id, old.id);
+    });
+
+    test('a device whose copy was replaced hears of it', () async {
+      final store = _Store();
+      final phone = await signUp(store: store);
+      final keys = keysIn(store);
+      final other = await app();
+      await other.start(
+        await byEmail(other),
+        'another password',
+        other.newCode(),
+        replace: true,
       );
-      final found = device(reopened['token']! as String, keys);
-      await found.join();
-      expect(await found.records.readAll(), await phone.records.readAll());
-      final all = await logbooks(reopened['token']! as String);
-      expect(
-        {for (final one in all) one['id']: one['closed'] != null},
-        {keys.account: false, newKeys.account: true},
+      final otherStore = _Store();
+      await (await app(otherStore)).signIn(email, 'another password');
+      await expectLater(
+        OnlineLogbook(
+          server.api,
+          id: keys.account,
+          token: tokenIn(otherStore),
+          proof: base64Encode(keys.proof),
+        ).download(after: 0),
+        throwsA(isA<SyncReplaced>()),
       );
+      expect(phone.account.email, email);
     });
 
     test('one pilot never reaches another\'s logbook', () async {
-      final keys = AccountKeys.create(sodium);
-      await create(
-        await signInByEmail(),
-        keys,
-        'a long password',
-        RecoveryCode.random(sodium),
-      );
+      final store = _Store();
+      await signUp(store: store);
+      final keys = keysIn(store);
       email = 'other-$email';
-      final other = await create(
-        await signInByEmail(),
-        AccountKeys.create(sodium),
-        'a long password',
-        RecoveryCode.random(sodium),
+      final otherStore = _Store();
+      await signUp(store: otherStore);
+      final other = tokenIn(otherStore);
+      OnlineLogbook connect(String token) => OnlineLogbook(
+        server.api,
+        id: keys.account,
+        token: token,
+        proof: base64Encode(keys.proof),
       );
       // Even with the key.
-      await expectLater(
-        TestConnection(server, other, keys).download(after: 0),
-        refused(403),
-      );
-      await expectLater(
-        server.call('GET', '/api/sync/logbooks/${keys.account}/records'),
-        refused(401),
-      );
+      await expectLater(connect(other).download(after: 0), refused(403));
+      await expectLater(connect('').download(after: 0), signInNeeded);
       for (final collection in ['pilots', 'logbooks', 'records', 'server']) {
         for (final token in [null, other]) {
           await expectLater(
-            server.call(
+            server.api.call(
               'GET',
               '/api/collections/$collection/records',
               token: token,
@@ -359,15 +417,9 @@ void main() {
     });
 
     test('the server never says whether an email has an account', () async {
-      final keys = AccountKeys.create(sodium);
-      await create(
-        await signInByEmail(),
-        keys,
-        'a long password',
-        RecoveryCode.random(sodium),
-      );
+      await signUp();
       Future<Map<String, Object?>> ask(String path, String email) =>
-          server.call('POST', path, body: {'email': email});
+          server.api.call('POST', path, body: {'email': email});
       final unknown = 'nobody$pilots@example.com';
       final salt = await ask('/api/sync/password/salt', unknown);
       expect(await ask('/api/sync/password/salt', unknown), salt);
@@ -388,9 +440,9 @@ void main() {
     });
 
     test('PocketBase\'s own password reset is off', () async {
-      await signInByEmail();
+      await signUp();
       await expectLater(
-        server.call(
+        server.api.call(
           'POST',
           '/api/collections/pilots/request-password-reset',
           body: {'email': email},
@@ -400,37 +452,38 @@ void main() {
     });
 
     test('an upload is stored whole or not at all', () async {
-      final keys = AccountKeys.create(sodium);
-      final connection = TestConnection(
-        server,
-        await create(
-          await signInByEmail(),
-          keys,
-          'a long password',
-          RecoveryCode.random(sodium),
-        ),
-        keys,
+      final store = _Store();
+      await signUp(flights: 1, store: store);
+      final keys = keysIn(store);
+      final logbook = OnlineLogbook(
+        server.api,
+        id: keys.account,
+        token: tokenIn(store),
+        proof: base64Encode(keys.proof),
       );
       LockedRecord record(String id) => LockedRecord(
         id: keys.recordId('flights', id),
         after: 0,
         box: keys.seal(utf8.encode(id), []),
       );
-      await connection.download(after: 0);
+      final start = (await logbook.download(after: 0)).sequence;
       expect(
-        await connection.upload(
-          expectedSequence: 0,
+        await logbook.upload(
+          expectedSequence: start,
           records: [record('a'), record('b')],
         ),
-        2,
+        start + 2,
       );
       expect(
-        await connection.upload(expectedSequence: 1, records: [record('c')]),
+        await logbook.upload(
+          expectedSequence: start + 1,
+          records: [record('c')],
+        ),
         isNull,
       );
       await expectLater(
-        connection.upload(
-          expectedSequence: 2,
+        logbook.upload(
+          expectedSequence: start + 2,
           records: [
             record('c'),
             LockedRecord(id: 'bad', after: 2, box: record('d').box),
@@ -441,31 +494,24 @@ void main() {
       // Two devices at once: one of them has to look again.
       final both = await Future.wait([
         for (final id in ['e', 'f'])
-          connection.upload(expectedSequence: 2, records: [record(id)]),
+          logbook.upload(expectedSequence: start + 2, records: [record(id)]),
       ]);
-      expect(both, unorderedEquals([3, null]));
-      final now = await connection.download(after: 0);
-      expect((now.sequence, now.records.length), (3, 3));
+      expect(both, unorderedEquals([start + 3, null]));
+      final now = await logbook.download(after: start);
+      expect((now.sequence, now.records.length), (start + 3, 3));
     });
 
     test('after a restore of the server the devices fill the gap', () async {
-      final keys = AccountKeys.create(sodium);
-      final token = await create(
-        await signInByEmail(),
-        keys,
-        'a long password',
-        RecoveryCode.random(sodium),
-      );
-      final phone = device(token, keys);
-      final computer = device(token, keys);
-      await fill(phone, 10);
-      await phone.join();
+      final store = _Store();
+      final phone = await signUp(flights: 10, store: store);
+      final id = keysIn(store).account;
+      final computer = Device(await phone.account.server());
       await computer.join();
       // Loses what was stored last, as a restored backup would.
       final rows =
           [
             for (final row in await server.rows('records'))
-              if (row['logbook'] == keys.account) row,
+              if (row['logbook'] == id) row,
           ]..sort(
             (a, b) => (a['sequence']! as int).compareTo(b['sequence']! as int),
           );
@@ -477,7 +523,7 @@ void main() {
       }
       await server.asSuperuser(
         'PATCH',
-        '/api/collections/logbooks/records/${keys.account}',
+        '/api/collections/logbooks/records/$id',
         {'sequence': rows.length - 4},
       );
       final [epoch] = await server.rows('server');
@@ -487,43 +533,32 @@ void main() {
         {'epoch': 'restored'},
       );
 
-      await syncAll([phone, computer]);
-      await expectSame([phone, computer]);
-      final tablet = device(token, keys);
-      await tablet.join();
-      await expectSame([phone, tablet]);
+      await syncAll([phone.device, computer]);
+      await expectSame([phone.device, computer]);
+      await expectReads(phone.account, phone.device);
     });
 
     group('leaving', () {
-      late AccountKeys keys;
-      late String token;
+      late SyncAccount account;
+      late String id;
 
       setUp(() async {
-        keys = AccountKeys.create(sodium);
-        token = await create(
-          await signInByEmail(),
-          keys,
-          'a long password',
-          RecoveryCode.random(sodium),
-        );
-        final phone = device(token, keys);
-        await fill(phone, 5);
-        await phone.join();
+        final store = _Store();
+        account = (await signUp(store: store)).account;
+        id = keysIn(store).account;
       });
 
       Future<(bool, bool, bool)> left() async => (
         (await server.rows('pilots')).any((row) => row['email'] == email),
-        (await server.rows('logbooks')).any((row) => row['id'] == keys.account),
-        (await server.rows(
-          'records',
-        )).any((row) => row['logbook'] == keys.account),
+        (await server.rows('logbooks')).any((row) => row['id'] == id),
+        (await server.rows('records')).any((row) => row['logbook'] == id),
       );
 
       Future<void> daysLater(int days) async {
         final then = DateTime.now().toUtc().subtract(Duration(days: days));
         await server.asSuperuser(
           'PATCH',
-          '/api/collections/logbooks/records/${keys.account}',
+          '/api/collections/logbooks/records/$id',
           {'closed': then.toIso8601String()},
         );
         await server.asSuperuser('POST', '/api/crons/cleanUp');
@@ -531,27 +566,15 @@ void main() {
       }
 
       test('with the key deletes everything at once', () async {
-        final answer = await server.call(
-          'DELETE',
-          '/api/sync/account',
-          token: token,
-          proof: base64Encode(keys.proof),
-        );
-        expect(answer['deleted'], isTrue);
+        expect(await account.delete(), isTrue);
         expect(await left(), (false, false, false));
+        expect(account.email, isNull);
       });
 
       test('without the key deletes it 30 days later', () async {
-        final answer = await server.call(
-          'DELETE',
-          '/api/sync/account',
-          token: await signInByEmail(),
-        );
-        expect(answer['deleted'], isFalse);
-        expect(
-          await server.mailTo(email, from: server.inbox.length - 1),
-          contains('deleted in 30 days'),
-        );
+        final other = await app();
+        expect(await other.delete(pilot: await byEmail(other)), isFalse);
+        expect(await lastMail(), contains('deleted in 30 days'));
         await daysLater(29);
         expect(await left(), (true, true, true));
         await daysLater(31);
@@ -560,21 +583,14 @@ void main() {
       });
 
       test('a thief who started over can\'t erase the old copy', () async {
-        final mine = AccountKeys.create(sodium);
-        final thief = await create(
-          await signInByEmail(),
-          mine,
+        final thief = await app();
+        await thief.start(
+          await byEmail(thief),
           'the password of a thief',
-          RecoveryCode.random(sodium),
-          replaces: keys.account,
+          thief.newCode(),
+          replace: true,
         );
-        final answer = await server.call(
-          'DELETE',
-          '/api/sync/account',
-          token: thief,
-          proof: base64Encode(mine.proof),
-        );
-        expect(answer['deleted'], isFalse);
+        expect(await thief.delete(), isFalse);
         expect(await left(), (true, true, true));
       });
     });
@@ -582,20 +598,24 @@ void main() {
     test(
       '10,000 flights go up and down in a reasonable time',
       () async {
-        final keys = AccountKeys.create(sodium);
-        final token = await create(
-          await signInByEmail(),
-          keys,
+        final account = await app();
+        await account.start(
+          await byEmail(account),
           'a long password',
-          RecoveryCode.random(sodium),
+          account.newCode(),
         );
-        final phone = device(token, keys);
-        final computer = device(token, keys);
-        await fill(phone, 10000);
+        final phone = Device(await account.server());
+        final computer = Device(await account.server());
+        await seedDevFlights(
+          phone.db,
+          flightCount: 10000,
+          years: 30,
+          random: Random(89),
+        );
         for (final (step, run) in [
-          ('First upload', () => phone.join()),
-          ('First download', () => computer.join()),
-          ('Nothing to sync', () => phone.sync()),
+          ('First upload', phone.join),
+          ('First download', computer.join),
+          ('Nothing to sync', phone.sync),
         ]) {
           final watch = Stopwatch()..start();
           final SyncResult result = await run();

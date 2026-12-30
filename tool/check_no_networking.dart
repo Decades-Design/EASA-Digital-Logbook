@@ -1,4 +1,5 @@
-/// #67: CLAUDE.md requires the app to work fully offline. Two checks:
+/// #67: CLAUDE.md requires the app to work fully offline, and nothing but
+/// syncing, which a pilot has to turn on, may go online (ADR-0015). Two checks:
 ///
 /// 1. Every package this project's dependency tree currently resolves to
 ///    (`pubspec.lock`'s `packages:` section — direct and transitive alike)
@@ -39,6 +40,7 @@ const Set<String> allowedPackages = {
   'fl_chart',
   'flutter',
   'flutter_riverpod',
+  'flutter_secure_storage',
   'freezed_annotation',
   'json_annotation',
   'package_info_plus',
@@ -59,6 +61,14 @@ const Set<String> allowedPackages = {
   'json_serializable',
   'path',
   'sqlite3',
+
+  // ---- flutter_secure_storage's code for each platform: calls to the
+  // system's own key store, no network.
+  'flutter_secure_storage_darwin',
+  'flutter_secure_storage_linux',
+  'flutter_secure_storage_platform_interface',
+  'flutter_secure_storage_web',
+  'flutter_secure_storage_windows',
 
   // ---- Only for sodium's own command that prepares web/ by hand, which the
   // app never runs.
@@ -204,7 +214,8 @@ const Set<String> allowedPackages = {
   // ---- Genuinely networking-capable packages, present but dead code on
   // this app's targets.
   //
-  // `http`: pulled in transitively by `package_info_plus`, whose *own*
+  // `http`: used by lib/data/sync/online/ to reach the syncing server, once
+  // a pilot turns syncing on. Also pulled in by `package_info_plus`, whose *own*
   // `http` import lives only in `package_info_plus_web.dart` (fetches
   // the web app's own same-origin version.json — never a third-party
   // call). Every other platform implementation
@@ -239,12 +250,16 @@ const Set<String> allowedPackages = {
   'webkit_inspection_protocol',
 };
 
+/// Allowed in [_syncingFolder] and nowhere else.
+const String _syncingClient = 'package:http/';
+const String _syncingFolder = 'lib/data/sync/online/';
+
 /// Import/export URI prefixes `lib/` may not depend on — unlike
 /// `check_layering.dart`'s domain-wide ban, `dart:io` itself stays off
 /// this list: the database file, backups and path resolution are real,
 /// non-networking uses of it elsewhere in `lib/`.
 const List<String> _bannedImportPrefixes = <String>[
-  'package:http/',
+  _syncingClient,
   'package:dio/',
   'package:cupertino_http/',
   'package:web_socket_channel/',
@@ -305,6 +320,9 @@ List<SourceViolation> findSourceViolations(String filePath, String source) {
     if (line.trimLeft().startsWith('import') ||
         line.trimLeft().startsWith('export')) {
       for (final prefix in _bannedImportPrefixes) {
+        if (prefix == _syncingClient && filePath.startsWith(_syncingFolder)) {
+          continue;
+        }
         if (line.contains(prefix)) {
           violations.add(
             SourceViolation(

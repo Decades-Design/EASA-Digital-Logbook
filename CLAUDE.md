@@ -124,7 +124,7 @@ lib/
     projection/    # Applies a resolved profile to a flight set -> derived columns
     currency/      # Rule engine: evaluates rule defs against a projected flight set
   data/            # Drift/SQLite, repositories, revision history
-    sync/          # Merges the logbooks of a pilot's devices (ADR-0015), locked in sync/crypto/. Not used by the app yet
+    sync/          # Merges the logbooks of a pilot's devices (ADR-0015), locked in sync/crypto/, sent by sync/online/, the only code allowed online. No screen uses it yet
   io/              # Import/export adapters (ForeFlight, Garmin, CSV)
   export/          # PDF generation (AMC1 FCL.050 layout)
   ui/              # Flutter widgets, Riverpod providers

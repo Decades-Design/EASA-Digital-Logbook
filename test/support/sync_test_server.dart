@@ -2,8 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:easa_digital_log/data/sync/crypto/account_keys.dart';
-import 'package:easa_digital_log/data/sync/crypto/locked_sync_server.dart';
+import 'package:easa_digital_log/data/sync/online/sync_api.dart';
 
 /// The server in server/, running for a test with an inbox for its emails.
 class SyncTestServer {
@@ -44,14 +43,14 @@ class SyncTestServer {
     mail.listen(server._receiveMail);
     for (var attempt = 0; ; attempt++) {
       try {
-        await server.call('GET', '/api/health');
+        await server.api.call('GET', '/api/health');
         break;
-      } on SocketException {
+      } on SyncOffline {
         if (attempt > 100) rethrow;
         await Future<void>.delayed(const Duration(milliseconds: 100));
       }
     }
-    final signedIn = await server.call(
+    final signedIn = await server.api.call(
       'POST',
       '/api/collections/_superusers/auth-with-password',
       body: {'identity': _superuser, 'password': _superuser},
@@ -71,46 +70,33 @@ class SyncTestServer {
   final Directory _folder;
   final String url;
   late final String _superuserToken;
-  final _http = HttpClient();
+  late final api = SyncApi(Uri.parse(url));
 
   /// Every email the server has sent, oldest first.
   final inbox = <({String to, String text})>[];
 
   Future<void> stop() async {
-    _http.close(force: true);
+    api.close();
     _process.kill();
     await _process.exitCode;
     await _mail.close();
     await _folder.delete(recursive: true);
   }
 
-  Future<Map<String, Object?>> call(
-    String method,
-    String path, {
-    Object? body,
-    String? token,
-    String? proof,
-  }) async {
-    final request = await _http.openUrl(method, Uri.parse('$url$path'));
-    if (token != null) request.headers.set('Authorization', token);
-    if (proof != null) request.headers.set('Logbook-Proof', proof);
-    if (body != null) {
-      request.headers.contentType = ContentType.json;
-      request.add(utf8.encode(jsonEncode(body)));
-    }
-    final response = await request.close();
-    final text = await utf8.decodeStream(response);
-    if (response.statusCode >= 300) throw Refused(response.statusCode, text);
-    return text.isEmpty
-        ? {}
-        : (jsonDecode(text) as Map).cast<String, Object?>();
-  }
-
   Future<Map<String, Object?>> asSuperuser(
     String method,
     String path, [
     Object? body,
-  ]) => call(method, path, body: body, token: _superuserToken);
+  ]) {
+    final [route, ...query] = path.split('?');
+    return api.call(
+      method,
+      route,
+      query: query.isEmpty ? null : Uri.splitQueryString(query.single),
+      body: body,
+      token: _superuserToken,
+    );
+  }
 
   /// The rows of a collection, as the server's owner sees them.
   Future<List<Map<String, Object?>>> rows(String collection) async {
@@ -161,88 +147,5 @@ class SyncTestServer {
           }
           socket.write('250 ok\r\n');
         }, onError: (_) {});
-  }
-}
-
-class Refused implements Exception {
-  Refused(this.status, this.answer);
-
-  final int status;
-  final String answer;
-
-  @override
-  String toString() => 'Refused: $status $answer';
-}
-
-/// One device's connection to an online logbook, as the app will need it.
-class TestConnection implements LockedServer {
-  TestConnection(this._server, this.token, AccountKeys keys)
-    : logbook = keys.account,
-      proof = base64Encode(keys.proof);
-
-  final SyncTestServer _server;
-  final String token;
-  final String logbook;
-  final String proof;
-
-  /// What the server's numbers were counted in when last asked.
-  String? _epoch;
-
-  Future<Map<String, Object?>> _call(
-    String method,
-    String path, [
-    Object? body,
-  ]) => _server.call(
-    method,
-    '/api/sync/logbooks/$logbook/$path',
-    body: body,
-    token: token,
-    proof: proof,
-  );
-
-  @override
-  Future<LockedDownload> download({required int after}) async {
-    final records = <String, LockedRecord>{};
-    for (var from = after; ;) {
-      final page = await _call('GET', 'records?after=$from');
-      for (final row
-          in (page['records']! as List).cast<Map<String, Object?>>()) {
-        from = row['sequence']! as int;
-        final name = row['name']! as String;
-        records[name] = LockedRecord(
-          id: name,
-          after: row['after']! as int,
-          box: base64Decode(row['box']! as String),
-        );
-      }
-      if (page['more']! as bool) continue;
-      return (
-        account: logbook,
-        epoch: _epoch = page['epoch']! as String,
-        sequence: page['sequence']! as int,
-        records: records.values.toList(),
-      );
-    }
-  }
-
-  @override
-  Future<int?> upload({
-    required int expectedSequence,
-    required List<LockedRecord> records,
-  }) async {
-    try {
-      final answer = await _call('POST', 'records', {
-        'expected': expectedSequence,
-        'epoch': _epoch,
-        'records': [
-          for (final record in records)
-            {'name': record.id, 'box': base64Encode(record.box)},
-        ],
-      });
-      return answer['sequence']! as int;
-    } on Refused catch (error) {
-      if (error.status == 409) return null;
-      rethrow;
-    }
   }
 }

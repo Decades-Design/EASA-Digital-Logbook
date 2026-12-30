@@ -50,6 +50,11 @@ dependencies:
   # during the build, which for Android on Windows needs Git Bash and make: see
   # README.md.
   sodium: ^4.0.4
+  # Reaches the syncing server, from lib/data/sync/online/ only
+  # (tool/check_no_networking.dart).
+  http: ^1.7.0
+  # Keeps the pilot's key and sign-in in the phone's protected storage.
+  flutter_secure_storage: ^11.2.0
 
 dev_dependencies:
   # freezed is pinned to ^3.2.5 deliberately, NOT ^3.0.0.

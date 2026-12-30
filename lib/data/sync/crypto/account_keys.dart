@@ -1,6 +1,8 @@
 import 'dart:convert';
+import 'dart:isolate';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:sodium/sodium_sumo.dart';
 
 import 'recovery_code.dart';
@@ -47,6 +49,80 @@ class KeyLock {
 /// knows the same password. The server can't get to the password from it.
 typedef NewKeyLock = ({KeyLock lock, Uint8List signInSecret});
 
+/// A password after Argon2id, which makes every guess at it slow.
+class StretchedPassword {
+  StretchedPassword._(this._master, this.signInSecret);
+
+  /// [salt], [passes] and [memory] are those of the pilot's [KeyLock], which the
+  /// server gives before anyone signs in. Throws [WrongSecret] if they are not
+  /// what this app would have chosen.
+  static Future<StretchedPassword> from(
+    SodiumSumo sodium,
+    String password, {
+    required Uint8List salt,
+    required int passes,
+    required int memory,
+  }) async {
+    // A dishonest server could ask for next to no work, to make the password
+    // easy to guess from what it is sent, or for so much that the app never
+    // comes back.
+    if (salt.length != sodium.crypto.pwhash.saltBytes ||
+        passes < AccountKeys.newPasses ||
+        memory < AccountKeys.newMemory ||
+        passes > 20 ||
+        memory > 1024 * 1024 * 1024) {
+      throw WrongSecret();
+    }
+    // Takes long enough to freeze the screen. A browser has no isolates.
+    final bytes = kIsWeb
+        ? _stretch(sodium, password, salt, passes, memory)
+        : await Isolate.run(
+            () async => _stretch(
+              await SodiumSumoInit.init(),
+              password,
+              salt,
+              passes,
+              memory,
+            ),
+          );
+    final master = sodium.secureCopy(bytes);
+    bytes.fillRange(0, bytes.length, 0);
+    final signIn = AccountKeys._derive(sodium, master, 2);
+    final secret = signIn.extractBytes();
+    signIn.dispose();
+    return StretchedPassword._(master, secret);
+  }
+
+  static Uint8List _stretch(
+    SodiumSumo sodium,
+    String password,
+    Uint8List salt,
+    int passes,
+    int memory,
+  ) {
+    final key = sodium.crypto.pwhash(
+      outLen: 32,
+      password: password.toCharArray(),
+      salt: salt,
+      opsLimit: passes,
+      memLimit: memory,
+      alg: CryptoPwhashAlgorithm.argon2id13,
+    );
+    final bytes = key.extractBytes();
+    key.dispose();
+    return bytes;
+  }
+
+  /// One key derived from this opens the lock, and another is [signInSecret],
+  /// so that knowing one doesn't give the other.
+  final SecureKey _master;
+
+  /// What the server asks for to sign in.
+  final Uint8List signInSecret;
+
+  void dispose() => _master.dispose();
+}
+
 /// The key to everything a pilot syncs, in the forms it is used and kept.
 ///
 /// It is random and stays the same when the password changes, so a pilot who
@@ -81,14 +157,8 @@ class AccountKeys {
     SodiumSumo sodium,
     String account,
     KeyLock lock,
-    String password,
-  ) => _open(
-    sodium,
-    account,
-    lock,
-    'password',
-    _stretch(sodium, password, lock.salt, lock.passes, lock.memory),
-  );
+    StretchedPassword password,
+  ) => _open(sodium, account, lock, 'password', password._master);
 
   /// Throws [WrongSecret] if [code] doesn't open [lock].
   factory AccountKeys.openWithCode(
@@ -96,7 +166,14 @@ class AccountKeys {
     String account,
     KeyLock lock,
     RecoveryCode code,
-  ) => _open(sodium, account, lock, 'code', _ofCode(sodium, code));
+  ) {
+    final master = _ofCode(sodium, code);
+    try {
+      return _open(sodium, account, lock, 'code', master);
+    } finally {
+      master.dispose();
+    }
+  }
 
   /// As the server names its records.
   static const _nameLetters = 'abcdefghijklmnopqrstuvwxyz0123456789';
@@ -118,24 +195,29 @@ class AccountKeys {
   /// The key itself, for the phone's own key store and for nothing else.
   Uint8List export() => _key.extractBytes();
 
-  NewKeyLock lockWithPassword(String password) {
+  Future<NewKeyLock> lockWithPassword(String password) async {
     final salt = _sodium.randombytes.buf(_sodium.crypto.pwhash.saltBytes);
-    return _lock(
-      'password',
-      _stretch(_sodium, password, salt, newPasses, newMemory),
+    final stretched = await StretchedPassword.from(
+      _sodium,
+      password,
       salt: salt,
       passes: newPasses,
       memory: newMemory,
     );
+    final box = _lock('password', stretched._master);
+    stretched.dispose();
+    return (
+      lock: KeyLock(salt: salt, passes: newPasses, memory: newMemory, box: box),
+      signInSecret: stretched.signInSecret,
+    );
   }
 
-  KeyLock lockWithCode(RecoveryCode code) => _lock(
-    'code',
-    _ofCode(_sodium, code),
-    salt: Uint8List(0),
-    passes: 0,
-    memory: 0,
-  ).lock;
+  KeyLock lockWithCode(RecoveryCode code) {
+    final master = _ofCode(_sodium, code);
+    final box = _lock('code', master);
+    master.dispose();
+    return KeyLock(salt: Uint8List(0), passes: 0, memory: 0, box: box);
+  }
 
   /// Shows the server that this device has the key unlocked, which being signed
   /// in doesn't: a code sent by email is enough for that. The server asks for
@@ -146,16 +228,6 @@ class AccountKeys {
     key.dispose();
     return bytes;
   }
-
-  /// What the server asks for to sign in with a password. Takes the numbers it
-  /// gives for the account from the lock.
-  static Uint8List signInWithPassword(
-    SodiumSumo sodium,
-    String password, {
-    required Uint8List salt,
-    required int passes,
-    required int memory,
-  }) => _signIn(sodium, _stretch(sodium, password, salt, passes, memory));
 
   /// The name a record has online. A keyed hash, because the app's own ids
   /// tell when an entry was made, and the kind what it is.
@@ -182,28 +254,13 @@ class AccountKeys {
     _ids.dispose();
   }
 
-  // ---- Locks. Each secret gives a master key, and that one key to lock with
-  // and another to sign in with, so that knowing one doesn't give the other.
+  // ---- Locks
 
-  NewKeyLock _lock(
-    String kind,
-    SecureKey master, {
-    required Uint8List salt,
-    required int passes,
-    required int memory,
-  }) {
+  Uint8List _lock(String kind, SecureKey master) {
     final key = _derive(_sodium, master, 1);
     try {
-      return (
-        lock: KeyLock(
-          salt: salt,
-          passes: passes,
-          memory: memory,
-          box: _key.runUnlockedSync(
-            (bytes) => _box(_sodium, key, bytes, [kind, account]),
-          ),
-        ),
-        signInSecret: _signIn(_sodium, master),
+      return _key.runUnlockedSync(
+        (bytes) => _box(_sodium, key, bytes, [kind, account]),
       );
     } finally {
       key.dispose();
@@ -218,7 +275,6 @@ class AccountKeys {
     SecureKey master,
   ) {
     final key = _derive(sodium, master, 1);
-    master.dispose();
     try {
       final bytes = _unbox(sodium, key, lock.box, [kind, account]);
       final keys = AccountKeys.import(sodium, account, bytes);
@@ -227,41 +283,6 @@ class AccountKeys {
     } finally {
       key.dispose();
     }
-  }
-
-  static Uint8List _signIn(SodiumSumo sodium, SecureKey master) {
-    final key = _derive(sodium, master, 2);
-    master.dispose();
-    final bytes = key.extractBytes();
-    key.dispose();
-    return bytes;
-  }
-
-  static SecureKey _stretch(
-    SodiumSumo sodium,
-    String password,
-    Uint8List salt,
-    int passes,
-    int memory,
-  ) {
-    // The server names these. A dishonest one could ask for next to no work,
-    // to make the password easy to guess from what it is sent, or for so much
-    // that the app never comes back.
-    if (salt.length != sodium.crypto.pwhash.saltBytes ||
-        passes < newPasses ||
-        memory < newMemory ||
-        passes > 20 ||
-        memory > 1024 * 1024 * 1024) {
-      throw WrongSecret();
-    }
-    return sodium.crypto.pwhash(
-      outLen: 32,
-      password: password.toCharArray(),
-      salt: salt,
-      opsLimit: passes,
-      memLimit: memory,
-      alg: CryptoPwhashAlgorithm.argon2id13,
-    );
   }
 
   static SecureKey _ofCode(SodiumSumo sodium, RecoveryCode code) =>
