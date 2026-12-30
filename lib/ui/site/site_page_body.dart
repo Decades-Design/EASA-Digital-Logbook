@@ -5,6 +5,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../progress/custom_goal_screen.dart';
+import '../settings/about_logbook_screen.dart';
 import '../simulator/simulator_session_screen.dart';
 import '../theme/app_colors.dart';
 import '../widgets/neu.dart';
@@ -96,9 +97,12 @@ class _SitePageBodyState extends State<SitePageBody> {
     final media = MediaQuery.of(context);
     // Room for the scroll bar on both sides, so the column stays central.
     final room = min(media.size.width, siteWidth);
-    final sidebar = router?.section == SiteSection.settings && room >= 1000;
+    final before = SiteScope.beforeOf(context) != null;
+    final sidebar =
+        router?.section == SiteSection.settings && !before && room >= 1000;
     final width =
         widget.screen is CustomGoalScreen ||
+            (before && widget.screen is AboutLogbookScreen) ||
             widget.screen is SimulatorSessionScreen
         ? min(room, _formWidth)
         : room - (sidebar ? SettingsMenu.width : 0);
@@ -135,7 +139,11 @@ class _SitePageBodyState extends State<SitePageBody> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    if (router != null) _Breadcrumbs(router: router),
+                    if (router != null)
+                      _Breadcrumbs(
+                        trail: router.trail,
+                        root: before ? 'Welcome' : null,
+                      ),
                     // The other sections' titles bring their own space.
                     if (widget.screen == SiteSection.progress.screen)
                       const SizedBox(height: 18),
@@ -161,13 +169,15 @@ class _SitePageBodyState extends State<SitePageBody> {
 
 /// `Totals › PIC › Flight`. Nothing on a section's own page.
 class _Breadcrumbs extends StatelessWidget {
-  const _Breadcrumbs({required this.router});
+  const _Breadcrumbs({required this.trail, this.root});
 
-  final SiteRouter router;
+  final List<(String, VoidCallback)> trail;
+
+  /// In place of the section's name, where another page stands in for it.
+  final String? root;
 
   @override
   Widget build(BuildContext context) {
-    final trail = router.trail;
     if (trail.length == 1) return const SizedBox.shrink();
     final style = Theme.of(context).textTheme.labelLarge;
     final muted = context.inkTiers.muted;
@@ -176,7 +186,8 @@ class _Breadcrumbs extends StatelessWidget {
       child: Wrap(
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          for (final (label, open) in trail.take(trail.length - 1)) ...[
+          for (final (i, (label, open))
+              in trail.take(trail.length - 1).indexed) ...[
             Semantics(
               link: true,
               child: InkWell(
@@ -188,7 +199,7 @@ class _Breadcrumbs extends StatelessWidget {
                     vertical: 5,
                   ),
                   child: Text(
-                    label,
+                    i == 0 ? root ?? label : label,
                     style: style?.copyWith(color: context.surfaces.link),
                   ),
                 ),

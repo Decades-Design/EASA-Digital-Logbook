@@ -56,6 +56,7 @@ import 'package:easa_digital_log/domain/totals/totals_period.dart';
 import 'package:easa_digital_log/ui/recovery/storage_unavailable_screen.dart';
 import 'package:easa_digital_log/ui/totals/figure_flights_screen.dart';
 import 'package:easa_digital_log/ui/totals/totals_screen.dart';
+import 'package:easa_digital_log/ui/welcome/welcome_screen.dart';
 import 'package:easa_digital_log/ui/widgets/neu.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -256,6 +257,7 @@ void main() {
           'backup': const BackupScreen(),
           'about': const AboutLogbookScreen(),
           'before you start': AboutLogbookScreen(onAccepted: () {}),
+          'welcome guide': const WelcomeScreen(),
           'privacy': const PrivacyScreen(),
           'privacy policy': const PrivacyPolicyScreen(),
           'export': const ExportScreen(),
@@ -264,6 +266,19 @@ void main() {
         for (final MapEntry(key: name, value: screen) in screens.entries) {
           await show(tester, container, screen);
           await check(tester, '$name $scale');
+        }
+      });
+
+      testWidgets('every page of the welcome fits', (tester) async {
+        final container = await open(tester, scale);
+        await show(tester, container, WelcomeScreen(onFinished: () {}));
+        await tester.tap(find.text('Skip'));
+        await check(tester, 'skipping the welcome $scale');
+        await tester.tap(find.text('Continue set-up'));
+        for (final next in ['Get started', 'Next', 'Next']) {
+          await settle(tester);
+          await tester.tap(find.text(next));
+          await check(tester, 'welcome after $next $scale');
         }
       });
 

@@ -16,6 +16,7 @@ import 'ui/settings/about_logbook_screen.dart';
 import 'ui/shell/app_shell.dart';
 import 'ui/site/site_app.dart';
 import 'ui/theme/app_theme.dart';
+import 'ui/welcome/welcome_screen.dart';
 import 'ui/widgets/date_format.dart';
 
 Future<void> main() async {
@@ -240,7 +241,7 @@ class MainApp extends ConsumerWidget {
       // Above the navigator, so dialogs and pushed screens get it too.
       builder: (context, child) =>
           DateFormatScope(format: ref.watch(dateFormatProvider), child: child!),
-      home: const AboutLogbookGate(child: AppShell()),
+      home: const AboutLogbookGate(child: WelcomeGate(child: AppShell())),
     );
   }
 }

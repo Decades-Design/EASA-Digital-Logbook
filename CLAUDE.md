@@ -227,6 +227,8 @@ Easy to get wrong:
   the rules checked are listed from the YAML by themselves. Update its text when storage, backup,
   syncing or export changes. The owner approved the wording, so show them any new wording, and raise
   `aboutLogbookVersion` when pilots should read and accept it again.
+- Keep the welcome guide (`lib/ui/welcome/welcome_screen.dart`) true when a screen it opens or describes moves
+  or changes. It is short on purpose: a new pilot has just read the page above.
 - `PRIVACY.md` is the privacy policy that Google Play links to, and the app shows it. Change it, with
   its date, in any change to what the app stores or sends, and show the owner the new wording.
 - Prefer adding a fixture to `test/fixtures/` over inventing test data inline.

@@ -32,6 +32,7 @@ import 'backup_screen.dart';
 import 'pilot_record_screen.dart';
 import 'privacy_screen.dart';
 import 'starting_totals_screen.dart';
+import '../welcome/welcome_screen.dart';
 import '../widgets/date_format.dart';
 import '../widgets/duration_text.dart';
 import '../widgets/brand.dart';
@@ -213,12 +214,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ),
         ],
         const _Section('ABOUT'),
-        if (!listedBeside)
+        if (!listedBeside) ...[
+          _Row(
+            title: 'Welcome guide',
+            subtitle: 'Set up your logbook, and where to find things',
+            onTap: () => open(const WelcomeScreen()),
+          ),
           _Row(
             title: 'What the app can and can’t do',
             subtitle: 'Your responsibility, and the rules it checks',
             onTap: () => open(const AboutLogbookScreen()),
           ),
+        ],
         _Row(
           title: 'Rule set in use',
           subtitle:
