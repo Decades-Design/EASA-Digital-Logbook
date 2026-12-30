@@ -43,7 +43,8 @@ violating one of them.
    place until it is first included in a generated PDF export; at that point it is committed
    and every subsequent change appends a delta revision retaining the prior state. Committed
    entries are never UPDATEd or DELETEd. Export is the commit point because it is the moment
-   the record is asserted to an authority. Revision history is device-local and backup-scoped.
+   the record is asserted to an authority. Revision history goes wherever the record goes: into
+   backups, and to the pilot's other devices once syncing exists (ADR-0015).
 
 5. **Never render a jurisdiction-dependent number without its jurisdiction.** Total flight time
    is universal. PIC, night, cross-country and instrument are not. An unlabelled "PIC: 142.3"
@@ -123,6 +124,7 @@ lib/
     projection/    # Applies a resolved profile to a flight set -> derived columns
     currency/      # Rule engine: evaluates rule defs against a projected flight set
   data/            # Drift/SQLite, repositories, revision history
+    sync/          # Merges the logbooks of a pilot's devices (ADR-0015). Not used by the app yet
   io/              # Import/export adapters (ForeFlight, Garmin, CSV)
   export/          # PDF generation (AMC1 FCL.050 layout)
   ui/              # Flutter widgets, Riverpod providers
@@ -232,11 +234,14 @@ Easy to get wrong:
 - Cite the specific rule (e.g. `§61.51(e)(1)(i)`) in a comment where a line of code depends on
   it. Skip it where it would just be noise.
 - Conventional commits (`feat:`, `fix:`, `refactor:`).
+- A new table needs a syncing rule in `lib/data/sync/sync_kinds.dart`; a test fails without one. Raise
+  `syncFormat` when an older app could misread what this one stores.
 - Ask before adding a dependency. Prefer the standard library and packages already present.
 - No cloud backend, account system or analytics without being asked. This is personal data
   under GDPR and the scope decision is deliberate.
 
 ## Deliberately out of scope for now
 
-Flight recording (background GPS), cloud sync, instructor countersignature *workflow* (the data
+Flight recording (background GPS), a server or accounts for syncing (approved in ADR-0015, not
+started), instructor countersignature *workflow* (the data
 model must still carry countersignature state — see rule 2), multi-user.

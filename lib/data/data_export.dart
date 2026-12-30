@@ -24,12 +24,15 @@ const _instantColumns = {'off_blocks', 'on_blocks', 'takeoff', 'landing'};
 /// (GDPR Art. 20 asks for a "structured, commonly used and machine-readable
 /// format"). Unlike a backup it cannot be restored.
 ///
+/// Leaves out what syncing keeps for itself, which repeats the other tables.
+///
 /// Walks the schema instead of listing the tables, so that a table added later
 /// cannot be left out by mistake.
 Future<String> exportAllData(AppDatabase db, {required DateTime at}) =>
     db.transaction(() async {
       final tables = <String, List<Map<String, Object?>>>{};
       for (final table in db.allTables) {
+        if (table == db.syncBaseTable || table == db.syncStateTable) continue;
         final rows = await db
             .customSelect('SELECT * FROM "${table.actualTableName}"')
             .get();

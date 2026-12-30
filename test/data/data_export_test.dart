@@ -37,7 +37,9 @@ void main() {
     final inFile = await db
         .customSelect(
           "SELECT name FROM sqlite_master WHERE type = 'table' "
-          "AND name NOT LIKE 'sqlite_%'",
+          "AND name NOT LIKE 'sqlite_%' "
+          // Syncing's own copies of the same records.
+          "AND name NOT LIKE 'sync_%'",
         )
         .get();
     expect(tables.keys.toSet(), {

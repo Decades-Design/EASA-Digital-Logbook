@@ -19,10 +19,16 @@ class StartingTotalsRepository {
 
   /// Every version, newest first, so the first is the one in force.
   Future<List<StartingTotalsVersion>> history() async {
-    final rows = await (_db.select(
-      _db.startingTotalsTable,
-      // By insertion: two saves can share a millisecond.
-    )..orderBy([(t) => OrderingTerm.desc(t.rowId)])).get();
+    final rows =
+        await (_db.select(
+              _db.startingTotalsTable,
+              // Not by insertion: a synced version arrives after it was saved, and
+              // every device has to have the same one in force.
+            )..orderBy([
+              (t) => OrderingTerm.desc(t.savedAt),
+              (t) => OrderingTerm.desc(t.id),
+            ]))
+            .get();
     final figures = <String, Map<String, Map<String, FlightDuration>>>{};
     for (final row in await _db.select(_db.startingTotalFiguresTable).get()) {
       ((figures[row.startingTotalsId] ??= {})[row.jurisdictionId] ??=
@@ -65,14 +71,19 @@ class StartingTotalsRepository {
   /// Puts [totals] in force, or none when null. Does nothing if that is
   /// already so, to keep the history to real changes.
   Future<void> save(StartingTotals? totals) => _db.transaction(() async {
-    if ((await history()).firstOrNull?.totals == totals) return;
+    final latest = (await history()).firstOrNull;
+    if (latest?.totals == totals) return;
+    // Always later than the version it replaces: two saves can share a
+    // millisecond, and that version may come from a device whose clock is fast.
+    final now = DateTime.now().toUtc().millisecondsSinceEpoch;
+    final floor = latest?.savedAt.asUtcDateTime.millisecondsSinceEpoch ?? 0;
     final id = generateUlid();
     await _db
         .into(_db.startingTotalsTable)
         .insert(
           StartingTotalsRow(
             id: id,
-            savedAt: DateTime.now().toUtc().millisecondsSinceEpoch,
+            savedAt: now > floor ? now : floor + 1,
             upToDate: totals?.upTo.toString(),
             source: totals?.source,
             totalMinutes: totals?.totalTime.inMinutes,

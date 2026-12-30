@@ -1086,6 +1086,10 @@ void main() {
     // And v19's: nobody said how long the cruise was.
     expect(flightRows.single.routeSectors, isNull);
 
+    // And v25's: an upgrade never turns syncing on.
+    expect(await db.select(db.syncBaseTable).get(), isEmpty);
+    expect(await db.select(db.syncStateTable).get(), isEmpty);
+
     final pilotProfiles = PilotProfileRepository(db);
     final profile = await pilotProfiles.find();
     expect(profile?.holderName, isNull);
