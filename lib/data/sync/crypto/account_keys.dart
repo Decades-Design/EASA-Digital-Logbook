@@ -44,7 +44,7 @@ class KeyLock {
 }
 
 /// A new [KeyLock], and what proves to the server that the person signing in
-/// knows the same password or code. The server can't get to either from it.
+/// knows the same password. The server can't get to the password from it.
 typedef NewKeyLock = ({KeyLock lock, Uint8List signInSecret});
 
 /// The key to everything a pilot syncs, in the forms it is used and kept.
@@ -57,9 +57,17 @@ class AccountKeys {
     : _records = _derive(_sodium, _key, 1),
       _ids = _derive(_sodium, _key, 2);
 
-  /// Makes the key of a new account.
-  factory AccountKeys.create(SodiumSumo sodium, String account) =>
-      AccountKeys._(sodium, account, sodium.secureRandom(32));
+  /// Makes the key of a new account, by default one with a new name.
+  factory AccountKeys.create(SodiumSumo sodium, [String? account]) =>
+      AccountKeys._(
+        sodium,
+        account ??
+            [
+              for (var i = 0; i < 15; i++)
+                _nameLetters[sodium.randombytes.uniform(_nameLetters.length)],
+            ].join(),
+        sodium.secureRandom(32),
+      );
 
   /// The key as [export] gave it.
   factory AccountKeys.import(
@@ -90,6 +98,9 @@ class AccountKeys {
     RecoveryCode code,
   ) => _open(sodium, account, lock, 'code', _ofCode(sodium, code));
 
+  /// As the server names its records.
+  static const _nameLetters = 'abcdefghijklmnopqrstuvwxyz0123456789';
+
   final SodiumSumo _sodium;
 
   /// The account the key belongs to. Bound into everything it locks.
@@ -118,13 +129,23 @@ class AccountKeys {
     );
   }
 
-  NewKeyLock lockWithCode(RecoveryCode code) => _lock(
+  KeyLock lockWithCode(RecoveryCode code) => _lock(
     'code',
     _ofCode(_sodium, code),
     salt: Uint8List(0),
     passes: 0,
     memory: 0,
-  );
+  ).lock;
+
+  /// Shows the server that this device has the key unlocked, which being signed
+  /// in doesn't: a code sent by email is enough for that. The server asks for
+  /// it before it lets anyone change or erase a logbook.
+  Uint8List get proof {
+    final key = _derive(_sodium, _key, 3);
+    final bytes = key.extractBytes();
+    key.dispose();
+    return bytes;
+  }
 
   /// What the server asks for to sign in with a password. Takes the numbers it
   /// gives for the account from the lock.
@@ -135,10 +156,6 @@ class AccountKeys {
     required int passes,
     required int memory,
   }) => _signIn(sodium, _stretch(sodium, password, salt, passes, memory));
-
-  /// What the server asks for to sign in with a recovery code.
-  static Uint8List signInWithCode(SodiumSumo sodium, RecoveryCode code) =>
-      _signIn(sodium, _ofCode(sodium, code));
 
   /// The name a record has online. A keyed hash, because the app's own ids
   /// tell when an entry was made, and the kind what it is.

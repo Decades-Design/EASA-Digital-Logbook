@@ -43,7 +43,7 @@ void main() {
       'data stays readable', () {
     final box = keys.seal(utf8.encode('flight'), ['id']);
     final code = RecoveryCode.random(sodium);
-    final lock = stored(keys.lockWithCode(code).lock);
+    final lock = stored(keys.lockWithCode(code));
 
     final typed = RecoveryCode.tryParse(code.toString().toLowerCase())!;
     final opened = AccountKeys.openWithCode(sodium, 'account-1', lock, typed);
@@ -101,12 +101,6 @@ void main() {
       ),
       throwsA(isA<SodiumException>()),
     );
-
-    final code = RecoveryCode.random(sodium);
-    expect(
-      AccountKeys.signInWithCode(sodium, code),
-      keys.lockWithCode(code).signInSecret,
-    );
   });
 
   test('a server cannot ask for less work, to guess the password', () {
@@ -152,6 +146,10 @@ void main() {
       sodium,
       'account-1',
       Uint8List.fromList(List.generate(32, (i) => i)),
+    );
+    expect(
+      base64Encode(fixed.proof),
+      '0x8gVLSUjHAacfZHZHt64ouaWKoZxVsfoqLv/CeUuek=',
     );
     expect(
       fixed.recordId('flights', '01ABC'),

@@ -31,9 +31,15 @@ the owner included.
   can hold back new ones, or show a device that is new, or told that the server was restored, an old
   copy: no device alone can tell.
 
-Hosting is to be PocketBase at PikaPods in the EU. The merging (`lib/data/sync/`) and the encryption
-(`lib/data/sync/crypto/`, with libsodium) are built and tested against a server in memory. Nothing in
-the app uses them.
+- After a forgotten password, a code by email lets the pilot sign in, and one of these unlocks the
+  logbook: the key saved in their Google or Apple account, a device still signed in, or the recovery
+  code. We keep no spare key. The email alone can't change or erase a logbook: the server asks for
+  proof that the device has the key. Without any of the three, the pilot can start a new online copy,
+  and the old one is kept locked for 30 days.
+
+Hosting is to be PocketBase at PikaPods in the EU. The merging (`lib/data/sync/`), the encryption
+(`lib/data/sync/crypto/`, with libsodium) and the server (`server/`) are built and tested together.
+Nothing in the app uses them, and the server runs nowhere.
 
 ## Alternatives considered
 

@@ -128,6 +128,7 @@ lib/
   io/              # Import/export adapters (ForeFlight, Garmin, CSV)
   export/          # PDF generation (AMC1 FCL.050 layout)
   ui/              # Flutter widgets, Riverpod providers
+server/            # The syncing server: hooks for PocketBase. Not running anywhere yet (server/README.md)
 ```
 
 `domain/` must never import `package:flutter/*`. Enforced by `dart run tool/check_layering.dart`;
@@ -240,6 +241,6 @@ Easy to get wrong:
 
 ## Deliberately out of scope for now
 
-Flight recording (background GPS), a server or accounts for syncing (approved in ADR-0015, not
+Flight recording (background GPS), the syncing screens (approved in ADR-0015, not
 started), instructor countersignature *workflow* (the data
 model must still carry countersignature state — see rule 2), multi-user.

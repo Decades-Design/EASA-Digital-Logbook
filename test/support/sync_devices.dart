@@ -154,7 +154,7 @@ class Device {
     updateApp(hidden: hidden, batchSize: batchSize);
   }
 
-  final FakeSyncServer server;
+  final SyncServer server;
   late final db = AppDatabase(NativeDatabase.memory());
   late SyncEngine engine;
   late LogbookRecords records;
@@ -196,7 +196,10 @@ Future<void> syncAll(List<Device> devices) async {
 /// Fails unless the devices and the online copy hold the same logbook, and
 /// nothing is left to send.
 Future<void> expectSame(List<Device> devices) async {
-  final online = devices.first.server.contents;
+  final online = switch (devices.first.server) {
+    final FakeSyncServer server => server.contents,
+    _ => await devices.first.records.readAll(),
+  };
   for (final device in devices) {
     expect(await device.records.readAll(), online);
     final status = await device.engine.status();
