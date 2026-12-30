@@ -62,6 +62,18 @@ packages:
       expect(violations.single.line, 1);
     });
 
+    test('allows it for syncing, and only there', () {
+      const source = "import 'package:http/http.dart';";
+      expect(
+        findSourceViolations('lib/data/sync/online/sync_api.dart', source),
+        isEmpty,
+      );
+      expect(
+        findSourceViolations('lib/data/sync/sync_engine.dart', source),
+        hasLength(1),
+      );
+    });
+
     test('flags a direct dart:io HttpClient call', () {
       const source = '''
 import 'dart:io';

@@ -15,6 +15,7 @@ import 'ui/recovery/storage_unavailable_screen.dart';
 import 'ui/settings/about_logbook_screen.dart';
 import 'ui/shell/app_shell.dart';
 import 'ui/site/site_app.dart';
+import 'ui/sync/sync_controller.dart';
 import 'ui/theme/app_theme.dart';
 import 'ui/welcome/welcome_screen.dart';
 import 'ui/widgets/date_format.dart';
@@ -234,6 +235,7 @@ class MainApp extends ConsumerWidget {
     return MaterialApp(
       title: appName,
       scaffoldMessengerKey: messengerKey,
+      navigatorObservers: [ref.watch(openPagesProvider)],
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),

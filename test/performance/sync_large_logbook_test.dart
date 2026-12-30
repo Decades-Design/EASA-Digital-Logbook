@@ -1,8 +1,10 @@
 import 'dart:math';
 
+import 'package:easa_digital_log/data/sync/crypto/account_keys.dart';
 import 'package:easa_digital_log/data/sync/sync_engine.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sodium/sodium_sumo.dart';
 
 import '../../tool/seed_dev_data.dart';
 import '../support/sync_devices.dart';
@@ -12,7 +14,10 @@ void main() {
   test(
     '10,000 flights sync in a reasonable time',
     () async {
-      final server = FakeSyncServer();
+      final sodium = await SodiumSumoInit.init();
+      final server = FakeSyncServer(
+        locks: (sodium: sodium, keys: AccountKeys.create(sodium, 'account-1')),
+      );
       final phone = Device(server);
       final computer = Device(server);
       await seedDevFlights(

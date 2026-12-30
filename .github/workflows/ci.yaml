@@ -83,3 +83,36 @@ jobs:
         run: dart run tool/check_domain_coverage.dart coverage/lcov.info
       - name: Check schema snapshot
         run: dart run tool/check_schema_snapshot.dart
+
+  # The syncing server in server/, with the app's own encryption and merging.
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          flutter-version: '3.44.0'
+          channel: stable
+          cache: true
+
+      # Built from source, because Go checks what it downloads against a public
+      # record of checksums. The version matches server/README.md.
+      - name: Build PocketBase
+        run: go install github.com/pocketbase/pocketbase/examples/base@v0.40.6
+        env:
+          CGO_ENABLED: '0'
+          GOBIN: ${{ runner.temp }}/pocketbase
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Generate code
+        run: dart run build_runner build
+
+      - name: Test
+        run: flutter test test/server
+        env:
+          POCKETBASE: ${{ runner.temp }}/pocketbase/base

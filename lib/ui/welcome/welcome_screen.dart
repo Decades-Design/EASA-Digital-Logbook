@@ -18,6 +18,8 @@ import '../settings/pilot_record_screen.dart';
 import '../settings/starting_totals_screen.dart';
 import '../site/site_footer.dart';
 import '../site/site_page_body.dart';
+import '../sync/sync_controller.dart';
+import '../sync/sync_screen.dart';
 import '../theme/app_colors.dart';
 import '../widgets/adaptive.dart';
 import '../widgets/brand.dart';
@@ -124,6 +126,13 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
       ..goTo(_Step.tour.index);
     await _push(const BackupScreen());
     if (mounted) progress.goTo(_step.index);
+  }
+
+  /// The licences and flights may arrive from the pilot's other devices.
+  Future<void> _sync() async {
+    await _push(const SyncScreen());
+    final licences = await ref.read(licencesProvider.future);
+    if (mounted && licences.isNotEmpty) _goTo(_Step.tour);
   }
 
   Widget _buildWebPage(BuildContext context) {
@@ -251,6 +260,10 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
                   child: switch (_step) {
                     _Step.hello => _Hello(
                       onRestore: _isFirstRun ? _restore : null,
+                      onSync:
+                          _isFirstRun && ref.watch(syncAddressProvider) != null
+                          ? _sync
+                          : null,
                     ),
                     _Step.licence => _YourLicence(open: _open),
                     _Step.flights => _YourFlights(open: _open),
@@ -458,9 +471,10 @@ class _Line extends StatelessWidget {
 }
 
 class _Hello extends StatelessWidget {
-  const _Hello({required this.onRestore});
+  const _Hello({required this.onRestore, required this.onSync});
 
   final VoidCallback? onRestore;
+  final VoidCallback? onSync;
 
   @override
   Widget build(BuildContext context) {
@@ -501,6 +515,17 @@ class _Hello extends StatelessWidget {
                 ],
               ),
             ),
+            if (onSync case final sync?) ...[
+              const SizedBox(height: 16),
+              NeuCard(
+                onTap: sync,
+                child: const NeuRowContent(
+                  title: 'I use the app on another device',
+                  subtitle: 'Sign in, and your logbook comes to this one',
+                  chevron: true,
+                ),
+              ),
+            ],
             if (onRestore case final restore?) ...[
               const SizedBox(height: 16),
               NeuCard(
