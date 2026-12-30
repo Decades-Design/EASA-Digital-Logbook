@@ -118,6 +118,8 @@ class NeuTextField extends StatelessWidget {
     this.textCapitalization = TextCapitalization.none,
     this.autocorrect = true,
     this.enableSuggestions = true,
+    this.obscureText = false,
+    this.autofillHints,
     this.inputFormatters,
     this.onTap,
     this.onChanged,
@@ -138,6 +140,10 @@ class NeuTextField extends StatelessWidget {
   final TextCapitalization textCapitalization;
   final bool autocorrect;
   final bool enableSuggestions;
+  final bool obscureText;
+
+  /// What a password manager may fill in here, from [AutofillHints].
+  final List<String>? autofillHints;
   final List<TextInputFormatter>? inputFormatters;
   final VoidCallback? onTap;
   final ValueChanged<String>? onChanged;
@@ -157,6 +163,8 @@ class NeuTextField extends StatelessWidget {
       textCapitalization: textCapitalization,
       autocorrect: autocorrect,
       enableSuggestions: enableSuggestions,
+      obscureText: obscureText,
+      autofillHints: autofillHints,
       inputFormatters: inputFormatters,
       maxLines: maxLines,
       maxLength: maxLength,

@@ -11,6 +11,7 @@ import '../../domain/model/calendar_date.dart';
 import '../io/backup_files.dart';
 import '../preferences/app_preferences.dart';
 import '../providers/database_provider.dart';
+import '../sync/sync_controller.dart';
 import '../theme/app_colors.dart';
 import '../widgets/adaptive.dart';
 import '../widgets/neu.dart';
@@ -94,6 +95,12 @@ class _PrivacyScreenState extends ConsumerState<PrivacyScreen> {
       if (confirmed != true || !mounted) return;
       await widget.clearFiles();
       if (!mounted) return;
+      // Kept outside the app's files. The online copy stays: another device
+      // may be using it.
+      if (ref.read(syncAddressProvider) != null) {
+        await ref.read(keyStoreProvider).delete();
+        if (!mounted) return;
+      }
       await ref.read(eraseEverythingProvider)();
     } catch (error) {
       debugPrint('erasing failed: $error');

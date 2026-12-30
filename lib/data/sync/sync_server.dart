@@ -1,5 +1,5 @@
-/// What syncing needs from the place the online copy is kept. There is no
-/// implementation in the app yet: nothing here goes online.
+/// What syncing needs from the place the online copy is kept: `online/` has the
+/// real one, behind the lock in `crypto/`.
 ///
 /// The server orders every change of one pilot by a single number. An upload
 /// says up to which number the device is informed and is refused if there is

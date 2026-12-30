@@ -119,6 +119,26 @@ class SyncEngine {
     throw SyncBusy();
   }
 
+  /// Whether other devices changed nothing since the last [sync]. Unlike that,
+  /// it doesn't read the whole logbook, so it is no bother to ask often. It
+  /// doesn't notice what changed here.
+  Future<bool> nothingNew(SyncServer server) async {
+    final state = await _state();
+    if (state == null) throw SyncJoinNeeded();
+    final download = await server.download(
+      after: state.sequence,
+      epoch: state.epoch,
+    );
+    if (download.account != state.account) throw SyncJoinNeeded();
+    if (download.epoch != state.epoch || download.changes.isNotEmpty) {
+      return false;
+    }
+    await _db
+        .update(_db.syncStateTable)
+        .write(SyncStateTableCompanion(lastSyncedAt: Value(_millis)));
+    return true;
+  }
+
   /// What the pilot has to see before choosing how to [join].
   Future<SyncPreview> preview(SyncServer server) async {
     final download = await server.download(after: 0);

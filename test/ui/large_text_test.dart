@@ -50,6 +50,13 @@ import 'package:easa_digital_log/ui/settings/starting_totals_screen.dart';
 import 'package:easa_digital_log/ui/shell/app_shell.dart';
 import 'package:easa_digital_log/ui/simulator/simulator_edit_screen.dart';
 import 'package:easa_digital_log/ui/simulator/simulator_session_screen.dart';
+import 'package:easa_digital_log/data/sync/crypto/recovery_code.dart';
+import 'package:easa_digital_log/ui/sync/recovery_code_view.dart';
+import 'package:easa_digital_log/ui/sync/sync_conflicts_screen.dart';
+import 'package:easa_digital_log/ui/sync/sync_controller.dart';
+import 'package:easa_digital_log/ui/sync/sync_email_screen.dart';
+import 'package:easa_digital_log/ui/sync/sync_screen.dart';
+import 'package:easa_digital_log/ui/sync/sync_sign_in_screen.dart';
 import 'package:easa_digital_log/ui/theme/app_theme.dart';
 import 'package:easa_digital_log/data/logbook_storage_io.dart';
 import 'package:easa_digital_log/domain/totals/totals_period.dart';
@@ -61,6 +68,7 @@ import 'package:easa_digital_log/ui/widgets/neu.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
@@ -70,6 +78,8 @@ import '../support/real_fonts.dart';
 import '../support/sample_currency_data.dart';
 import '../support/sample_fleet.dart';
 import '../support/sample_sessions.dart';
+import '../support/sync_app.dart';
+import '../support/sync_devices.dart';
 
 /// #135: the app with the phone's text size turned up. 3x is Flutter's own
 /// ceiling for what a phone can ask for, and 1.3x is a common everyday choice.
@@ -106,6 +116,7 @@ void main() {
     // The narrowest phone width still common.
     double width = 360,
     double height = 844,
+    List<Override> overrides = const [],
   }) async {
     tester.view.physicalSize = Size(width, height);
     tester.view.devicePixelRatio = 1.0;
@@ -128,6 +139,7 @@ void main() {
         databaseProvider.overrideWithValue(db),
         await preferencesOverride(),
         logbookStorageProvider.overrideWithValue(storageIn(support)),
+        ...overrides,
       ],
     );
     addTearDown(container.dispose);
@@ -267,6 +279,66 @@ void main() {
           await show(tester, container, screen);
           await check(tester, '$name $scale');
         }
+      });
+
+      testWidgets('the syncing screens fit', (tester) async {
+        final server = FakeSyncServer();
+        final account = FakeSyncAccount(server);
+        final container = await open(
+          tester,
+          scale,
+          height: 12000,
+          overrides: [
+            syncAddressProvider.overrideWithValue(
+              Uri.parse('https://example.com'),
+            ),
+            syncAccountProvider.overrideWith((ref) => account),
+          ],
+        );
+        await tester.runAsync(() async {
+          final other = Device(server);
+          await LicenceRepository(other.db).save(
+            Licence(
+              jurisdictionId: sampleLicences.first.jurisdictionId,
+              number: 'IT.FCL.OTHER',
+            ),
+          );
+          await other.join();
+          await container.read(syncControllerProvider.future);
+          await container.read(syncControllerProvider.notifier).connect();
+        });
+        await show(tester, container, const SyncScreen());
+        await check(tester, 'syncing, two logbooks $scale');
+        await tester.tap(find.text('Choose'));
+        await check(tester, 'choosing a logbook $scale');
+        await tester.tap(find.text('Combine the two'));
+        await check(tester, 'combining $scale');
+        await show(tester, container, const SyncConflictsScreen());
+        await check(tester, 'choosing a version $scale');
+        expect(find.text('IT.FCL.OTHER'), findsOneWidget);
+        await show(tester, container, const SyncScreen());
+        await check(tester, 'syncing $scale');
+        expect(find.textContaining('1 entry was changed'), findsOneWidget);
+        await show(tester, container, const SyncEmailScreen());
+        await check(tester, 'creating an account $scale');
+        await show(tester, container, const SyncSignInScreen());
+        await check(tester, 'signing in $scale');
+        final code = RecoveryCode.tryParse('0' * 28)!;
+        await show(
+          tester,
+          container,
+          Scaffold(
+            body: SingleChildScrollView(
+              child: RecoveryCodeView(code: code, action: 'Go', onSaved: () {}),
+            ),
+          ),
+        );
+        await check(tester, 'recovery code $scale');
+        await show(tester, container, WelcomeScreen(onFinished: () {}));
+        await check(tester, 'welcome with syncing $scale');
+        expect(find.text('I use the app on another device'), findsOneWidget);
+        // Its timers.
+        container.dispose();
       });
 
       testWidgets('every page of the welcome fits', (tester) async {

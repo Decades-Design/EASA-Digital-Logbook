@@ -5,7 +5,6 @@ import 'dart:math';
 import 'package:easa_digital_log/data/sync/crypto/account_keys.dart';
 import 'package:easa_digital_log/data/sync/crypto/locked_sync_server.dart';
 import 'package:easa_digital_log/data/sync/crypto/recovery_code.dart';
-import 'package:easa_digital_log/data/sync/online/key_store.dart';
 import 'package:easa_digital_log/data/sync/online/sync_account.dart';
 import 'package:easa_digital_log/data/sync/online/sync_api.dart';
 import 'package:easa_digital_log/data/sync/sync_engine.dart';
@@ -14,19 +13,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sodium/sodium_sumo.dart';
 
 import '../../tool/seed_dev_data.dart';
+import '../support/memory_key_store.dart';
 import '../support/sync_devices.dart';
 import '../support/sync_test_server.dart';
-
-class _Store implements KeyStore {
-  String? value;
-
-  @override
-  Future<String?> read() async => value;
-  @override
-  Future<void> write(String value) async => this.value = value;
-  @override
-  Future<void> delete() async => value = null;
-}
 
 /// The app's syncing against the real server in server/. Runs only with
 /// POCKETBASE set to the PocketBase program: see server/README.md.
@@ -51,11 +40,11 @@ void main() {
     });
 
     /// The app on one more device, with nobody signed in unless [store] says.
-    Future<SyncAccount> app([_Store? store]) async {
+    Future<SyncAccount> app([MemoryKeyStore? store]) async {
       final account = SyncAccount(
         sodium,
         server.api,
-        store ?? _Store(),
+        store ?? MemoryKeyStore(),
         now: () => now,
       );
       await account.load();
@@ -78,7 +67,7 @@ void main() {
     Future<({SyncAccount account, Device device, RecoveryCode code})> signUp({
       int flights = 5,
       String password = 'a long password',
-      _Store? store,
+      MemoryKeyStore? store,
     }) async {
       final account = await app(store);
       final code = account.newCode();
@@ -101,7 +90,7 @@ void main() {
       expect(await device.records.readAll(), await logbook.records.readAll());
     }
 
-    AccountKeys keysIn(_Store store) {
+    AccountKeys keysIn(MemoryKeyStore store) {
       final saved = (jsonDecode(store.value!) as Map).cast<String, Object?>();
       return AccountKeys.import(
         sodium,
@@ -110,7 +99,7 @@ void main() {
       );
     }
 
-    String tokenIn(_Store store) =>
+    String tokenIn(MemoryKeyStore store) =>
         (jsonDecode(store.value!) as Map)['token'] as String;
 
     Matcher refused(int status) =>
@@ -153,7 +142,7 @@ void main() {
     });
 
     test('who is signed in is still there after a restart', () async {
-      final store = _Store();
+      final store = MemoryKeyStore();
       final phone = await signUp(store: store);
       final restarted = await app(store);
       expect((restarted.email, restarted.signedIn), (email, true));
@@ -165,7 +154,7 @@ void main() {
     });
 
     test('a sign-in in use is renewed', () async {
-      final store = _Store();
+      final store = MemoryKeyStore();
       final phone = await signUp(store: store);
       DateTime since() =>
           DateTime.parse((jsonDecode(store.value!) as Map)['since'] as String);
@@ -239,7 +228,7 @@ void main() {
     });
 
     test('the email alone opens and changes nothing', () async {
-      final store = _Store();
+      final store = MemoryKeyStore();
       final phone = await signUp(store: store);
       final id = keysIn(store).account;
 
@@ -360,7 +349,7 @@ void main() {
     });
 
     test('a device whose copy was replaced hears of it', () async {
-      final store = _Store();
+      final store = MemoryKeyStore();
       final phone = await signUp(store: store);
       final keys = keysIn(store);
       final other = await app();
@@ -370,7 +359,7 @@ void main() {
         other.newCode(),
         replace: true,
       );
-      final otherStore = _Store();
+      final otherStore = MemoryKeyStore();
       await (await app(otherStore)).signIn(email, 'another password');
       await expectLater(
         OnlineLogbook(
@@ -385,11 +374,11 @@ void main() {
     });
 
     test('one pilot never reaches another\'s logbook', () async {
-      final store = _Store();
+      final store = MemoryKeyStore();
       await signUp(store: store);
       final keys = keysIn(store);
       email = 'other-$email';
-      final otherStore = _Store();
+      final otherStore = MemoryKeyStore();
       await signUp(store: otherStore);
       final other = tokenIn(otherStore);
       OnlineLogbook connect(String token) => OnlineLogbook(
@@ -452,7 +441,7 @@ void main() {
     });
 
     test('an upload is stored whole or not at all', () async {
-      final store = _Store();
+      final store = MemoryKeyStore();
       await signUp(flights: 1, store: store);
       final keys = keysIn(store);
       final logbook = OnlineLogbook(
@@ -502,7 +491,7 @@ void main() {
     });
 
     test('after a restore of the server the devices fill the gap', () async {
-      final store = _Store();
+      final store = MemoryKeyStore();
       final phone = await signUp(flights: 10, store: store);
       final id = keysIn(store).account;
       final computer = Device(await phone.account.server());
@@ -543,7 +532,7 @@ void main() {
       late String id;
 
       setUp(() async {
-        final store = _Store();
+        final store = MemoryKeyStore();
         account = (await signUp(store: store)).account;
         id = keysIn(store).account;
       });

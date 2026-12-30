@@ -1,7 +1,7 @@
 # The syncing server
 
 [PocketBase](https://pocketbase.io) 0.40 with our own rules on top (ADR-0015). It keeps accounts and
-locked records, and can't read a logbook. It isn't running anywhere yet, and no screen in the app uses it.
+locked records, and can't read a logbook. It isn't running anywhere yet.
 
 - `pb_migrations/`: the collections, the emails and the limits on requests.
 - `pb_hooks/sync.pb.js`: what the app can ask for. The work is in `logbooks.js`.
@@ -36,6 +36,17 @@ POCKETBASE=$PWD/build/pocketbase/base flutter test test/server
 3. Set the trusted proxy header that the host uses, usually `X-Forwarded-For`. Without it all pilots look
    like one visitor and share one limit on requests.
 4. Set up nightly backups to separate storage.
+
+5. Before a release with syncing: `PRIVACY.md`, the app's privacy page and the disclaimer still say that
+   nothing leaves the device, and the release build has no internet permission
+   (`android/app/src/main/AndroidManifest.xml`).
+
+The app offers syncing only when it is built with the server's address, which has to be `https`, or
+`localhost` for a try-out:
+
+```sh
+flutter run --dart-define=SYNC_SERVER=https://sync.example.com
+```
 
 **After restoring a backup,** open the `server` collection in the dashboard and change `epoch` to
 anything else before letting devices back in. It tells them to compare everything again and upload what

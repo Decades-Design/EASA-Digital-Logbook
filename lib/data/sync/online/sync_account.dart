@@ -66,6 +66,12 @@ class SyncAccount {
   /// False if the pilot has to sign in again before it syncs.
   bool get signedIn => _saved?.token != null;
 
+  /// Whether this device can set a new password for [pilot] without their
+  /// recovery code. Not with the key of a copy that was replaced since: that
+  /// would put the old one back.
+  bool hasKeyOf(EmailSignIn pilot) =>
+      _saved != null && pilot.open?.id == _saved!.keys.account;
+
   /// For the engine. Throws [SyncSignInNeeded] unless [signedIn].
   Future<SyncServer> server() async {
     await _refresh();

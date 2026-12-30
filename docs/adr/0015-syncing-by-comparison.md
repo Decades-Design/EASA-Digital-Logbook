@@ -37,8 +37,8 @@ the owner included.
 
 Hosting is to be PocketBase at PikaPods in the EU. The merging (`lib/data/sync/`), the encryption
 (`lib/data/sync/crypto/`, with libsodium) and the server (`server/`) are built and tested together.
-What signs in and syncs is in `lib/data/sync/online/`, the only code in the app allowed to go online. No
-screen uses any of it yet, and the server runs nowhere.
+What signs in and syncs is in `lib/data/sync/online/`, the only code in the app allowed to go online. Its
+screens are in `lib/ui/sync/`, hidden unless the app is built with the address of a server. None runs yet.
 
 ## Alternatives considered
 

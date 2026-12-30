@@ -124,7 +124,7 @@ lib/
     projection/    # Applies a resolved profile to a flight set -> derived columns
     currency/      # Rule engine: evaluates rule defs against a projected flight set
   data/            # Drift/SQLite, repositories, revision history
-    sync/          # Merges the logbooks of a pilot's devices (ADR-0015), locked in sync/crypto/, sent by sync/online/, the only code allowed online. No screen uses it yet
+    sync/          # Merges the logbooks of a pilot's devices (ADR-0015), locked in sync/crypto/, sent by sync/online/, the only code allowed online
   io/              # Import/export adapters (ForeFlight, Garmin, CSV)
   export/          # PDF generation (AMC1 FCL.050 layout)
   ui/              # Flutter widgets, Riverpod providers
@@ -235,6 +235,9 @@ Easy to get wrong:
 - Cite the specific rule (e.g. `§61.51(e)(1)(i)`) in a comment where a line of code depends on
   it. Skip it where it would just be noise.
 - Conventional commits (`feat:`, `fix:`, `refactor:`).
+- Syncing (`lib/ui/sync/`) appears only in a build with `--dart-define=SYNC_SERVER=https://…`, and never in a
+  browser. It receives nothing while a page is open over the tabs (`open_pages.dart`), because a form saves
+  the whole entry as it was when opened.
 - A new table needs a syncing rule in `lib/data/sync/sync_kinds.dart`; a test fails without one. Raise
   `syncFormat` when an older app could misread what this one stores.
 - Ask before adding a dependency. Prefer the standard library and packages already present.
@@ -243,6 +246,5 @@ Easy to get wrong:
 
 ## Deliberately out of scope for now
 
-Flight recording (background GPS), the syncing screens (approved in ADR-0015, not
-started), instructor countersignature *workflow* (the data
+Flight recording (background GPS), instructor countersignature *workflow* (the data
 model must still carry countersignature state — see rule 2), multi-user.
