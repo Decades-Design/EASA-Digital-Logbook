@@ -18,6 +18,7 @@ import '../providers/jurisdiction_projection_providers.dart';
 import '../providers/jurisdiction_providers.dart';
 import '../providers/simulator_session_providers.dart';
 import '../settings/backup_screen.dart';
+import '../sync/sync_screen.dart';
 import '../settings/pilot_record_screen.dart';
 import '../simulator/session_display.dart';
 import '../simulator/simulator_session_detail_screen.dart';
@@ -266,6 +267,7 @@ class _LogbookScreenState extends ConsumerState<LogbookScreen> {
           onChanged: _setFilter,
           onClearAll: _clearAll,
         ),
+      const SyncNotice(),
       const BackupReminder(),
       if (awaitingSignatureCount > 0 || incomplete.isNotEmpty)
         _AttentionBanner(

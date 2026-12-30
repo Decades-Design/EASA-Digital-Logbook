@@ -5,16 +5,25 @@ import 'package:easa_digital_log/data/repositories/aircraft_repository.dart';
 import 'package:easa_digital_log/data/repositories/flight_read_repository_drift.dart';
 import 'package:easa_digital_log/data/repositories/flight_repository_drift.dart';
 import 'package:easa_digital_log/data/repositories/simulator_session_repository_drift.dart';
+import 'package:easa_digital_log/data/sync/crypto/account_keys.dart';
+import 'package:easa_digital_log/data/sync/crypto/locked_sync_server.dart';
 import 'package:easa_digital_log/data/sync/logbook_records.dart';
 import 'package:easa_digital_log/data/sync/sync_engine.dart';
 import 'package:easa_digital_log/data/sync/sync_server.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sodium/sodium_sumo.dart';
 
 class Offline implements Exception {}
 
+typedef _Record = ({int sequence, SyncChange change, LockedRecord? box});
+
 /// The online copy, in memory.
 class FakeSyncServer implements SyncServer {
-  FakeSyncServer({this.account = 'account-1'});
+  FakeSyncServer({this.account = 'account-1', this.locks});
+
+  /// If given, everything goes through a [LockedSyncServer], and devices get
+  /// only what comes out of the locked records again.
+  final ({SodiumSumo sodium, AccountKeys keys})? locks;
 
   String account;
   String epoch = 'epoch-1';
@@ -27,19 +36,31 @@ class FakeSyncServer implements SyncServer {
   /// Loses the answer to the next upload after storing it.
   bool loseAnswer = false;
 
-  Map<SyncKey, ({int sequence, SyncChange change})> _records = {};
+  Map<SyncKey, _Record> _records = {};
 
   Map<SyncKey, String> get contents => {
     for (final MapEntry(:key, :value) in _records.entries)
       if (value.change.content != null) key: value.change.content!,
   };
 
+  /// What a real server would hold, to look at or tamper with.
+  List<LockedRecord> get boxes => [
+    for (final record in _records.values) record.box!,
+  ];
+
   @override
-  Future<SyncDownload> download({required int after}) async {
+  Future<SyncDownload> download({required int after, String? epoch}) async {
     if (offline) throw Offline();
+    if (locks case (:final sodium, :final keys)) {
+      return LockedSyncServer(
+        _Wire(this),
+        sodium,
+        keys,
+      ).download(after: after, epoch: epoch);
+    }
     return SyncDownload(
       account: account,
-      epoch: epoch,
+      epoch: this.epoch,
       sequence: sequence,
       changes: [
         for (final record in _records.values)
@@ -52,14 +73,33 @@ class FakeSyncServer implements SyncServer {
   Future<int?> upload({
     required int expectedSequence,
     required List<SyncChange> changes,
-  }) async {
+  }) {
+    if (locks case (:final sodium, :final keys)) {
+      return LockedSyncServer(
+        _Wire(this, changes),
+        sodium,
+        keys,
+      ).upload(expectedSequence: expectedSequence, changes: changes);
+    }
+    return _store(expectedSequence, changes, null);
+  }
+
+  Future<int?> _store(
+    int expectedSequence,
+    List<SyncChange> changes,
+    List<LockedRecord>? boxes,
+  ) async {
     if (offline) throw Offline();
     final hook = beforeUpload;
     beforeUpload = null;
     await hook?.call();
     if (expectedSequence != sequence) return null;
-    for (final change in changes) {
-      _records[change.key] = (sequence: ++sequence, change: change);
+    for (final (i, change) in changes.indexed) {
+      _records[change.key] = (
+        sequence: ++sequence,
+        change: change,
+        box: boxes?[i],
+      );
     }
     if (loseAnswer) {
       loseAnswer = false;
@@ -69,17 +109,41 @@ class FakeSyncServer implements SyncServer {
   }
 
   /// Takes a copy of the server that [restart] can go back to.
-  ({int sequence, Map<SyncKey, ({int sequence, SyncChange change})> records})
-  backUp() => (sequence: sequence, records: {..._records});
+  ({int sequence, Map<SyncKey, _Record> records}) backUp() =>
+      (sequence: sequence, records: {..._records});
 
-  void restart(
-    ({int sequence, Map<SyncKey, ({int sequence, SyncChange change})> records})
-    backup,
-  ) {
+  void restart(({int sequence, Map<SyncKey, _Record> records}) backup) {
     epoch = '$epoch again';
     sequence = backup.sequence;
     _records = backup.records;
   }
+}
+
+/// [FakeSyncServer] as the app would reach a real one: locked records only.
+class _Wire implements LockedServer {
+  _Wire(this._server, [this._changes = const []]);
+
+  final FakeSyncServer _server;
+
+  /// The same changes unlocked, for the test to compare with.
+  final List<SyncChange> _changes;
+
+  @override
+  Future<LockedDownload> download({required int after}) async => (
+    account: _server.account,
+    epoch: _server.epoch,
+    sequence: _server.sequence,
+    records: [
+      for (final record in _server._records.values)
+        if (record.sequence > after) record.box!,
+    ],
+  );
+
+  @override
+  Future<int?> upload({
+    required int expectedSequence,
+    required List<LockedRecord> records,
+  }) => _server._store(expectedSequence, _changes, records);
 }
 
 /// One device with the app on it.
@@ -90,7 +154,7 @@ class Device {
     updateApp(hidden: hidden, batchSize: batchSize);
   }
 
-  final FakeSyncServer server;
+  final SyncServer server;
   late final db = AppDatabase(NativeDatabase.memory());
   late SyncEngine engine;
   late LogbookRecords records;
@@ -132,7 +196,10 @@ Future<void> syncAll(List<Device> devices) async {
 /// Fails unless the devices and the online copy hold the same logbook, and
 /// nothing is left to send.
 Future<void> expectSame(List<Device> devices) async {
-  final online = devices.first.server.contents;
+  final online = switch (devices.first.server) {
+    final FakeSyncServer server => server.contents,
+    _ => await devices.first.records.readAll(),
+  };
   for (final device in devices) {
     expect(await device.records.readAll(), online);
     final status = await device.engine.status();

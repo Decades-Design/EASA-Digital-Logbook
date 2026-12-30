@@ -1,12 +1,14 @@
 import 'dart:io';
 import 'dart:math';
 
+import 'package:easa_digital_log/data/sync/crypto/account_keys.dart';
 import 'package:easa_digital_log/domain/model/aircraft.dart';
 import 'package:easa_digital_log/domain/model/flight.dart';
 import 'package:easa_digital_log/domain/model/flight_duration.dart';
 import 'package:easa_digital_log/domain/model/pilot_capacity.dart';
 import 'package:easa_digital_log/domain/model/utc_instant.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sodium/sodium_sumo.dart';
 
 import '../../support/export_flight.dart';
 import '../../support/sync_devices.dart';
@@ -101,9 +103,13 @@ void main() {
   final seeds = int.parse(Platform.environment['SYNC_SEEDS'] ?? '25');
 
   test('$seeds random histories on three devices end the same', () async {
+    final sodium = await SodiumSumoInit.init();
+    final keys = AccountKeys.create(sodium, 'account-1');
     for (var seed = from; seed < from + seeds; seed++) {
       final random = Random(seed);
-      final server = FakeSyncServer();
+      final server = FakeSyncServer(
+        locks: seed.isOdd ? (sodium: sodium, keys: keys) : null,
+      );
       final devices = [
         for (var i = 0; i < 3; i++) Device(server, batchSize: 1 + seed % 7),
       ];

@@ -25,6 +25,8 @@ import '../providers/aircraft_providers.dart';
 import '../providers/flight_records_providers.dart';
 import '../providers/pilot_profile_providers.dart';
 import '../providers/repository_providers.dart';
+import '../sync/sync_controller.dart';
+import '../sync/sync_screen.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
 import 'about_logbook_screen.dart';
@@ -199,6 +201,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
             onTap: () => open(const BackupScreen()),
           ),
+          if (ref.watch(syncAddressProvider) != null)
+            _Row(
+              title: 'Syncing',
+              subtitle: syncLabel(context, ref.watch(syncControllerProvider)),
+              onTap: () => open(const SyncScreen()),
+            ),
           _Row(
             title: 'Privacy and your data',
             subtitle: 'What is stored, export it all, erase it all',

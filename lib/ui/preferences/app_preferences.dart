@@ -88,6 +88,25 @@ final timeDisplayProvider =
       TimeDisplayNotifier.new,
     );
 
+const _saveSyncKeyKey = 'sync.save_key';
+
+/// Whether to keep the key to the online logbook in the pilot's Google or Apple
+/// account. On unless they turned it off.
+class SaveSyncKeyNotifier extends Notifier<bool> {
+  @override
+  bool build() =>
+      ref.watch(sharedPreferencesProvider).getBool(_saveSyncKeyKey) ?? true;
+
+  void set(bool save) {
+    state = save;
+    ref.read(sharedPreferencesProvider).setBool(_saveSyncKeyKey, save);
+  }
+}
+
+final saveSyncKeyProvider = NotifierProvider<SaveSyncKeyNotifier, bool>(
+  SaveSyncKeyNotifier.new,
+);
+
 const _dateFormatKey = 'settings.date_format';
 
 /// The date format chosen in Settings, stored by enum name. Screens read it

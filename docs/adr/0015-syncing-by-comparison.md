@@ -21,9 +21,28 @@ the owner included.
 - An export stands. Another version of an exported entry only ever becomes a correction after it, and
   the version not chosen stays in the revision history, which is synced (amends ADR-0003).
 - Joining two logbooks and restoring a backup are explicit choices, never guessed.
+- One random key per pilot locks everything and never changes with the password. The server holds it
+  locked with the password and with a recovery code, so either opens it, and neither can be worked out
+  from what the server is sent to sign in. With both lost and no device signed in, the data is gone:
+  that is what "nobody but the pilot" costs.
+- The server sees how many records there are, their length to the nearest 256 bytes, when each
+  changed and which belong together over time. It can't change, swap or replay a record unnoticed. It
+  can hold back new ones, or show a device that is new, or told that the server was restored, an old
+  copy: no device alone can tell.
+- After a forgotten password, a code by email lets the pilot sign in, and one of these unlocks the
+  logbook: the key saved in their Google or Apple account, a device still signed in, or the recovery
+  code. We keep no spare key. The email alone can't change or erase a logbook: the server asks for
+  proof that the device has the key. Without any of the three, the pilot can start a new online copy,
+  and the old one is kept locked for 30 days.
+- The phone saves the key in the Google or Apple account by itself, and the pilot can turn that off:
+  in Google's Block Store, only on phones where it is end-to-end encrypted (Android 9 and a screen
+  lock), and in the iCloud Keychain. Someone who gets into that account still needs a code from the
+  pilot's email.
 
-Hosting is to be PocketBase at PikaPods in the EU. Only the merging is built so far, in
-`lib/data/sync/`, tested against a server in memory. Nothing in the app uses it.
+Hosting is to be PocketBase at PikaPods in the EU. The merging (`lib/data/sync/`), the encryption
+(`lib/data/sync/crypto/`, with libsodium) and the server (`server/`) are built and tested together.
+What signs in and syncs is in `lib/data/sync/online/`, the only code in the app allowed to go online. Its
+screens are in `lib/ui/sync/`, hidden unless the app is built with the address of a server. None runs yet.
 
 ## Alternatives considered
 
