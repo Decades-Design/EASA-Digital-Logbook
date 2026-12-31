@@ -173,6 +173,44 @@ void main() {
     test('an empty flight set ranks nothing', () {
       expect(rankAerodromesByVisits(const [], _directory()), isEmpty);
     });
+
+    test('finds what a route calls by something other than an ICAO code', () {
+      final position = GeoCoordinate(latitude: 1, longitude: 2);
+      final directory = AerodromeDirectory([
+        Aerodrome(iataCode: 'OCA', name: 'Ocean Reef', position: position),
+        Aerodrome(
+          icaoCode: 'LIRF',
+          iataCode: 'FCO',
+          name: 'Fiumicino',
+          position: position,
+        ),
+      ]);
+      final ranked = rankAerodromesByVisits(
+        [
+          _record(
+            'f1',
+            _flight(
+              date: const CalendarDate(2026, 1, 1),
+              route: ['OCA', 'FCO', 'LIRF', "Wicker's Field", 'ZZZZ'],
+            ),
+          ),
+        ],
+        directory,
+        custom: [Aerodrome(name: "Wicker's Field", position: position)],
+      );
+
+      expect(
+        {for (final visit in ranked) visit.icao: visit.aerodrome?.name},
+        {
+          'OCA': 'Ocean Reef',
+          // Not written by the app, so it may be a local code for elsewhere.
+          'FCO': null,
+          'LIRF': 'Fiumicino',
+          "Wicker's Field": "Wicker's Field",
+          'ZZZZ': null,
+        },
+      );
+    });
   });
 
   group('furthestAerodrome', () {

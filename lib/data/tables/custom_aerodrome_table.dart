@@ -1,7 +1,7 @@
 import 'package:drift/drift.dart';
 
 /// Pilot-defined aerodromes (private strips, unlicensed fields) — the
-/// bundled ~11,700-row OurAirports dataset stays a runtime-loaded asset and
+/// bundled ~23,100-row OurAirports dataset stays a runtime-loaded asset and
 /// is never written here. Plain reference data, no lifecycle.
 @DataClassName('CustomAerodromeRow')
 class CustomAerodromesTable extends Table {
