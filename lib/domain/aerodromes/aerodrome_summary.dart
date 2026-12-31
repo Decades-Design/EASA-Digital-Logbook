@@ -19,8 +19,8 @@ import '../repository/flight_read_repository.dart';
 /// what the screen's own "most visited" framing actually means.
 
 /// One aerodrome's visit count, with its resolved [Aerodrome] where the
-/// directory has one. [aerodrome] is null for a code the directory doesn't
-/// know — a private strip or an unlicensed field (#14) — the screen falls
+/// directory or the pilot has one. [aerodrome] is null for a code neither
+/// knows — a private strip or an unlicensed field (#14) — the screen falls
 /// back to showing the bare code.
 class AerodromeVisit {
   const AerodromeVisit({
@@ -34,15 +34,36 @@ class AerodromeVisit {
   final int visitCount;
 }
 
+/// What a route calls [aerodrome]: its ICAO code, or failing that its IATA code
+/// or its name.
+String routeCode(Aerodrome aerodrome) =>
+    aerodrome.icaoCode ?? aerodrome.iataCode ?? aerodrome.name;
+
 /// Ranks every aerodrome appearing in [flights]' routes by how many flights
 /// touched it, most-visited first, then by ICAO code for a stable tie order.
 /// A flight visiting the same aerodrome twice in one route (e.g. `[A, A]`,
 /// an out-and-back with no intermediate stop) counts once, not twice — this
 /// counts flights per aerodrome, not route-leg occurrences.
+///
+/// [custom] are the aerodromes the pilot added.
 List<AerodromeVisit> rankAerodromesByVisits(
   List<FlightRecord> flights,
-  AerodromeDirectory directory,
-) {
+  AerodromeDirectory directory, {
+  Iterable<Aerodrome> custom = const [],
+}) {
+  final byRouteCode = {
+    for (final aerodrome in custom) routeCode(aerodrome): aerodrome,
+  };
+  Aerodrome? find(String code) {
+    if (directory.byIcao(code) ?? byRouteCode[code] case final known?) {
+      return known;
+    }
+    // Only one without an ICAO code goes into a route by its IATA code. For any
+    // other, three letters may just as well be a local code for somewhere else.
+    final byIata = directory.byIata(code);
+    return byIata?.icaoCode == null ? byIata : null;
+  }
+
   final visitCounts = <String, int>{};
   for (final record in flights) {
     for (final icao in record.flight.route.toSet()) {
@@ -54,7 +75,7 @@ List<AerodromeVisit> rankAerodromesByVisits(
     for (final entry in visitCounts.entries)
       AerodromeVisit(
         icao: entry.key,
-        aerodrome: directory.byIcao(entry.key),
+        aerodrome: find(entry.key),
         visitCount: entry.value,
       ),
   ];

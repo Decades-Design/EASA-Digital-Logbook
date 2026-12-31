@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../domain/aerodromes/aerodrome_summary.dart';
 import '../../domain/model/aerodrome.dart';
 import '../../domain/model/aerodrome_directory.dart';
 import '../providers/aerodrome_providers.dart';
@@ -59,9 +60,7 @@ class _AerodromePickerScreenState extends ConsumerState<AerodromePickerScreen> {
       AddCustomAerodromeScreen(prefillName: _query.trim()),
     );
     if (created != null && mounted) {
-      Navigator.of(
-        context,
-      ).pop(created.icaoCode ?? created.iataCode ?? created.name);
+      Navigator.of(context).pop(routeCode(created));
     }
   }
 
@@ -243,10 +242,7 @@ class _SearchResults extends StatelessWidget {
             ),
           ),
         for (final aerodrome in results)
-          _AerodromeRow(
-            icao: aerodrome.icaoCode ?? aerodrome.iataCode ?? aerodrome.name,
-            aerodrome: aerodrome,
-          ),
+          _AerodromeRow(icao: routeCode(aerodrome), aerodrome: aerodrome),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
           child: NeuButton(
@@ -274,11 +270,9 @@ class _AerodromeRow extends StatelessWidget {
       radius: 18,
       margin: const EdgeInsets.fromLTRB(16, 0, 16, 11),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      onTap: () => Navigator.of(context).pop(
-        aerodrome == null
-            ? icao
-            : (aerodrome!.icaoCode ?? aerodrome!.iataCode ?? aerodrome!.name),
-      ),
+      onTap: () => Navigator.of(
+        context,
+      ).pop(aerodrome == null ? icao : routeCode(aerodrome!)),
       child: Row(
         children: [
           SizedBox(

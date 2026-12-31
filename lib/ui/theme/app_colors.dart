@@ -33,6 +33,11 @@ class _Palette {
   static const edgeLight = Color(0xFF7A8590);
   static const edgeDark = Color(0xFF728293);
 
+  static const mapWaterLight = Color(0xFFCBDADC);
+  static const mapBorderLight = Color(0xFFB3AFA3);
+  static const mapLandDark = Color(0xFF263544);
+  static const mapBorderDark = Color(0xFF52657A);
+
   static const trackLight = Color(0xFFD3D0C6);
   static const trackDark = Color(0xFF2A3947);
   static const tickLight = Color(0xFF3A4756);
@@ -341,6 +346,9 @@ class AppSurfaces extends ThemeExtension<AppSurfaces> {
     required this.ok,
     required this.okText,
     required this.okSurface,
+    required this.mapWater,
+    required this.mapLand,
+    required this.mapBorder,
   });
 
   /// Behind a tab's title. The page colour in light mode, a darker band in dark.
@@ -379,6 +387,11 @@ class AppSurfaces extends ThemeExtension<AppSurfaces> {
   final Color okText;
   final Color okSurface;
 
+  /// The map of aerodromes. Borders stay fainter than anything on top of them.
+  final Color mapWater;
+  final Color mapLand;
+  final Color mapBorder;
+
   LinearGradient get accentGradient => LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
@@ -408,6 +421,9 @@ class AppSurfaces extends ThemeExtension<AppSurfaces> {
     ok: _Palette.sage,
     okText: _Palette.okTextLight,
     okSurface: _Palette.okSurfaceLight,
+    mapWater: _Palette.mapWaterLight,
+    mapLand: _Palette.offWhite,
+    mapBorder: _Palette.mapBorderLight,
   );
 
   static const dark = AppSurfaces(
@@ -433,6 +449,9 @@ class AppSurfaces extends ThemeExtension<AppSurfaces> {
     ok: _Palette.sageDark,
     okText: _Palette.sageDark,
     okSurface: _Palette.okSurfaceDark,
+    mapWater: _Palette.charcoal,
+    mapLand: _Palette.mapLandDark,
+    mapBorder: _Palette.mapBorderDark,
   );
 
   /// Behind the cards above the currency tabs, the same in light and dark mode:

@@ -87,6 +87,7 @@ flutter:
     - assets/goals/easa/
     - assets/goals/faa/
     - assets/jurisdictions/
+    - assets/map/world.bin
     - assets/rules/
     - assets/rules/easa/
     - assets/rules/faa/

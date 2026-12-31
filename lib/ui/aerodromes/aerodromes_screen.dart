@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -6,14 +8,22 @@ import '../../domain/model/aerodrome_directory.dart';
 import '../../domain/model/calendar_date.dart';
 import '../../domain/model/utc_instant.dart';
 import '../../domain/repository/flight_read_repository.dart';
+import '../../domain/totals/flight_shares.dart';
+import '../../domain/totals/totals_period.dart';
 import '../../domain/totals/totals_summary.dart';
 import '../providers/aerodrome_providers.dart';
+import '../providers/aerodrome_search_providers.dart';
 import '../providers/flight_records_providers.dart';
 import '../providers/pilot_profile_providers.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
+import '../totals/figure_flights_screen.dart';
+import '../totals/totals_figure.dart';
+import '../widgets/adaptive.dart';
+import '../widgets/date_format.dart';
 import '../widgets/large_title_scaffold.dart';
 import '../widgets/neu.dart';
+import 'aerodrome_map.dart';
 
 enum _AeroTab { map, list }
 
@@ -26,15 +36,16 @@ const _collapsedRowCount = 7;
 /// and its Ops tab "Aerodromes visited" row, never a bottom-nav tab (the
 /// mockup: "the Totals tab stays lit — this is a push, not a fifth tab").
 ///
-/// The Map tab is a deliberate placeholder for this phase — no mapping
-/// package has been added, agreed with the project owner rather than pulled
-/// in silently (CLAUDE.md: "ask before adding a dependency"). The List tab
+/// The Map tab puts a dot on each aerodrome (`aerodrome_map.dart`). The List tab
 /// ranks by **visits** (flights whose route touched an aerodrome), not
 /// landings: [Flight.landings] is a per-flight total, not broken down by
 /// which leg of a multi-stop route it happened on, so there is no raw fact
 /// attributing a landing to one aerodrome over another on a route with more
 /// than two stops. See `aerodrome_summary.dart`.
-class AerodromesScreen extends ConsumerStatefulWidget {
+///
+/// Uses the whole of a tablet: a map is better the larger it is, and the column
+/// other screens get would take the map's vertical drags for scrolling.
+class AerodromesScreen extends ConsumerStatefulWidget implements UsesFullWidth {
   const AerodromesScreen({super.key});
 
   @override
@@ -62,10 +73,29 @@ class _AerodromesScreenState extends ConsumerState<AerodromesScreen> {
     }
     final flights = flightsAsync.value;
     final aerodromes = aerodromesAsync.value;
+    final custom = ref.watch(customAerodromesProvider).value ?? const [];
     final homeBaseIcao = ref.watch(pilotProfileProvider).value?.homeBaseIcao;
     if (flights == null || aerodromes == null) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
+
+    final visits = rankAerodromesByVisits(flights, aerodromes, custom: custom);
+    void openFlights(AerodromeVisit visit) => Navigator.of(context).push<void>(
+      AppPageRoute(
+        builder: (_) => FigureFlightsScreen(
+          figure: TotalsFigure(
+            title: visit.icao,
+            unit: timeUnit,
+            shares: (flights) => blockTimeShares(
+              flights.where((r) => r.flight.route.contains(visit.icao)),
+            ),
+            startingPart: StartingPart.ignored,
+            note: visit.aerodrome?.name,
+          ),
+          period: TotalsPeriod.allTime,
+        ),
+      ),
+    );
 
     return Scaffold(
       body: SafeArea(
@@ -78,15 +108,26 @@ class _AerodromesScreenState extends ConsumerState<AerodromesScreen> {
                   ? _MapTab(
                       flights: flights,
                       aerodromes: aerodromes,
+                      visits: visits,
                       homeBaseIcao: homeBaseIcao,
+                      onOpenFlights: openFlights,
                     )
-                  : _ListTab(
-                      flights: flights,
-                      aerodromes: aerodromes,
-                      homeBaseIcao: homeBaseIcao,
-                      showAll: _showAllAerodromes,
-                      onShowAll: () =>
-                          setState(() => _showAllAerodromes = true),
+                  : Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          maxWidth: readableWidth,
+                        ),
+                        child: _ListTab(
+                          flights: flights,
+                          aerodromes: aerodromes,
+                          visits: visits,
+                          homeBaseIcao: homeBaseIcao,
+                          showAll: _showAllAerodromes,
+                          onShowAll: () =>
+                              setState(() => _showAllAerodromes = true),
+                          onOpenFlights: openFlights,
+                        ),
+                      ),
                     ),
             ),
           ],
@@ -142,15 +183,195 @@ class _Header extends StatelessWidget {
   }
 }
 
-class _MapTab extends StatelessWidget {
+class _MapTab extends ConsumerStatefulWidget {
   const _MapTab({
     required this.flights,
     required this.aerodromes,
+    required this.visits,
+    required this.homeBaseIcao,
+    required this.onOpenFlights,
+  });
+
+  final List<FlightRecord> flights;
+  final AerodromeDirectory aerodromes;
+  final List<AerodromeVisit> visits;
+  final String? homeBaseIcao;
+  final ValueChanged<AerodromeVisit> onOpenFlights;
+
+  @override
+  ConsumerState<_MapTab> createState() => _MapTabState();
+}
+
+class _MapTabState extends ConsumerState<_MapTab> {
+  String? _selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final world = ref.watch(worldMapProvider);
+    // Its last flight may just have been deleted from the list it opened.
+    final chosen = widget.visits
+        .where((visit) => visit.icao == _selected)
+        .firstOrNull;
+    final map = NeuWell(
+      radius: 22,
+      padding: const EdgeInsets.all(5),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(17),
+        child: world.when(
+          // On the website, dragging would select the text beside the map.
+          data: (world) => SelectionContainer.disabled(
+            child: AerodromeMap(
+              world: world,
+              visits: widget.visits,
+              selected: chosen?.icao,
+              onSelected: (icao) => setState(() => _selected = icao),
+            ),
+          ),
+          error: (_, _) => const EmptyStateMessage(
+            icon: Icons.error_outline,
+            headline: 'The map could not be loaded',
+            caption: 'The list has every aerodrome you have visited.',
+          ),
+          loading: () => const Center(child: CircularProgressIndicator()),
+        ),
+      ),
+    );
+    final card = NeuCard(
+      depth: NeuDepth.large,
+      padding: EdgeInsets.zero,
+      child: SingleChildScrollView(
+        primary: false,
+        padding: const EdgeInsets.all(16),
+        child: chosen == null
+            ? _MapSummary(
+                flights: widget.flights,
+                aerodromes: widget.aerodromes,
+                visits: widget.visits,
+                homeBaseIcao: widget.homeBaseIcao,
+              )
+            : _ChosenAerodrome(
+                visit: chosen,
+                flights: widget.flights,
+                isHomeBase: chosen.icao == widget.homeBaseIcao,
+                onOpenFlights: () => widget.onOpenFlights(chosen),
+                onClose: () => setState(() => _selected = null),
+              ),
+      ),
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
+        // A phone on its side is too low for one above the other.
+        child: constraints.maxWidth >= 600
+            ? Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: SizedBox.expand(child: map)),
+                  const SizedBox(width: 16),
+                  SizedBox(
+                    width: min(340, constraints.maxWidth * 0.42),
+                    child: card,
+                  ),
+                ],
+              )
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(child: map),
+                  const SizedBox(height: 14),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxHeight: constraints.maxHeight * 0.55,
+                    ),
+                    child: card,
+                  ),
+                ],
+              ),
+      ),
+    );
+  }
+}
+
+/// The aerodrome whose dot was tapped.
+class _ChosenAerodrome extends StatelessWidget {
+  const _ChosenAerodrome({
+    required this.visit,
+    required this.flights,
+    required this.isHomeBase,
+    required this.onOpenFlights,
+    required this.onClose,
+  });
+
+  final AerodromeVisit visit;
+  final List<FlightRecord> flights;
+  final bool isHomeBase;
+  final VoidCallback onOpenFlights;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final ink = context.inkTiers;
+    final last = flights
+        .where((record) => record.flight.route.contains(visit.icao))
+        .map((record) => record.flight.offBlocks)
+        .reduce((a, b) => a > b ? a : b);
+    final lastDate = context.dateFormat.format(
+      CalendarDate.fromUtcInstant(last),
+    );
+    final count = visit.visitCount;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                visit.icao,
+                style: AppMonoText.value(
+                  theme.colorScheme.onSurface,
+                  size: 22,
+                  weight: FontWeight.w600,
+                ),
+              ),
+            ),
+            IconButton(
+              tooltip: 'Close',
+              icon: const Icon(Icons.close, size: 20),
+              color: ink.muted,
+              onPressed: onClose,
+            ),
+          ],
+        ),
+        Text(visit.aerodrome!.name, style: theme.textTheme.titleMedium),
+        const SizedBox(height: 4),
+        Text(
+          '${isHomeBase ? 'Home base · ' : ''}Last flight $lastDate',
+          style: theme.textTheme.bodySmall?.copyWith(color: ink.muted),
+        ),
+        const SizedBox(height: 14),
+        NeuButton(
+          label: count == 1 ? 'See the flight' : 'See all $count flights',
+          style: NeuButtonStyle.accent,
+          onPressed: onOpenFlights,
+        ),
+      ],
+    );
+  }
+}
+
+class _MapSummary extends StatelessWidget {
+  const _MapSummary({
+    required this.flights,
+    required this.aerodromes,
+    required this.visits,
     required this.homeBaseIcao,
   });
 
   final List<FlightRecord> flights;
   final AerodromeDirectory aerodromes;
+  final List<AerodromeVisit> visits;
   final String? homeBaseIcao;
 
   @override
@@ -174,206 +395,143 @@ class _MapTab extends StatelessWidget {
         : furthestAerodrome(flights, aerodromes, homeBaseIcao!);
     final totalDistanceNm = totalDistanceFlownNm(flights, aerodromes);
 
-    return Stack(
+    final unplaced = [
+      for (final visit in visits)
+        if (visit.aerodrome == null) visit.icao,
+    ];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Positioned.fill(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
-            child: NeuWell(
-              radius: 22,
-              child: Center(
-                child: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 34,
-                        height: 34,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: ink.faint,
-                            width: 1.5,
-                            style: BorderStyle.solid,
-                          ),
-                        ),
-                        child: Center(
-                          child: Container(
-                            width: 8,
-                            height: 8,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: ink.faint,
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 9),
-                      Text(
-                        'Map not available yet',
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          color: ink.muted,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 40),
-                        child: Text(
-                          'Every aerodrome you have visited will be plotted here. '
-                          'The list has them now.',
-                          textAlign: TextAlign.center,
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: ink.faint,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-        Positioned(
-          left: 16,
-          right: 16,
-          bottom: 14,
-          child: NeuCard(
-            depth: NeuDepth.large,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+        Wrap(
+          crossAxisAlignment: WrapCrossAlignment.end,
+          alignment: WrapAlignment.spaceBetween,
+          children: [
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Wrap(
-                  crossAxisAlignment: WrapCrossAlignment.end,
-                  alignment: WrapAlignment.spaceBetween,
-                  children: [
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'AERODROMES VISITED',
-                          style: AppMonoText.tag(
-                            ink.muted,
-                          ).copyWith(letterSpacing: 1.1),
-                        ),
-                        const SizedBox(height: 5),
-                        Text(
-                          '${visited.aerodromes}',
-                          style: AppMonoText.value(
-                            theme.colorScheme.onSurface,
-                            size: 30,
-                            weight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Text(
-                          '${visited.countries}',
-                          style: AppMonoText.value(
-                            theme.colorScheme.onSurface,
-                            size: 14,
-                            weight: FontWeight.w600,
-                          ),
-                        ),
-                        Text(
-                          'COUNTRIES',
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: ink.faint,
-                            letterSpacing: 0.7,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
+                Text(
+                  'AERODROMES VISITED',
+                  style: AppMonoText.tag(
+                    ink.muted,
+                  ).copyWith(letterSpacing: 1.1),
                 ),
-                Container(
-                  margin: const EdgeInsets.only(top: 12),
-                  padding: const EdgeInsets.only(top: 11),
-                  decoration: BoxDecoration(
-                    border: Border(
-                      top: BorderSide(color: scheme.outlineVariant),
-                    ),
-                  ),
-                  child: Wrap(
-                    alignment: WrapAlignment.spaceBetween,
-                    spacing: 8,
-                    children: [
-                      Text.rich(
-                        furthest == null
-                            ? TextSpan(
-                                text: 'Furthest — set a home base to see',
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: ink.muted,
-                                ),
-                              )
-                            : TextSpan(
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: ink.muted,
-                                ),
-                                children: [
-                                  const TextSpan(text: 'Furthest '),
-                                  TextSpan(
-                                    text: furthest.icao,
-                                    style: AppMonoText.value(
-                                      theme.colorScheme.onSurface,
-                                      size: 11.5,
-                                      weight: FontWeight.w500,
-                                    ),
-                                  ),
-                                  TextSpan(
-                                    text: ' · ${furthest.nm.round()} nm',
-                                  ),
-                                ],
-                              ),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      Text.rich(
-                        TextSpan(
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: ink.muted,
-                          ),
-                          children: [
-                            const TextSpan(text: 'New this year '),
-                            TextSpan(
-                              text: '$newThisYear',
-                              style: AppMonoText.value(
-                                theme.colorScheme.onSurface,
-                                size: 11.5,
-                                weight: FontWeight.w500,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text.rich(
-                  TextSpan(
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: ink.muted,
-                    ),
-                    children: [
-                      const TextSpan(text: 'Total distance flown '),
-                      TextSpan(
-                        text: '${totalDistanceNm.round()} nm',
-                        style: AppMonoText.value(
-                          theme.colorScheme.onSurface,
-                          size: 11.5,
-                          weight: FontWeight.w500,
-                        ),
-                      ),
-                    ],
+                const SizedBox(height: 5),
+                Text(
+                  '${visited.aerodromes}',
+                  style: AppMonoText.value(
+                    theme.colorScheme.onSurface,
+                    size: 30,
+                    weight: FontWeight.w600,
                   ),
                 ),
               ],
             ),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  '${visited.countries}',
+                  style: AppMonoText.value(
+                    theme.colorScheme.onSurface,
+                    size: 14,
+                    weight: FontWeight.w600,
+                  ),
+                ),
+                Text(
+                  'COUNTRIES',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: ink.faint,
+                    letterSpacing: 0.7,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+        Container(
+          margin: const EdgeInsets.only(top: 12),
+          padding: const EdgeInsets.only(top: 11),
+          decoration: BoxDecoration(
+            border: Border(top: BorderSide(color: scheme.outlineVariant)),
+          ),
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            spacing: 8,
+            children: [
+              Text.rich(
+                furthest == null
+                    ? TextSpan(
+                        text: 'Furthest — set a home base to see',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: ink.muted,
+                        ),
+                      )
+                    : TextSpan(
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: ink.muted,
+                        ),
+                        children: [
+                          const TextSpan(text: 'Furthest '),
+                          TextSpan(
+                            text: furthest.icao,
+                            style: AppMonoText.value(
+                              theme.colorScheme.onSurface,
+                              size: 11.5,
+                              weight: FontWeight.w500,
+                            ),
+                          ),
+                          TextSpan(text: ' · ${furthest.nm.round()} nm'),
+                        ],
+                      ),
+                overflow: TextOverflow.ellipsis,
+              ),
+              Text.rich(
+                TextSpan(
+                  style: theme.textTheme.bodySmall?.copyWith(color: ink.muted),
+                  children: [
+                    const TextSpan(text: 'New this year '),
+                    TextSpan(
+                      text: '$newThisYear',
+                      style: AppMonoText.value(
+                        theme.colorScheme.onSurface,
+                        size: 11.5,
+                        weight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
         ),
+        const SizedBox(height: 8),
+        Text.rich(
+          TextSpan(
+            style: theme.textTheme.bodySmall?.copyWith(color: ink.muted),
+            children: [
+              const TextSpan(text: 'Total distance flown '),
+              TextSpan(
+                text: '${totalDistanceNm.round()} nm',
+                style: AppMonoText.value(
+                  theme.colorScheme.onSurface,
+                  size: 11.5,
+                  weight: FontWeight.w500,
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (unplaced.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Text(
+            'Not on the map, because the app doesn’t know where '
+            '${unplaced.length == 1 ? 'it is' : 'they are'}: '
+            '${unplaced.take(5).join(', ')}'
+            '${unplaced.length > 5 ? ' and ${unplaced.length - 5} more' : ''}.',
+            style: theme.textTheme.bodySmall?.copyWith(color: ink.muted),
+          ),
+        ],
       ],
     );
   }
@@ -383,22 +541,26 @@ class _ListTab extends StatelessWidget {
   const _ListTab({
     required this.flights,
     required this.aerodromes,
+    required this.visits,
     required this.homeBaseIcao,
     required this.showAll,
     required this.onShowAll,
+    required this.onOpenFlights,
   });
 
   final List<FlightRecord> flights;
   final AerodromeDirectory aerodromes;
+  final List<AerodromeVisit> visits;
   final String? homeBaseIcao;
   final bool showAll;
   final VoidCallback onShowAll;
+  final ValueChanged<AerodromeVisit> onOpenFlights;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final ink = context.inkTiers;
-    final ranked = rankAerodromesByVisits(flights, aerodromes);
+    final ranked = visits;
     final furthest = homeBaseIcao == null
         ? null
         : furthestAerodrome(flights, aerodromes, homeBaseIcao!);
@@ -422,6 +584,7 @@ class _ListTab extends StatelessWidget {
               isHomeBase: ranked[i].icao == homeBaseIcao,
               isFurthest: ranked[i].icao == furthest?.icao,
               furthestNm: furthest?.nm,
+              onTap: () => onOpenFlights(ranked[i]),
             ),
           ),
         if (!showAll && ranked.length > _collapsedRowCount)
@@ -459,12 +622,14 @@ class _AerodromeRow extends StatelessWidget {
     required this.isHomeBase,
     required this.isFurthest,
     required this.furthestNm,
+    required this.onTap,
   });
 
   final AerodromeVisit visit;
   final bool isHomeBase;
   final bool isFurthest;
   final double? furthestNm;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -481,6 +646,7 @@ class _AerodromeRow extends StatelessWidget {
     return NeuCard(
       radius: 18,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      onTap: onTap,
       child: Row(
         children: [
           Expanded(
