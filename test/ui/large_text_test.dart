@@ -233,6 +233,8 @@ void main() {
       testWidgets('the flights behind a figure fit', (tester) async {
         final container = await open(tester, scale, height: 12000);
         await show(tester, container, const TotalsScreen());
+        await tester.tap(find.text('Table'));
+        await check(tester, 'table of total hours $scale');
         await tester.tap(find.text('FLIGHTS').first);
         await check(tester, 'figure flights $scale');
         expect(find.byType(PushedScreenBar), findsOneWidget);

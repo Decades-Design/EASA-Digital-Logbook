@@ -238,6 +238,50 @@ void main() {
     },
   );
 
+  testWidgets('the graph of total hours can be read as a table, whose rows '
+      'open their flights', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await pumpScreen(tester, seed: seedSampleData);
+    expect(find.bySemanticsLabel(RegExp('^Graph of total hours')), findsOne);
+
+    // The same total heads the screen, ends the graph and ends the table.
+    final headline = tester
+        .widget<Text>(find.textContaining(RegExp(r'^\d+:\d\d$')).first)
+        .data!;
+    expect(find.textContaining('$headline on '), findsOneWidget);
+    await tester.tap(find.text('Table'));
+    await tester.pumpAndSettle();
+    expect(
+      find.bySemanticsLabel(RegExp('^Graph of total hours')),
+      findsNothing,
+    );
+    final rows = find.bySemanticsLabel(
+      RegExp(r'^Up to .* flown, .* in total$'),
+    );
+    expect(
+      tester.getSemantics(rows.last).label,
+      endsWith('$headline in total'),
+    );
+
+    // Tall enough for every flight of the year to be built.
+    tester.view.physicalSize = const Size(390, 40000);
+    await tester.tap(rows.last);
+    await tester.pumpAndSettle();
+    expectListAddsUp(tester);
+    expect(tester.takeException(), isNull);
+    semantics.dispose();
+  });
+
+  testWidgets('tapping the graph shows the total on that day', (tester) async {
+    await pumpScreen(tester, seed: seedSampleData);
+    final graph = find.byWidgetPredicate(
+      (w) => w is CustomPaint && '${w.painter.runtimeType}' == '_GraphPainter',
+    );
+    await tester.tapAt(tester.getTopLeft(graph) + const Offset(1, 50));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('0:00 on '), findsOneWidget);
+  });
+
   group('with starting totals', () {
     const paper = StartingTotals(
       upTo: CalendarDate(1990, 1, 1),
