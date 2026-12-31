@@ -97,15 +97,23 @@ class _AerodromesScreenState extends ConsumerState<AerodromesScreen> {
       ),
     );
 
+    // A tablet on its side has room for both, so there is nothing to switch.
+    final size = MediaQuery.sizeOf(context);
+    final both = context.isTablet && size.width > size.height;
+
     return Scaffold(
       body: SafeArea(
         bottom: false,
         child: Column(
           children: [
-            _Header(tab: _tab, onTabChanged: (t) => setState(() => _tab = t)),
+            _Header(
+              tab: both ? null : _tab,
+              onTabChanged: (t) => setState(() => _tab = t),
+            ),
             Expanded(
-              child: _tab == _AeroTab.map
+              child: both || _tab == _AeroTab.map
                   ? _MapTab(
+                      withList: both,
                       flights: flights,
                       aerodromes: aerodromes,
                       visits: visits,
@@ -122,10 +130,10 @@ class _AerodromesScreenState extends ConsumerState<AerodromesScreen> {
                           aerodromes: aerodromes,
                           visits: visits,
                           homeBaseIcao: homeBaseIcao,
-                          showAll: _showAllAerodromes,
-                          onShowAll: () =>
-                              setState(() => _showAllAerodromes = true),
-                          onOpenFlights: openFlights,
+                          onShowAll: _showAllAerodromes
+                              ? null
+                              : () => setState(() => _showAllAerodromes = true),
+                          onTap: openFlights,
                         ),
                       ),
                     ),
@@ -140,7 +148,8 @@ class _AerodromesScreenState extends ConsumerState<AerodromesScreen> {
 class _Header extends StatelessWidget {
   const _Header({required this.tab, required this.onTabChanged});
 
-  final _AeroTab tab;
+  /// Null where both are shown.
+  final _AeroTab? tab;
   final ValueChanged<_AeroTab> onTabChanged;
 
   @override
@@ -169,11 +178,12 @@ class _Header extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.displaySmall?.copyWith(fontSize: 27),
                 ),
-                NeuSegmented<_AeroTab>(
-                  value: tab,
-                  options: const {_AeroTab.map: 'Map', _AeroTab.list: 'List'},
-                  onChanged: onTabChanged,
-                ),
+                if (tab case final tab?)
+                  NeuSegmented<_AeroTab>(
+                    value: tab,
+                    options: const {_AeroTab.map: 'Map', _AeroTab.list: 'List'},
+                    onChanged: onTabChanged,
+                  ),
               ],
             ),
           ),
@@ -185,6 +195,7 @@ class _Header extends StatelessWidget {
 
 class _MapTab extends ConsumerStatefulWidget {
   const _MapTab({
+    required this.withList,
     required this.flights,
     required this.aerodromes,
     required this.visits,
@@ -192,6 +203,8 @@ class _MapTab extends ConsumerStatefulWidget {
     required this.onOpenFlights,
   });
 
+  /// Whether the list goes beside the map.
+  final bool withList;
   final List<FlightRecord> flights;
   final AerodromeDirectory aerodromes;
   final List<AerodromeVisit> visits;
@@ -204,6 +217,11 @@ class _MapTab extends ConsumerStatefulWidget {
 
 class _MapTabState extends ConsumerState<_MapTab> {
   String? _selected;
+
+  void _select(String? icao) => setState(() => _selected = icao);
+
+  /// Keeps the map where it is when turning the device moves it in the layout.
+  final _map = GlobalKey();
 
   @override
   Widget build(BuildContext context) {
@@ -221,10 +239,11 @@ class _MapTabState extends ConsumerState<_MapTab> {
           // On the website, dragging would select the text beside the map.
           data: (world) => SelectionContainer.disabled(
             child: AerodromeMap(
+              key: _map,
               world: world,
               visits: widget.visits,
               selected: chosen?.icao,
-              onSelected: (icao) => setState(() => _selected = icao),
+              onSelected: _select,
             ),
           ),
           error: (_, _) => const EmptyStateMessage(
@@ -254,46 +273,84 @@ class _MapTabState extends ConsumerState<_MapTab> {
                 flights: widget.flights,
                 isHomeBase: chosen.icao == widget.homeBaseIcao,
                 onOpenFlights: () => widget.onOpenFlights(chosen),
-                onClose: () => setState(() => _selected = null),
+                onClose: () => _select(null),
               ),
       ),
     );
 
     return LayoutBuilder(
-      builder: (context, constraints) => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
-        // A phone on its side is too low for one above the other.
-        child: constraints.maxWidth >= 600
-            ? Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(child: SizedBox.expand(child: map)),
-                  const SizedBox(width: 16),
-                  SizedBox(
-                    width: min(340, constraints.maxWidth * 0.42),
-                    child: card,
-                  ),
-                ],
-              )
-            : Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(child: map),
-                  const SizedBox(height: 14),
-                  ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxHeight: constraints.maxHeight * 0.55,
-                    ),
-                    child: card,
-                  ),
-                ],
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        final cardAtMost = BoxConstraints(
+          maxHeight: constraints.maxHeight * 0.55,
+        );
+        if (widget.withList) {
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 0, 14),
+                  child: map,
+                ),
               ),
-      ),
+              SizedBox(
+                width: min(368, width * 0.45),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 4, 14, 8),
+                      child: ConstrainedBox(
+                        constraints: cardAtMost,
+                        child: card,
+                      ),
+                    ),
+                    Expanded(
+                      child: _ListTab(
+                        flights: widget.flights,
+                        aerodromes: widget.aerodromes,
+                        visits: widget.visits,
+                        homeBaseIcao: widget.homeBaseIcao,
+                        selected: chosen?.icao,
+                        onTap: (visit) => _select(visit.icao),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          );
+        }
+        // A phone on its side is too low for one above the other. Upright, even
+        // a tablet's map needs the whole width: it would be a tall strip, with
+        // every dot crowded into the middle.
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
+          child: width >= 600 && width > constraints.maxHeight
+              ? Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: SizedBox.expand(child: map)),
+                    const SizedBox(width: 16),
+                    SizedBox(width: min(340, width * 0.42), child: card),
+                  ],
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(child: map),
+                    const SizedBox(height: 14),
+                    ConstrainedBox(constraints: cardAtMost, child: card),
+                  ],
+                ),
+        );
+      },
     );
   }
 }
 
-/// The aerodrome whose dot was tapped.
+/// The aerodrome chosen on the map, or in the list beside it.
 class _ChosenAerodrome extends StatelessWidget {
   const _ChosenAerodrome({
     required this.visit,
@@ -344,7 +401,11 @@ class _ChosenAerodrome extends StatelessWidget {
             ),
           ],
         ),
-        Text(visit.aerodrome!.name, style: theme.textTheme.titleMedium),
+        Text(
+          visit.aerodrome?.name ??
+              'Not on the map, because the app doesn’t know where it is',
+          style: theme.textTheme.titleMedium,
+        ),
         const SizedBox(height: 4),
         Text(
           '${isHomeBase ? 'Home base · ' : ''}Last flight $lastDate',
@@ -543,18 +604,22 @@ class _ListTab extends StatelessWidget {
     required this.aerodromes,
     required this.visits,
     required this.homeBaseIcao,
-    required this.showAll,
-    required this.onShowAll,
-    required this.onOpenFlights,
+    required this.onTap,
+    this.onShowAll,
+    this.selected,
   });
 
   final List<FlightRecord> flights;
   final AerodromeDirectory aerodromes;
   final List<AerodromeVisit> visits;
   final String? homeBaseIcao;
-  final bool showAll;
-  final VoidCallback onShowAll;
-  final ValueChanged<AerodromeVisit> onOpenFlights;
+  final ValueChanged<AerodromeVisit> onTap;
+
+  /// Null shows them all already.
+  final VoidCallback? onShowAll;
+
+  /// The code of the one chosen on the map beside the list.
+  final String? selected;
 
   @override
   Widget build(BuildContext context) {
@@ -564,7 +629,7 @@ class _ListTab extends StatelessWidget {
     final furthest = homeBaseIcao == null
         ? null
         : furthestAerodrome(flights, aerodromes, homeBaseIcao!);
-    final visibleCount = showAll
+    final visibleCount = onShowAll == null
         ? ranked.length
         : ranked.length.clamp(0, _collapsedRowCount);
 
@@ -584,10 +649,11 @@ class _ListTab extends StatelessWidget {
               isHomeBase: ranked[i].icao == homeBaseIcao,
               isFurthest: ranked[i].icao == furthest?.icao,
               furthestNm: furthest?.nm,
-              onTap: () => onOpenFlights(ranked[i]),
+              isSelected: ranked[i].icao == selected,
+              onTap: () => onTap(ranked[i]),
             ),
           ),
-        if (!showAll && ranked.length > _collapsedRowCount)
+        if (onShowAll != null && ranked.length > _collapsedRowCount)
           InkWell(
             onTap: onShowAll,
             child: Padding(
@@ -622,6 +688,7 @@ class _AerodromeRow extends StatelessWidget {
     required this.isHomeBase,
     required this.isFurthest,
     required this.furthestNm,
+    required this.isSelected,
     required this.onTap,
   });
 
@@ -629,6 +696,7 @@ class _AerodromeRow extends StatelessWidget {
   final bool isHomeBase;
   final bool isFurthest;
   final double? furthestNm;
+  final bool isSelected;
   final VoidCallback onTap;
 
   @override
@@ -646,6 +714,7 @@ class _AerodromeRow extends StatelessWidget {
     return NeuCard(
       radius: 18,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      outline: isSelected ? theme.colorScheme.primary : null,
       onTap: onTap,
       child: Row(
         children: [

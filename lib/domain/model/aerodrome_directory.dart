@@ -21,6 +21,12 @@ const List<String> _requiredColumns = [
 /// `assets/aerodromes/README.md` for provenance and licence) into
 /// [Aerodrome]s.
 ///
+/// OurAirports fills `icao_code` only for some airfields. For thousands of
+/// others, such as Sabadell (LELL) and many flying clubs, the code pilots log is
+/// in `gps_code`, or in `ident` once the airfield has closed. Four letters there
+/// are taken as the code, unless another row has it as its `icao_code`: anything
+/// with a digit in it is a national code or OurAirports' own.
+///
 /// Skips a row if both [Aerodrome.icaoCode] and [Aerodrome.iataCode] would
 /// be blank — those are the only public identifiers the app looks
 /// aerodromes up by, and OurAirports carries thousands of closed strips and
@@ -48,9 +54,29 @@ List<Aerodrome> parseOurAirportsCsv(String csvContent) {
     columnIndex[name] = index;
   }
 
+  // Only in the full download: the bundled cut has the outcome in `icao_code`.
+  final otherColumns = [
+    for (final name in const ['gps_code', 'ident'])
+      if (header.indexOf(name) case final index when index != -1) index,
+  ];
+  final codes = <int, String>{};
+  final taken = <String>{};
+  for (final column in [columnIndex['icao_code']!, ...otherColumns]) {
+    for (final (i, row) in rows.indexed.skip(1)) {
+      final code = codes.containsKey(i) ? null : _cell(row, column);
+      if (code == null) continue;
+      if (column == columnIndex['icao_code']) {
+        codes[i] = code;
+        taken.add(code);
+      } else if (_fourLetters.hasMatch(code) && taken.add(code)) {
+        codes[i] = code;
+      }
+    }
+  }
+
   final aerodromes = <Aerodrome>[];
-  for (final row in rows.skip(1)) {
-    final icao = _cell(row, columnIndex['icao_code']!);
+  for (final (i, row) in rows.indexed.skip(1)) {
+    final icao = codes[i];
     final iata = _cell(row, columnIndex['iata_code']!);
     if (icao == null && iata == null) {
       continue;
@@ -75,6 +101,8 @@ List<Aerodrome> parseOurAirportsCsv(String csvContent) {
   }
   return aerodromes;
 }
+
+final _fourLetters = RegExp(r'^[A-Z]{4}$');
 
 /// Reads `row[index]` as a trimmed string, or `null` if blank.
 String? _cell(List<dynamic> row, int index) {
@@ -137,7 +165,7 @@ class AerodromeDirectory {
   /// ICAO or IATA match first, then an ICAO/IATA/name prefix match, then a
   /// name substring match, each tier alphabetical by name for a stable
   /// order. Scans linearly rather than maintaining a separate search
-  /// index: ~11,700 cheap string comparisons is well under a frame budget,
+  /// index: ~23,100 cheap string comparisons is well under a frame budget,
   /// and a second index would have to be kept in sync with [extra] anyway
   /// since that list changes at runtime (a bundled index would not).
   ///

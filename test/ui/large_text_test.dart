@@ -228,6 +228,8 @@ void main() {
           }
           await show(tester, container, const NewFlightScreen());
           await check(tester, 'entry tablet $width $scale');
+          await show(tester, container, const AerodromesScreen());
+          await check(tester, 'aerodromes tablet $width $scale');
         });
       }
 

@@ -48,8 +48,12 @@ class _AerodromeMapState extends State<AerodromeMap>
   late final AnimationController _moving;
   (MapCamera from, MapCamera to)? _journey;
 
-  /// Null shows everything, until the pilot moves the map.
+  /// Null shows everything.
   MapCamera? _moved;
+
+  /// Whether the pilot has left the map as it opened, showing everything. It
+  /// then still does after the device is turned.
+  bool _untouched = true;
   Size _size = Size.zero;
   double _pinched = 1;
   bool _overDot = false;
@@ -70,6 +74,9 @@ class _AerodromeMapState extends State<AerodromeMap>
     super.didUpdateWidget(old);
     if (old.world != widget.world) _tiles = _TilePaths(widget.world);
     _place();
+    if (old.selected != widget.selected && widget.selected != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _goToSelected());
+    }
   }
 
   @override
@@ -89,9 +96,23 @@ class _AerodromeMapState extends State<AerodromeMap>
 
   MapCamera get _camera => (_moved ?? _everything).within(_size);
 
+  /// Moves to the chosen dot if it is off the map, for one chosen in the list.
+  void _goToSelected() {
+    if (!mounted) return;
+    for (final dot in _dots) {
+      if (dot.visit.icao != widget.selected) continue;
+      final at = _camera.toScreen(dot.at, _size);
+      if (!(Offset.zero & _size).deflate(_reach / 2).contains(at)) {
+        _glideTo(_camera.movedBy(_size.center(Offset.zero) - at));
+      }
+    }
+  }
+
   /// Keeps the chosen dot in view when the map loses some of its room.
   void _resize(Size size) {
     if (size == _size) return;
+    // Only turning the device or resizing the window changes the width.
+    if (_untouched && size.width != _size.width) _moved = null;
     _size = size;
     for (final dot in _dots) {
       if (dot.visit.icao != widget.selected) continue;
@@ -125,6 +146,7 @@ class _AerodromeMapState extends State<AerodromeMap>
   }
 
   void _onPinch(ScaleUpdateDetails details) {
+    _untouched = false;
     _jumpTo(
       _camera
           .movedBy(details.focalPointDelta)
@@ -144,6 +166,7 @@ class _AerodromeMapState extends State<AerodromeMap>
     if (event is! PointerScrollEvent) return;
     // Otherwise a web page would scroll as well.
     GestureBinding.instance.pointerSignalResolver.register(event, (_) {
+      _untouched = false;
       _jumpTo(
         _camera.zoomedBy(
           exp(-event.scrollDelta.dy / 300),
@@ -167,8 +190,15 @@ class _AerodromeMapState extends State<AerodromeMap>
     return nearest;
   }
 
-  void _zoom(double factor) =>
-      _glideTo(_camera.zoomedBy(factor, _size.center(Offset.zero), _size));
+  void _zoom(double factor) {
+    _untouched = false;
+    _glideTo(_camera.zoomedBy(factor, _size.center(Offset.zero), _size));
+  }
+
+  void _showEverything() {
+    _untouched = true;
+    _glideTo(_everything);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -250,7 +280,7 @@ class _AerodromeMapState extends State<AerodromeMap>
                   NeuIconButton(
                     icon: Icons.zoom_out_map,
                     tooltip: 'Show all aerodromes',
-                    onPressed: () => _glideTo(_everything),
+                    onPressed: _showEverything,
                   ),
                 ],
               ),

@@ -96,8 +96,12 @@ void main() {
     fail('The screen never stopped moving');
   }
 
-  Future<void> open(WidgetTester tester, {List<FlightRecord>? flights}) async {
-    tester.view.physicalSize = const Size(390, 844);
+  Future<void> open(
+    WidgetTester tester, {
+    Size size = const Size(390, 844),
+    List<FlightRecord>? flights,
+  }) async {
+    tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     // An asset cached by the test before would never finish loading in this one.
@@ -224,6 +228,108 @@ void main() {
     await settle(tester);
     expect(apart(), greaterThan(spread / 2 * 1.5));
     expect(dot(tester, 'EGKA'), offsetMoreOrLessEquals(still, epsilon: 0.5));
+    semantics.dispose();
+  });
+
+  testWidgets('a tablet gives the map its width upright and its height on its '
+      'side', (tester) async {
+    Rect map() => tester.getRect(find.byType(AerodromeMap));
+    await open(tester, size: const Size(800, 1280));
+    expect(map().width, greaterThan(700));
+    expect(map().height, greaterThan(700));
+    expect(
+      map().bottom,
+      lessThan(tester.getTopLeft(find.text('AERODROMES VISITED')).dy),
+    );
+
+    await tester.pumpWidget(const SizedBox());
+    await open(tester, size: const Size(1280, 800));
+    expect(map().width, greaterThan(850));
+    expect(map().height, greaterThan(600));
+  });
+
+  testWidgets('turning a tablet shows every aerodrome again, unless the pilot '
+      'has moved the map', (tester) async {
+    final semantics = tester.ensureSemantics();
+    Future<void> turn(Size size) async {
+      tester.view.physicalSize = size;
+      await settle(tester);
+    }
+
+    const upright = Size(800, 1280);
+    const onItsSide = Size(1280, 800);
+    // Dresden and Palermo, far apart from north to south.
+    await open(
+      tester,
+      size: upright,
+      flights: [
+        _flown(const CalendarDate(2026, 5, 1), ['LIRU', 'EDDC']),
+        _flown(const CalendarDate(2026, 5, 2), ['LIRU', 'LICP']),
+      ],
+    );
+    void expectAll() {
+      final map = tester.getRect(find.byType(AerodromeMap)).deflate(50);
+      for (final code in ['EDDC', 'LIRU', 'LICP']) {
+        expect(map.contains(dot(tester, code)), true, reason: code);
+      }
+    }
+
+    // Choosing one is not moving the map.
+    await tester.tapAt(dot(tester, 'LIRU'));
+    await settle(tester);
+    await turn(onItsSide);
+    expectAll();
+    expect(find.text('See all 2 flights'), findsOneWidget);
+    await tester.tap(find.byTooltip('Close'));
+    await settle(tester);
+
+    double apart() => (dot(tester, 'LIRU') - dot(tester, 'LICP')).distance;
+    await tester.tap(find.byTooltip('Zoom out'));
+    await settle(tester);
+    final before = apart();
+    await turn(upright);
+    expect(apart(), closeTo(before, 0.5));
+    await tester.tap(find.byTooltip('Show all aerodromes'));
+    await settle(tester);
+    await turn(onItsSide);
+    expectAll();
+    semantics.dispose();
+  });
+
+  testWidgets('a tablet on its side has the list beside the map', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await open(tester, size: const Size(1280, 800));
+    expect(find.text('Map'), findsNothing);
+    expect(find.text('List'), findsNothing);
+
+    // Zoomed in on the middle, Jersey is off the map until it is chosen.
+    for (var i = 0; i < 3; i++) {
+      await tester.tap(find.byTooltip('Zoom in'));
+      await settle(tester);
+    }
+    expect(find.semantics.byLabel(RegExp('^EGJJ, ')), findsNothing);
+    await tester.tap(find.text('EGJJ'));
+    await settle(tester);
+    expect(
+      tester.getRect(find.byType(AerodromeMap)).contains(dot(tester, 'EGJJ')),
+      true,
+    );
+    expect(find.text('See the flight'), findsOneWidget);
+
+    // One without a dot can still be chosen.
+    await tester.scrollUntilVisible(
+      find.text('XQZW'),
+      100,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.tap(find.text('XQZW'));
+    await settle(tester);
+    expect(find.textContaining('Not on the map'), findsOneWidget);
+    await tester.tap(find.text('See the flight'));
+    await settle(tester);
+    expect(find.text('1 flight · All time'), findsOneWidget);
     semantics.dispose();
   });
 
