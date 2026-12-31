@@ -1,6 +1,6 @@
 # Quillog privacy policy
 
-Last changed: 29 December 2026
+Last changed: 31 December 2026
 
 Quillog is a pilot logbook app by Decades Design. This policy covers the Android app and the version that runs in a browser.
 
@@ -24,6 +24,8 @@ Nothing, unless you or your phone send it:
 If you got the app from Google Play, Google handles your download, and may give us crash reports and counts of installs under its own privacy policy. We don't use them to find out who you are, and they do not contain your logbook.
 
 ## If you write to us
+
+Send feedback, in Settings, opens an email to us in your own email app. It starts with the app's version and whether you use Android or a browser, and nothing from your logbook. Nothing is sent until you send it.
 
 If you send us feedback or join a test, we get your email address and what you write. We use them only to answer you and run the test, and delete them when you ask. Please don't send your logbook.
 

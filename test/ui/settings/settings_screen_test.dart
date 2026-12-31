@@ -4,10 +4,12 @@ import 'package:drift/native.dart';
 import 'package:easa_digital_log/data/database.dart';
 import 'package:easa_digital_log/ui/preferences/app_preferences.dart';
 import 'package:easa_digital_log/ui/providers/database_provider.dart';
+import 'package:easa_digital_log/ui/settings/feedback.dart';
 import 'package:easa_digital_log/ui/settings/settings_screen.dart';
 import 'package:easa_digital_log/ui/theme/app_theme.dart';
 import 'package:easa_digital_log/ui/widgets/neu_field.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -111,6 +113,77 @@ void main() {
       await LicenceRepository(db).findAll(),
       sampleLicences.reversed.toList(),
     );
+    expect(tester.takeException(), isNull);
+  });
+
+  /// Answers for the phone, with whether it had an email app to open.
+  List<String> phoneOpensEmail(WidgetTester tester, {required bool opens}) {
+    final opened = <String>[];
+    const channel = MethodChannel('logbook/email');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      opened.add(call.arguments as String);
+      return opens;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    return opened;
+  }
+
+  Future<void> tapSendFeedback(WidgetTester tester) async {
+    await tester.ensureVisible(find.text('Send feedback'));
+    await tester.tap(find.text('Send feedback'));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets(
+    'feedback opens an email holding the version and nothing else',
+    (tester) async {
+      final opened = phoneOpensEmail(tester, opens: true);
+      await pumpScreen(tester, seed: seedSampleData);
+      await tapSendFeedback(tester);
+
+      // A "+" for a space would show as one in the email.
+      expect(opened.single, isNot(contains('+')));
+      final email = Uri.parse(opened.single);
+      expect(email.scheme, 'mailto');
+      expect(email.path, feedbackAddress);
+      expect(email.queryParameters, {
+        'subject': 'Quillog feedback',
+        'body': 'Quillog 1.0.0 (1) on Android\r\n\r\n',
+      });
+      expect(find.byType(AlertDialog), findsNothing);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
+  testWidgets('without an email app, feedback shows the address to copy', (
+    tester,
+  ) async {
+    phoneOpensEmail(tester, opens: false);
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String;
+        }
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+    await pumpScreen(tester);
+    await tapSendFeedback(tester);
+
+    expect(find.text(feedbackAddress), findsOneWidget);
+    await tester.tap(find.text('Copy address'));
+    await tester.pumpAndSettle();
+    expect(copied, feedbackAddress);
+    expect(find.byType(AlertDialog), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
