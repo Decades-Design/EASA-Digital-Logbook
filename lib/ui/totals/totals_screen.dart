@@ -12,6 +12,7 @@ import '../../domain/repository/flight_read_repository.dart';
 import '../../domain/repository/simulator_session_repository.dart';
 import '../../domain/totals/flight_shares.dart';
 import '../../domain/totals/starting_totals.dart';
+import '../../domain/totals/total_over_time.dart';
 import '../../domain/totals/totals_period.dart';
 import '../../domain/totals/totals_summary.dart';
 import '../aerodromes/aerodromes_screen.dart';
@@ -36,6 +37,7 @@ import '../widgets/paged_tabs.dart';
 import '../widgets/duration_text.dart';
 import 'figure_flights_screen.dart';
 import 'period_sheet.dart';
+import 'total_hours_card.dart';
 import 'totals_figure.dart';
 import '../widgets/adaptive.dart';
 import '../site/site_page_body.dart';
@@ -59,7 +61,7 @@ import '../site/site_page_body.dart';
 /// Totals carried over from a paper logbook (#81) are added to every career
 /// figure, and each one says how much of it came from there, or that the
 /// paper figure was never entered. The Time page is by date, which they do not
-/// have, so it shows flights only.
+/// have, so it shows flights only, except that its graph starts from them.
 ///
 /// The period in the header (#85) applies to every page, and is named there for
 /// as long as it is not all time. Every figure opens the flights behind it.
@@ -99,9 +101,7 @@ class _TotalsScreenState extends ConsumerState<TotalsScreen> {
   Granularity _granularityFor(TotalsPeriod period) {
     final from = period.from;
     if (from == null) return Granularity.year;
-    final days = (period.to ?? _today).differenceInDays(from);
-    if (days <= 92) return Granularity.week;
-    return days <= 366 ? Granularity.month : Granularity.year;
+    return granularityFor((period.to ?? _today).differenceInDays(from));
   }
 
   Future<void> _choosePeriod(PeriodPreset? preset) async {
@@ -368,6 +368,7 @@ class _TotalsScreenState extends ConsumerState<TotalsScreen> {
       startingPart: StartingPart.ignored,
     );
     final last = period.to;
+    final growth = TotalOverTime.of(basis, period, today: today);
     return [
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
@@ -385,16 +386,28 @@ class _TotalsScreenState extends ConsumerState<TotalsScreen> {
           ),
         ),
       ),
-      _ChartCard(
-        buckets: bucketTotals(
-          basis.flights,
-          _granularity,
-          last == null || last > today ? today : last,
-          from: period.from,
-          today: today,
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: CardColumns(
+          children: [
+            _ChartCard(
+              buckets: bucketTotals(
+                basis.flights,
+                _granularity,
+                last == null || last > today ? today : last,
+                from: period.from,
+                today: today,
+              ),
+              onOpen: (bucket) =>
+                  _open(flown('Flight time'), bucket.period.within(period)),
+            ),
+            if (growth != null)
+              TotalHoursCard(
+                growth: growth,
+                onOpen: (days) => _open(flown('Flight time'), days),
+              ),
+          ],
         ),
-        onOpen: (bucket) =>
-            _open(flown('Flight time'), bucket.period.within(period)),
       ),
       // They name periods of their own, so beside a chosen one they confuse.
       if (period.isAllTime) ...[
@@ -436,8 +449,9 @@ class _TotalsScreenState extends ConsumerState<TotalsScreen> {
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
           child: Text(
-            'This page counts only flights in the app. Your starting totals '
-            'have no dates to place them by.',
+            'The bars and the recent figures count only flights in the app. '
+            'Your starting totals have no dates to place them by, so the '
+            'graph starts from them.',
             style: Theme.of(
               context,
             ).textTheme.bodySmall?.copyWith(color: context.inkTiers.muted),
@@ -1264,7 +1278,6 @@ class _ChartCard extends StatelessWidget {
     }
 
     return NeuCard(
-      margin: const EdgeInsets.symmetric(horizontal: 16),
       padding: const EdgeInsets.fromLTRB(12, 14, 12, 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

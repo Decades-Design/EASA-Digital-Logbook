@@ -16,6 +16,7 @@ import 'package:easa_digital_log/domain/repository/simulator_session_repository.
 import 'package:easa_digital_log/domain/model/calendar_date.dart';
 import 'package:easa_digital_log/domain/model/utc_instant.dart';
 import 'package:easa_digital_log/ui/aerodromes/add_custom_aerodrome_screen.dart';
+import 'package:easa_digital_log/ui/aerodromes/aerodrome_map.dart';
 import 'package:easa_digital_log/ui/aerodromes/aerodromes_screen.dart';
 import 'package:easa_digital_log/ui/aircraft/aircraft_edit_screen.dart';
 import 'package:easa_digital_log/ui/aircraft/aircraft_list_screen.dart';
@@ -227,12 +228,16 @@ void main() {
           }
           await show(tester, container, const NewFlightScreen());
           await check(tester, 'entry tablet $width $scale');
+          await show(tester, container, const AerodromesScreen());
+          await check(tester, 'aerodromes tablet $width $scale');
         });
       }
 
       testWidgets('the flights behind a figure fit', (tester) async {
         final container = await open(tester, scale, height: 12000);
         await show(tester, container, const TotalsScreen());
+        await tester.tap(find.text('Table'));
+        await check(tester, 'table of total hours $scale');
         await tester.tap(find.text('FLIGHTS').first);
         await check(tester, 'figure flights $scale');
         expect(find.byType(PushedScreenBar), findsOneWidget);
@@ -454,6 +459,10 @@ void main() {
         final container = await open(tester, scale, height: 640);
         await show(tester, container, const AerodromesScreen());
         await check(tester, 'aerodromes map $scale');
+        final map = tester.widget<AerodromeMap>(find.byType(AerodromeMap));
+        map.onSelected(map.visits.first.icao);
+        await check(tester, 'aerodrome chosen on the map $scale');
+        expect(find.textContaining('Last flight'), findsOneWidget);
         await tester.tap(find.text('List'));
         await check(tester, 'aerodromes list $scale');
         await show(tester, container, const ImportScreen());

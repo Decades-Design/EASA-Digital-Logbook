@@ -48,13 +48,19 @@ class TimeBucket {
   final bool isCurrent;
 }
 
+/// The coarsest one that still splits up a period of [days].
+Granularity granularityFor(int days) {
+  if (days <= 92) return Granularity.week;
+  return days <= 366 ? Granularity.month : Granularity.year;
+}
+
 /// The most bars a chart of a chosen period has: 90 days in weeks, or 12 months
 /// that start partway through one.
 const _mostBuckets = 13;
 
 /// Buckets total time of flight into periods ending with the one [asOf] falls
 /// in, oldest first: [count] of them, or as many as it takes to reach back to
-/// [from], up to 13.
+/// [from], up to [most] unless that is null.
 ///
 /// [Granularity.week] is rolling 7-day windows ending at [asOf], not ISO
 /// calendar weeks — a deliberate simplification for a chart axis label, not
@@ -68,13 +74,14 @@ List<TimeBucket> bucketTotals(
   int count = 8,
   CalendarDate? from,
   CalendarDate? today,
+  int? most = _mostBuckets,
 }) {
   final now = today ?? asOf;
   final needed = from == null
       ? count
       : _bucketsBack(granularity, asOf, from) + 1;
   final periods = [
-    for (var back = needed.clamp(1, _mostBuckets) - 1; back >= 0; back--)
+    for (var back = needed.clamp(1, most ?? needed) - 1; back >= 0; back--)
       _bucketPeriod(granularity, asOf, back),
   ];
   final totals = List.filled(periods.length, FlightDuration.zero);
@@ -143,10 +150,10 @@ String _bucketLabel(
     case Granularity.year:
       return '${last.year}';
     case Granularity.month:
-      return _monthAbbreviations[last.month - 1];
+      return monthAbbreviations[last.month - 1];
     case Granularity.week:
       if (asOf != today) {
-        return '${last.day} ${_monthAbbreviations[last.month - 1]}';
+        return '${last.day} ${monthAbbreviations[last.month - 1]}';
       }
       return last == today ? 'now' : '-${today.differenceInDays(last)}d';
     case Granularity.day:
@@ -154,7 +161,7 @@ String _bucketLabel(
   }
 }
 
-const _monthAbbreviations = [
+const monthAbbreviations = [
   'Jan',
   'Feb',
   'Mar',

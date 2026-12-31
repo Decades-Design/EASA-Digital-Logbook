@@ -17,6 +17,7 @@ import 'package:easa_digital_log/domain/repository/flight_read_repository.dart';
 import 'package:easa_digital_log/domain/totals/totals_summary.dart';
 import 'package:easa_digital_log/domain/totals/flight_shares.dart';
 import 'package:easa_digital_log/domain/totals/starting_totals.dart';
+import 'package:easa_digital_log/domain/totals/total_over_time.dart';
 import 'package:easa_digital_log/domain/totals/totals_period.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -110,6 +111,122 @@ class _FakeProjection implements Projection {
 }
 
 void main() {
+  group('TotalOverTime', () {
+    const today = CalendarDate(2026, 8, 21);
+    final flights = [
+      // Newest first, and two on one day, as a logbook may hold them.
+      _record('1', _flight(date: const CalendarDate(2026, 8, 1))),
+      _record('2', _flight(date: const CalendarDate(2024, 5, 4))),
+      _record('3', _flight(date: const CalendarDate(2024, 5, 4))),
+      _record('4', _flight(date: const CalendarDate(2022, 2, 1))),
+    ];
+    TotalOverTime? over(
+      TotalsPeriod period, {
+      StartingTotals? starting,
+      List<FlightRecord>? of,
+    }) => TotalOverTime.of(
+      TotalsBasis(flights: of ?? flights, starting: starting, period: period),
+      period,
+      today: today,
+    );
+
+    test('grows from zero, on the days flown, to the total', () {
+      final growth = over(TotalsPeriod.allTime)!;
+      expect(growth.opening, (
+        date: const CalendarDate(2022, 1, 31),
+        total: FlightDuration.zero,
+      ));
+      expect(growth.points, [
+        (date: const CalendarDate(2022, 2, 1), total: const FlightDuration(60)),
+        (
+          date: const CalendarDate(2024, 5, 4),
+          total: const FlightDuration(180),
+        ),
+        (
+          date: const CalendarDate(2026, 8, 1),
+          total: const FlightDuration(240),
+        ),
+      ]);
+      expect(growth.last, today);
+      expect(growth.on(const CalendarDate(2022, 1, 31)), FlightDuration.zero);
+      expect(
+        growth.on(const CalendarDate(2024, 5, 3)),
+        const FlightDuration(60),
+      );
+      expect(growth.on(today), growth.total);
+    });
+
+    test('its rows have a year each, cut to the days covered, and end on the '
+        'total', () {
+      final rows = over(TotalsPeriod.allTime)!.rows;
+      expect(
+        [for (final r in rows) (r.flown.inMinutes, r.total.inMinutes)],
+        [(60, 60), (0, 60), (120, 180), (0, 180), (60, 240)],
+      );
+      expect(rows.first.period.from, const CalendarDate(2022, 2, 1));
+      expect(rows.first.period.to, const CalendarDate(2022, 12, 31));
+      expect(rows.last.period.to, today);
+    });
+
+    test('a long career has every year in its rows', () {
+      final growth = over(
+        TotalsPeriod.allTime,
+        of: [
+          ...flights,
+          _record('0', _flight(date: const CalendarDate(1986, 7, 1))),
+        ],
+      )!;
+      expect(growth.rows, hasLength(41));
+      expect(growth.rows.last.total, growth.total);
+    });
+
+    test('starting totals are where it begins, without the flights they '
+        'include', () {
+      final growth = over(
+        TotalsPeriod.allTime,
+        starting: const StartingTotals(
+          upTo: CalendarDate(2024, 5, 4),
+          totalTime: FlightDuration(6000),
+        ),
+      )!;
+      expect(growth.opening, (
+        date: const CalendarDate(2024, 5, 4),
+        total: const FlightDuration(6000),
+      ));
+      expect(growth.points, hasLength(1));
+      expect(growth.total, const FlightDuration(6060));
+      expect(growth.rows.first.period.from, const CalendarDate(2024, 5, 5));
+      expect(growth.rows.last.total, growth.total);
+    });
+
+    test('a chosen period counts from zero on its first day', () {
+      final growth = over(
+        const TotalsPeriod(
+          from: CalendarDate(2024, 1, 1),
+          to: CalendarDate(2024, 12, 31),
+        ),
+      )!;
+      expect(growth.opening.date, const CalendarDate(2023, 12, 31));
+      expect(growth.last, const CalendarDate(2024, 12, 31));
+      expect(growth.total, const FlightDuration(120));
+      expect(growth.rows, hasLength(12));
+      expect(growth.rows[4].flown, const FlightDuration(120));
+    });
+
+    test('a flight dated in the future is still in the total', () {
+      final growth = over(
+        TotalsPeriod.allTime,
+        of: [_record('1', _flight(date: today.addDays(3)))],
+      )!;
+      expect(growth.last, today.addDays(3));
+      expect(growth.rows.last.total, growth.total);
+    });
+
+    test('there is none without a flight', () {
+      expect(over(TotalsPeriod.allTime, of: const []), isNull);
+    });
+  });
+
   group('bucketTotals', () {
     const asOf = CalendarDate(2026, 8, 21);
 

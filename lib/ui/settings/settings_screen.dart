@@ -31,6 +31,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
 import 'about_logbook_screen.dart';
 import 'backup_screen.dart';
+import 'feedback.dart';
 import 'pilot_record_screen.dart';
 import 'privacy_screen.dart';
 import 'starting_totals_screen.dart';
@@ -221,6 +222,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ),
         ],
         const _Section('ABOUT'),
+        _Row(
+          title: 'Send feedback',
+          subtitle: 'Opens an email with the app’s version filled in',
+          onTap: () => sendFeedback(context, packageInfo),
+        ),
         if (!listedBeside) ...[
           _Row(
             title: 'Welcome guide',

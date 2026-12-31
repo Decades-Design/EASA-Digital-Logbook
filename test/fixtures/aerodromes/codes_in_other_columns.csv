@@ -1,0 +1,6 @@
+"ident","type","name","latitude_deg","longitude_deg","elevation_ft","iso_country","icao_code","iata_code","gps_code"
+"LELL","small_airport","Sabadell Airfield",41.520901,2.10508,485,"ES",,,"LELL"
+"CYZD","closed","Downsview Airport",43.742,-79.4656,652,"CA",,,
+"07FA","small_airport","Ocean Reef Club Airport",25.3254,-80.2748,8,"US",,"OCA","07FA"
+"AQ-0001","small_airport","Another with the same code",-77.9,166.5,1,"AQ",,,"NZFR"
+"NZFR","small_airport","The real one",-77.95,166.7,1,"AQ","NZFR",,"NZFR"

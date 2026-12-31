@@ -42,6 +42,29 @@ void main() {
       expect(aerodromes.where((a) => a.name == 'Total RF Heliport'), isEmpty);
     });
 
+    test('finds the code of an airfield without an icao_code', () {
+      final directory = AerodromeDirectory.fromOurAirportsCsv(
+        _fixture('codes_in_other_columns'),
+      );
+      expect(directory.byIcao('LELL')?.name, 'Sabadell Airfield');
+      expect(directory.byIcao('CYZD')?.name, 'Downsview Airport');
+      // A row that has it as its icao_code comes first, wherever it is.
+      expect(directory.byIcao('NZFR')?.name, 'The real one');
+      // A national code.
+      expect(directory.byIcao('07FA'), isNull);
+      expect(directory.byIata('OCA')?.icaoCode, isNull);
+      expect(directory.length, 3);
+    });
+
+    test('the bundled list has small airfields and withdrawn codes', () {
+      final directory = AerodromeDirectory.fromOurAirportsCsv(
+        File('assets/aerodromes/airports.csv').readAsStringSync(),
+      );
+      for (final code in ['LELL', 'LJBL', 'LFQA', 'UUYI', 'LIRF']) {
+        expect(directory.byIcao(code), isNotNull, reason: code);
+      }
+    });
+
     test('keeps a row with only an IATA code', () {
       final remote = aerodromes.firstWhere(
         (a) => a.name == 'Remote Island Strip',
