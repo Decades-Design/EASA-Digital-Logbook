@@ -17,7 +17,7 @@ import '../../data/sync/sync_server.dart';
 import '../preferences/app_preferences.dart';
 import '../providers/csv_mapping_profile_providers.dart';
 import '../providers/database_provider.dart';
-import '../providers/easa_export_providers.dart';
+import '../providers/logbook_export_providers.dart';
 import '../providers/flight_records_providers.dart';
 import '../providers/pilot_profile_providers.dart';
 import '../providers/simulator_session_providers.dart';

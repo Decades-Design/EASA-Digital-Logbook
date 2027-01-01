@@ -10,13 +10,14 @@ import 'package:easa_digital_log/data/repositories/medical_certificate_repositor
 import 'package:easa_digital_log/data/repositories/pilot_profile_repository.dart';
 import 'package:easa_digital_log/domain/model/calendar_date.dart';
 import 'package:easa_digital_log/domain/model/utc_instant.dart';
-import 'package:easa_digital_log/export/amc1_fcl050_export_plan.dart';
+import 'package:easa_digital_log/export/logbook_export_plan.dart';
 import 'package:easa_digital_log/export/amc1_fcl050_layout.dart';
+import 'package:easa_digital_log/export/logbook_layout.dart';
 import 'package:easa_digital_log/ui/currency/currency_screen.dart';
 import 'package:easa_digital_log/ui/logbook/logbook_screen.dart';
 import 'package:easa_digital_log/ui/providers/currency_providers.dart';
 import 'package:easa_digital_log/ui/providers/database_provider.dart';
-import 'package:easa_digital_log/ui/providers/easa_export_providers.dart';
+import 'package:easa_digital_log/ui/providers/logbook_export_providers.dart';
 import 'package:easa_digital_log/ui/providers/flight_records_providers.dart';
 import 'package:easa_digital_log/ui/providers/jurisdiction_providers.dart';
 import 'package:easa_digital_log/ui/providers/repository_providers.dart';
@@ -198,9 +199,10 @@ void main() {
       final plan = await timed(
         'Preparing the export',
         5000,
-        () async => buildAmc1Fcl050ExportPlan(
+        () async => buildExportPlan(
+          amc1Fcl050Sheet,
           flightReadRepository: container.read(flightReadRepositoryProvider),
-          easaProjection: await container.read(easaProjectionProvider.future),
+          projection: await container.read(easaProjectionProvider.future),
           from: const CalendarDate(1990, 1, 1),
           to: const CalendarDate(2100, 1, 1),
         ),
@@ -209,7 +211,8 @@ void main() {
       await timed(
         'Making the PDF',
         60000,
-        () => amc1Fcl050LogbookPdf(
+        () => logbookPdf(
+          amc1Fcl050Sheet,
           holderName: 'Sample Pilot',
           holderLicenceNumber: 'DE.FCL.12345',
           rows: plan.contentRows,

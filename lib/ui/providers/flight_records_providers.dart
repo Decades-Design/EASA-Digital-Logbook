@@ -2,7 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/projection/jurisdiction_projection.dart';
 import '../../domain/repository/flight_read_repository.dart';
-import 'easa_export_providers.dart';
+import 'logbook_export_providers.dart';
 import 'jurisdiction_projection_providers.dart';
 import 'repository_providers.dart';
 

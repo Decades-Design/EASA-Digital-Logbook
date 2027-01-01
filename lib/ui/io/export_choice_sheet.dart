@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../../io/export_formats.dart';
 import '../jurisdiction_display.dart';
 import '../widgets/neu.dart';
-import 'amc1_fcl050_export_screen.dart';
+import 'print_logbook_screen.dart';
 import 'export_screen.dart';
 import '../widgets/adaptive.dart';
 import '../widgets/app_sheet.dart';
@@ -29,7 +29,13 @@ Future<void> showExportChoice(BuildContext context) async {
             _Option(
               title: jurisdictionLabels['eu.easa.part-fcl']!,
               subtitle: 'Printed logbook (AMC1 FCL.050), as a PDF',
-              screen: const Amc1Fcl050ExportScreen(),
+              screen: const PrintEasaLogbookScreen(),
+            ),
+            const SizedBox(height: 14),
+            _Option(
+              title: jurisdictionLabels['us.faa.part61']!,
+              subtitle: 'Printed logbook, as a PDF',
+              screen: const PrintFaaLogbookScreen(),
             ),
             const SizedBox(height: 14),
             _Option(

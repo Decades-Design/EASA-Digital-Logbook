@@ -482,9 +482,9 @@ class HolderAddressList extends ConsumerWidget {
           padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
           child: Text(
             rows.isEmpty
-                ? 'Optional. Printed on page 2 of the logbook, which is left '
+                ? 'Optional. Printed on page 2 of the EASA logbook, which is left '
                       'blank to fill in by hand if you add none.'
-                : 'Printed on page 2 of the logbook, oldest first. Each one ends '
+                : 'Printed on page 2 of the EASA logbook, oldest first. Each one ends '
                       'on the day the next one starts.',
             style: Theme.of(
               context,
