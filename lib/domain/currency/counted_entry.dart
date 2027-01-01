@@ -55,6 +55,11 @@ class CountedEntry {
       ifrTime = record.flight.ifrTime,
       alternativeComplianceEvents = record.flight.alternativeComplianceEvents,
       assessmentResult = record.flight.assessmentResult,
+      // A type that needs two pilots has no single-pilot flights, whatever an
+      // import left out.
+      multiPilotOperation =
+          record.flight.capacity.multiPilotOperation ||
+          record.aircraft.requiresMultiCrew,
       commandAuthority = record.flight.capacity.commandAuthority,
       instructorCapacity = record.flight.capacity.instructor?.capacity,
       instructionGiven =
@@ -88,6 +93,9 @@ class CountedEntry {
       ifrTime = null,
       alternativeComplianceEvents = record.session.alternativeComplianceEvents,
       assessmentResult = record.session.assessmentResult,
+      multiPilotOperation =
+          record.session.multiPilotOperation ||
+          record.session.device.represents.requiresMultiCrew,
       // Nobody commands a simulator, so a session never counts as PIC.
       commandAuthority = false,
       instructorCapacity = record.session.supervisor?.capacity,
@@ -137,6 +145,7 @@ class CountedEntry {
       (hasInstrumentTime ?? false);
   final Set<AlternativeComplianceEvent> alternativeComplianceEvents;
   final AssessmentResult? assessmentResult;
+  final bool multiPilotOperation;
   final bool commandAuthority;
   final InstructorCapacity? instructorCapacity;
   final bool instructionGiven;

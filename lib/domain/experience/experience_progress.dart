@@ -117,13 +117,6 @@ class TimeAmount extends Amount {
   FlightDuration get missing =>
       total >= target ? FlightDuration.zero : target - total;
 
-  /// The part of [total] that counts without the instructor's signature.
-  FlightDuration get unsigned => FlightDuration.sum([
-    for (final share in shares)
-      if (share.counted && share.unsigned) share.value,
-    for (final part in capped) _least(part.unsigned, part.credited),
-  ]);
-
   /// Flown, but waiting for a signature or a fact.
   FlightDuration get pending => FlightDuration.sum([
     for (final share in shares)
@@ -149,7 +142,6 @@ class CappedTime {
     required this.credited,
     required this.pending,
     required this.simulator,
-    this.unsigned = FlightDuration.zero,
   });
 
   final String? title;
@@ -159,9 +151,6 @@ class CappedTime {
 
   /// Not in [logged]: a signature or a fact is missing.
   final FlightDuration pending;
-
-  /// The part of [logged] without the instructor's signature.
-  final FlightDuration unsigned;
   final bool simulator;
 }
 
@@ -173,7 +162,6 @@ class CountAmount extends Amount {
 
   int get total => _sum((share) => share.counted);
   int get pending => _sum((share) => !share.counted);
-  int get unsigned => _sum((share) => share.counted && share.unsigned);
   int get missing => total >= target ? 0 : target - total;
 
   int _sum(bool Function(FlightShare<int> share) test) =>
@@ -187,11 +175,7 @@ class CountAmount extends Amount {
 }
 
 class SingleFlightAmount extends Amount {
-  const SingleFlightAmount({
-    this.flight,
-    this.problems = const [],
-    this.unsigned = false,
-  });
+  const SingleFlightAmount({this.flight, this.problems = const []});
 
   /// The flight that does it or, if none does, the one that comes closest. Null
   /// when no flight is even of the right kind.
@@ -199,9 +183,6 @@ class SingleFlightAmount extends Amount {
 
   /// What [flight] lacks.
   final List<String> problems;
-
-  /// Whether [flight] was instruction that the instructor has not signed.
-  final bool unsigned;
 
   @override
   bool get met => flight != null && problems.isEmpty;
@@ -247,8 +228,8 @@ List<ExperienceGoal> goalsInForce(
 /// Measures a logbook against goals of one jurisdiction.
 ///
 /// It never counts what the records do not settle: time that needs a signature
-/// or a missing fact is listed as not counted, with the reason. EASA dual
-/// counts without a signature, and is marked as unsigned. The one exception is what the pilot carried over from a paper logbook, which has no
+/// or a missing fact is listed as not counted, with the reason. The one
+/// exception is what the pilot carried over from a paper logbook, which has no
 /// flights to look into; see [Assumption].
 class ExperienceEvaluator {
   const ExperienceEvaluator({
@@ -412,10 +393,6 @@ class ExperienceEvaluator {
         for (final share in shares)
           if (!share.counted) share.value,
       ]),
-      unsigned: FlightDuration.sum([
-        for (final share in shares)
-          if (share.counted && share.unsigned) share.value,
-      ]),
       simulator: false,
     );
   }
@@ -517,7 +494,6 @@ class ExperienceEvaluator {
     FlightRecord? best;
     List<String>? problems;
     double furthest = 0;
-    var unsigned = false;
     for (final (record, result) in flights) {
       final match = matcher.match(record, result);
       if (match == null || match.most == 0) continue;
@@ -534,14 +510,9 @@ class ExperienceEvaluator {
         best = record;
         problems = lacks;
         furthest = distance;
-        unsigned = match.unsigned;
       }
     }
-    return SingleFlightAmount(
-      flight: best,
-      problems: problems ?? const [],
-      unsigned: unsigned,
-    );
+    return SingleFlightAmount(flight: best, problems: problems ?? const []);
   }
 
   List<String> _problems(
@@ -631,9 +602,8 @@ FlightDuration _least(FlightDuration value, FlightDuration? limit) =>
 typedef AircraftGroup = ({String grouping, String? name});
 
 /// How much of a flight meets every condition, in minutes: at least [least]
-/// and at most [most]. It is [unsigned] if any of it is instruction that counts
-/// without the instructor's signature.
-typedef _Match = ({int least, int most, String? reason, bool unsigned});
+/// and at most [most].
+typedef _Match = ({int least, int most, String? reason});
 
 const _unknown = 'not recorded whether the aircraft qualifies';
 
@@ -705,11 +675,7 @@ class _Matcher {
       }
       shares.add(
         match.least > 0
-            ? FlightShare(
-                record,
-                FlightDuration(match.least),
-                unsigned: match.unsigned,
-              )
+            ? FlightShare(record, FlightDuration(match.least))
             : FlightShare(
                 record,
                 FlightDuration(match.most),
@@ -765,7 +731,6 @@ class _Matcher {
               : unsorted
               ? 'Not recorded which landings were full stops'
               : null,
-          unsigned: match.unsigned,
         ),
       );
     }
@@ -797,7 +762,6 @@ class _Matcher {
         (result['flightTime']?.value ?? record.flight.blockTime).inMinutes;
     var least = whole;
     var most = whole;
-    var unsigned = false;
     for (final factor in factors) {
       final part = _part(factor, record.flight, result, whole);
       if (part.most == 0) return null;
@@ -805,7 +769,6 @@ class _Matcher {
       least += part.least - whole;
       if (part.most < most) most = part.most;
       if (part.least == 0) reason ??= part.reason;
-      if (part.unsigned) unsigned = true;
     }
     if (reason != null || least < 0) least = 0;
     return (
@@ -816,7 +779,6 @@ class _Matcher {
           : reason ??
                 'The logbook does not say whether these parts of the flight '
                     'were at the same time',
-      unsigned: unsigned,
     );
   }
 
@@ -834,29 +796,24 @@ class _Matcher {
     switch (factor) {
       case SoleOccupantFactor():
         final minutes = flight.capacity.soleOccupant ? whole : 0;
-        return (least: minutes, most: minutes, reason: null, unsigned: false);
+        return (least: minutes, most: minutes, reason: null);
       case QuantityFactor(:final name, :final except):
         final excluded = except.any(
           (other) => _quantity(other, result, whole).most > 0,
         );
         return excluded
-            ? (least: 0, most: 0, reason: null, unsigned: false)
+            ? (least: 0, most: 0, reason: null)
             : _quantity(name, result, whole);
       case AnyOfFactor(:final factors):
         // The longest of them. Adding them up would count an hour twice that
         // is both PIC and dual, as under §61.51(e)(1)(i).
-        _Match best = (least: 0, most: 0, reason: null, unsigned: false);
+        _Match best = (least: 0, most: 0, reason: null);
         for (final option in factors) {
           final part = _part(option, flight, result, whole);
           best = (
             least: part.least > best.least ? part.least : best.least,
             most: part.most > best.most ? part.most : best.most,
             reason: best.reason ?? part.reason,
-            // An hour that also counts some other way, such as FAA PIC, does
-            // not depend on the signature.
-            unsigned: part.least > best.least
-                ? part.unsigned
-                : best.unsigned && (part.unsigned || part.least < best.least),
           );
         }
         return best;
@@ -866,7 +823,6 @@ class _Matcher {
           least: whole - part.most,
           most: whole - part.least,
           reason: part.reason,
-          unsigned: false,
         );
     }
   }
@@ -885,17 +841,11 @@ class _Matcher {
     final value = quantity.value.inMinutes;
     final minutes = value < whole ? value : whole;
     return quantity.creditable
-        ? (
-            least: minutes,
-            most: minutes,
-            reason: null,
-            unsigned: quantity.unsigned,
-          )
+        ? (least: minutes, most: minutes, reason: null)
         : (
             least: 0,
             most: value == 0 ? whole : minutes,
             reason: quantity.explanation,
-            unsigned: false,
           );
   }
 }

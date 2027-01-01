@@ -55,6 +55,7 @@ void main() {
   final subject = EvaluationSubject(
     flights: _flightRecords,
     referenceAircraft: _referenceAircraft,
+    multiPilotOperation: false,
     heldRecords: _heldRecords,
   );
 

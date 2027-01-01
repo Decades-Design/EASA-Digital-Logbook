@@ -17,6 +17,7 @@ class EvaluationSubject {
     required this.flights,
     this.sessions = const [],
     this.referenceAircraft,
+    this.multiPilotOperation,
     this.heldRecords = const [],
   });
 
@@ -35,16 +36,23 @@ class EvaluationSubject {
   /// never reads it.
   final Aircraft? referenceAircraft;
 
+  /// The form of operation a recency question is being asked about. Null when
+  /// the rule has no [FlightCondition.sameFormOfOperation] condition.
+  final bool? multiPilotOperation;
+
   /// Medical certificates, ratings and other held documents — see
   /// `held_record.dart` for why this is the minimal, decoupled shape rather
   /// than the real pilot-record model.
   final List<HeldRecord> heldRecords;
 
-  /// The same pilot, asked about [aircraft].
-  EvaluationSubject about(Aircraft? aircraft) => EvaluationSubject(
-    flights: flights,
-    sessions: sessions,
-    referenceAircraft: aircraft,
-    heldRecords: heldRecords,
-  );
+  /// The same pilot, asked about [aircraft], and about [multiPilotOperation]
+  /// where that is given.
+  EvaluationSubject about(Aircraft? aircraft, {bool? multiPilotOperation}) =>
+      EvaluationSubject(
+        flights: flights,
+        sessions: sessions,
+        referenceAircraft: aircraft,
+        multiPilotOperation: multiPilotOperation ?? this.multiPilotOperation,
+        heldRecords: heldRecords,
+      );
 }

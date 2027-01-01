@@ -49,6 +49,18 @@ List<HeldRecord> licenceHeldRecords(Licence licence) {
 /// did not adopt as-is.
 const Map<int, int> _languageProficiencyValidityMonths = {5: 72, 4: 48};
 
+/// How `FCL.055(d)`'s rule names the language. The pilot types it in, so what
+/// they typed is matched loosely, by [isEnglishProficiency].
+const englishLanguage = 'English';
+
+/// Whether [held] is a language endorsement for English, however it was typed:
+/// `english`, `ENG`, `English (level 4)`.
+bool isEnglishProficiency(HeldRating held) =>
+    held.kind == HeldRatingKind.languageProficiency &&
+    _english.hasMatch(held.designator);
+
+final _english = RegExp(r'^\s*(english|eng|en)\b', caseSensitive: false);
+
 /// [HeldRating] projected to the generic [HeldRecord] shape the currency
 /// engine consumes — #52.
 ///
@@ -59,8 +71,11 @@ const Map<int, int> _languageProficiencyValidityMonths = {5: 72, 4: 48};
 /// (`FCL.055(a)`), and only where that was not entered is it worked out from
 /// the level.
 HeldRecord heldRatingHeldRecord(HeldRating held) {
+  final designator = isEnglishProficiency(held)
+      ? englishLanguage
+      : held.designator;
   return HeldRecord(
-    kind: 'rating.${held.jurisdictionId}.${held.kind.name}.${held.designator}',
+    kind: 'rating.${held.jurisdictionId}.${held.kind.name}.$designator',
     validFrom: held.issueDate,
     validUntil: held.kind == HeldRatingKind.languageProficiency
         ? held.expiryDate ??

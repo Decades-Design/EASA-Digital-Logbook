@@ -9,6 +9,11 @@
 # FCL.140.A(d). A skill test does not stand in for the check, which the
 # regulation names alone.
 #
+# (d) wants a signature for the other dual flights too, in the "logbook or
+# equivalent record". The app can't know of one kept elsewhere, so they count
+# without it and the result says how much is unsigned. A solo under supervision
+# is logged as PIC, so it can't be told apart and is not in that figure.
+#
 # A pilot holding both SEP(land) and SEP(sea) has the stricter version in
 # fcl140a_b_lapl_recency_land_and_sea.yaml. FCL.140.A(c), about variants with a
 # different kind of engine, is checked with the aircraft (qualification_gap.dart).

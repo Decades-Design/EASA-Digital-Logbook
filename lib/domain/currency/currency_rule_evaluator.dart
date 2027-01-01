@@ -93,7 +93,7 @@ class CurrencyRuleEvaluator {
       final qualifying = _qualifying(
         candidate,
         requirement.conditions,
-        subject.referenceAircraft,
+        subject,
       );
       if (qualifying == null) continue;
       final (:entry, :surfaceKnown) = qualifying;
@@ -169,6 +169,12 @@ class CurrencyRuleEvaluator {
     final window = requirement.window!;
     final range = window.rangeEndingAt(asOf, heldRecords: subject.heldRecords);
 
+    // FCL.140.A(d), the only rule that counts hours flown this way.
+    final saysUnsigned = requirement.conditions.any(
+      (c) => c.capacity == CapacityRequirement.picOrUnderInstruction,
+    );
+    final unsignedIds = <String>{};
+
     final occurrences = <_Occurrence<FlightDuration>>[];
     final unconfirmedIds = <String>[];
     UnconfirmedFact? unconfirmedFact;
@@ -176,7 +182,7 @@ class CurrencyRuleEvaluator {
       final qualifying = _qualifying(
         CountedEntry.flight(record),
         requirement.conditions,
-        subject.referenceAircraft,
+        subject,
       );
       if (qualifying == null) continue;
       final (:entry, :surfaceKnown) = qualifying;
@@ -197,6 +203,9 @@ class CurrencyRuleEvaluator {
       if (!qualifies) {
         continue;
       }
+      if (saysUnsigned && _isUnsignedInstruction(entry)) {
+        unsignedIds.add(entry.id);
+      }
       occurrences.add(
         _Occurrence(entry.id, date, _eventHours(entry, requirement.event!)),
       );
@@ -204,6 +213,7 @@ class CurrencyRuleEvaluator {
     occurrences.sort((a, b) => b.date.compareTo(a.date));
 
     var cumulative = FlightDuration.zero;
+    var unsigned = FlightDuration.zero;
     final contributingIds = <String>[];
     CalendarDate? anchorDate;
     for (final occurrence in occurrences) {
@@ -211,6 +221,9 @@ class CurrencyRuleEvaluator {
         break;
       }
       cumulative += occurrence.weight;
+      if (unsignedIds.contains(occurrence.flightId)) {
+        unsigned += occurrence.weight;
+      }
       contributingIds.add(occurrence.flightId);
       anchorDate = occurrence.date;
     }
@@ -234,6 +247,7 @@ class CurrencyRuleEvaluator {
       contributingFlightIds: contributingIds,
       unconfirmedFlightIds: satisfied ? const [] : unconfirmedIds,
       unconfirmedFact: satisfied ? null : unconfirmedFact,
+      unsignedInstruction: unsigned,
       progress: RuleProgress.hours(
         current: cumulative,
         required: requirement.hours!,
@@ -514,6 +528,7 @@ class CurrencyRuleEvaluator {
       unconfirmedFact: satisfied
           ? null
           : components.map((c) => c.unconfirmedFact).nonNulls.firstOrNull,
+      unsignedInstruction: _mostUnsigned(components),
       components: components,
       // The tightest component is the one that decides whether the whole
       // conjunction holds, so it's the one worth putting on a progress bar
@@ -557,6 +572,10 @@ class CurrencyRuleEvaluator {
       unconfirmedFact: satisfied
           ? null
           : components.map((c) => c.unconfirmedFact).nonNulls.firstOrNull,
+      // Not that of an alternative the result doesn't rest on.
+      unsignedInstruction: _mostUnsigned(
+        satisfied ? components.where((c) => c.satisfied) : components,
+      ),
       components: components,
       // The alternative closest to being satisfied is the one worth a
       // progress bar — only one branch needs to succeed, so the nearest is
@@ -609,6 +628,11 @@ class CurrencyRuleEvaluator {
     }
     return best;
   }
+
+  /// The most of any component, as they count many of the same flights.
+  FlightDuration _mostUnsigned(Iterable<RuleResult> components) => components
+      .map((c) => c.unsignedInstruction)
+      .fold(FlightDuration.zero, (a, b) => b > a ? b : a);
 
   List<String> _mergedContributingIds(List<RuleResult> components) {
     final ids = <String>{};
@@ -889,6 +913,7 @@ int _circuitCount(
       case ConditionKind.landingType:
         landingType = condition.landingType;
       case ConditionKind.aircraftMatch:
+      case ConditionKind.sameFormOfOperation:
       case ConditionKind.capacity:
       case ConditionKind.instructorAboard:
       case ConditionKind.examinerAboard:
@@ -937,10 +962,10 @@ int _circuitCount(
 ({CountedEntry entry, bool surfaceKnown})? _qualifying(
   CountedEntry entry,
   List<FlightCondition> conditions,
-  Aircraft? referenceAircraft,
+  EvaluationSubject subject,
 ) {
   bool passes(CountedEntry candidate) =>
-      _passesFlightLevelConditions(candidate, conditions, referenceAircraft);
+      _passesFlightLevelConditions(candidate, conditions, subject);
   if (!passes(entry)) return null;
   if (!entry.isAmphibianFlight) return (entry: entry, surfaceKnown: true);
 
@@ -957,7 +982,7 @@ int _circuitCount(
 }
 
 /// Whether [entry] passes every flight-level gate condition in
-/// [conditions] — [ConditionKind.aircraftMatch] against [referenceAircraft],
+/// [conditions] — [ConditionKind.aircraftMatch] against what [subject] asks about,
 /// [ConditionKind.capacity] against the entry's own facts, and
 /// [ConditionKind.instructorAboard]. [ConditionKind.dayNight]/
 /// [ConditionKind.landingType] are not gates: they select a [CircuitCounts]
@@ -965,14 +990,15 @@ int _circuitCount(
 /// a qualifying flight contributes rather than *whether* it does.
 ///
 /// Throws [StateError] if an aircraft-match condition is present but
-/// [referenceAircraft] is null — a rule asking "same type as what?" with
+/// `referenceAircraft` is null — a rule asking "same type as what?" with
 /// nothing supplied to compare against is a caller error, not a state to
 /// silently treat as passing or failing.
 bool _passesFlightLevelConditions(
   CountedEntry entry,
   List<FlightCondition> conditions,
-  Aircraft? referenceAircraft,
+  EvaluationSubject subject,
 ) {
+  final referenceAircraft = subject.referenceAircraft;
   for (final condition in conditions) {
     switch (condition.kind) {
       case ConditionKind.aircraftMatch:
@@ -989,6 +1015,15 @@ bool _passesFlightLevelConditions(
         )) {
           return false;
         }
+      case ConditionKind.sameFormOfOperation:
+        final asked = subject.multiPilotOperation;
+        if (asked == null) {
+          throw StateError(
+            'Requirement has a sameFormOfOperation condition but '
+            'EvaluationSubject.multiPilotOperation is null',
+          );
+        }
+        if (entry.multiPilotOperation != asked) return false;
       case ConditionKind.capacity:
         if (!_passesCapacity(entry, condition.capacity!)) {
           return false;
@@ -1089,6 +1124,12 @@ bool _isSignedInstruction(CountedEntry entry) =>
     entry.instructionGiven &&
     entry.countersignature?.status == CountersignatureStatus.signed;
 
+/// Flown under instruction, and only for that reason counted.
+bool _isUnsignedInstruction(CountedEntry entry) =>
+    !entry.commandAuthority &&
+    entry.instructionGiven &&
+    entry.countersignature?.status != CountersignatureStatus.signed;
+
 bool _passesCapacity(CountedEntry entry, CapacityRequirement requirement) {
   return switch (requirement) {
     CapacityRequirement.commandAuthority => entry.commandAuthority,
@@ -1180,6 +1221,7 @@ String _describeEvent(
       case ConditionKind.landingType:
         landingType = condition.landingType;
       case ConditionKind.aircraftMatch:
+      case ConditionKind.sameFormOfOperation:
       case ConditionKind.capacity:
       case ConditionKind.instructorAboard:
       case ConditionKind.examinerAboard:

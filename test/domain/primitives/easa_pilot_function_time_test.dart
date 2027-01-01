@@ -239,7 +239,7 @@ void main() {
     });
   });
 
-  test('dual counts without a signature, but is marked as unsigned', () {
+  test('dual counts with or without a signature, as on paper', () {
     final signed = pilotCapacityFromFixture('dual_received_not_manipulating');
     DerivedQuantity dual(Countersignature? countersignature) =>
         easaPilotFunctionTime(
@@ -248,15 +248,13 @@ void main() {
         )['dual']!;
 
     expect(dual(signed.countersignature).creditable, isTrue);
-    expect(dual(signed.countersignature).unsigned, isFalse);
     for (final unsigned in [
       null,
       const Countersignature(status: CountersignatureStatus.pending),
     ]) {
       expect(dual(unsigned).value, _block);
       expect(dual(unsigned).creditable, isTrue);
-      expect(dual(unsigned).unsigned, isTrue);
-      expect(dual(unsigned).explanation, contains('not signed'));
+      expect(dual(unsigned).explanation, isNot(contains('signed')));
     }
     const refused = Countersignature(status: CountersignatureStatus.refused);
     expect(dual(refused).creditable, isFalse);

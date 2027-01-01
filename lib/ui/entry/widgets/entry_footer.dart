@@ -71,7 +71,6 @@ String _describe(List<_Line> lines) {
       .map(
         (l) => l.quantity.creditable
             ? '${l.label} ${l.quantity.value.text}'
-                  '${l.quantity.unsigned ? ' (unsigned)' : ''}'
             : '${l.label} ${l.quantity.value.text} (pending)',
       )
       .join(', ');

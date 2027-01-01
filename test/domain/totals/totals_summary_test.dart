@@ -578,8 +578,7 @@ void main() {
       expect(_counted(unsignedShares(flights)), const FlightDuration(60));
     });
 
-    test('includes instruction received with no signature recorded, as an '
-        'import leaves it', () {
+    test('leaves out dual instruction, whose time counts without one', () {
       final dual = _picCapacity.copyWith(
         commandAuthority: false,
         instructor: const InstructorPresence(
@@ -587,27 +586,19 @@ void main() {
           influencedFlight: true,
         ),
       );
-      FlightDuration awaiting(PilotCapacity capacity) => _counted(
-        unsignedShares([
-          _record(
-            '1',
-            _flight(date: const CalendarDate(2026, 1, 1), capacity: capacity),
+      for (final countersignature in [
+        null,
+        const Countersignature(status: CountersignatureStatus.pending),
+      ]) {
+        final record = _record(
+          '1',
+          _flight(
+            date: const CalendarDate(2026, 1, 1),
+            capacity: dual.copyWith(countersignature: countersignature),
           ),
-        ]),
-      );
-
-      expect(awaiting(dual), const FlightDuration(60));
-      expect(
-        awaiting(
-          dual.copyWith(
-            countersignature: const Countersignature(
-              status: CountersignatureStatus.signed,
-            ),
-          ),
-        ),
-        FlightDuration.zero,
-      );
-      expect(awaiting(_picCapacity), FlightDuration.zero);
+        );
+        expect(unsignedShares([record]), isEmpty);
+      }
     });
   });
 

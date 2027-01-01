@@ -25,10 +25,6 @@ abstract class DerivedQuantity with _$DerivedQuantity {
     required FlightDuration value,
     required bool creditable,
     required String explanation,
-
-    /// Whether the instructor's signature is missing from time that counts
-    /// anyway. Every screen that shows [value] has to say so.
-    @Default(false) bool unsigned,
   }) = _DerivedQuantity;
 
   /// A quantity that counts in full, for [explanation].

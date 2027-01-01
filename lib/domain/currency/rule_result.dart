@@ -43,6 +43,12 @@ abstract class RuleResult with _$RuleResult {
     /// empty.
     UnconfirmedFact? unconfirmedFact,
 
+    /// How much of the flight time counted here was instruction that isn't
+    /// marked as signed, under a rule that asks for the signature in the
+    /// pilot's "logbook or equivalent record" (`FCL.140.A(d)`). It counts, as
+    /// the app can't know of a signature kept elsewhere, but it is said.
+    @Default(FlightDuration.zero) FlightDuration unsignedInstruction,
+
     /// Sub-results of an `allOf`/`anyOf` requirement, in the order they were
     /// declared. Empty for a leaf requirement (flight-event or held-record
     /// check).

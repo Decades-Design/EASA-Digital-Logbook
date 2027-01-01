@@ -79,6 +79,7 @@ void main() {
       row.pilotFunctionDual,
       reason: 'EASA dual counts unsigned',
     );
+    expect(rowSigned(CountersignatureStatus.pending).countersignature, isNull);
   });
 
   test('landings are combined day/night, not split full-stop vs T&G', () {

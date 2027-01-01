@@ -190,6 +190,7 @@
               "enum": [
                 "instructor_aboard",
                 "examiner_aboard",
+                "same_form_of_operation",
                 "faa_night_currency_window",
                 "instrument_conditions"
               ]

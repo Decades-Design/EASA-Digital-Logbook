@@ -1,8 +1,10 @@
 import '../domain/model/aircraft.dart';
 import '../domain/model/calendar_date.dart';
+import '../domain/model/countersignature.dart';
 import '../domain/model/flight.dart';
 import '../domain/model/flight_times.dart';
 import '../domain/model/fstd.dart';
+import '../domain/model/pilot_capacity.dart';
 import '../domain/model/simulator_session.dart';
 import '../domain/model/utc_instant.dart';
 import '../domain/projection/projection.dart';
@@ -106,7 +108,13 @@ Amc1Fcl050Row buildAmc1Fcl050Row({
     landingsDay: flight.landings.dayFullStop + flight.landings.dayTouchAndGo,
     landingsNight:
         flight.landings.nightFullStop + flight.landings.nightTouchAndGo,
-    countersignature: countersignatureLine(flight.capacity.countersignature),
+    // A missing signature for dual is not printed: the time counts without it.
+    countersignature:
+        receivedInstruction(flight.capacity) &&
+            flight.capacity.countersignature?.status ==
+                CountersignatureStatus.pending
+        ? null
+        : countersignatureLine(flight.capacity.countersignature),
     operationalNight: creditedTime(result, 'night'),
     operationalIfr: creditedTime(result, 'ifr'),
     // SPIC and PICUS are already in it: AMC1 FCL.050(i)(8)(i) enters them "as

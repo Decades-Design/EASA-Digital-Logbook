@@ -47,6 +47,7 @@ Map<String, CurrencyDashboardRow> _rows(
     subject: EvaluationSubject(
       flights: flights,
       referenceAircraft: testAircraft,
+      multiPilotOperation: false,
       heldRecords: held,
     ),
     asOf: asOf,
@@ -82,6 +83,66 @@ HeldRecord _language(String name, int level, CalendarDate? expiry) =>
     );
 
 void main() {
+  group('English for an instrument rating (FCL.055(d))', () {
+    const title = 'Instrument rating (English proficiency)';
+    HeldRecord rating(String name) => heldRatingHeldRecord(
+      HeldRating(
+        kind: HeldRatingKind.instrumentRating,
+        designator: name,
+        jurisdictionId: _easa,
+        issueDate: const CalendarDate(2026, 6, 1),
+        expiryDate: const CalendarDate(2027, 5, 31),
+      ),
+    );
+    final ir = rating('IR');
+    const lapsed = CalendarDate(2026, 12, 26);
+
+    test('an expired level 4 or 5 stops the IR, though not its validity', () {
+      for (final level in [4, 5]) {
+        final rows = _rows([ir, _language('English', level, lapsed)]);
+        expect(rows[title]!.isNotCurrent, isTrue);
+        expect(rows[title]!.isAtRisk, isTrue);
+        expect(
+          rows[title]!.evaluation.result.explanation,
+          'Expired on 2026-12-26',
+        );
+        expect(rows['Ratings valid']!.evaluation.result.satisfied, isTrue);
+      }
+    });
+
+    test('a valid one meets it until it expires, and level 6 for good', () {
+      const expiry = CalendarDate(2027, 1, 10);
+      final four = _rows([ir, _language('English', 4, expiry)])[title]!;
+      expect(four.evaluation.result.satisfied, isTrue);
+      expect(four.evaluation.result.expiresOn, expiry);
+      expect(four.isAtRisk, isTrue);
+      final six = _rows([ir, _language('English', 6, null)])[title]!;
+      expect(six.evaluation.result.satisfied, isTrue);
+      expect(six.evaluation.result.expiresOn, isNull);
+    });
+
+    test('however it was typed, and no other language instead', () {
+      for (final name in ['english', ' ENG', 'English (level 6)']) {
+        expect(
+          _rows([ir, _language(name, 6, null)])[title]!.isNotCurrent,
+          isFalse,
+          reason: name,
+        );
+      }
+      for (final name in ['Italian', 'Enga']) {
+        final row = _rows([ir, _language(name, 6, null)])[title]!;
+        expect(row.isNotCurrent, isTrue, reason: name);
+        expect(row.evaluation.result.explanation, 'None on file');
+      }
+    });
+
+    test('a BIR is not named by (d), so it asks for nothing', () {
+      for (final name in ['BIR', 'BIR ME']) {
+        expect(_rows([rating(name)]).keys, isNot(contains(title)));
+      }
+    });
+  });
+
   group('the medical each licence needs (MED.A.030(c))', () {
     test('a licence of no known type asks for nothing', () {
       expect(licenceHeldRecords(const Licence(jurisdictionId: _easa)), isEmpty);

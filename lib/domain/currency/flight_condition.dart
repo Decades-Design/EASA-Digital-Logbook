@@ -42,6 +42,13 @@ abstract class FlightCondition with _$FlightCondition {
   factory FlightCondition.aircraftMatch(AircraftMatch value) =>
       FlightCondition(kind: ConditionKind.aircraftMatch, aircraftMatch: value);
 
+  /// Flown in the form of operation asked about, single-pilot or multi-pilot.
+  /// `FCL.060(b)(1)` wants the take-offs and landings "in either multi-pilot or
+  /// single-pilot operations, depending on the privileges held", and
+  /// `FCL.725(d)` makes each form a privilege of its own.
+  factory FlightCondition.sameFormOfOperation() =>
+      const FlightCondition(kind: ConditionKind.sameFormOfOperation);
+
   factory FlightCondition.capacity(CapacityRequirement value) =>
       FlightCondition(kind: ConditionKind.capacity, capacity: value);
 
@@ -130,6 +137,7 @@ enum ConditionKind {
   dayNight,
   landingType,
   aircraftMatch,
+  sameFormOfOperation,
   capacity,
   instructorAboard,
   examinerAboard,

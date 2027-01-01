@@ -258,9 +258,12 @@ void main() {
   test('the per-type check does not split piston twins into types', () {
     final groups = recencyGroups(
       flown: [
-        _baron,
-        _baron.copyWith(registration: 'N-SENE', icaoTypeDesignator: 'PA34'),
-        _citation,
+        for (final aircraft in [
+          _baron,
+          _baron.copyWith(registration: 'N-SENE', icaoTypeDesignator: 'PA34'),
+          _citation,
+        ])
+          (aircraft: aircraft, multiPilotOperation: false),
       ],
       jurisdictionId: _faa,
       rules: _loader.allInForce(_today),

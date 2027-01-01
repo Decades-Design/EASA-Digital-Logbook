@@ -411,6 +411,68 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('asks for English with an IR, not with a BIR, and only until it '
+      'is on file (FCL.055(d))', (tester) async {
+    final db = await pumpScreen(tester);
+    await addLicence(tester, 'EASA Part-FCL');
+    final english = find.byWidgetPredicate(
+      (w) => w is NeuMenuField && w.label == 'English proficiency',
+    );
+    VoidCallback? add() => tester
+        .widget<FilledButton>(find.widgetWithText(FilledButton, 'Add'))
+        .onPressed;
+
+    await tester.tap(find.text('+ Add a rating'));
+    await tester.pumpAndSettle();
+    await choose(tester, 'Kind', 'Instrument rating');
+    await choose(tester, 'Instrument rating', 'Basic, single-engine (BIR)');
+    expect(english, findsNothing);
+    await choose(tester, 'Instrument rating', 'Instrument rating (IR)');
+    expect(english, findsOneWidget);
+    await tester.enterText(field('Issued or last revalidated'), '10012025');
+    await tester.enterText(field('Expires'), '31012026');
+    await tester.pumpAndSettle();
+    // It can wait, but not half filled in.
+    expect(add(), isNotNull);
+    await choose(tester, 'English proficiency', 'Level 4, operational');
+    expect(add(), isNull);
+    await tester.enterText(
+      field('English issued or last revalidated'),
+      '05032024',
+    );
+    await tester.enterText(field('English expires'), '05032028');
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+    await tester.pumpAndSettle();
+
+    expect(
+      await HeldRatingRepository(db).findAll(),
+      unorderedEquals(const [
+        HeldRating(
+          kind: HeldRatingKind.instrumentRating,
+          designator: 'IR',
+          jurisdictionId: 'eu.easa.part-fcl',
+          issueDate: CalendarDate(2025, 1, 10),
+          expiryDate: CalendarDate(2026, 1, 31),
+        ),
+        HeldRating(
+          kind: HeldRatingKind.languageProficiency,
+          designator: 'English',
+          jurisdictionId: 'eu.easa.part-fcl',
+          issueDate: CalendarDate(2024, 3, 5),
+          expiryDate: CalendarDate(2028, 3, 5),
+          languageProficiencyLevel: 4,
+        ),
+      ]),
+    );
+
+    await tester.tap(find.text('IR'));
+    await tester.pumpAndSettle();
+    expect(find.text('Edit rating · EASA'), findsOneWidget);
+    expect(english, findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('adds an FAA medical', (tester) async {
     final db = await pumpScreen(tester);
     await saveProfile(tester);

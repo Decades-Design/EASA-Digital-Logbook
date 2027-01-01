@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../domain/currency/currency_dashboard.dart';
 import '../../../domain/currency/rule_result.dart';
 import '../../../domain/model/calendar_date.dart';
+import '../../../domain/model/flight_duration.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_typography.dart';
 import '../../widgets/date_format.dart';
@@ -154,6 +155,14 @@ class CurrencyRuleCard extends StatelessWidget {
               ),
               wideFirst: false,
             ),
+          if (result.unsignedInstruction > FlightDuration.zero) ...[
+            const SizedBox(height: 11),
+            NeuNote(
+              'Includes ${result.unsignedInstruction.text} of dual not marked '
+              'as signed. The instructor has to sign it in your logbook or an '
+              'equivalent record.',
+            ),
+          ],
           if (_unconfirmedText(result) case final text?) ...[
             const SizedBox(height: 11),
             Semantics(

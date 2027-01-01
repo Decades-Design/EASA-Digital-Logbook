@@ -223,8 +223,7 @@ FlightRowView _toRowView(
       if (nightCircuits > 0) FlightRowBadge.night,
       if (diverges) FlightRowBadge.mismatch,
     },
-    // Whether instruction counts unsigned depends on the authority.
-    timeState: pending && !receivedInstruction(record.flight.capacity)
+    timeState: pending
         ? FlightTimeState.notYetCreditable
         : FlightTimeState.block,
   );

@@ -13,6 +13,11 @@
 # A full flight simulator representing the type or class counts too, and no
 # other device does.
 #
+# Single-pilot and multi-pilot operations are kept apart: the take-offs and
+# landings have to be in the form "depending on the privileges held", and
+# FCL.725(d) and (da) make each form a privilege with its own training and
+# check. Operations under Part-NCO are single-pilot (GM6 FCL.010(b)).
+#
 # Not covered:
 # - (b)(3), cruise relief co-pilots, (b)(4) and (b)(5), types with similar
 #   handling, and (c), the 120-day extension in commercial air transport.
@@ -41,6 +46,7 @@ requirement:
       conditions: &same_type_or_class
         - kind: aircraft_match
           level: same_type_or_class
+        - kind: same_form_of_operation
     - kind: flight_event_count
       event: landings
       count: 3

@@ -355,12 +355,7 @@ class _Hero extends ConsumerWidget {
           ),
           if (isPendingCountersignature(record)) ...[
             const SizedBox(height: 14),
-            NeuNote(
-              receivedInstruction(record.flight.capacity)
-                  ? 'Unsigned. Each licence below shows whether the time '
-                        'counts without a signature.'
-                  : 'Countersignature pending. Not yet creditable.',
-            ),
+            const NeuNote('Countersignature pending. Not yet creditable.'),
           ],
         ],
       ),
@@ -737,7 +732,7 @@ class _CrewCapacitySection extends StatelessWidget {
             label: 'Other pilot role',
             value: _otherPilotRoleLabel(capacity.otherPilotRole!),
           ),
-        if (countersignature != null)
+        if (countersignature != null && !_isPendingDual(capacity))
           DetailRow(
             label: 'Countersignature',
             value: _countersignatureLabel(countersignature.status),
@@ -1109,7 +1104,7 @@ class _QuantityRow extends StatelessWidget {
                           ? quantity.explanation
                           : 'Not creditable. ${quantity.explanation}',
                       style: theme.textTheme.bodySmall?.copyWith(
-                        color: quantity.creditable && !quantity.unsigned
+                        color: quantity.creditable
                             ? context.inkTiers.muted
                             : warn,
                       ),
@@ -1225,6 +1220,11 @@ String _otherPilotRoleLabel(OtherPilotRole role) => switch (role) {
   OtherPilotRole.notRequiredCrew => 'Not required crew',
   OtherPilotRole.safetyPilot => 'Safety pilot',
 };
+
+/// Dual instruction counts without a signature, so a missing one is no news.
+bool _isPendingDual(PilotCapacity capacity) =>
+    receivedInstruction(capacity) &&
+    capacity.countersignature?.status == CountersignatureStatus.pending;
 
 String _countersignatureLabel(CountersignatureStatus status) =>
     switch (status) {
