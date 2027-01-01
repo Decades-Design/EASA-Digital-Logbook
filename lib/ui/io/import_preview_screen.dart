@@ -153,10 +153,14 @@ class _ImportPreviewScreenState extends ConsumerState<ImportPreviewScreen> {
       Navigator.of(context).pop(true);
       messenger.showSnackBar(
         SnackBar(
+          // One with an action stays until dismissed by default.
+          persist: false,
+          // Long enough to read, and to undo: there is no other way to.
+          duration: const Duration(seconds: 10),
           content: Text(
             '${selected.length} flight(s) imported.'
             '${sessions.isEmpty ? '' : ' ${sessions.length} simulator session(s) too.'}'
-            '${incomplete.isEmpty ? '' : ' ${incomplete.length} need information: see the Logbook.'}',
+            '${incomplete.isEmpty ? '' : ' ${incomplete.length} ${incomplete.length == 1 ? 'needs' : 'need'} information: see the Logbook.'}',
           ),
           action: SnackBarAction(
             label: 'Undo',

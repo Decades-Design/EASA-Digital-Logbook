@@ -206,7 +206,12 @@ void main() {
     await tester.tap(find.text('Import 1 flight(s)'));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('1 need information'), findsOneWidget);
+    final message = find.textContaining('1 needs information');
+    expect(message, findsOneWidget);
+    expect(find.text('Undo'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 11));
+    await tester.pumpAndSettle();
+    expect(message, findsNothing);
     expect(await waiting(), hasLength(1));
     expect(await drafts(), isEmpty);
   });
