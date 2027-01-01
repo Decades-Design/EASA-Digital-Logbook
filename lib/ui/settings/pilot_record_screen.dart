@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../entry/widgets/entry_section_label.dart';
 import '../../domain/model/calendar_date.dart';
+import '../../domain/pilot_record/held_qualification_records.dart';
 import '../../domain/pilot_record/held_rating.dart';
 import '../../domain/pilot_record/holder_address.dart';
 import '../../domain/pilot_record/licence.dart';
@@ -371,7 +372,7 @@ class _LicenceCard extends ConsumerWidget {
                   'issued ${context.dateFormat.format(row.record.issueDate)}'
                   '${row.record.expiryDate == null ? '' : ' · expires ${context.dateFormat.format(row.record.expiryDate!)}'}',
               onEdit: _addableKinds[id]!.contains(row.record.kind)
-                  ? () => _editRating(context, ref, row)
+                  ? () => _editRating(context, ref, ratings, row)
                   : null,
               onRemove: () async {
                 await ref.read(heldRatingRepositoryProvider).delete(row.id);
@@ -380,7 +381,7 @@ class _LicenceCard extends ConsumerWidget {
             ),
           NeuButton(
             label: '+ Add a rating',
-            onPressed: () => _editRating(context, ref, null),
+            onPressed: () => _editRating(context, ref, ratings, null),
           ),
           const _GroupLabel('Medicals'),
           for (final row in medicals)
@@ -427,20 +428,22 @@ class _LicenceCard extends ConsumerWidget {
   Future<void> _editRating(
     BuildContext context,
     WidgetRef ref,
+    List<({String id, HeldRating record})> held,
     ({String id, HeldRating record})? current,
   ) async {
-    final rating = await showDialog<HeldRating>(
+    final entered = await showDialog<_EnteredRating>(
       context: context,
       builder: (_) => _RatingDialog(
         authority: licence.jurisdictionId,
         isLapl: licence.level == LicenceLevel.lapl,
+        hasEnglish: held.any((row) => isEnglishProficiency(row.record)),
         current: current?.record,
       ),
     );
-    if (rating == null) return;
-    await ref
-        .read(heldRatingRepositoryProvider)
-        .upsert(rating, id: current?.id);
+    if (entered == null) return;
+    final repository = ref.read(heldRatingRepositoryProvider);
+    await repository.upsert(entered.rating, id: current?.id);
+    if (entered.english case final english?) await repository.upsert(english);
     _refreshRatings(ref);
   }
 
@@ -835,10 +838,15 @@ class _LicenceDialogState extends State<_LicenceDialog> {
   }
 }
 
+/// What [_RatingDialog] returns: the rating, and the English proficiency asked
+/// for with an instrument rating if it was filled in.
+typedef _EnteredRating = ({HeldRating rating, HeldRating? english});
+
 class _RatingDialog extends StatefulWidget {
   const _RatingDialog({
     required this.authority,
     required this.isLapl,
+    required this.hasEnglish,
     this.current,
   });
 
@@ -848,6 +856,9 @@ class _RatingDialog extends StatefulWidget {
   /// A LAPL takes fewer classes, which do not expire, and no type or
   /// instrument rating (`FCL.105.A(a)`, `FCL.700(a)(1)`).
   final bool isLapl;
+
+  /// Whether an English proficiency is already on file under this licence.
+  final bool hasEnglish;
 
   /// The rating being edited, or null to add one.
   final HeldRating? current;
@@ -881,6 +892,17 @@ class _RatingDialogState extends State<_RatingDialog> {
   late int? _languageLevel = widget.current?.languageProficiencyLevel;
   late CalendarDate? _issued = widget.current?.issueDate;
   late CalendarDate? _expires = widget.current?.expiryDate;
+
+  int? _englishLevel;
+  CalendarDate? _englishIssued;
+  CalendarDate? _englishExpires;
+
+  /// `FCL.055(d)`: an IR needs English, and only English. A BIR does not.
+  bool get _asksEnglish =>
+      _authority == _easa &&
+      _kind == HeldRatingKind.instrumentRating &&
+      _instrumentRating == 'IR' &&
+      !widget.hasEnglish;
 
   String? _currentIf(HeldRatingKind kind) =>
       widget.current?.kind == kind ? widget.current?.designator : null;
@@ -971,16 +993,42 @@ class _RatingDialogState extends State<_RatingDialog> {
     );
   }
 
+  /// Null until everything needed is there. English can be left for later, but
+  /// not half filled in.
+  _EnteredRating? get _entered {
+    final rating = _result;
+    if (rating == null) return null;
+    final level = _englishLevel;
+    if (!_asksEnglish || level == null) return (rating: rating, english: null);
+    final issued = _englishIssued;
+    final expires = level == 6 ? null : _englishExpires;
+    if (issued == null || !_happened(issued)) return null;
+    if (level != 6 && (expires == null || expires < issued)) return null;
+    return (
+      rating: rating,
+      english: HeldRating(
+        kind: HeldRatingKind.languageProficiency,
+        designator: englishLanguage,
+        jurisdictionId: _authority,
+        issueDate: issued,
+        expiryDate: expires,
+        languageProficiencyLevel: level,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final expires = _expires;
     final issued = _issued;
+    final englishIssued = _englishIssued;
+    final englishExpires = _englishExpires;
     return _RecordDialog(
       title:
           '${widget.current == null ? 'Add a rating' : 'Edit rating'} · '
           '${jurisdictionShortLabels[_authority] ?? _authority}',
       confirmLabel: widget.current == null ? 'Add' : 'Save',
-      result: _result,
+      result: _entered,
       children: [
         _Choice<HeldRatingKind>(
           label: 'Kind',
@@ -1060,6 +1108,38 @@ class _RatingDialogState extends State<_RatingDialog> {
                 : null,
             onChanged: (date) => setState(() => _expires = date),
           ),
+        if (_asksEnglish) ...[
+          const EntryHint(
+            'An IR can only be used with a valid English proficiency '
+            '(FCL.055(d)). Until you add it, Currency shows the IR as not '
+            'current.',
+          ),
+          _Choice<int?>(
+            label: 'English proficiency',
+            value: _englishLevel,
+            options: const {null: 'Add it later', ..._languageLevels},
+            onChanged: (level) => setState(() => _englishLevel = level),
+          ),
+          if (_englishLevel != null)
+            DateField(
+              label: 'English issued or last revalidated',
+              latest: localToday(),
+              value: englishIssued,
+              onChanged: (date) => setState(() => _englishIssued = date),
+            ),
+          if (_englishLevel != null && _englishLevel != 6)
+            DateField(
+              label: 'English expires',
+              value: englishExpires,
+              error:
+                  englishExpires != null &&
+                      englishIssued != null &&
+                      englishExpires < englishIssued
+                  ? 'Must be after the issue date'
+                  : null,
+              onChanged: (date) => setState(() => _englishExpires = date),
+            ),
+        ],
       ],
     );
   }

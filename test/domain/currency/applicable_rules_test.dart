@@ -358,6 +358,7 @@ requirement: {kind: held_record_currently_valid, held_record_kind: x}
       });
       expect(ids([_held('rating.eu.easa.part-fcl.instrumentRating.IR')]), {
         'eu.easa.fcl040.ratings_valid',
+        'eu.easa.fcl055d.english_for_ir',
       });
     },
   );

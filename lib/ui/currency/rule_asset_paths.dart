@@ -3,6 +3,7 @@
 /// rule's own `applies_to`.
 const ruleAssetPaths = [
   'assets/rules/easa/fcl040_ratings_valid.yaml',
+  'assets/rules/easa/fcl055_d_english_for_ir.yaml',
   'assets/rules/easa/fcl055_language_proficiency.yaml',
   'assets/rules/easa/fcl060_b1_passenger_recency.yaml',
   'assets/rules/easa/fcl060_b2_night_passenger_recency.yaml',
