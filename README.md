@@ -21,7 +21,8 @@ hard requirement throughout.
   most one new primitive function, not a rewrite.
 - Surfaces every jurisdiction's currency status side by side, with an explanation of which
   flights satisfy each rule — never a bare red or green pill.
-- Exports a printable EASA logbook (AMC1 FCL.050, twelve column groups, landscape A4) once M6
+- Exports a printable EASA logbook (AMC1 FCL.050, twelve column groups, landscape A4) or FAA
+  logbook (§61.51, conventional American columns) once M6
   lands, with running totals that reconcile exactly across pages.
 
 ## Why it's built this way

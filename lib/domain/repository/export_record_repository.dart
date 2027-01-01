@@ -1,9 +1,16 @@
 import '../model/calendar_date.dart';
 import '../model/utc_instant.dart';
 
-/// The [ExportRecord.format] of the printed EASA logbook, the one export that
-/// seals flights.
+/// The [ExportRecord.format] of each printed logbook.
 const amc1Fcl050ExportFormatLabel = 'AMC1 FCL.050';
+const faaLogbookExportFormatLabel = '14 CFR 61.51';
+
+/// The exports that seal flights: every printed logbook, whichever authority it
+/// is for, since each is the record asserted to one (CLAUDE.md rule 4).
+const sealingExportFormats = [
+  amc1Fcl050ExportFormatLabel,
+  faaLogbookExportFormatLabel,
+];
 
 /// One completed export — folded into #73 from #70's own leftover
 /// acceptance criterion: "a record of what has previously been exported,

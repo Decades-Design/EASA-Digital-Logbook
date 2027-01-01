@@ -1,15 +1,13 @@
 import '../domain/model/aircraft.dart';
 import '../domain/model/calendar_date.dart';
-import '../domain/model/countersignature.dart';
 import '../domain/model/flight.dart';
-import '../domain/model/flight_duration.dart';
 import '../domain/model/flight_times.dart';
 import '../domain/model/fstd.dart';
 import '../domain/model/simulator_session.dart';
 import '../domain/model/utc_instant.dart';
 import '../domain/projection/projection.dart';
-import '../domain/projection/projection_result.dart';
 import 'amc1_fcl050_row.dart';
+import 'row_text.dart';
 
 String _twoDigits(int value) => value.toString().padLeft(2, '0');
 
@@ -23,16 +21,6 @@ String _formatDate(CalendarDate date) =>
 String _formatTime(UtcInstant instant) {
   final utc = instant.asUtcDateTime;
   return '${_twoDigits(utc.hour)}:${_twoDigits(utc.minute)}';
-}
-
-/// Only what may be logged. A PICUS claim nobody signed, or IFR time nobody
-/// recorded, prints as nothing: the sheet asserts its figures to an
-/// authority, and has no way to show one as pending.
-FlightDuration _quantity(ProjectionResult result, String name) {
-  final quantity = result[name];
-  return quantity != null && quantity.creditable
-      ? quantity.value
-      : FlightDuration.zero;
 }
 
 /// Group 7: `'SELF'` when this pilot held command authority, by the same
@@ -68,41 +56,16 @@ String _remarks({
   required String remarks,
   String? role,
 }) {
-  final result = switch (assessmentResult) {
-    AssessmentResult.passed => 'passed',
-    AssessmentResult.partiallyPassed => 'partially passed',
-    AssessmentResult.failed => 'failed',
-    null => null,
-  };
   return [
     ?role,
-    for (final MapEntry(key: event, value: label) in _assessmentLabels.entries)
-      if (events.contains(event)) [label, ?assessedRating, ?result].join(', '),
+    ...eventRemarks(
+      _assessmentLabels,
+      events: events,
+      result: assessmentResult,
+      rating: assessedRating,
+    ),
     if (remarks.isNotEmpty) remarks,
   ].join('. ');
-}
-
-/// Group 12's countersignature line (#78) — null when
-/// [PilotCapacity.countersignature] is null, the ordinary case, since
-/// `AMC1 FCL.050` requires one only for SPIC, PICUS, and instruction
-/// received. Deliberately does not name *which* of those applies: that is
-/// a projection conclusion, not a fact this mapper derives.
-String? _countersignatureLine(Countersignature? countersignature) {
-  if (countersignature == null) return null;
-
-  switch (countersignature.status) {
-    case CountersignatureStatus.signed:
-      final name = countersignature.signatoryName;
-      final credential = countersignature.signatoryCredentialNumber;
-      // Only the pilot's own statement: nobody signs in the app.
-      const held = 'Signature held by pilot';
-      final who = name == null ? held : '$held: $name';
-      return credential == null ? who : '$who ($credential)';
-    case CountersignatureStatus.pending:
-      return 'Countersignature pending';
-    case CountersignatureStatus.refused:
-      return 'Countersignature refused';
-  }
 }
 
 /// Maps one [flight] flown in [aircraft] to a printed `AMC1 FCL.050` row,
@@ -135,23 +98,23 @@ Amc1Fcl050Row buildAmc1Fcl050Row({
       aircraft.model,
     ].where((s) => s.isNotEmpty).join(' '),
     aircraftRegistration: aircraft.registration,
-    singlePilotSingleEngine: _quantity(result, 'singlePilotSingleEngine'),
-    singlePilotMultiEngine: _quantity(result, 'singlePilotMultiEngine'),
-    multiPilotTime: _quantity(result, 'multiPilot'),
+    singlePilotSingleEngine: creditedTime(result, 'singlePilotSingleEngine'),
+    singlePilotMultiEngine: creditedTime(result, 'singlePilotMultiEngine'),
+    multiPilotTime: creditedTime(result, 'multiPilot'),
     totalTimeOfFlight: blockTime,
     namesPic: _namesPic(flight),
     landingsDay: flight.landings.dayFullStop + flight.landings.dayTouchAndGo,
     landingsNight:
         flight.landings.nightFullStop + flight.landings.nightTouchAndGo,
-    countersignature: _countersignatureLine(flight.capacity.countersignature),
-    operationalNight: _quantity(result, 'night'),
-    operationalIfr: _quantity(result, 'ifr'),
+    countersignature: countersignatureLine(flight.capacity.countersignature),
+    operationalNight: creditedTime(result, 'night'),
+    operationalIfr: creditedTime(result, 'ifr'),
     // SPIC and PICUS are already in it: AMC1 FCL.050(i)(8)(i) enters them "as
     // PIC", and adding them again would print the flight twice over.
-    pilotFunctionPic: _quantity(result, 'pic'),
-    pilotFunctionCoPilot: _quantity(result, 'copilot'),
-    pilotFunctionDual: _quantity(result, 'dual'),
-    pilotFunctionInstructor: _quantity(result, 'instructor'),
+    pilotFunctionPic: creditedTime(result, 'pic'),
+    pilotFunctionCoPilot: creditedTime(result, 'copilot'),
+    pilotFunctionDual: creditedTime(result, 'dual'),
+    pilotFunctionInstructor: creditedTime(result, 'instructor'),
     remarks: _remarks(
       events: flight.alternativeComplianceEvents,
       assessmentResult: flight.assessmentResult,
@@ -200,6 +163,6 @@ Amc1Fcl050Row buildAmc1Fcl050SessionRow(SimulatorSession session) {
       assessedRating: session.assessedRating,
       remarks: session.remarks,
     ),
-    countersignature: _countersignatureLine(session.countersignature),
+    countersignature: countersignatureLine(session.countersignature),
   );
 }

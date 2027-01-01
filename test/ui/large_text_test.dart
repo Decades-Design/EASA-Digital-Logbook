@@ -21,7 +21,7 @@ import 'package:easa_digital_log/ui/aerodromes/aerodromes_screen.dart';
 import 'package:easa_digital_log/ui/aircraft/aircraft_edit_screen.dart';
 import 'package:easa_digital_log/ui/aircraft/aircraft_list_screen.dart';
 import 'package:easa_digital_log/ui/entry/new_flight_screen.dart';
-import 'package:easa_digital_log/ui/io/amc1_fcl050_export_screen.dart';
+import 'package:easa_digital_log/ui/io/print_logbook_screen.dart';
 import 'package:easa_digital_log/export/pilot_signature.dart';
 import 'package:easa_digital_log/ui/io/export_screen.dart';
 import 'package:easa_digital_log/ui/io/import_screen.dart';
@@ -36,7 +36,7 @@ import 'package:easa_digital_log/ui/progress/progress_screen.dart';
 import 'package:easa_digital_log/ui/providers/aerodrome_providers.dart';
 import 'package:easa_digital_log/ui/providers/currency_providers.dart';
 import 'package:easa_digital_log/ui/providers/database_provider.dart';
-import 'package:easa_digital_log/ui/providers/easa_export_providers.dart';
+import 'package:easa_digital_log/ui/providers/logbook_export_providers.dart';
 import 'package:easa_digital_log/ui/providers/flight_records_providers.dart';
 import 'package:easa_digital_log/ui/providers/jurisdiction_providers.dart';
 import 'package:easa_digital_log/ui/providers/pilot_profile_providers.dart';
@@ -280,7 +280,8 @@ void main() {
           'privacy': const PrivacyScreen(),
           'privacy policy': const PrivacyPolicyScreen(),
           'export': const ExportScreen(),
-          'EASA export': const Amc1Fcl050ExportScreen(),
+          'EASA logbook': const PrintEasaLogbookScreen(),
+          'FAA logbook': const PrintFaaLogbookScreen(),
         };
         for (final MapEntry(key: name, value: screen) in screens.entries) {
           await show(tester, container, screen);
@@ -398,7 +399,7 @@ void main() {
           ),
         );
         await check(tester, 'a saved signature $scale');
-        await show(tester, container, const Amc1Fcl050ExportScreen());
+        await show(tester, container, const PrintEasaLogbookScreen());
         final delete = find.text('Delete saved signature');
         await tester.scrollUntilVisible(
           delete,

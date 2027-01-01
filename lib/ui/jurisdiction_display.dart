@@ -13,6 +13,10 @@ const jurisdictionShortLabels = {
   'us.faa.part61': 'FAA',
 };
 
+/// Names the printed logbook of one authority, wherever it is offered.
+String printLogbookTitle(String jurisdictionId) =>
+    'Print ${jurisdictionShortLabels[jurisdictionId]} logbook';
+
 /// Function-tab rows, per jurisdiction — EASA and FAA pilot function time
 /// are genuinely different regulatory concepts (`pic`/`picus`/`spic`/
 /// `copilot`/`dual`/`instructor` vs `actingPic`/`loggedPic`/`dualReceived`/
@@ -61,13 +65,22 @@ const conditionRowsByJurisdiction = {
   ],
 };
 
-/// How the sheet's group 5 splits flight time (`docs/amc1-fcl050-layout.md`),
-/// for an authority whose logbook has such a split.
+/// How each authority's printed logbook splits flight time by aircraft: the
+/// EASA sheet's group 5 (`docs/amc1-fcl050-layout.md`), and the FAA's categories
+/// and classes (`FaaFigure`).
 const aircraftRowsByJurisdiction = {
   'eu.easa.part-fcl': [
     ('singlePilotSingleEngine', 'Single-pilot, single-engine'),
     ('singlePilotMultiEngine', 'Single-pilot, multi-engine'),
     ('multiPilot', 'Multi-pilot'),
+  ],
+  'us.faa.part61': [
+    ('airplaneSingleEngineLand', 'Single-engine land'),
+    ('airplaneMultiEngineLand', 'Multi-engine land'),
+    ('airplaneSingleEngineSea', 'Single-engine sea'),
+    ('airplaneMultiEngineSea', 'Multi-engine sea'),
+    ('helicopter', 'Helicopter'),
+    ('otherAircraft', 'Other aircraft'),
   ],
 };
 
@@ -75,11 +88,17 @@ const aircraftRowsByJurisdiction = {
 /// starting totals need it entered as a figure of its own.
 const crossCountryPicQuantity = 'crossCountryPic';
 
+/// Columns of a printed logbook that Totals has no row for.
+const _printedOnlyRows = {
+  'us.faa.part61': [('instructor', 'As instructor')],
+};
+
 /// Every figure starting totals can hold for [jurisdictionId]: the ones Totals
 /// and the printed logbook show for it.
 List<(String, String)> startingTotalRows(String jurisdictionId) => [
   ...?aircraftRowsByJurisdiction[jurisdictionId],
   ...?functionRowsByJurisdiction[jurisdictionId],
+  ...?_printedOnlyRows[jurisdictionId],
   ...?conditionRowsByJurisdiction[jurisdictionId],
   (crossCountryPicQuantity, 'Cross-country, of which PIC'),
 ];

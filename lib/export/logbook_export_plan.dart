@@ -4,16 +4,14 @@ import '../domain/projection/projection.dart';
 import '../domain/repository/flight_read_repository.dart';
 import '../domain/repository/simulator_session_repository.dart';
 import '../domain/totals/starting_totals.dart';
-import 'amc1_fcl050_row.dart';
-import 'amc1_fcl050_row_mapper.dart';
-import 'amc1_fcl050_totals.dart';
+import 'logbook_sheet.dart';
 
-/// Everything the AMC1 FCL.050 export needs to read before it can render
+/// Everything a printed logbook needs to read before it can render
 /// or seal anything (#83) — shared by preview and the real, sealing
 /// export, so what a pilot previews is exactly what sealing would
 /// produce. Read-only: never writes anything.
-class Amc1Fcl050ExportPlan {
-  const Amc1Fcl050ExportPlan({
+class LogbookExportPlan<R, T> {
+  const LogbookExportPlan({
     required this.contentRows,
     required this.openingBalance,
     required this.draftFlightIds,
@@ -23,13 +21,13 @@ class Amc1Fcl050ExportPlan {
 
   /// Every committed-or-about-to-be-committed flight and simulator session in
   /// the requested range, in date order — what the PDF prints.
-  final List<Amc1Fcl050Row> contentRows;
+  final List<R> contentRows;
 
   /// The starting totals from an earlier logbook, if any (#81), plus
   /// the sum of every committed, non-tombstoned flight before the range
-  /// — seeds [buildAmc1Fcl050Logbook]'s openingBalance so running totals
+  /// — seeds `buildLogbook`'s openingBalance so running totals
   /// continue across separate export runs.
-  final Amc1Fcl050Totals openingBalance;
+  final T openingBalance;
 
   /// Ids of the flights in range still draft — what
   /// [FlightRepository.sealForExport] must be called with to actually
@@ -49,7 +47,7 @@ class Amc1Fcl050ExportPlan {
 
 /// The first and last days with a flight or simulator session on them, committed
 /// or draft: what "all dates" exports. Null when there is nothing to export. Leaves out what
-/// [startingTotals] already includes, as [buildAmc1Fcl050ExportPlan] does.
+/// [startingTotals] already includes, as [buildExportPlan] does.
 Future<({CalendarDate from, CalendarDate to})?> flightDateSpan({
   required FlightReadRepository flightReadRepository,
   required Projection projection,
@@ -76,25 +74,27 @@ Future<({CalendarDate from, CalendarDate to})?> flightDateSpan({
 
 /// The PDF's file name: the dates it covers and the day it was made, so that
 /// two exports of the same dates can be told apart.
-String amc1Fcl050FileName({
+String logbookFileName(
+  LogbookSheet<Object?, Object?> sheet, {
   required CalendarDate from,
   required CalendarDate to,
   required CalendarDate madeOn,
   bool isPreview = false,
 }) =>
-    'amc1_fcl050_${isPreview ? 'preview_' : ''}${from}_to_$to'
+    '${sheet.fileNamePrefix}_${isPreview ? 'preview_' : ''}${from}_to_$to'
     '_made_$madeOn.pdf';
 
-typedef _DatedRow = ({
+typedef _DatedRow<R> = ({
   String id,
-  Amc1Fcl050Row row,
+  R row,
   CalendarDate date,
 
   /// Null on a simulator session.
   UtcInstant? offBlocks,
 });
 
-/// Builds the plan for exporting [from]..[to] under [easaProjection].
+/// Builds the plan for exporting [from]..[to] on [sheet]. [projection] must be that
+/// sheet's own authority's.
 /// Fetches every committed flight with no date filter (`FlightReadRepository`
 /// has no one-shot "before a date" query — see its own dartdoc on
 /// `watchFlights`/`watchDrafts` being streams), then filters client-side
@@ -107,31 +107,28 @@ typedef _DatedRow = ({
 /// A flight [startingTotals] already includes is left out altogether, neither
 /// printed nor sealed: the earlier logbook is its record, and printing it as
 /// well would count it twice in the running totals.
-Future<Amc1Fcl050ExportPlan> buildAmc1Fcl050ExportPlan({
+Future<LogbookExportPlan<R, T>> buildExportPlan<R, T>(
+  LogbookSheet<R, T> sheet, {
   required FlightReadRepository flightReadRepository,
-  required Projection easaProjection,
+  required Projection projection,
   required CalendarDate from,
   required CalendarDate to,
   List<SimulatorSessionRecord> sessions = const [],
   StartingTotals? startingTotals,
 }) async {
   final allCommitted = await flightReadRepository
-      .watchFlights(projection: easaProjection)
+      .watchFlights(projection: projection)
       .first;
   final allDrafts = await flightReadRepository.watchDrafts().first;
 
-  final beforeRange = <_DatedRow>[];
-  final inRange = <_DatedRow>[];
+  final beforeRange = <_DatedRow<R>>[];
+  final inRange = <_DatedRow<R>>[];
 
   for (final projected in allCommitted) {
     final flight = projected.record.flight;
     if (startingTotals?.covers(flight) ?? false) continue;
     final date = CalendarDate.fromUtcInstant(flight.offBlocks);
-    final row = buildAmc1Fcl050Row(
-      flight: flight,
-      aircraft: projected.record.aircraft,
-      easaProjection: easaProjection,
-    );
+    final row = sheet.flightRow(flight, projected.record.aircraft, projection);
     if (date < from) {
       beforeRange.add((
         id: projected.record.id,
@@ -154,11 +151,7 @@ Future<Amc1Fcl050ExportPlan> buildAmc1Fcl050ExportPlan({
     final date = CalendarDate.fromUtcInstant(record.flight.offBlocks);
     if (date < from || date > to) continue;
     if (startingTotals?.covers(record.flight) ?? false) continue;
-    final row = buildAmc1Fcl050Row(
-      flight: record.flight,
-      aircraft: record.aircraft,
-      easaProjection: easaProjection,
-    );
+    final row = sheet.flightRow(record.flight, record.aircraft, projection);
     inRange.add((
       id: record.id,
       row: row,
@@ -177,7 +170,7 @@ Future<Amc1Fcl050ExportPlan> buildAmc1Fcl050ExportPlan({
     if (date < from && record.isDraft) continue;
     final entry = (
       id: record.id,
-      row: buildAmc1Fcl050SessionRow(record.session),
+      row: sheet.sessionRow(record.session),
       date: date,
       offBlocks: null,
     );
@@ -208,13 +201,14 @@ Future<Amc1Fcl050ExportPlan> buildAmc1Fcl050ExportPlan({
     return byTime != 0 ? byTime : a.id.compareTo(b.id);
   });
 
-  return Amc1Fcl050ExportPlan(
+  return LogbookExportPlan(
     contentRows: [for (final entry in inRange) entry.row],
-    openingBalance:
-        (startingTotals == null
-            ? Amc1Fcl050Totals.zero
-            : amc1Fcl050StartingTotals(startingTotals)) +
-        Amc1Fcl050Totals.fromRows([for (final entry in beforeRange) entry.row]),
+    openingBalance: sheet.add(
+      startingTotals == null
+          ? sheet.zero
+          : sheet.startingTotals(startingTotals),
+      sheet.sum([for (final entry in beforeRange) entry.row]),
+    ),
     draftFlightIds: draftFlightIds,
     draftSessionIds: draftSessionIds,
     sessionCount: sessionCount,

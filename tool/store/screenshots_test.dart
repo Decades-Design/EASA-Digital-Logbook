@@ -21,7 +21,7 @@ import 'package:easa_digital_log/ui/preferences/app_preferences.dart';
 import 'package:easa_digital_log/ui/providers/aerodrome_providers.dart';
 import 'package:easa_digital_log/ui/providers/currency_providers.dart';
 import 'package:easa_digital_log/ui/providers/database_provider.dart';
-import 'package:easa_digital_log/ui/providers/easa_export_providers.dart';
+import 'package:easa_digital_log/ui/providers/logbook_export_providers.dart';
 import 'package:easa_digital_log/ui/providers/flight_records_providers.dart';
 import 'package:easa_digital_log/ui/providers/jurisdiction_providers.dart';
 import 'package:easa_digital_log/ui/shell/app_shell.dart';

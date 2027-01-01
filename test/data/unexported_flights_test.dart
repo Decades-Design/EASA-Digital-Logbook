@@ -129,6 +129,13 @@ void main() {
     expect(await sealed(id), isTrue);
   });
 
+  test('the FAA logbook seals as the EASA one does', () async {
+    final id = await savedFlight();
+    await export(afterSaving: hour, format: faaLogbookExportFormatLabel);
+    await reopenUnexportedFlights(db);
+    expect(await sealed(id), isTrue);
+  });
+
   test('an export of another day, or to another app, does not count', () async {
     final id = await savedFlight();
     await export(afterSaving: hour, day: '2026-06-02');

@@ -20,7 +20,9 @@ import 'package:easa_digital_log/domain/model/utc_instant.dart';
 import 'package:easa_digital_log/domain/primitives/default_primitives.dart';
 import 'package:easa_digital_log/domain/projection/jurisdiction_projection.dart';
 import 'package:easa_digital_log/domain/totals/starting_totals.dart';
-import 'package:easa_digital_log/export/amc1_fcl050_export_plan.dart';
+import 'package:easa_digital_log/export/amc1_fcl050_layout.dart';
+import 'package:easa_digital_log/export/amc1_fcl050_row.dart';
+import 'package:easa_digital_log/export/logbook_export_plan.dart';
 import 'package:easa_digital_log/export/amc1_fcl050_totals.dart';
 import 'package:easa_digital_log/domain/repository/simulator_session_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -118,9 +120,10 @@ void main() {
     );
     await flights.commit(afterRangeId);
 
-    final plan = await buildAmc1Fcl050ExportPlan(
+    final plan = await buildExportPlan(
+      amc1Fcl050Sheet,
       flightReadRepository: flightReads,
-      easaProjection: easaProjection,
+      projection: easaProjection,
       from: const CalendarDate(2026, 1, 1),
       to: const CalendarDate(2026, 1, 31),
     );
@@ -140,7 +143,7 @@ void main() {
     // Same calendar day for both, so a CalendarDate-only sort can't tell
     // them apart -- the committed flight is built and appended to the
     // internal list before the draft (see the loop order in
-    // buildAmc1Fcl050ExportPlan), but it flew LATER in the day. A correct
+    // buildLogbookExportPlan<Amc1Fcl050Row, Amc1Fcl050Totals>), but it flew LATER in the day. A correct
     // offBlocks sort must still print the draft (09:00) before the
     // committed flight (14:00).
     final laterCommittedId = await flights.createDraft(
@@ -153,9 +156,10 @@ void main() {
       aircraftId: aircraftId,
     );
 
-    final plan = await buildAmc1Fcl050ExportPlan(
+    final plan = await buildExportPlan(
+      amc1Fcl050Sheet,
       flightReadRepository: flightReads,
-      easaProjection: easaProjection,
+      projection: easaProjection,
       from: const CalendarDate(2026, 1, 1),
       to: const CalendarDate(2026, 1, 31),
     );
@@ -217,9 +221,10 @@ void main() {
       await flights.commit(await draft(DateTime.utc(2020, 7, 1, 1)));
       final inRange = await draft(DateTime.utc(2021, 1, 5, 9));
 
-      final all = await buildAmc1Fcl050ExportPlan(
+      final all = await buildExportPlan(
+        amc1Fcl050Sheet,
         flightReadRepository: flightReads,
-        easaProjection: easaProjection,
+        projection: easaProjection,
         from: const CalendarDate(2000, 1, 1),
         to: const CalendarDate(2021, 12, 31),
         startingTotals: starting,
@@ -228,9 +233,10 @@ void main() {
       expect(all.draftFlightIds, [inRange]);
       expect(all.openingBalance.totalTimeOfFlight, starting.totalTime);
 
-      final later = await buildAmc1Fcl050ExportPlan(
+      final later = await buildExportPlan(
+        amc1Fcl050Sheet,
         flightReadRepository: flightReads,
-        easaProjection: easaProjection,
+        projection: easaProjection,
         from: const CalendarDate(2021, 1, 1),
         to: const CalendarDate(2021, 12, 31),
         startingTotals: starting,
@@ -293,11 +299,12 @@ void main() {
           aircraftId: aircraftId,
         );
       }
-      Future<Amc1Fcl050ExportPlan> plan(
+      Future<LogbookExportPlan<Amc1Fcl050Row, Amc1Fcl050Totals>> plan(
         List<SimulatorSessionRecord> sessions,
-      ) => buildAmc1Fcl050ExportPlan(
+      ) => buildExportPlan(
+        amc1Fcl050Sheet,
         flightReadRepository: flightReads,
-        easaProjection: easaProjection,
+        projection: easaProjection,
         from: const CalendarDate(2026, 1, 1),
         to: const CalendarDate(2026, 1, 31),
         sessions: sessions,
@@ -362,9 +369,10 @@ void main() {
         from: const CalendarDate(2026, 5, 5),
         to: const CalendarDate(2026, 5, 5),
       ));
-      final plan = await buildAmc1Fcl050ExportPlan(
+      final plan = await buildExportPlan(
+        amc1Fcl050Sheet,
         flightReadRepository: flightReads,
-        easaProjection: easaProjection,
+        projection: easaProjection,
         from: const CalendarDate(2020, 1, 1),
         to: const CalendarDate(2026, 12, 31),
         sessions: sessions,
@@ -411,9 +419,10 @@ void main() {
           await flights.createDraft(_flightOn(time), aircraftId: aircraftId),
       ];
       // While nothing is committed, the plan names every flight it prints.
-      final printed = (await buildAmc1Fcl050ExportPlan(
+      final printed = (await buildExportPlan(
+        amc1Fcl050Sheet,
         flightReadRepository: flightReads,
-        easaProjection: easaProjection,
+        projection: easaProjection,
         from: from,
         to: to,
       )).draftFlightIds;

@@ -6,7 +6,7 @@ import '../aircraft/aircraft_edit_screen.dart';
 import '../aircraft/aircraft_list_screen.dart';
 import '../currency/currency_screen.dart';
 import '../entry/new_flight_screen.dart';
-import '../io/amc1_fcl050_export_screen.dart';
+import '../io/print_logbook_screen.dart';
 import '../io/credit_cross_country_screen.dart';
 import '../io/export_screen.dart';
 import '../io/generic_csv_mapping_screen.dart';
@@ -71,7 +71,8 @@ const settingsPages = <(String path, String label, Widget screen)>[
   ('aerodromes', 'Aerodromes', AerodromesScreen()),
   ('import', 'Import', ImportScreen()),
   ('export', 'Export', ExportScreen()),
-  ('print', 'Print logbook', Amc1Fcl050ExportScreen()),
+  ('print', 'Print EASA logbook', PrintEasaLogbookScreen()),
+  ('print-faa', 'Print FAA logbook', PrintFaaLogbookScreen()),
   ('backup', 'Back up and restore', BackupScreen()),
   ('privacy', 'Privacy and your data', PrivacyScreen()),
   ('welcome', 'Welcome guide', WelcomeScreen()),

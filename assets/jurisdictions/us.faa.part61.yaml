@@ -9,3 +9,6 @@ pic_rule: faa.pilot_function_time
 night_rule: faa.night_time
 cross_country_rule: faa.cross_country_time
 instrument_rule: faa.instrument_time
+
+# The printed logbook: one of `logbookSheets` in lib/export/logbook_sheets.dart.
+logbook_layout: faa.section_61_51
