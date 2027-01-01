@@ -56,6 +56,13 @@ abstract class Aircraft with _$Aircraft {
     /// column 5 needs to split SE from ME.
     required EngineType engineType,
     required int engineCount,
+
+    /// Whether it is certificated as a single-engine aeroplane although
+    /// several engines drive it: one centric propulsion unit under one thrust
+    /// control, which Article 2(8c)(b) and (c) of Regulation (EU) No 1178/2011
+    /// put in the SEP class. Null when not recorded, and for every aircraft it
+    /// does not matter to, see `easaAsksCertificatedSingleEngine`.
+    bool? certificatedSingleEngine,
     required OperatingSurface operatingSurface,
 
     /// Whether the aircraft's certification requires more than one pilot.
@@ -131,7 +138,17 @@ enum AircraftCategory {
   poweredParachute,
 }
 
-enum EngineType { none, piston, turboprop, turbojet, turbofan, electric }
+enum EngineType {
+  none,
+  piston,
+  turboprop,
+  turbojet,
+  turbofan,
+  electric,
+
+  /// Piston and electric engines together, Article 2(8c)(c).
+  hybrid,
+}
 
 /// Where the aircraft operates from. With engine type and count this gives the
 /// EASA class rating suffix — (land) or (sea).

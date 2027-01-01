@@ -261,7 +261,8 @@ entry form's information popups draw on.
 | Attribute | Type | Drives |
 |---|---|---|
 | Engine count | int | Class rating (SE/ME) |
-| Engine type | enum: piston / turboprop / turbojet / turbofan / electric / other | EASA SET vs SEP class; FAA type rating trigger |
+| Certificated as single-engine | yes / no / not recorded, asked only for several electric engines or a hybrid | EASA SEP class, Article 2(8c)(b), (c) |
+| Engine type | enum: piston / turboprop / turbojet / turbofan / electric / hybrid | EASA SET vs SEP class; FAA type rating trigger |
 | Land / sea / amphibian | enum | Class rating suffix; FAA complex seaplane variant |
 | Retractable undercarriage | bool | FAA complex; EASA RU |
 | Controllable / variable pitch propeller | bool | FAA complex; EASA VP |

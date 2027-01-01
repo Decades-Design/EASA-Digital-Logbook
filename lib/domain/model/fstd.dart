@@ -89,6 +89,9 @@ abstract class RepresentedAircraft with _$RepresentedAircraft {
     required AircraftCategory category,
     required EngineType engineType,
     required int engineCount,
+
+    /// As `Aircraft.certificatedSingleEngine`.
+    bool? certificatedSingleEngine,
     required OperatingSurface operatingSurface,
     required bool requiresMultiCrew,
 
@@ -110,6 +113,7 @@ abstract class RepresentedAircraft with _$RepresentedAircraft {
     category: category,
     engineType: engineType,
     engineCount: engineCount,
+    certificatedSingleEngine: certificatedSingleEngine,
     operatingSurface: operatingSurface,
     requiresMultiCrew: requiresMultiCrew,
     typeRatingDesignator: typeRatingDesignator,

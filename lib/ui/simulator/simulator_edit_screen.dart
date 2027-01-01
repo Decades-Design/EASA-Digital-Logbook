@@ -7,6 +7,7 @@ import '../../data/repositories/simulator_repository.dart';
 import '../../domain/model/aircraft.dart';
 import '../../domain/model/fstd.dart';
 import '../../domain/pilot_record/licence.dart';
+import '../../domain/primitives/easa_aircraft_class.dart';
 import '../../domain/repository/simulator_session_repository.dart';
 import '../aircraft/aircraft_labels.dart';
 import '../aircraft/delete_unused.dart';
@@ -105,6 +106,7 @@ class _SimulatorEditScreenState extends ConsumerState<SimulatorEditScreen> {
   /// Not defaulted: they decide which rating a session counts for.
   EngineType? _engineType;
   int? _engineCount;
+  bool? _certificatedSingleEngine;
   bool? _needsTwoPilots;
   bool _detailsOpen = false;
   bool _saving = false;
@@ -129,6 +131,7 @@ class _SimulatorEditScreenState extends ConsumerState<SimulatorEditScreen> {
     _surface = aircraft.operatingSurface;
     _engineType = aircraft.engineType;
     _engineCount = aircraft.engineCount;
+    _certificatedSingleEngine = aircraft.certificatedSingleEngine;
     _needsTwoPilots = aircraft.requiresMultiCrew;
     for (final MapEntry(:key, :value) in device.qualifications.entries) {
       _qualifications[key] = _QualificationFields(value);
@@ -158,6 +161,14 @@ class _SimulatorEditScreenState extends ConsumerState<SimulatorEditScreen> {
   /// What is still missing depends on the text.
   void _typed(String _) => setState(() {});
 
+  bool get _classTurnsOnCertification => easaAsksCertificatedSingleEngine(
+    category: _category,
+    engineType: _engineType,
+    engineCount: _engineCount,
+    requiresMultiCrew: _needsTwoPilots,
+    hasTypeRating: _text(_typeRating) != null,
+  );
+
   RepresentedAircraft? get _represents {
     final (engineType, engineCount, needsTwoPilots) = (
       _engineType,
@@ -171,6 +182,9 @@ class _SimulatorEditScreenState extends ConsumerState<SimulatorEditScreen> {
       category: _category,
       engineType: engineType,
       engineCount: engineCount,
+      certificatedSingleEngine: _classTurnsOnCertification
+          ? _certificatedSingleEngine
+          : null,
       operatingSurface: _surface,
       requiresMultiCrew: needsTwoPilots,
       name: _aircraftName.text.trim(),
@@ -332,7 +346,7 @@ class _SimulatorEditScreenState extends ConsumerState<SimulatorEditScreen> {
                     label: 'Simulator',
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: _fields(),
+                      children: _fields(held),
                     ),
                   ),
                   for (final id in held) _qualificationSection(id),
@@ -385,7 +399,7 @@ class _SimulatorEditScreenState extends ConsumerState<SimulatorEditScreen> {
     );
   }
 
-  List<Widget> _fields() => [
+  List<Widget> _fields(List<String> held) => [
     NeuTextField(
       label: 'Name',
       controller: _name,
@@ -445,6 +459,16 @@ class _SimulatorEditScreenState extends ConsumerState<SimulatorEditScreen> {
       (v) => _set(() => _needsTwoPilots = v),
     ),
     _gap,
+    if (held.contains(_easa) && _classTurnsOnCertification) ...[
+      _yesNo(
+        certificatedSingleEngineQuestion,
+        _certificatedSingleEngine,
+        (v) => _set(() => _certificatedSingleEngine = v),
+      ),
+      const SizedBox(height: 10),
+      const EntryHint(certificatedSingleEngineHint),
+      _gap,
+    ],
     if (!_detailsOpen) ...[
       EntryHint(
         'Recorded as: ${aircraftCategoryLabel(_category)}, '

@@ -12,6 +12,7 @@ AircraftRow aircraftToRow(domain.Aircraft aircraft, {required String id}) {
     category: aircraft.category.name,
     engineType: aircraft.engineType.name,
     engineCount: aircraft.engineCount,
+    certificatedSingleEngine: aircraft.certificatedSingleEngine,
     operatingSurface: aircraft.operatingSurface.name,
     requiresMultiCrew: aircraft.requiresMultiCrew,
     typeRatingDesignator: aircraft.typeRatingDesignator,
@@ -32,6 +33,7 @@ domain.Aircraft aircraftFromRow(
     category: domain.AircraftCategory.values.byName(row.category),
     engineType: domain.EngineType.values.byName(row.engineType),
     engineCount: row.engineCount,
+    certificatedSingleEngine: row.certificatedSingleEngine,
     operatingSurface: domain.OperatingSurface.values.byName(
       row.operatingSurface,
     ),

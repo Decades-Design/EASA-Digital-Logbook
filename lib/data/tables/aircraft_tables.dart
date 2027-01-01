@@ -15,6 +15,9 @@ class AircraftsTable extends Table {
   TextColumn get category => text()();
   TextColumn get engineType => text()();
   IntColumn get engineCount => integer()();
+
+  /// Article 2(8c). Null when not recorded.
+  BoolColumn get certificatedSingleEngine => boolean().nullable()();
   TextColumn get operatingSurface => text()();
   BoolColumn get requiresMultiCrew => boolean()();
   TextColumn get typeRatingDesignator => text().nullable()();

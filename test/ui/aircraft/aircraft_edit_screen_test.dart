@@ -12,6 +12,7 @@ import 'package:easa_digital_log/ui/aircraft/aircraft_list_screen.dart';
 import 'package:easa_digital_log/ui/entry/widgets/entry_toggle_row.dart';
 import 'package:easa_digital_log/ui/providers/database_provider.dart';
 import 'package:easa_digital_log/ui/theme/app_theme.dart';
+import 'package:easa_digital_log/ui/widgets/neu_field.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -115,6 +116,49 @@ void main() {
     });
     expect(find.text('FAA requirements not confirmed'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  group('whether it is certificated as single-engine, Article 2(8c)', () {
+    final question = find.textContaining('certificated as a single-engine');
+
+    Future<void> makeHybrid(WidgetTester tester) async {
+      await tap(tester, 'Piston');
+      await tap(tester, 'Hybrid (piston and electric)');
+    }
+
+    testWidgets('is asked about a hybrid, and not once it has a type rating', (
+      tester,
+    ) async {
+      await open(tester, licences: [_easa], requirements: {_easa: {}});
+      expect(question, findsNothing);
+      await makeHybrid(tester);
+      expect(question, findsOneWidget);
+      await tap(tester, 'Yes');
+
+      final typeRating = find.descendant(
+        of: find.widgetWithText(NeuTextField, 'Type rating (optional)'),
+        matching: find.byType(TextField),
+      );
+      await tester.enterText(typeRating, 'X1');
+      await tester.pumpAndSettle();
+      expect(question, findsNothing);
+      await tester.enterText(typeRating, '');
+      await tester.pumpAndSettle();
+
+      await tap(tester, 'Save');
+      final saved = (await AircraftRepository(
+        db,
+      ).watchAll().first).single.aircraft;
+      expect(saved.engineType, EngineType.hybrid);
+      expect(saved.certificatedSingleEngine, isTrue);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('is not asked of a pilot with no EASA licence', (tester) async {
+      await open(tester, licences: [_faa], requirements: {_faa: {}});
+      await makeHybrid(tester);
+      expect(question, findsNothing);
+    });
   });
 
   testWidgets('nothing required is stored only once the pilot says so', (

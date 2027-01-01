@@ -4,6 +4,7 @@ import '../model/calendar_date.dart';
 import '../model/flight.dart';
 import '../model/flight_duration.dart';
 import '../model/flight_times.dart';
+import '../primitives/easa_aircraft_class.dart';
 import '../repository/flight_read_repository.dart';
 import 'starting_totals.dart';
 import 'totals_period.dart';
@@ -194,13 +195,14 @@ String aircraftClassLabel(Aircraft aircraft) {
     return 'TMG';
   }
   if (aircraft.category == AircraftCategory.aeroplane &&
-      aircraft.engineType == EngineType.piston) {
+      (aircraft.engineType == EngineType.piston ||
+          easaClassRatings(aircraft).any((name) => name.startsWith('SEP')))) {
     final surface = switch (aircraft.operatingSurface) {
       OperatingSurface.land => 'land',
       OperatingSurface.sea => 'sea',
       OperatingSurface.amphibian => 'amphibian',
     };
-    final prefix = aircraft.engineCount == 1 ? 'SEP' : 'MEP';
+    final prefix = easaIsSingleEngine(aircraft) ? 'SEP' : 'MEP';
     return '$prefix ($surface)';
   }
   return aircraftTypeLabel(aircraft);
