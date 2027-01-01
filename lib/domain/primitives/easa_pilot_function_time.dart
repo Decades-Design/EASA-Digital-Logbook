@@ -249,20 +249,19 @@ Map<String, DerivedQuantity> _result(
   return result;
 }
 
-/// Dual instruction counts without a signature, marked as unsigned. Unlike SPIC
-/// and PICUS it is not PIC time that rests on the signature, and `AMC1
-/// FCL.050(b)(4)` has the instructor certify a "summary of all time logged by
-/// an applicant", which can be done outside the app. One the instructor refused
-/// to sign does not count.
+/// Dual instruction counts with or without a signature, as in a paper logbook.
+/// `AMC1 FCL.050(b)(4)` has the instructor certify a "summary of all time logged
+/// by an applicant", which a school usually keeps in its own records, so a
+/// missing signature here says nothing. Unlike SPIC and PICUS it is not PIC time
+/// that rests on one. Instruction that the instructor refused to sign does not
+/// count.
 DerivedQuantity _dualQuantity(
   FlightDuration blockTime,
   Countersignature? countersignature,
 ) => switch (countersignature?.status) {
-  CountersignatureStatus.pending || null => DerivedQuantity(
-    value: blockTime,
-    creditable: true,
-    explanation: 'FCL.010: dual instruction received, not signed',
-    unsigned: true,
+  CountersignatureStatus.pending || null => DerivedQuantity.creditable(
+    blockTime,
+    'FCL.010: dual instruction received',
   ),
   CountersignatureStatus.signed ||
   CountersignatureStatus.refused => _countersignedQuantity(

@@ -226,13 +226,10 @@ bool receivedInstruction(PilotCapacity capacity) {
       !capacity.actingAsInstructor;
 }
 
-/// Whether a flight flown in [capacity] is without a signature it should have:
-/// one recorded as pending, or instruction received with none recorded at all,
-/// which is how an import leaves it. Whether the time counts meanwhile is up to
-/// each authority: EASA dual does, `§61.51(h)(2)` training does not.
+/// Whether time flown in [capacity] is waiting for a signature that it depends
+/// on. Dual instruction is not: a paper logbook counts it without one, and the
+/// instructor can certify it elsewhere. Where an authority does want a signature
+/// for it, as `§61.51(h)(2)` does, that authority's own figures say so.
 bool awaitsCountersignature(PilotCapacity capacity) =>
-    switch (capacity.countersignature) {
-      final countersignature? =>
-        countersignature.status == CountersignatureStatus.pending,
-      null => receivedInstruction(capacity),
-    };
+    capacity.countersignature?.status == CountersignatureStatus.pending &&
+    !receivedInstruction(capacity);

@@ -842,7 +842,7 @@ void main() {
         findsOneWidget,
       );
 
-      expect(find.textContaining('Marked as unsigned'), findsOneWidget);
+      expect(find.textContaining('do not count until signed'), findsOneWidget);
       await tester.tap(
         find.descendant(
           of: find.byType(CountersignatureBlock),
@@ -850,7 +850,7 @@ void main() {
         ),
       );
       await tester.pump();
-      expect(find.textContaining('Marked as unsigned'), findsNothing);
+      expect(find.textContaining('do not count until signed'), findsNothing);
       expect(
         find.textContaining(RegExp(r'^This is your own note, made .*Z\.')),
         findsOneWidget,

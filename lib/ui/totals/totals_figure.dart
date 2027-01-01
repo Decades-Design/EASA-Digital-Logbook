@@ -19,13 +19,6 @@ class FigureUnit<T> {
     for (final share in shares)
       if (share.counted) share.value,
   ].fold(zero, add);
-
-  /// The part of [sum] without the instructor's signature, or null if it is all
-  /// signed.
-  String? unsigned(Iterable<FlightShare<T>> shares) {
-    final unsigned = shares.where((s) => s.counted && s.unsigned);
-    return unsigned.isEmpty ? null : text(sum(unsigned));
-  }
 }
 
 final timeUnit = FigureUnit<FlightDuration>(

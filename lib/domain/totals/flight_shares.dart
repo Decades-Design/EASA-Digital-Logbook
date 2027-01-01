@@ -10,12 +10,7 @@ import 'totals_summary.dart';
 /// What one flight adds to one total. A total and the list of flights behind
 /// it (#85) are both read from these, so they cannot disagree.
 class FlightShare<T> {
-  const FlightShare(
-    this.record,
-    this.value, {
-    this.notCounted,
-    this.unsigned = false,
-  });
+  const FlightShare(this.record, this.value, {this.notCounted});
 
   final FlightRecord record;
   final T value;
@@ -23,9 +18,6 @@ class FlightShare<T> {
   /// Why [value] is left out of the total, for time that was flown but cannot
   /// be relied on yet, such as an unsigned PICUS. Null when it counts.
   final String? notCounted;
-
-  /// Whether [value] counts although the instructor has not signed for it.
-  final bool unsigned;
 
   bool get counted => notCounted == null;
 }
@@ -40,8 +32,8 @@ List<FlightShare<FlightDuration>> blockTimeShares(
 List<FlightShare<FlightDuration>> soloShares(Iterable<FlightRecord> flights) =>
     blockTimeShares(flights.where((r) => r.flight.capacity.soleOccupant));
 
-/// Flights without a signature they should have, a raw fact and so the same
-/// under every authority.
+/// Flights waiting for a signature that their time depends on, a raw fact and so
+/// the same under every authority.
 List<FlightShare<FlightDuration>> unsignedShares(
   Iterable<FlightRecord> flights,
 ) => blockTimeShares(
@@ -72,7 +64,6 @@ List<FlightShare<FlightDuration>> quantityShares(
         record,
         quantity.value,
         notCounted: quantity.creditable ? null : quantity.explanation,
-        unsigned: quantity.unsigned,
       ),
 ];
 

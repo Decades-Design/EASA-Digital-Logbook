@@ -169,6 +169,12 @@ class CurrencyRuleEvaluator {
     final window = requirement.window!;
     final range = window.rangeEndingAt(asOf, heldRecords: subject.heldRecords);
 
+    // FCL.140.A(d), the only rule that counts hours flown this way.
+    final saysUnsigned = requirement.conditions.any(
+      (c) => c.capacity == CapacityRequirement.picOrUnderInstruction,
+    );
+    final unsignedIds = <String>{};
+
     final occurrences = <_Occurrence<FlightDuration>>[];
     final unconfirmedIds = <String>[];
     UnconfirmedFact? unconfirmedFact;
@@ -197,6 +203,9 @@ class CurrencyRuleEvaluator {
       if (!qualifies) {
         continue;
       }
+      if (saysUnsigned && _isUnsignedInstruction(entry)) {
+        unsignedIds.add(entry.id);
+      }
       occurrences.add(
         _Occurrence(entry.id, date, _eventHours(entry, requirement.event!)),
       );
@@ -204,6 +213,7 @@ class CurrencyRuleEvaluator {
     occurrences.sort((a, b) => b.date.compareTo(a.date));
 
     var cumulative = FlightDuration.zero;
+    var unsigned = FlightDuration.zero;
     final contributingIds = <String>[];
     CalendarDate? anchorDate;
     for (final occurrence in occurrences) {
@@ -211,6 +221,9 @@ class CurrencyRuleEvaluator {
         break;
       }
       cumulative += occurrence.weight;
+      if (unsignedIds.contains(occurrence.flightId)) {
+        unsigned += occurrence.weight;
+      }
       contributingIds.add(occurrence.flightId);
       anchorDate = occurrence.date;
     }
@@ -234,6 +247,7 @@ class CurrencyRuleEvaluator {
       contributingFlightIds: contributingIds,
       unconfirmedFlightIds: satisfied ? const [] : unconfirmedIds,
       unconfirmedFact: satisfied ? null : unconfirmedFact,
+      unsignedInstruction: unsigned,
       progress: RuleProgress.hours(
         current: cumulative,
         required: requirement.hours!,
@@ -514,6 +528,7 @@ class CurrencyRuleEvaluator {
       unconfirmedFact: satisfied
           ? null
           : components.map((c) => c.unconfirmedFact).nonNulls.firstOrNull,
+      unsignedInstruction: _mostUnsigned(components),
       components: components,
       // The tightest component is the one that decides whether the whole
       // conjunction holds, so it's the one worth putting on a progress bar
@@ -557,6 +572,10 @@ class CurrencyRuleEvaluator {
       unconfirmedFact: satisfied
           ? null
           : components.map((c) => c.unconfirmedFact).nonNulls.firstOrNull,
+      // Not that of an alternative the result doesn't rest on.
+      unsignedInstruction: _mostUnsigned(
+        satisfied ? components.where((c) => c.satisfied) : components,
+      ),
       components: components,
       // The alternative closest to being satisfied is the one worth a
       // progress bar — only one branch needs to succeed, so the nearest is
@@ -609,6 +628,11 @@ class CurrencyRuleEvaluator {
     }
     return best;
   }
+
+  /// The most of any component, as they count many of the same flights.
+  FlightDuration _mostUnsigned(Iterable<RuleResult> components) => components
+      .map((c) => c.unsignedInstruction)
+      .fold(FlightDuration.zero, (a, b) => b > a ? b : a);
 
   List<String> _mergedContributingIds(List<RuleResult> components) {
     final ids = <String>{};
@@ -1099,6 +1123,12 @@ bool _isSignedInstruction(CountedEntry entry) =>
     entry.instructorCapacity == InstructorCapacity.flightInstructor &&
     entry.instructionGiven &&
     entry.countersignature?.status == CountersignatureStatus.signed;
+
+/// Flown under instruction, and only for that reason counted.
+bool _isUnsignedInstruction(CountedEntry entry) =>
+    !entry.commandAuthority &&
+    entry.instructionGiven &&
+    entry.countersignature?.status != CountersignatureStatus.signed;
 
 bool _passesCapacity(CountedEntry entry, CapacityRequirement requirement) {
   return switch (requirement) {

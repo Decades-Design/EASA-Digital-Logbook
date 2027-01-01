@@ -10,6 +10,7 @@ import 'package:easa_digital_log/domain/model/aircraft.dart';
 import 'package:easa_digital_log/domain/model/calendar_date.dart';
 import 'package:easa_digital_log/domain/model/countersignature.dart';
 import 'package:easa_digital_log/domain/model/flight.dart';
+import 'package:easa_digital_log/domain/model/flight_duration.dart';
 import 'package:easa_digital_log/domain/model/instructor_presence.dart';
 import 'package:easa_digital_log/domain/model/pilot_capacity.dart';
 import 'package:easa_digital_log/domain/model/special_operations.dart';
@@ -483,6 +484,38 @@ void main() {
         met([_flight(minutes: 600, circuits: 11), _flight(capacity: _dual())]),
         isFalse,
       );
+    });
+
+    test('other dual counts without a signature, and says how much '
+        '(FCL.140.A(d))', () {
+      final solo = _flight(minutes: 600, circuits: 12);
+      final refresher = _flight(capacity: _dual());
+      RuleResult result(List<FlightRecord> flights) =>
+          _rows([..._lapl(), land], flights: flights)[recency]!;
+
+      final unsigned = result([
+        solo,
+        refresher,
+        _flight(capacity: _dual(signed: false)),
+      ]);
+      expect(unsigned.satisfied, isTrue);
+      expect(unsigned.unsignedInstruction, const FlightDuration(60));
+
+      final signed = result([solo, refresher, _flight(capacity: _dual())]);
+      expect(signed.satisfied, isTrue);
+      expect(signed.unsignedInstruction, FlightDuration.zero);
+
+      // A passed check needs none of those hours.
+      final check = result([
+        _flight(capacity: _dual(signed: false)),
+        _flight(
+          capacity: _dual(),
+          event: AlternativeComplianceEvent.easaClassRatingProficiencyCheck,
+          result: AssessmentResult.passed,
+        ),
+      ]);
+      expect(check.satisfied, isTrue);
+      expect(check.unsignedInstruction, FlightDuration.zero);
     });
 
     test('or a passed proficiency check (FCL.140.A(a)(2))', () {

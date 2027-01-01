@@ -45,8 +45,8 @@ class CountersignatureBlock extends StatelessWidget {
         const SizedBox(height: 4),
         EntryHint(
           !signed
-              ? 'Marked as unsigned. EASA dual time still counts. SPIC, PICUS '
-                    'and FAA training do not count until signed.'
+              ? 'EASA dual time counts either way. SPIC, PICUS and FAA training '
+                    'do not count until signed.'
               : signedAt == null
               ? 'This is your own note. The app doesn\'t check it.'
               : 'This is your own note, made ${_formatSignedAt(context, signedAt)}. '

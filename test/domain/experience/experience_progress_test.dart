@@ -235,16 +235,9 @@ requirements:
       ];
       final easaTotal = progressOf(cpl, flights).time('Flight time');
       expect(easaTotal.total, h(4));
-      expect(easaTotal.unsigned, h(2));
       expect(easaTotal.pending, h(0));
 
       final training = progressOf(commercial, flights).time('Training');
-      expect(training.unsigned, h(0));
-      // The hour is also PIC as sole manipulator, which needs no signature.
-      expect(
-        progressOf(commercial, flights).time('Flight time as a pilot').unsigned,
-        h(0),
-      );
       expect(training.total, h(2));
       expect(training.pending, h(2));
       expect(training.shares.last.notCounted, contains('signature'));

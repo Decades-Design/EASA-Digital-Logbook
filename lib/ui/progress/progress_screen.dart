@@ -321,9 +321,6 @@ class _CustomGoalCard<T> extends StatelessWidget {
           days! < 0
               ? 'the date has passed'
               : 'by ${format.format(by)}, $days day${days == 1 ? '' : 's'} left',
-        if (figure.unit.unsigned(figure.shares(figure.flightsOf(basis)))
-            case final unsigned?)
-          'unsigned: $unsigned',
       ].join(', '),
       onEdit: onEdit,
       onTap: () => Navigator.of(context).push<void>(
