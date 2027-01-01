@@ -3,6 +3,7 @@ package com.decadesdesign.logbook
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import com.google.android.gms.auth.blockstore.Blockstore
 import com.google.android.gms.auth.blockstore.DeleteBytesRequest
 import com.google.android.gms.auth.blockstore.RetrieveBytesRequest
@@ -16,25 +17,36 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         answerKeyBackup(flutterEngine)
-        answerEmail(flutterEngine)
+        answerFeedback(flutterEngine)
     }
 
-    /** For lib/ui/settings/open_email.dart. SENDTO is only answered by email apps. */
-    private fun answerEmail(flutterEngine: FlutterEngine) {
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "logbook/email")
+    /** For lib/ui/feedback/phone.dart. */
+    private fun answerFeedback(flutterEngine: FlutterEngine) {
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "logbook/feedback")
             .setMethodCallHandler { call, result ->
-                if (call.method != "open") {
-                    result.notImplemented()
-                    return@setMethodCallHandler
-                }
-                try {
-                    startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse(call.arguments as String)))
-                    result.success(true)
-                } catch (_: ActivityNotFoundException) {
-                    result.success(false)
+                when (call.method) {
+                    "openEmail" ->
+                        result.success(openEmail(Uri.parse(call.arguments as String)))
+                    "device" ->
+                        result.success(
+                            mapOf(
+                                "Device" to "${Build.MANUFACTURER} ${Build.MODEL}",
+                                "Android" to "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
+                            ),
+                        )
+                    else -> result.notImplemented()
                 }
             }
     }
+
+    /** Only email apps answer SENDTO. False if there is none. */
+    private fun openEmail(email: Uri): Boolean =
+        try {
+            startActivity(Intent(Intent.ACTION_SENDTO, email))
+            true
+        } catch (_: ActivityNotFoundException) {
+            false
+        }
 
     /** For GoogleKeyBackup in lib/data/sync/online/key_backup.dart. */
     private fun answerKeyBackup(flutterEngine: FlutterEngine) {

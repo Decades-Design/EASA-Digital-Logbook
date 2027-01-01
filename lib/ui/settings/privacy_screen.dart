@@ -8,6 +8,7 @@ import '../../brand.dart';
 import '../../data/data_export.dart';
 import '../../data/database_backup.dart';
 import '../../domain/model/calendar_date.dart';
+import '../feedback/last_error.dart';
 import '../io/backup_files.dart';
 import '../preferences/app_preferences.dart';
 import '../providers/database_provider.dart';
@@ -69,8 +70,8 @@ class _PrivacyScreenState extends ConsumerState<PrivacyScreen> {
       if (await widget.saveFile(fileName, utf8.encode(json))) {
         _showMessage('Your data was saved to $fileName.');
       }
-    } catch (error) {
-      debugPrint('data export failed: $error');
+    } catch (error, stack) {
+      reportFailure('saving all data', error, stack);
       _showMessage('Your data could not be saved.');
     } finally {
       if (mounted) setState(() => _exporting = false);
@@ -102,8 +103,8 @@ class _PrivacyScreenState extends ConsumerState<PrivacyScreen> {
         if (!mounted) return;
       }
       await ref.read(eraseEverythingProvider)();
-    } catch (error) {
-      debugPrint('erasing failed: $error');
+    } catch (error, stack) {
+      reportFailure('erasing', error, stack);
       _showMessage('Nothing was erased. Please try again.');
     } finally {
       if (mounted) setState(() => _erasing = false);
@@ -135,6 +136,9 @@ class _PrivacyScreenState extends ConsumerState<PrivacyScreen> {
                       'simulator sessions, your name, date of birth, '
                       'addresses, licences and medicals, your aircraft, and '
                       'your signature if you save it for signing exports. '
+                      'It also keeps a note of its last error, with nothing '
+                      'you entered in it, for you to send in a problem '
+                      'report. '
                       '$_whereItIsKept',
                       style: muted,
                     ),

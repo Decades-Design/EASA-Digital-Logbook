@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../feedback/last_error.dart';
 import '../../domain/model/calendar_date.dart';
 import '../../domain/model/utc_instant.dart';
 import '../../domain/pilot_record/holder_address.dart';
@@ -253,8 +254,8 @@ class _Amc1Fcl050ExportScreenState
     setState(() => _work = work);
     try {
       return await action();
-    } catch (error) {
-      debugPrint('${work.name} failed: $error');
+    } catch (error, stack) {
+      reportFailure('making a PDF, ${work.name}', error, stack);
       _showMessage('The PDF could not be made. Nothing was sealed.');
       return null;
     } finally {
@@ -349,9 +350,9 @@ class _Amc1Fcl050ExportScreenState
     if (mounted) setState(() => _signed = null);
     try {
       await _saveHolderFieldsIfChanged();
-    } catch (error) {
+    } catch (error, stack) {
       // The export stands without them: they only fill in the next one.
-      debugPrint('keeping the holder fields failed: $error');
+      reportFailure('keeping the holder fields', error, stack);
     }
   }
 
