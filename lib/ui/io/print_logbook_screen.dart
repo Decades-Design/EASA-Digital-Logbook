@@ -12,14 +12,14 @@ import '../../domain/pilot_record/licence.dart';
 import '../../domain/pilot_record/pilot_profile.dart';
 import '../../domain/repository/export_record_repository.dart';
 import '../../domain/totals/starting_totals.dart';
-import '../../export/amc1_fcl050_export_plan.dart';
-import '../../export/amc1_fcl050_layout.dart';
-import '../../export/amc1_fcl050_totals.dart';
+import '../../export/logbook_export_plan.dart';
+import '../../export/logbook_sheet.dart';
 import '../../export/pilot_signature.dart';
+import '../jurisdiction_display.dart';
 import '../logbook/incomplete_flights.dart';
 import '../logbook/logbook_filter.dart';
 import '../preferences/app_preferences.dart';
-import '../providers/easa_export_providers.dart';
+import '../providers/logbook_export_providers.dart';
 import '../providers/pilot_profile_providers.dart';
 import '../providers/repository_providers.dart';
 import '../providers/simulator_session_providers.dart';
@@ -38,8 +38,10 @@ import 'signature_pad.dart';
 enum _Work { preview, export }
 
 typedef _DateRange = ({CalendarDate from, CalendarDate to});
+typedef _Plan = LogbookExportPlan<Object?, Object?>;
 
-/// #83: exports and seals the AMC1 FCL.050 PDF logbook. All dates or a chosen
+/// #83: exports and seals the PDF logbook of one authority, in the layout its
+/// profile names. All dates or a chosen
 /// range, the addresses to print, an optional signature, an inline
 /// holder-identity editor (nothing else in the app can set this yet — see
 /// the #83 design spec's "Section 1"), and two actions: Preview (no state
@@ -50,16 +52,27 @@ typedef _DateRange = ({CalendarDate from, CalendarDate to});
 /// Starts from the Logbook filter's dates when it has any (#64). Its other
 /// filters are not used: leaving flights out of the dates would make the
 /// sheet's running totals wrong.
-class Amc1Fcl050ExportScreen extends ConsumerStatefulWidget {
-  const Amc1Fcl050ExportScreen({super.key});
+///
+/// A subclass per logbook, because the website finds a screen's address by its
+/// type (`site_pages.dart`).
+sealed class PrintLogbookScreen extends ConsumerStatefulWidget {
+  const PrintLogbookScreen(this.jurisdictionId, {super.key});
+
+  final String jurisdictionId;
 
   @override
-  ConsumerState<Amc1Fcl050ExportScreen> createState() =>
-      _Amc1Fcl050ExportScreenState();
+  ConsumerState<PrintLogbookScreen> createState() => _PrintLogbookScreenState();
 }
 
-class _Amc1Fcl050ExportScreenState
-    extends ConsumerState<Amc1Fcl050ExportScreen> {
+class PrintEasaLogbookScreen extends PrintLogbookScreen {
+  const PrintEasaLogbookScreen({super.key}) : super('eu.easa.part-fcl');
+}
+
+class PrintFaaLogbookScreen extends PrintLogbookScreen {
+  const PrintFaaLogbookScreen({super.key}) : super('us.faa.part61');
+}
+
+class _PrintLogbookScreenState extends ConsumerState<PrintLogbookScreen> {
   bool _allDates = true;
   CalendarDate? _from;
   CalendarDate? _to;
@@ -102,16 +115,19 @@ class _Amc1Fcl050ExportScreenState
     super.dispose();
   }
 
-  /// The licence this sheet belongs to: the layout is EASA's, whichever
-  /// licence is the pilot's primary one.
-  static Licence? _easaLicence(List<Licence> licences) =>
-      licences.where((l) => l.jurisdictionId == 'eu.easa.part-fcl').firstOrNull;
+  /// The licence this sheet belongs to, whichever is the pilot's primary one.
+  Licence? _licence(List<Licence> licences) => licences
+      .where((l) => l.jurisdictionId == widget.jurisdictionId)
+      .firstOrNull;
+
+  Future<LogbookSheet<Object?, Object?>> get _sheet =>
+      ref.read(logbookSheetProvider(widget.jurisdictionId).future);
 
   void _prefillHolderFieldsOnce(PilotProfile? profile, List<Licence> licences) {
     if (_holderFieldsLoaded) return;
     _holderFieldsLoaded = true;
     _holderNameController.text = profile?.holderName ?? '';
-    _licenceNumberController.text = _easaLicence(licences)?.number ?? '';
+    _licenceNumberController.text = _licence(licences)?.number ?? '';
   }
 
   /// Remembers what was typed for next time, but only on a record that already
@@ -129,7 +145,7 @@ class _Amc1Fcl050ExportScreenState
       ref.invalidate(pilotProfileProvider);
     }
     final number = _licenceNumberController.text.trim();
-    final licence = _easaLicence(await ref.read(licencesProvider.future));
+    final licence = _licence(await ref.read(licencesProvider.future));
     if (licence != null && (licence.number ?? '') != number) {
       await ref
           .read(licenceRepositoryProvider)
@@ -210,14 +226,13 @@ class _Amc1Fcl050ExportScreenState
       row.record,
   ];
 
-  Future<Amc1Fcl050ExportPlan> _buildPlan(
-    CalendarDate from,
-    CalendarDate to,
-  ) async {
-    final easaProjection = await ref.read(easaProjectionProvider.future);
-    return buildAmc1Fcl050ExportPlan(
+  Future<_Plan> _buildPlan(CalendarDate from, CalendarDate to) async {
+    final projection = await ref.read(
+      authorityProjectionProvider(widget.jurisdictionId).future,
+    );
+    return (await _sheet).plan(
       flightReadRepository: ref.read(flightReadRepositoryProvider),
-      easaProjection: easaProjection,
+      projection: projection,
       from: from,
       to: to,
       sessions: await ref.read(simulatorSessionsProvider.future),
@@ -225,21 +240,15 @@ class _Amc1Fcl050ExportScreenState
     );
   }
 
-  Future<String?> _openingBalanceNote() async {
-    final starting = await ref.read(startingTotalsProvider.future);
-    return starting == null ? null : amc1Fcl050StartingTotalsNote(starting);
-  }
-
   Future<Uint8List> _buildPdf(
-    Amc1Fcl050ExportPlan plan, {
+    _Plan plan, {
     PilotSignature? signature,
     bool isDraftPreview = false,
-  }) async => amc1Fcl050LogbookPdf(
+  }) async => (await _sheet).pdf(
+    plan,
     holderName: _holderNameController.text.trim(),
     holderLicenceNumber: _licenceNumberController.text.trim(),
-    rows: plan.contentRows,
-    openingBalance: plan.openingBalance,
-    openingBalanceNote: await _openingBalanceNote(),
+    startingTotals: await ref.read(startingTotalsProvider.future),
     addresses: await _addresses(),
     signature: signature,
     exportedAt: UtcInstant.fromDateTime(DateTime.now().toUtc()),
@@ -267,6 +276,7 @@ class _Amc1Fcl050ExportScreenState
     final range = _range;
     if (range == null) return;
     final (:from, :to) = range;
+    final sheet = await _sheet;
 
     final bytes = await _run(
       _Work.preview,
@@ -275,7 +285,8 @@ class _Amc1Fcl050ExportScreenState
     if (bytes == null || !mounted) return;
     await showPdfReadySheet(
       context,
-      fileName: amc1Fcl050FileName(
+      fileName: logbookFileName(
+        sheet,
         from: from,
         to: to,
         madeOn: localToday(),
@@ -290,6 +301,7 @@ class _Amc1Fcl050ExportScreenState
     if (range == null) return;
     final signature = _signature;
     final (:from, :to) = range;
+    final sheet = await _sheet;
 
     final plan = await _run(_Work.export, () => _buildPlan(from, to));
     if (plan == null || !mounted) return;
@@ -320,7 +332,12 @@ class _Amc1Fcl050ExportScreenState
     if (bytes == null || !mounted) return;
     final exported = await showPdfReadySheet(
       context,
-      fileName: amc1Fcl050FileName(from: from, to: to, madeOn: localToday()),
+      fileName: logbookFileName(
+        sheet,
+        from: from,
+        to: to,
+        madeOn: localToday(),
+      ),
       bytes: bytes,
       seal: () => _seal(range, plan),
     );
@@ -332,14 +349,15 @@ class _Amc1Fcl050ExportScreenState
     );
   }
 
-  Future<void> _seal(_DateRange range, Amc1Fcl050ExportPlan plan) async {
+  Future<void> _seal(_DateRange range, _Plan plan) async {
+    final sheet = await _sheet;
     // recordExportAndSeal runs both the ledger insert and the seal in one
     // transaction: either both happened or neither did (#83's residual
     // gap — the two used to be separate transactions).
     await ref
         .read(exportSealingCoordinatorProvider)
         .recordExportAndSeal(
-          format: amc1Fcl050ExportFormatLabel,
+          format: sheet.formatLabel,
           from: range.from,
           to: range.to,
           draftFlightIds: plan.draftFlightIds,
@@ -384,16 +402,26 @@ class _Amc1Fcl050ExportScreenState
     final to = _to;
     final span = ref.watch(flightDateSpanProvider);
     final range = _range;
+    final sheet = ref.watch(logbookSheetProvider(widget.jurisdictionId)).value;
     ref.watch(simulatorSessionsProvider);
     final startingAsync = ref.watch(startingTotalsProvider);
     final starting = startingAsync.value;
     // Never print without starting totals that exist but could not be read.
-    final rangeValid = range != null && startingAsync.hasValue;
+    final rangeValid = sheet != null && range != null && startingAsync.hasValue;
     final signature = _signature;
     final savedSignature = ref.watch(savedSignatureProvider);
-    final overlapping = range == null
+    final overlapping = sheet == null || range == null
         ? const <ExportRecord>[]
-        : ref.watch(overlappingExportsProvider(range)).value ?? const [];
+        : ref
+                  .watch(
+                    overlappingExportsProvider((
+                      format: sheet.formatLabel,
+                      from: range.from,
+                      to: range.to,
+                    )),
+                  )
+                  .value ??
+              const [];
     if ((ref.watch(pilotProfileProvider), ref.watch(licencesProvider)) case (
       AsyncData(value: final profile),
       AsyncData(value: final licences),
@@ -406,7 +434,7 @@ class _Amc1Fcl050ExportScreenState
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            PushedScreenBar(title: 'Export to $amc1Fcl050ExportFormatLabel'),
+            PushedScreenBar(title: printLogbookTitle(widget.jurisdictionId)),
             Expanded(
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(20, 0, 20, 96),
@@ -423,7 +451,10 @@ class _Amc1Fcl050ExportScreenState
                   const SizedBox(height: 12),
                   LicenceNumberField(
                     controller: _licenceNumberController,
-                    label: "Holder's EASA licence number",
+                    label:
+                        "Holder's "
+                        '${jurisdictionShortLabels[widget.jurisdictionId]} '
+                        'licence number',
                   ),
                   const SizedBox(height: 16),
                   NeuSegmented<bool>(
@@ -491,9 +522,15 @@ class _Amc1Fcl050ExportScreenState
                         ),
                       ),
                     ),
-                  if (starting != null) ...[
+                  if (sheet != null && starting != null) ...[
                     const SizedBox(height: 16),
-                    _StartingTotalsNote(starting, hasSessions: _hasSessions),
+                    _StartingTotalsNote(
+                      starting,
+                      missing: sheet.missingStartingFigures(
+                        starting,
+                        hasSessions: _hasSessions,
+                      ),
+                    ),
                     if (!_allDates && to != null && to <= starting.upTo)
                       Padding(
                         padding: const EdgeInsets.only(top: 8),
@@ -513,11 +550,13 @@ class _Amc1Fcl050ExportScreenState
                         'previous export(s).',
                       ),
                     ),
-                  const SectionCaps(
-                    'ADDRESSES',
-                    padding: EdgeInsets.fromLTRB(4, 26, 4, 8),
-                  ),
-                  const HolderAddressList(),
+                  if (sheet?.hasAddressPage ?? false) ...[
+                    const SectionCaps(
+                      'ADDRESSES',
+                      padding: EdgeInsets.fromLTRB(4, 26, 4, 8),
+                    ),
+                    const HolderAddressList(),
+                  ],
                   const SectionCaps(
                     'SIGNATURE',
                     padding: EdgeInsets.fromLTRB(4, 26, 4, 8),
@@ -595,18 +634,16 @@ class _Amc1Fcl050ExportScreenState
 /// What the starting totals do to this export, and which of the sheet's columns
 /// they leave short.
 class _StartingTotalsNote extends StatelessWidget {
-  const _StartingTotalsNote(this.starting, {required this.hasSessions});
+  const _StartingTotalsNote(this.starting, {required this.missing});
 
   final StartingTotals starting;
-  final bool hasSessions;
+
+  /// The sheet's columns they have no figure for.
+  final List<String> missing;
 
   @override
   Widget build(BuildContext context) {
     final upTo = context.dateFormat.format(starting.upTo);
-    final missing = amc1Fcl050MissingStartingFigures(
-      starting,
-      hasSessions: hasSessions,
-    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

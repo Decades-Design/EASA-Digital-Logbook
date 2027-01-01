@@ -10,3 +10,6 @@ night_rule: easa.night_time
 cross_country_rule: easa.cross_country_time
 instrument_rule: easa.instrument_time
 multi_pilot_rule: easa.multi_pilot_time
+
+# The printed logbook: one of `logbookSheets` in lib/export/logbook_sheets.dart.
+logbook_layout: easa.amc1_fcl050

@@ -7,6 +7,7 @@ import 'package:easa_digital_log/domain/model/flight_duration.dart';
 import 'package:easa_digital_log/domain/model/utc_instant.dart';
 import 'package:easa_digital_log/domain/pilot_record/holder_address.dart';
 import 'package:easa_digital_log/export/amc1_fcl050_layout.dart';
+import 'package:easa_digital_log/export/logbook_layout.dart';
 import 'package:easa_digital_log/export/amc1_fcl050_row.dart';
 import 'package:easa_digital_log/export/amc1_fcl050_totals.dart';
 import 'package:easa_digital_log/export/pilot_signature.dart';
@@ -62,13 +63,13 @@ void main() {
 
   test('the page footer names both the page number and the total page count '
       '(#78)', () {
-    expect(amc1Fcl050PageFooterText(3, 12), 'Page 3 of 12');
-    expect(amc1Fcl050PageFooterText(1, 1), 'Page 1 of 1');
+    expect(pageFooterText(3, 12), 'Page 3 of 12');
+    expect(pageFooterText(1, 1), 'Page 1 of 1');
   });
 
   test('the footer says when the logbook was exported, in UTC', () {
     expect(
-      amc1Fcl050ExportedText(
+      exportedText(
         UtcInstant.fromDateTime(DateTime.utc(2026, 12, 28, 22, 18, 59)),
       ),
       'Exported 2026-12-28 22:18 UTC',
@@ -223,7 +224,8 @@ void main() {
   test('remarks beyond Latin-1 print rather than failing the export', () async {
     // A phone keyboard types curly quotes and dashes by itself, and imported
     // remarks can hold anything.
-    final document = await buildAmc1Fcl050Logbook(
+    final document = await buildLogbook(
+      amc1Fcl050Sheet,
       holderName: 'Jane Pilot',
       holderLicenceNumber: 'UK.FCL.123456',
       rows: [
@@ -239,10 +241,11 @@ void main() {
   test('a document with no flight rows still generates front matter, an '
       'address page, and one blank two-page entry spread (columns 1-8, '
       'then 9-12)', () async {
-    final document = await buildAmc1Fcl050Logbook(
+    final document = await buildLogbook(
+      amc1Fcl050Sheet,
       holderName: 'Jane Pilot',
       holderLicenceNumber: 'UK.FCL.123456',
-      rows: const [],
+      rows: const <Amc1Fcl050Row>[],
     );
 
     final bytes = await document.save();
@@ -254,7 +257,8 @@ void main() {
 
   test('enough rows to overflow one entry spread produce further two-page '
       'spreads', () async {
-    final document = await buildAmc1Fcl050Logbook(
+    final document = await buildLogbook(
+      amc1Fcl050Sheet,
       holderName: 'Jane Pilot',
       holderLicenceNumber: 'UK.FCL.123456',
       rows: List.generate(80, (_) => sampleRow()),
@@ -275,12 +279,13 @@ void main() {
       'per entry spread — the arithmetic the page-number footer\'s total '
       'relies on (#78)', () async {
     final rows = List.generate(80, (_) => sampleRow());
-    final document = await buildAmc1Fcl050Logbook(
+    final document = await buildLogbook(
+      amc1Fcl050Sheet,
       holderName: 'Jane Pilot',
       holderLicenceNumber: 'UK.FCL.123456',
       rows: rows,
     );
-    final spreads = await amc1Fcl050SpreadTotals(rows);
+    final spreads = await spreadTotals(amc1Fcl050Sheet, rows);
 
     final bytes = await document.save();
     expect(bytes, isNotEmpty);
@@ -288,7 +293,10 @@ void main() {
   });
 
   test('no flight rows still produce exactly one all-zero spread', () async {
-    final spreads = await amc1Fcl050SpreadTotals(const []);
+    final spreads = await spreadTotals(
+      amc1Fcl050Sheet,
+      const <Amc1Fcl050Row>[],
+    );
 
     expect(spreads, hasLength(1));
     expect(
@@ -303,7 +311,7 @@ void main() {
 
   test('a single-flight range has that flight as this-page, zero brought '
       'forward, and total-to-date equal to this-page', () async {
-    final spreads = await amc1Fcl050SpreadTotals([sampleRow()]);
+    final spreads = await spreadTotals(amc1Fcl050Sheet, [sampleRow()]);
 
     expect(spreads, hasLength(1));
     final expected = Amc1Fcl050Totals.fromRows([sampleRow()]);
@@ -326,7 +334,7 @@ void main() {
     'every column, on every page boundary of a multi-spread export — #77',
     () async {
       final rows = List.generate(80, (_) => sampleRow());
-      final spreads = await amc1Fcl050SpreadTotals(rows);
+      final spreads = await spreadTotals(amc1Fcl050Sheet, rows);
 
       expect(
         spreads.length,
@@ -366,7 +374,7 @@ void main() {
       'of zero (#83)', () async {
     final opening = Amc1Fcl050Totals.fromRows([sampleRow()]);
 
-    final spreads = await amc1Fcl050SpreadTotals([
+    final spreads = await spreadTotals(amc1Fcl050Sheet, [
       sampleRow(),
     ], openingBalance: opening);
 
@@ -386,7 +394,8 @@ void main() {
   test(
     'isDraftPreview still generates valid, non-empty PDF bytes (#83)',
     () async {
-      final document = await buildAmc1Fcl050Logbook(
+      final document = await buildLogbook(
+        amc1Fcl050Sheet,
         holderName: 'Jane Pilot',
         holderLicenceNumber: 'UK.FCL.123456',
         rows: [sampleRow()],
@@ -411,7 +420,8 @@ void main() {
   test(
     '25 uniform-height rows exactly fill one spread\'s row budget (#80)',
     () async {
-      final spreads = await amc1Fcl050SpreadTotals(
+      final spreads = await spreadTotals(
+        amc1Fcl050Sheet,
         List.generate(25, (_) => sampleRow()),
       );
 
@@ -422,7 +432,8 @@ void main() {
 
   test('a 26th row past the budget starts a new spread instead of overflowing '
       'the page (#80)', () async {
-    final spreads = await amc1Fcl050SpreadTotals(
+    final spreads = await spreadTotals(
+      amc1Fcl050Sheet,
       List.generate(26, (_) => sampleRow()),
     );
 
@@ -458,7 +469,7 @@ void main() {
       remarks: longRemark,
     );
 
-    final spreads = await amc1Fcl050SpreadTotals([row]);
+    final spreads = await spreadTotals(amc1Fcl050Sheet, [row]);
 
     expect(spreads, hasLength(1));
     expect(spreads.single.rows, hasLength(1));
@@ -477,7 +488,8 @@ void main() {
     }
 
     test('to an aircraft name that wraps', () async {
-      final document = await buildAmc1Fcl050Logbook(
+      final document = await buildLogbook(
+        amc1Fcl050Sheet,
         holderName: 'Jane Pilot',
         holderLicenceNumber: 'UK.FCL.123456',
         rows: List.generate(
@@ -496,7 +508,8 @@ void main() {
     });
 
     test('to a remark longer than a whole page', () async {
-      final document = await buildAmc1Fcl050Logbook(
+      final document = await buildLogbook(
+        amc1Fcl050Sheet,
         holderName: 'Jane Pilot',
         holderLicenceNumber: 'UK.FCL.123456',
         rows: [sampleRow(remarks: 'word ' * 600)],
@@ -507,10 +520,11 @@ void main() {
 
   test('a seventh address continues on another page', () async {
     Future<int> pages(int addresses) async {
-      final document = await buildAmc1Fcl050Logbook(
+      final document = await buildLogbook(
+        amc1Fcl050Sheet,
         holderName: 'Jane Pilot',
         holderLicenceNumber: 'UK.FCL.123456',
-        rows: const [],
+        rows: const <Amc1Fcl050Row>[],
         addresses: List.filled(
           addresses,
           const HolderAddress(address: 'Łódź\nPoland'),
@@ -530,7 +544,8 @@ void main() {
       PilotSignature? signature,
       bool preview = false,
     }) async {
-      final document = await buildAmc1Fcl050Logbook(
+      final document = await buildLogbook(
+        amc1Fcl050Sheet,
         holderName: 'Jane Pilot',
         holderLicenceNumber: 'UK.FCL.123456',
         rows: List.generate(60, (_) => sampleRow()),
@@ -594,7 +609,7 @@ void main() {
   test('an address prints whichever of its dates are known', () {
     const from = CalendarDate(2015, 3, 1);
     const to = CalendarDate(2019, 6, 30);
-    const dates = amc1Fcl050AddressDates;
+    const dates = addressDates;
     expect(dates(), isNull);
     expect(dates(from: from), 'From 01/03/2015');
     expect(dates(to: to), 'Until 30/06/2019');

@@ -310,7 +310,7 @@ class _FormState extends ConsumerState<_Form> {
     final sum = FlightDuration.sum(parts);
     return sum == total
         ? null
-        : 'Single-pilot and multi-pilot time add up to ${sum.text}, not to '
+        : '${jurisdiction == 'eu.easa.part-fcl' ? 'Single-pilot and multi-pilot time' : 'The times by kind of aircraft'} add up to ${sum.text}, not to '
               'your total of ${total.text}.';
   }
 

@@ -14,7 +14,8 @@ import 'package:easa_digital_log/domain/model/pilot_capacity.dart';
 import 'package:easa_digital_log/domain/model/utc_instant.dart';
 import 'package:easa_digital_log/domain/primitives/default_primitives.dart';
 import 'package:easa_digital_log/domain/projection/jurisdiction_projection.dart';
-import 'package:easa_digital_log/export/amc1_fcl050_export_plan.dart';
+import 'package:easa_digital_log/export/amc1_fcl050_layout.dart';
+import 'package:easa_digital_log/export/logbook_export_plan.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'dart:io';
 
@@ -116,9 +117,10 @@ void main() {
         aircraftId: aircraftId,
       );
 
-      final plan = await buildAmc1Fcl050ExportPlan(
+      final plan = await buildExportPlan(
+        amc1Fcl050Sheet,
         flightReadRepository: flightReads,
-        easaProjection: easaProjection,
+        projection: easaProjection,
         from: const CalendarDate(2026, 1, 1),
         to: const CalendarDate(2026, 1, 31),
       );
@@ -150,9 +152,10 @@ void main() {
       aircraftId: aircraftId,
     );
 
-    final plan = await buildAmc1Fcl050ExportPlan(
+    final plan = await buildExportPlan(
+      amc1Fcl050Sheet,
       flightReadRepository: flightReads,
-      easaProjection: easaProjection,
+      projection: easaProjection,
       from: const CalendarDate(2026, 1, 1),
       to: const CalendarDate(2026, 1, 31),
     );
@@ -176,9 +179,10 @@ void main() {
       aircraftId: aircraftId,
     );
 
-    final firstPlan = await buildAmc1Fcl050ExportPlan(
+    final firstPlan = await buildExportPlan(
+      amc1Fcl050Sheet,
       flightReadRepository: flightReads,
-      easaProjection: easaProjection,
+      projection: easaProjection,
       from: const CalendarDate(2026, 1, 1),
       to: const CalendarDate(2026, 1, 31),
     );
@@ -191,9 +195,10 @@ void main() {
       db.flightsTable,
     )..where((t) => t.id.equals(draftId))).getSingle();
 
-    final secondPlan = await buildAmc1Fcl050ExportPlan(
+    final secondPlan = await buildExportPlan(
+      amc1Fcl050Sheet,
       flightReadRepository: flightReads,
-      easaProjection: easaProjection,
+      projection: easaProjection,
       from: const CalendarDate(2026, 1, 1),
       to: const CalendarDate(2026, 1, 31),
     );

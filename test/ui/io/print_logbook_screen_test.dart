@@ -13,18 +13,19 @@ import 'package:easa_digital_log/domain/model/aerodrome_directory.dart';
 import 'package:easa_digital_log/domain/primitives/default_primitives.dart';
 import 'package:easa_digital_log/domain/projection/jurisdiction_projection.dart';
 import 'package:easa_digital_log/domain/projection/projection.dart';
+import 'package:easa_digital_log/domain/repository/export_record_repository.dart';
 import 'package:easa_digital_log/domain/repository/flight_read_repository.dart';
 import 'package:easa_digital_log/domain/model/flight_duration.dart';
 import 'package:easa_digital_log/data/repositories/starting_totals_repository.dart';
 import 'package:easa_digital_log/domain/totals/starting_totals.dart';
 import 'package:easa_digital_log/export/pilot_signature.dart';
-import 'package:easa_digital_log/ui/io/amc1_fcl050_export_screen.dart';
+import 'package:easa_digital_log/ui/io/print_logbook_screen.dart';
 import 'package:easa_digital_log/ui/io/pdf_output.dart';
 import 'package:easa_digital_log/ui/io/signature_pad.dart';
 import 'package:easa_digital_log/ui/logbook/logbook_filter.dart';
 import 'package:easa_digital_log/ui/preferences/app_preferences.dart';
 import 'package:easa_digital_log/ui/providers/database_provider.dart';
-import 'package:easa_digital_log/ui/providers/easa_export_providers.dart';
+import 'package:easa_digital_log/ui/providers/logbook_export_providers.dart';
 import 'package:easa_digital_log/ui/providers/repository_providers.dart';
 import 'package:easa_digital_log/ui/theme/app_theme.dart';
 import 'package:easa_digital_log/ui/widgets/neu.dart';
@@ -37,7 +38,7 @@ import '../../support/preferences.dart';
 
 /// A minimal fake, same convention as `export_screen_test.dart`'s own
 /// `_FakeFlightReadRepository` — this screen only ever calls `watchFlights`
-/// and `watchDrafts` (via `buildAmc1Fcl050ExportPlan`), so everything else
+/// and `watchDrafts` (via `buildLogbookExportPlan`), so everything else
 /// is unreachable and just throws if that ever changes without this fake
 /// being noticed.
 class _FakeFlightReadRepository implements FlightReadRepository {
@@ -109,7 +110,7 @@ Future<int> exportCount(AppDatabase db) async =>
     (await db.select(db.exportRecordsTable).get()).length;
 
 void main() {
-  final fakeEasaProjection = JurisdictionProjection(
+  final fakeProjection = JurisdictionProjection(
     registry: JurisdictionRegistry(const []),
     primitives: defaultPrimitives,
     aerodromes: AerodromeDirectory(const []),
@@ -131,6 +132,7 @@ void main() {
     StartingTotals? starting,
     LogbookFilter filter = const LogbookFilter(),
     PilotSignature? savedSignature,
+    PrintLogbookScreen screen = const PrintEasaLogbookScreen(),
   }) async {
     tester.view.physicalSize = const Size(390, 2000);
     tester.view.devicePixelRatio = 1.0;
@@ -153,7 +155,9 @@ void main() {
           if (savedSignature != null)
             savedSignatureKey: savedSignature.toJson(),
         }),
-        easaProjectionProvider.overrideWith((ref) async => fakeEasaProjection),
+        authorityProjectionProvider(
+          screen.jurisdictionId,
+        ).overrideWith((ref) async => fakeProjection),
         flightDateSpanProvider.overrideWith((ref) async => flown),
         flightReadRepositoryProvider.overrideWithValue(
           _FakeFlightReadRepository(),
@@ -166,10 +170,7 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: MaterialApp(
-          theme: AppTheme.light(),
-          home: const Amc1Fcl050ExportScreen(),
-        ),
+        child: MaterialApp(theme: AppTheme.light(), home: screen),
       ),
     );
     await tester.pumpAndSettle();
@@ -532,6 +533,31 @@ void main() {
     await tap(tester, 'Done');
     expect(find.textContaining('exported; 0 sealed'), findsOneWidget);
     expect(await exportCount(db), 1);
+  });
+
+  testWidgets('the FAA logbook has its own number, file and export record, and '
+      'no addresses', (tester) async {
+    final db = await pumpScreen(
+      tester,
+      screen: const PrintFaaLogbookScreen(),
+      licences: const [
+        Licence(jurisdictionId: 'eu.easa.part-fcl', number: 'IT.FCL.1'),
+        Licence(jurisdictionId: 'us.faa.part61', number: '7654321'),
+      ],
+    );
+    expect(find.text('Print FAA logbook'), findsOneWidget);
+    expect(find.text('7654321'), findsOneWidget);
+    expect(find.text('IT.FCL.1'), findsNothing);
+    expect(find.text('+ Add an address'), findsNothing);
+
+    await makePdf(tester, 'Export & Seal');
+    await tap(tester, 'Share');
+    expect(
+      output.fileNames.single,
+      startsWith('faa_logbook_2021-11-04_to_2026-12-20_made_'),
+    );
+    final record = await db.select(db.exportRecordsTable).getSingle();
+    expect(record.format, faaLogbookExportFormatLabel);
   });
 
   testWidgets('a cancelled save, or closing without choosing, seals nothing', (

@@ -21,6 +21,9 @@ import 'database.dart';
 /// revision history (ADR-0003).
 Future<void> reopenUnexportedFlights(AppDatabase db) =>
     db.transaction(() async {
+      final formats = [
+        for (final format in sealingExportFormats) "'$format'",
+      ].join(', ');
       final rows = await db.customSelect('''
             SELECT id FROM flights AS f
             WHERE committed_at IS NOT NULL
@@ -28,7 +31,7 @@ Future<void> reopenUnexportedFlights(AppDatabase db) =>
               AND tombstoned_at IS NULL
               AND NOT EXISTS (
                 SELECT 1 FROM export_records AS e
-                WHERE e.format = '$amc1Fcl050ExportFormatLabel'
+                WHERE e.format IN ($formats)
                   AND e.exported_at >= f.committed_at
                   AND (
                     strftime('%Y-%m-%d', f.off_blocks / 1000, 'unixepoch')

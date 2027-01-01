@@ -15,7 +15,7 @@ import '../aerodromes/aerodromes_screen.dart';
 import '../aircraft/aircraft_list_screen.dart';
 import '../currency/rule_asset_paths.dart';
 import '../feedback/send_feedback.dart';
-import '../io/amc1_fcl050_export_screen.dart';
+import '../io/print_logbook_screen.dart';
 import '../io/export_screen.dart';
 import '../io/import_screen.dart';
 import '../../io/export_formats.dart';
@@ -196,11 +196,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 'about overlap',
             onTap: () => open(const ExportScreen()),
           ),
-          _Row(
-            title: 'Print logbook (AMC1 FCL.050)',
-            subtitle: 'PDF, all dates or a range, locks what it exports',
-            onTap: () => open(const Amc1Fcl050ExportScreen()),
-          ),
+          for (final screen in const <PrintLogbookScreen>[
+            PrintEasaLogbookScreen(),
+            PrintFaaLogbookScreen(),
+          ])
+            _Row(
+              title: printLogbookTitle(screen.jurisdictionId),
+              subtitle: 'PDF, all dates or a range, locks what it exports',
+              onTap: () => open(screen),
+            ),
           _Row(
             title: 'Back up and restore',
             subtitle: lastBackupLabel(
