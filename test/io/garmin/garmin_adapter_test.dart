@@ -130,7 +130,7 @@ void main() {
     final result = parse();
     final error = result.errors.firstWhere((e) => e.rowNumber == 8);
 
-    expect(error.message, contains('simulator/FTD device'));
+    expect(error.message, contains('is a simulator'));
   });
 
   test('a row with only a decimal Total Duration has no times, and says what '
@@ -193,7 +193,7 @@ void main() {
       expect(row.reviewNotes, hasLength(3));
       expect(row.reviewNotes, contains(contains('could not be parsed')));
       expect(row.reviewNotes, contains(contains('ifrFlightPlanFiled')));
-      expect(row.reviewNotes, contains(contains('FSTD time')));
+      expect(row.reviewNotes, contains(contains('simulator time')));
     },
   );
 

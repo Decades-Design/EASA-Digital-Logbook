@@ -21,6 +21,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/preferences.dart';
+import '../../support/sample_sessions.dart';
 
 const _capacity = PilotCapacity(
   commandAuthority: true,
@@ -220,6 +221,52 @@ void main() {
 
     final batches = await db.select(db.importBatchesTable).get();
     expect(batches.single.sourceLabel, 'Test importer');
+  });
+
+  testWidgets('a simulator session is listed apart from flights, imported, '
+      'and removed by Undo', (tester) async {
+    final db = await pumpScreen(
+      tester,
+      parseResult: ImportParseResult(
+        rows: [
+          CanonicalImportRow(
+            sourceRowNumber: 2,
+            flight: _flight(),
+            aircraft: _aircraft,
+          ),
+        ],
+        sessions: const [
+          SessionImportRow(sourceRowNumber: 3, session: plainSession),
+        ],
+        errors: const [],
+      ),
+    );
+
+    expect(find.text('SIMULATOR SESSIONS'), findsOneWidget);
+    expect(find.textContaining('ALSIM AL250'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(NeuButton, 'Import 2 entries'));
+    for (var i = 0; i < 20 && find.text('Undo').evaluate().isEmpty; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(
+      find.text('1 flight(s) imported. 1 simulator session(s) too.'),
+      findsOneWidget,
+    );
+    expect(await db.select(db.simulatorSessionsTable).get(), hasLength(1));
+    expect(await db.select(db.flightsTable).get(), hasLength(1));
+
+    tester.widget<SnackBarAction>(find.byType(SnackBarAction)).onPressed();
+    for (
+      var i = 0;
+      i < 20 && find.text('2 entries removed.').evaluate().isEmpty;
+      i++
+    ) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.text('2 entries removed.'), findsOneWidget);
+    expect(await db.select(db.simulatorSessionsTable).get(), isEmpty);
+    expect(await db.select(db.flightsTable).get(), isEmpty);
   });
 
   testWidgets('tapping Undo removes the imported draft and reports the split', (

@@ -103,8 +103,8 @@ class GarminAdapter implements ImportAdapter {
             ImportRowError(
               rowNumber: sourceRowNumber,
               message:
-                  'Aircraft Type "$type" is a simulator/FTD device. FSTD '
-                  'sessions are not supported by this app yet.',
+                  '"$type" is a simulator. Simulator sessions can\'t be '
+                  'imported from Garmin Pilot yet, so add this one by hand.',
             ),
           );
           continue;

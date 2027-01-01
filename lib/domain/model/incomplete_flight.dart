@@ -28,6 +28,9 @@ abstract class IncompleteFlight with _$IncompleteFlight {
     required String aircraftRegistration,
     required List<String> route,
 
+    /// As [Flight.overflownPoints].
+    @Default(<String>[]) List<String> overflownPoints,
+
     /// UTC date the source filed this under.
     CalendarDate? date,
     UtcInstant? offBlocks,
@@ -47,6 +50,10 @@ abstract class IncompleteFlight with _$IncompleteFlight {
 
     /// As [Flight.landingTypesRecorded].
     @Default(false) bool landingTypesRecorded,
+
+    /// As [Flight.ifrFlightPlanFiled] and [Flight.ifrTime].
+    @Default(false) bool ifrFlightPlanFiled,
+    FlightDuration? ifrTime,
     @Default(FlightDuration.zero) FlightDuration actualInstrumentTime,
     @Default(FlightDuration.zero) FlightDuration simulatedInstrumentTime,
     @Default(<Approach>[]) List<Approach> approaches,
@@ -93,7 +100,11 @@ abstract class IncompleteFlight with _$IncompleteFlight {
   FlightDuration? get sourceTotal {
     for (final note in notes) {
       final match = _totalNote.firstMatch(note);
-      if (match != null) return FlightDuration.parseDecimalHours(match[1]!);
+      if (match?[1] case final total?) {
+        return total.contains(':')
+            ? FlightDuration.parseHoursMinutes(total)
+            : FlightDuration.parseDecimalHours(total);
+      }
     }
     return null;
   }
@@ -121,6 +132,7 @@ abstract class IncompleteFlight with _$IncompleteFlight {
     return Flight(
       aircraftRegistration: aircraftRegistration,
       route: route,
+      overflownPoints: overflownPoints,
       prePlannedNavigation: prePlannedNavigation ?? false,
       offBlocks: off,
       onBlocks: on,
@@ -132,7 +144,8 @@ abstract class IncompleteFlight with _$IncompleteFlight {
       takeoffs: takeoffs,
       landings: landings,
       landingTypesRecorded: landingTypesRecorded,
-      ifrFlightPlanFiled: false,
+      ifrFlightPlanFiled: ifrFlightPlanFiled,
+      ifrTime: ifrTime,
       actualInstrumentTime: actualInstrumentTime,
       simulatedInstrumentTime: simulatedInstrumentTime,
       approaches: approaches,
@@ -143,4 +156,4 @@ abstract class IncompleteFlight with _$IncompleteFlight {
   }
 }
 
-final _totalNote = RegExp(r'^Total duration in .+: (\d+(?:\.\d+)?) h\.$');
+final _totalNote = RegExp(r'^Total duration in .+: (\d+(?:\.\d+|:\d\d)?) h\.$');

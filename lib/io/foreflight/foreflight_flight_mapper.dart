@@ -1,29 +1,28 @@
 import '../../domain/model/aircraft.dart';
+import '../../domain/model/calendar_date.dart';
 import '../../domain/model/flight.dart';
 import '../../domain/model/flight_duration.dart';
+import '../../domain/model/fstd.dart';
+import '../../domain/model/incomplete_flight.dart';
 import '../../domain/model/instructor_presence.dart';
 import '../../domain/model/pilot_capacity.dart';
+import '../../domain/model/simulator_session.dart';
 import '../../domain/model/utc_instant.dart';
 
-/// Either a mapped [CanonicalImportRow]-shaped `(flight,
-/// reviewNotes)` pair, or an [error] naming why the row could not be
-/// mapped at all. Kept as a plain result object rather than throwing —
-/// #74's "no silent coercion" applies to malformed rows the same way it
-/// applies to the adapter's caller, and a thrown exception mid-file would
-/// abort every row after it rather than reporting this one row's problem
-/// and continuing.
+/// One mapped row: a complete [flight], or an [incomplete] one when the row
+/// lacks a fact every flight must have.
 class ForeFlightFlightMapping {
   const ForeFlightFlightMapping.mapped({
-    required this.flight,
+    required Flight this.flight,
     this.reviewNotes = const [],
-  }) : error = null;
+  }) : incomplete = null;
 
-  const ForeFlightFlightMapping.error(this.error)
+  const ForeFlightFlightMapping.incomplete(IncompleteFlight this.incomplete)
     : flight = null,
       reviewNotes = const [];
 
   final Flight? flight;
-  final String? error;
+  final IncompleteFlight? incomplete;
   final List<String> reviewNotes;
 }
 
@@ -195,8 +194,8 @@ const _approachColumns = [
 /// reconstructing one from the other is a best-effort classification of
 /// the common cases, never a guess dressed up as certainty — every branch
 /// that made a judgement call appends to [notes] rather than staying
-/// silent about it.
-PilotCapacity _classifyCapacity(Map<String, String> row, List<String> notes) {
+/// silent about it. Null when none of those columns is populated.
+PilotCapacity? _classifyCapacity(Map<String, String> row, List<String> notes) {
   final pic = _duration(row, 'PIC');
   final sic = _duration(row, 'SIC');
   final solo = _duration(row, 'Solo');
@@ -310,87 +309,102 @@ PilotCapacity _classifyCapacity(Map<String, String> row, List<String> notes) {
     );
   }
 
-  notes.add(
-    'None of ForeFlight\'s PIC/SIC/PICUS/dual columns were populated for '
-    "this row — pilot capacity couldn't be determined and defaults to "
-    'every flag unset. Verify.',
-  );
-  return const PilotCapacity(
-    commandAuthority: false,
-    soleManipulator: false,
-    soleOccupant: false,
-    multiPilotOperation: false,
-    additionalCrewRequiredByRule: false,
-    actingAsInstructor: false,
-    actingAsExaminer: false,
-    picusClaimed: false,
-    picInterventionNotRequired: false,
-  );
+  return null;
 }
 
-/// Maps one flights-table [row] to a [Flight] against the aircraft already
-/// resolved from the aircraft table ([aircraft] — `null` when the row's
-/// `AircraftID` has no canonical equivalent, per
-/// [mapForeFlightAircraft]'s own dartdoc: an FTD session, or an aircraft
-/// with no make/model on file).
+const _unknownCapacity = PilotCapacity(
+  commandAuthority: false,
+  soleManipulator: false,
+  soleOccupant: false,
+  multiPilotOperation: false,
+  additionalCrewRequiredByRule: false,
+  actingAsInstructor: false,
+  actingAsExaminer: false,
+  picusClaimed: false,
+  picInterventionNotRequired: false,
+);
+
+/// The `TimeOn` of a row without a `TimeOut` or `TimeOff`, where it is clearly
+/// the off-blocks time typed in the wrong box: counted from there to `TimeIn`,
+/// the time is exactly the flight's total. Only the pilot can say so, and a
+/// landing that long before on blocks would be wrong as well.
+bool _landingLooksLikeOffBlocks(
+  Map<String, String> row, {
+  required UtcInstant landing,
+  required UtcInstant onBlocks,
+}) {
+  final total = _duration(row, 'TotalTime').inMinutes;
+  return (row['TimeOut'] ?? '').isEmpty &&
+      (row['TimeOff'] ?? '').isEmpty &&
+      total > 0 &&
+      onBlocks.minutesSince(landing) == total;
+}
+
+/// Maps one flights-table [row] to a [Flight] against the [aircraft] already
+/// resolved from the aircraft table, or to an [IncompleteFlight] when the row
+/// lacks an aircraft, date, route or block times. [aircraft] is null when that
+/// table has no make or model for the row's `AircraftID`; [aircraftType] is
+/// then what it does say. Not for a simulator: see [mapForeFlightSession].
 ForeFlightFlightMapping mapForeFlightFlight({
   required Map<String, String> row,
   required Aircraft? aircraft,
+  String aircraftType = '',
 }) {
   final registration = row['AircraftID'] ?? '';
-  if (registration.isEmpty) {
-    return const ForeFlightFlightMapping.error(
-      'AircraftID is blank — cannot resolve which aircraft this flight was '
-      'flown in.',
-    );
-  }
-  if (aircraft == null) {
-    return ForeFlightFlightMapping.error(
-      'AircraftID "$registration" is either a flight training device '
-      '(FSTD sessions are not yet supported by this app — CLAUDE.md '
-      'defers them to a separate form) or has no make/model on file in '
-      "ForeFlight's own aircraft table. Add it under Aircraft management "
-      'and re-import, or skip this row.',
-    );
-  }
-
   final offBlocks = _parseDateTime(row['Date'] ?? '', row['TimeOut'] ?? '');
   var onBlocks = _parseDateTime(row['Date'] ?? '', row['TimeIn'] ?? '');
-  if (offBlocks == null || onBlocks == null) {
-    return ForeFlightFlightMapping.error(
-      'Date "${row['Date']}", TimeOut "${row['TimeOut']}" or TimeIn '
-      '"${row['TimeIn']}" is missing or unparseable — every flight needs '
-      'both block times.',
-    );
-  }
-  // A flight landing after midnight Zulu has an earlier time-of-day than
-  // it departed with; ForeFlight's Date column names the departure date
-  // only, so the day rolls over here rather than misreading the block
-  // time as negative.
-  if (onBlocks < offBlocks) onBlocks = onBlocks.add(const Duration(days: 1));
-
   final takeoff = _parseDateTime(row['Date'] ?? '', row['TimeOff'] ?? '');
   var landing = _parseDateTime(row['Date'] ?? '', row['TimeOn'] ?? '');
   if (takeoff != null && landing != null && landing < takeoff) {
     landing = landing.add(const Duration(days: 1));
   }
 
-  final route = _route(row);
-  if (route.length < 2) {
-    return const ForeFlightFlightMapping.error(
-      'From and To are both blank — every flight needs at least a '
-      'departure and destination.',
-    );
+  // A flight landing after midnight Zulu has an earlier time-of-day than
+  // it departed with; ForeFlight's Date column names the departure date
+  // only, so the day rolls over here rather than misreading the block
+  // time as negative.
+  final departed = offBlocks ?? takeoff;
+  if (departed != null) {
+    if (onBlocks != null && onBlocks < departed) {
+      onBlocks = onBlocks.add(const Duration(days: 1));
+    }
+    if (takeoff == null && landing != null && landing < departed) {
+      landing = landing.add(const Duration(days: 1));
+    }
   }
 
   final notes = <String>[];
+  if (landing != null &&
+      onBlocks != null &&
+      _landingLooksLikeOffBlocks(row, landing: landing, onBlocks: onBlocks)) {
+    notes.add(
+      'The landing time in ForeFlight is ${row['TimeOn']}, but from then to '
+      'on blocks at ${row['TimeIn']} is the whole flight, '
+      '${row['TotalTime']}. It may be the off-blocks time in the wrong box, '
+      'so it was not used.',
+    );
+    landing = null;
+  }
+
+  final from = row['From'] ?? '';
+  final to = row['To'] ?? '';
+  final hasRoute = from.isNotEmpty && to.isNotEmpty;
+  // A lone destination would read as the departure.
+  final route = hasRoute ? _route(row) : [if (from.isNotEmpty) from];
+  if (from.isEmpty && to.isNotEmpty) {
+    notes.add('Destination in ForeFlight: $to.');
+  }
+  if (!hasRoute && (row['Route'] ?? '').isNotEmpty) {
+    notes.add('Route in ForeFlight: ${row['Route']}.');
+  }
+
   final circuits = _circuitCounts(row);
 
   // ForeFlight's `Route` lists fixes flown over as well as stops, without
   // saying which. With fewer landings than the route has legs they can't all
   // be stops, and a point nobody landed at must not count towards FAA
   // cross-country credit, which mostly needs a landing (§61.1(b)).
-  final via = route.sublist(1, route.length - 1);
+  final via = hasRoute ? route.sublist(1, route.length - 1) : <String>[];
   final landingCount = _count(row, 'AllLandings');
   final viaAreStops = landingCount > via.length;
   if (via.isNotEmpty && !viaAreStops) {
@@ -443,22 +457,23 @@ ForeFlightFlightMapping mapForeFlightFlight({
     final value = row[key] ?? '';
     if (label.toLowerCase() == 'safety pilot' && value.trim().isNotEmpty) {
       otherPilotName = value.trim();
-      capacity = capacity.copyWith(otherPilotRole: OtherPilotRole.safetyPilot);
+      capacity = capacity?.copyWith(otherPilotRole: OtherPilotRole.safetyPilot);
     }
   }
 
-  final flight = Flight(
+  final date = _parseDateTime(row['Date'] ?? '', '00:00');
+  final entry = IncompleteFlight(
     aircraftRegistration: registration,
-    route: viaAreStops ? route : [route.first, route.last],
+    route: viaAreStops || via.isEmpty ? route : [route.first, route.last],
     overflownPoints: viaAreStops ? const [] : via,
-    prePlannedNavigation: crossCountry.inMinutes > 0,
+    date: date == null ? null : CalendarDate.fromUtcInstant(date),
     offBlocks: offBlocks,
     onBlocks: onBlocks,
     takeoff: takeoff,
     landing: landing,
+    prePlannedNavigation: crossCountry.inMinutes > 0 ? true : null,
     capacity: capacity,
     otherPilotName: otherPilotName,
-    carryingPassengers: false,
     takeoffs: circuits.takeoffs,
     landings: circuits.landings,
     // ForeFlight does name full-stop counts, but every import is treated
@@ -470,9 +485,148 @@ ForeFlightFlightMapping mapForeFlightFlight({
     simulatedInstrumentTime: _duration(row, 'SimulatedInstrument'),
     approaches: approaches,
     holdingProceduresCount: _count(row, 'Holds'),
-    trackingPerformed: false,
     remarks: (row['PilotComments'] ?? '').trim(),
   );
+  final flight = registration.isEmpty || aircraft == null
+      ? null
+      : entry
+            .copyWith(
+              capacity:
+                  capacity ??
+                  (otherPilotName == null
+                      ? _unknownCapacity
+                      : _unknownCapacity.copyWith(
+                          otherPilotRole: OtherPilotRole.safetyPilot,
+                        )),
+            )
+            .toFlight();
+
+  if (flight == null) {
+    String? said(String label, String column, {bool duration = false}) {
+      final value = row[column] ?? '';
+      if (value.isEmpty) return null;
+      if (!duration) return '$label in ForeFlight: $value.';
+      return _duration(row, column).inMinutes > 0
+          ? '$label in ForeFlight: $value h.'
+          : null;
+    }
+
+    return ForeFlightFlightMapping.incomplete(
+      entry.copyWith(
+        // Kept with the entry, unlike a complete row's: it may be weeks
+        // before the pilot fills in the rest, with no file at hand.
+        notes: [
+          // Read back by [IncompleteFlight.sourceTotal].
+          ?said('Total duration', 'TotalTime', duration: true),
+          ?said('Night duration', 'Night', duration: true),
+          if (aircraft == null && aircraftType.isNotEmpty)
+            'Aircraft type in ForeFlight: $aircraftType.',
+          if (date == null) ?said('Date', 'Date'),
+          if (offBlocks == null) ?said('Off blocks', 'TimeOut'),
+          if (onBlocks == null) ?said('On blocks', 'TimeIn'),
+          ...notes,
+        ],
+      ),
+    );
+  }
+
+  if (capacity == null) {
+    notes.add(
+      'None of ForeFlight\'s PIC/SIC/PICUS/dual columns were populated for '
+      "this row — pilot capacity couldn't be determined and defaults to "
+      'every flag unset. Verify.',
+    );
+  }
 
   return ForeFlightFlightMapping.mapped(flight: flight, reviewNotes: notes);
+}
+
+/// Maps one flights-table [row] flown in the simulator [device], or returns
+/// null when it has no date or no length of time.
+///
+/// What ForeFlight never says stays null: who was on the controls, whether it
+/// was an approved course, and whether the instructor signed.
+({SimulatorSession session, List<String> reviewNotes})? mapForeFlightSession({
+  required Map<String, String> row,
+  required Fstd device,
+}) {
+  final date = _parseDateTime(row['Date'] ?? '', '00:00');
+  final start = _parseDateTime(row['Date'] ?? '', row['TimeOut'] ?? '');
+  var end = _parseDateTime(row['Date'] ?? '', row['TimeIn'] ?? '');
+  if (start != null && end != null && end < start) {
+    end = end.add(const Duration(days: 1));
+  }
+  var total = _duration(row, 'SimulatedFlight');
+  if (total.inMinutes == 0 && start != null && end != null) {
+    total = FlightDuration(end.minutesSince(start));
+  }
+  if (date == null || total.inMinutes <= 0) return null;
+
+  final notes = <String>[];
+  final role = _duration(row, 'DualGiven').inMinutes > 0
+      ? SessionRole.instructor
+      : _duration(row, 'Examiner').inMinutes > 0
+      ? SessionRole.examiner
+      : SessionRole.pilot;
+  // The rest is what the pilot did in the device, which a session given to
+  // someone else does not record.
+  final flying = role == SessionRole.pilot;
+
+  FlightDuration? instrumentTime = FlightDuration(
+    _duration(row, 'SimulatedInstrument').inMinutes +
+        _duration(row, 'ActualInstrument').inMinutes,
+  );
+  if (instrumentTime.inMinutes > total.inMinutes) {
+    notes.add(
+      'The instrument time in ForeFlight is longer than the session, so it '
+      'was not used.',
+    );
+    instrumentTime = null;
+  } else if (instrumentTime.inMinutes == 0) {
+    instrumentTime = null;
+  }
+
+  final circuits = _circuitCounts(row);
+  final approaches = <Approach>[];
+  if (flying) {
+    if (circuits.note != null) notes.add(circuits.note!);
+    for (final column in _approachColumns) {
+      final parsed = _parseApproach(row[column] ?? '');
+      if (parsed.approach != null) approaches.add(parsed.approach!);
+      if (parsed.unparsed != null) {
+        notes.add(
+          '$column ("${parsed.unparsed}") could not be parsed — dropped.',
+        );
+      }
+    }
+  }
+
+  final instructorName = (row['InstructorName'] ?? '').trim();
+  final supervised =
+      flying &&
+      (instructorName.isNotEmpty ||
+          _duration(row, 'DualReceived').inMinutes > 0);
+
+  return (
+    session: SimulatorSession(
+      date: CalendarDate.fromUtcInstant(date),
+      device: device,
+      totalTime: total,
+      instrumentTime: flying ? instrumentTime : null,
+      role: role,
+      multiPilotOperation: _duration(row, 'MultiPilot').inMinutes > 0,
+      takeoffs: flying ? circuits.takeoffs : const CircuitCounts(),
+      landings: flying ? circuits.landings : const CircuitCounts(),
+      approaches: approaches,
+      holdingProceduresCount: flying ? _count(row, 'Holds') : 0,
+      supervisor: supervised
+          ? SessionSupervisor(
+              capacity: InstructorCapacity.flightInstructor,
+              name: instructorName.isEmpty ? null : instructorName,
+            )
+          : null,
+      remarks: (row['PilotComments'] ?? '').trim(),
+    ),
+    reviewNotes: notes,
+  );
 }

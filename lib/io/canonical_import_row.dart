@@ -1,6 +1,7 @@
 import '../domain/model/aircraft.dart';
 import '../domain/model/flight.dart';
 import '../domain/model/incomplete_flight.dart';
+import '../domain/model/simulator_session.dart';
 
 /// One flight parsed out of a vendor import file, mapped onto this app's own
 /// domain model — [Flight] and [Aircraft] *are* the "canonical internal
@@ -42,6 +43,25 @@ class CanonicalImportRow {
   /// designator, anything the preview step (#73) should surface before the
   /// pilot commits to importing it. Never used to *block* the import, the
   /// same non-blocking spirit as #105's qualification-gap warning.
+  final List<String> reviewNotes;
+}
+
+/// One source row that is a simulator session, which is never a flight.
+class SessionImportRow {
+  const SessionImportRow({
+    required this.sourceRowNumber,
+    required this.session,
+    this.reviewNotes = const [],
+  });
+
+  /// See [CanonicalImportRow.sourceRowNumber].
+  final int sourceRowNumber;
+
+  /// Its device is the source's own description, as for
+  /// [CanonicalImportRow.aircraft].
+  final SimulatorSession session;
+
+  /// See [CanonicalImportRow.reviewNotes].
   final List<String> reviewNotes;
 }
 

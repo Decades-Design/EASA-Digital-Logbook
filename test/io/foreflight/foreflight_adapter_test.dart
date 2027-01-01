@@ -1,7 +1,13 @@
 import 'dart:io';
 
+import 'package:easa_digital_log/data/mappers/incomplete_flight_mapper.dart';
+import 'package:easa_digital_log/domain/model/calendar_date.dart';
 import 'package:easa_digital_log/domain/model/flight.dart';
+import 'package:easa_digital_log/domain/model/flight_duration.dart';
+import 'package:easa_digital_log/domain/model/incomplete_flight.dart';
 import 'package:easa_digital_log/domain/model/pilot_capacity.dart';
+import 'package:easa_digital_log/domain/model/simulator_session.dart';
+import 'package:easa_digital_log/domain/model/utc_instant.dart';
 import 'package:easa_digital_log/io/foreflight/foreflight_adapter.dart';
 import 'package:easa_digital_log/io/import_adapter.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -29,7 +35,9 @@ void main() {
     final result = parse(csv);
 
     expect(result.rows, hasLength(8));
-    expect(result.errors, hasLength(2));
+    expect(result.incomplete, hasLength(2));
+    expect(result.sessions, hasLength(2));
+    expect(result.errors, hasLength(1));
     expect(result.hasErrors, isTrue);
   });
 
@@ -79,22 +87,77 @@ void main() {
     expect(row.reviewNotes, contains(contains('touch-and-go')));
   });
 
-  test(
-    'an aircraft row with no make/model becomes an error, never a guess',
-    () {
-      final result = parse(csv);
-      final error = result.errors.firstWhere((e) => e.rowNumber == 15);
+  test('a flight in an aircraft with no make or model is kept, still needing '
+      'its aircraft', () {
+    final row = parse(
+      csv,
+    ).incomplete.firstWhere((r) => r.sourceRowNumber == 15);
 
-      expect(error.message, contains('XXXX'));
-    },
-  );
+    expect(row.missing, [RequiredFact.aircraft]);
+    expect(row.flight.aircraftRegistration, 'XXXX');
+    expect(row.flight.capacity?.commandAuthority, isTrue);
+  });
 
-  test('a flight training device (equipType=ftd) becomes an error, never '
-      'imported as a regular aircraft flight', () {
-    final result = parse(csv);
-    final error = result.errors.firstWhere((e) => e.rowNumber == 16);
+  test('a flight without its off-blocks time is kept, and a landing time that '
+      'looks like it is only mentioned', () {
+    final row = parse(
+      csv,
+    ).incomplete.firstWhere((r) => r.sourceRowNumber == 21);
+    final flight = row.flight;
 
-    expect(error.message, contains('flight training device'));
+    expect(row.missing, [RequiredFact.offBlocks]);
+    expect(flight.date, const CalendarDate(2026, 1, 11));
+    expect(flight.onBlocks, UtcInstant.utc(2026, 1, 11, 16, 43));
+    expect(flight.landing, isNull);
+    expect(flight.notes, contains(contains('15:22')));
+    expect(flight.sourceTotal, const FlightDuration(81));
+    // One landing, so the points on the route were flown over.
+    expect(flight.route, ['KABC', 'KDEF']);
+    expect(flight.overflownPoints, ['FIXAA', 'FIXBB']);
+    expect(flight.ifrFlightPlanFiled, isTrue);
+    expect(flight.ifrTime, const FlightDuration(70));
+    expect(decodeIncompleteFlight(encodeIncompleteFlight(flight)), flight);
+
+    final completed = flight
+        .copyWith(offBlocks: UtcInstant.utc(2026, 1, 11, 15, 22))
+        .toFlight()!;
+    expect(completed.overflownPoints, ['FIXAA', 'FIXBB']);
+    expect(completed.ifrTime, const FlightDuration(70));
+  });
+
+  test('a simulator row becomes a session, with nothing assumed about the '
+      'qualification, the controls or the signature', () {
+    final row = parse(csv).sessions.firstWhere((r) => r.sourceRowNumber == 22);
+    final session = row.session;
+
+    expect(session.date, const CalendarDate(2026, 1, 12));
+    expect(session.totalTime, const FlightDuration(105));
+    expect(session.instrumentTime, const FlightDuration(90));
+    expect(session.role, SessionRole.pilot);
+    expect(session.supervisor?.name, 'Sam Trainer');
+    expect(session.landings.dayFullStop, 4);
+    expect(session.approaches.single.type, ApproachType.vor);
+    expect(session.remarks, 'Holds and VOR approaches');
+    expect(session.device.name, 'SIM01');
+    expect(session.device.represents.name, 'Piper Aircraft PA28R-201 Arrow');
+    expect(session.device.represents.icaoTypeDesignator, 'P28R');
+    expect(session.device.qualifications, isEmpty);
+    expect(session.soleManipulator, isNull);
+    expect(session.countersignature, isNull);
+  });
+
+  test('a simulator session with no session time takes its start and end', () {
+    final row = parse(csv).sessions.firstWhere((r) => r.sourceRowNumber == 16);
+
+    expect(row.session.totalTime, const FlightDuration(120));
+    expect(row.session.instrumentTime, isNull);
+  });
+
+  test('a simulator session with no length at all cannot be read', () {
+    final error = parse(csv).errors.single;
+
+    expect(error.rowNumber, 23);
+    expect(error.message, contains('SIM01'));
   });
 
   test('the [Text]Safety pilot custom field maps to otherPilotName and '

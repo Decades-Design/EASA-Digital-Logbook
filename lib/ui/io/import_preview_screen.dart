@@ -3,8 +3,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../data/ulid.dart';
 import '../../domain/model/utc_instant.dart';
 import '../../domain/repository/flight_read_repository.dart';
+import '../../domain/repository/simulator_session_repository.dart';
 import '../../io/duplicate_matcher.dart';
 import '../../io/import_adapter.dart';
 import '../../io/import_pipeline.dart';
@@ -12,9 +14,12 @@ import '../entry/missing_facts_label.dart';
 import '../logbook/incomplete_flights.dart';
 import '../providers/flight_records_providers.dart';
 import '../providers/repository_providers.dart';
+import '../providers/simulator_session_providers.dart';
+import '../simulator/session_display.dart';
 import '../theme/app_colors.dart';
 import '../widgets/adaptive.dart';
 import '../widgets/date_format.dart';
+import '../widgets/duration_text.dart';
 import '../widgets/neu.dart';
 import 'credit_cross_country_screen.dart';
 
@@ -89,11 +94,13 @@ class _ImportPreviewScreenState extends ConsumerState<ImportPreviewScreen> {
   ImportPreview _buildPreview(
     List<FlightRecord> existingFlights,
     List<IncompleteFlightRecord> existingIncomplete,
+    List<SimulatorSessionRecord> existingSessions,
   ) {
     final preview = buildImportPreview(
       parseResult: widget.parseResult,
       existingFlights: existingFlights,
       existingIncomplete: existingIncomplete,
+      existingSessions: existingSessions,
     );
     // Default a flagged duplicate to skipped, everything else to imported
     // — computed once, the first time the existing-flights data resolves,
@@ -102,6 +109,8 @@ class _ImportPreviewScreenState extends ConsumerState<ImportPreviewScreen> {
       for (final row in preview.rows)
         if (row.duplicate != null) row.row.sourceRowNumber,
       for (final row in preview.incomplete)
+        if (row.duplicate != null) row.row.sourceRowNumber,
+      for (final row in preview.sessions)
         if (row.duplicate != null) row.row.sourceRowNumber,
     };
     return preview;
@@ -116,13 +125,19 @@ class _ImportPreviewScreenState extends ConsumerState<ImportPreviewScreen> {
       for (final row in preview.incomplete)
         if (!_excludedRowNumbers.contains(row.row.sourceRowNumber)) row.row,
     ];
-    if (selected.isEmpty && incomplete.isEmpty) return;
+    final sessions = {
+      for (final row in preview.sessions)
+        if (!_excludedRowNumbers.contains(row.row.sourceRowNumber))
+          generateUlid(): row.row,
+    };
+    if (selected.isEmpty && incomplete.isEmpty && sessions.isEmpty) return;
 
     setState(() => _importing = true);
     try {
       final batchId = await applyImport(
         rows: selected,
         incomplete: incomplete,
+        sessions: sessions,
         sourceLabel: widget.sourceLabel,
         aircraftRepository: ref.read(aircraftRepositoryProvider),
         flightRepository: ref.read(flightRepositoryProvider),
@@ -140,6 +155,7 @@ class _ImportPreviewScreenState extends ConsumerState<ImportPreviewScreen> {
         SnackBar(
           content: Text(
             '${selected.length} flight(s) imported.'
+            '${sessions.isEmpty ? '' : ' ${sessions.length} simulator session(s) too.'}'
             '${incomplete.isEmpty ? '' : ' ${incomplete.length} need information: see the Logbook.'}',
           ),
           action: SnackBarAction(
@@ -149,20 +165,24 @@ class _ImportPreviewScreenState extends ConsumerState<ImportPreviewScreen> {
                 // #73: "reporting the split to the user" — a flight already
                 // committed in the meantime is tombstoned, not deleted, so
                 // the pilot needs to know both counts, not just "undone".
-                final result = await flightRepository.undoImportBatch(batchId);
+                final result = await flightRepository.undoImportBatch(
+                  batchId,
+                  sessionIds: sessions.keys,
+                );
                 // Replace the "imported" SnackBar immediately rather than
                 // queuing behind its own display duration — the pilot just
                 // asked for this outcome, they shouldn't wait ~4s to see it
                 // confirmed.
                 messenger.hideCurrentSnackBar();
+                final removed = sessions.isEmpty ? 'flight(s)' : 'entries';
                 messenger.showSnackBar(
                   SnackBar(
                     content: Text(
                       result.tombstonedCommittedCount == 0
-                          ? '${result.deletedDraftCount} flight(s) removed.'
-                          : '${result.deletedDraftCount} flight(s) removed, '
+                          ? '${result.deletedDraftCount} $removed removed.'
+                          : '${result.deletedDraftCount} $removed removed, '
                                 '${result.tombstonedCommittedCount} already '
-                                'committed flight(s) tombstoned.',
+                                'committed $removed tombstoned.',
                     ),
                   ),
                 );
@@ -183,6 +203,7 @@ class _ImportPreviewScreenState extends ConsumerState<ImportPreviewScreen> {
     final theme = Theme.of(context);
     final existingAsync = ref.watch(allFlightRecordsProvider);
     final incompleteAsync = ref.watch(incompleteFlightsProvider);
+    final sessionsAsync = ref.watch(simulatorSessionsProvider);
 
     return Scaffold(
       body: SafeArea(
@@ -201,13 +222,14 @@ class _ImportPreviewScreenState extends ConsumerState<ImportPreviewScreen> {
                   ),
                 ),
                 data: (existingFlights) {
-                  if (incompleteAsync.isLoading) {
+                  if (incompleteAsync.isLoading || sessionsAsync.isLoading) {
                     return const Center(child: CircularProgressIndicator());
                   }
                   if (_preview == null) {
                     _preview = _buildPreview(
                       existingFlights,
                       incompleteAsync.value ?? const [],
+                      sessionsAsync.value ?? const [],
                     );
                     unawaited(_findCrossCountry());
                   }
@@ -278,12 +300,15 @@ class _PreviewBody extends StatelessWidget {
   int get _selectedCount => [
     for (final r in preview.rows) r.row.sourceRowNumber,
     for (final r in preview.incomplete) r.row.sourceRowNumber,
+    for (final r in preview.sessions) r.row.sourceRowNumber,
   ].where((number) => !excludedRowNumbers.contains(number)).length;
 
   Set<int> get _duplicateRowNumbers => {
     for (final r in preview.rows)
       if (r.duplicate != null) r.row.sourceRowNumber,
     for (final r in preview.incomplete)
+      if (r.duplicate != null) r.row.sourceRowNumber,
+    for (final r in preview.sessions)
       if (r.duplicate != null) r.row.sourceRowNumber,
   };
 
@@ -311,6 +336,7 @@ class _PreviewBody extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
           child: Text(
             '${preview.rows.length + preview.incomplete.length} flight(s) found'
+            '${preview.sessions.isNotEmpty ? ' · ${preview.sessions.length} simulator session(s)' : ''}'
             '${preview.incomplete.isNotEmpty ? ' · ${preview.incomplete.length} need information' : ''}'
             '${_duplicateCount > 0 ? ' · $_duplicateCount possible duplicate(s)' : ''}'
             '${preview.errors.isNotEmpty ? ' · ${preview.errors.length} row(s) could not be read' : ''}.',
@@ -407,6 +433,35 @@ class _PreviewBody extends StatelessWidget {
                         _toggle(row.row.sourceRowNumber, selected),
                   ),
               ],
+              if (preview.sessions.isNotEmpty) ...[
+                const SectionCaps('SIMULATOR SESSIONS'),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 2, 20, 4),
+                  child: Text(
+                    'These are not counted as flight time. The file does not '
+                    "say the simulator's qualification level: add it under "
+                    'Aircraft if they should count for currency.',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: ink.muted,
+                    ),
+                  ),
+                ),
+                for (final row in preview.sessions)
+                  _SelectableTile(
+                    title:
+                        '${context.dateFormat.format(row.row.session.date)} · '
+                        '${simulatorLabel(row.row.session.device)}',
+                    subtitle:
+                        '${row.row.session.totalTime.text}'
+                        '${row.row.reviewNotes.isNotEmpty ? ' · ${row.row.reviewNotes.length} note(s) to verify' : ''}',
+                    duplicate: row.duplicate,
+                    selected: !excludedRowNumbers.contains(
+                      row.row.sourceRowNumber,
+                    ),
+                    onChanged: (selected) =>
+                        _toggle(row.row.sourceRowNumber, selected),
+                  ),
+              ],
               if (preview.errors.isNotEmpty) ...[
                 const SectionCaps('ROWS THAT COULD NOT BE READ'),
                 for (final error in preview.errors) _ErrorRowTile(error: error),
@@ -428,7 +483,9 @@ class _PreviewBody extends StatelessWidget {
         PinnedActions(
           children: [
             NeuButton(
-              label: 'Import $_selectedCount flight(s)',
+              label: preview.sessions.isEmpty
+                  ? 'Import $_selectedCount flight(s)'
+                  : 'Import $_selectedCount entries',
               style: NeuButtonStyle.accent,
               busy: importing,
               onPressed:

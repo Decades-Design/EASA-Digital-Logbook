@@ -7,7 +7,7 @@ the parser this document is describing, and `assets/rules/schema/currency-rule.s
 the JSON Schema every file here is validated against (`dart run tool/check_currency_rules.dart`,
 also run in CI).
 
-**Why YAML at all.** CLAUDE.md's "currency rules are data" section is the reasoning: thresholds,
+**Why YAML at all.** Currency rules are data: thresholds,
 windows, counts and rule composition are data; deriving a quantity from raw facts is real logic
 and belongs in Dart. A rule file should never need a matching change in
 `currency_rule_evaluator.dart` — if it does, the schema is missing an expression, which is a
@@ -25,7 +25,7 @@ citation so a directory listing is itself useful.
 |---|---|---|
 | `id` | yes | Stable identity across every version of this rule, e.g. `easa.fcl060.b1_passenger_recency`. This is what `CurrencyRuleLoader.resolve` is called with — a caller asks for a rule by `id` and an evaluation date, never by filename. Never changes once a rule exists, even when the regulation is renumbered; add a comment noting the renumbering instead. |
 | `jurisdiction` | yes | The jurisdiction profile id this rule belongs to, e.g. `eu.easa.part-fcl`, `us.faa.part61` — see `assets/jurisdictions/`. |
-| `citation` | yes | The regulation this rule implements, e.g. `"FCL.740.A(b)(1)"`, `"§61.57(c)"`. Shown to the pilot alongside the result — see CLAUDE.md's citation convention. |
+| `citation` | yes | The regulation this rule implements, e.g. `"FCL.740.A(b)(1)"`, `"§61.57(c)"`. Shown to the pilot alongside the result. |
 | `effective_from` | yes | `YYYY-MM-DD`. The date this *version* of the rule took effect. See "When a regulation changes" below. |
 | `expires_on` | no | `YYYY-MM-DD`. The date this version was superseded. Omit while a version is still current. |
 | `applies_to` | no | Which pilots and aircraft the Currency screen shows this rule for — see below. A rule without it is never selected automatically, so every shipped rule should have one. |
@@ -216,8 +216,7 @@ of:
 Nest freely — `assets/rules/easa/fcl740a_sep_land_revalidation.yaml` combines a check, the
 hours route and the two combined-class routes, and is the deepest example in the current rule set. When a
 composite fails, `RuleResult.components` carries each sub-result, so a caller can point at
-exactly which branch is missing something instead of showing one opaque "not current" — see
-CLAUDE.md's "not current, with no explanation, is a bug."
+exactly which branch is missing something instead of showing one opaque "not current".
 
 ## Windows
 
@@ -338,8 +337,7 @@ requirement:
 
 7. **Write the comment.** Every rule file in `assets/rules/` opens with a comment explaining any
    non-obvious modelling choice — why this event and not that one, what was deliberately scoped
-   out, which other rule this one pairs with. The YAML says *what*; the comment says *why*, per
-   CLAUDE.md's "put the reasoning in a comment beside the code it explains."
+   out, which other rule this one pairs with. The YAML says *what*; the comment says *why*.
 8. **Validate.** `dart run tool/check_currency_rules.dart` checks the file against both the
    schema and the Dart parser.
 9. **Test it.** Every rule needs at least one test exercising it satisfied and one unsatisfied —
@@ -375,5 +373,5 @@ Concretely, when `FCL.060(b)(1)`'s 90-day figure changes to 60 days effective 20
 
 The rule of thumb: a rule file, once it has ever been evaluated against a real flight, is as
 immutable as the flight itself. Editing history out from under a past evaluation is exactly the
-"derived quantity silently wrong with no way to recompute" failure CLAUDE.md rule 1 warns about
-for flights — the same logic applies to the rules that read them.
+"derived quantity silently wrong with no way to recompute" failure
+that flights are protected from, and the same logic applies to the rules that read them.

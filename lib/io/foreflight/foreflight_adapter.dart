@@ -1,3 +1,4 @@
+import '../../domain/model/fstd.dart';
 import '../canonical_import_row.dart';
 import '../import_adapter.dart';
 import 'foreflight_aircraft_mapper.dart';
@@ -37,29 +38,69 @@ class ForeFlightAdapter implements ImportAdapter {
     final tables = parseForeFlightTables(source);
 
     final aircraftByRegistration = <String, ForeFlightAircraftMapping>{};
+    final typeByRegistration = <String, String>{};
+    final simulators = <String, ({Fstd device, List<String> reviewNotes})>{};
     for (final row in tables.aircraftRows) {
       final registration = row['AircraftID'] ?? '';
       if (registration.isEmpty) continue;
+      if (isForeFlightSimulator(row)) {
+        simulators[registration] = mapForeFlightSimulator(row);
+        continue;
+      }
+      typeByRegistration[registration] = row['TypeCode'] ?? '';
       final mapping = mapForeFlightAircraft(row);
       if (mapping != null) aircraftByRegistration[registration] = mapping;
     }
 
     final rows = <CanonicalImportRow>[];
+    final incomplete = <IncompleteImportRow>[];
+    final sessions = <SessionImportRow>[];
     final errors = <ImportRowError>[];
 
     for (var i = 0; i < tables.flightRows.length; i++) {
       final row = tables.flightRows[i];
       final sourceRowNumber = tables.flightDataStartLine + i;
-      final aircraftMapping = aircraftByRegistration[row['AircraftID'] ?? ''];
+      final registration = row['AircraftID'] ?? '';
+
+      if (simulators[registration] case final simulator?) {
+        final mapped = mapForeFlightSession(row: row, device: simulator.device);
+        if (mapped == null) {
+          errors.add(
+            ImportRowError(
+              rowNumber: sourceRowNumber,
+              message:
+                  'This session in the simulator $registration has no date or '
+                  'no time. Add it in ForeFlight and export again, or enter '
+                  'the session by hand.',
+            ),
+          );
+        } else {
+          sessions.add(
+            SessionImportRow(
+              sourceRowNumber: sourceRowNumber,
+              session: mapped.session,
+              reviewNotes: [...simulator.reviewNotes, ...mapped.reviewNotes],
+            ),
+          );
+        }
+        continue;
+      }
+
+      final aircraftMapping = aircraftByRegistration[registration];
 
       final mapped = mapForeFlightFlight(
         row: row,
         aircraft: aircraftMapping?.aircraft,
+        aircraftType: typeByRegistration[registration] ?? '',
       );
 
-      if (mapped.error != null) {
-        errors.add(
-          ImportRowError(rowNumber: sourceRowNumber, message: mapped.error!),
+      if (mapped.incomplete case final flight?) {
+        incomplete.add(
+          IncompleteImportRow(
+            sourceRowNumber: sourceRowNumber,
+            flight: flight,
+            aircraft: aircraftMapping?.aircraft,
+          ),
         );
         continue;
       }
@@ -80,6 +121,11 @@ class ForeFlightAdapter implements ImportAdapter {
       );
     }
 
-    return ImportParseResult(rows: rows, errors: errors);
+    return ImportParseResult(
+      rows: rows,
+      incomplete: incomplete,
+      sessions: sessions,
+      errors: errors,
+    );
   }
 }

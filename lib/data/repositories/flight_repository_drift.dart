@@ -3,14 +3,18 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 
 import '../../domain/model/flight.dart';
+import '../../domain/model/fstd.dart';
 import '../../domain/model/incomplete_flight.dart';
+import '../../domain/model/simulator_session.dart';
 import '../../domain/model/utc_instant.dart';
 import '../../domain/repository/flight_repository.dart';
 import '../database.dart';
 import '../mappers/flight_mapper.dart';
 import '../mappers/incomplete_flight_mapper.dart';
+import '../mappers/simulator_session_mapper.dart';
 import '../ulid.dart';
 import '../unexported_flights.dart';
+import 'simulator_session_repository_drift.dart';
 
 class DriftFlightRepository implements FlightRepository {
   DriftFlightRepository(this._db);
@@ -398,6 +402,7 @@ class DriftFlightRepository implements FlightRepository {
     required String sourceLabel,
     required List<ImportBatchFlight> flights,
     List<IncompleteFlight> incomplete = const [],
+    Map<String, SimulatorSession> sessions = const {},
   }) {
     final batchId = generateUlid();
     return _db.transaction(() async {
@@ -428,8 +433,42 @@ class DriftFlightRepository implements FlightRepository {
               ),
             );
       }
+      await _importSessions(sessions);
       return batchId;
     });
+  }
+
+  Future<void> _importSessions(Map<String, SimulatorSession> sessions) async {
+    if (sessions.isEmpty) return;
+    String normalized(String name) => name.trim().toUpperCase();
+    final saved = <String, Fstd>{
+      for (final row in await _db.select(_db.simulatorsTable).get())
+        normalized(decodeFstd(row.device).name): decodeFstd(row.device),
+    };
+    for (final MapEntry(key: id, value: session) in sessions.entries) {
+      final name = normalized(session.device.name);
+      var device = saved[name];
+      if (device == null) {
+        device = saved[name] = session.device;
+        await _db
+            .into(_db.simulatorsTable)
+            .insert(
+              SimulatorRow(
+                id: generateUlid(),
+                device: encodeFstd(device),
+                archived: false,
+              ),
+            );
+      }
+      await _db
+          .into(_db.simulatorSessionsTable)
+          .insert(
+            SimulatorSessionRow(
+              id: id,
+              session: encodeSimulatorSession(session.copyWith(device: device)),
+            ),
+          );
+    }
   }
 
   @override
@@ -558,7 +597,11 @@ class DriftFlightRepository implements FlightRepository {
   }
 
   @override
-  Future<ImportUndoResult> undoImportBatch(String batchId, {String? reason}) {
+  Future<ImportUndoResult> undoImportBatch(
+    String batchId, {
+    String? reason,
+    Iterable<String> sessionIds = const [],
+  }) {
     return _db.transaction(() async {
       final batch = await (_db.select(
         _db.importBatchesTable,
@@ -591,6 +634,16 @@ class DriftFlightRepository implements FlightRepository {
         }
         // A flight already tombstoned independently before this undo ran
         // is left exactly as it is — it isn't this undo's to report.
+      }
+      final sessions = DriftSimulatorSessionRepository(_db);
+      for (final id in sessionIds) {
+        final stored = await sessions.find(id);
+        if (stored == null || stored.removedAt != null) continue;
+        await sessions.remove(
+          id,
+          reason: reason ?? 'Import batch $batchId undone',
+        );
+        stored.isDraft ? deletedDrafts++ : tombstonedCommitted++;
       }
 
       await (_db.update(

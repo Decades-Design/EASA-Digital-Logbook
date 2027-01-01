@@ -1,8 +1,10 @@
 import '../domain/model/calendar_date.dart';
 import '../domain/model/flight.dart';
 import '../domain/model/incomplete_flight.dart';
+import '../domain/model/simulator_session.dart';
 import '../domain/model/utc_instant.dart';
 import '../domain/repository/flight_read_repository.dart';
+import '../domain/repository/simulator_session_repository.dart';
 import 'canonical_import_row.dart';
 
 /// How confident [findDuplicate] is that a candidate flight is the same
@@ -232,6 +234,30 @@ DuplicateMatch? findIncompleteDuplicate({
           'Same aircraft, date and departure/destination as a flight already '
           'in your logbook. Compare before deciding.',
     );
+  }
+  return null;
+}
+
+/// [findDuplicate] for a simulator session, which has no times to compare: the
+/// same device, day and length. Two such sessions in one day are possible, so
+/// it is only ever [DuplicateConfidence.likely].
+DuplicateMatch? findSessionDuplicate({
+  required SimulatorSession candidate,
+  required List<SimulatorSessionRecord> existingSessions,
+}) {
+  for (final existing in existingSessions) {
+    final other = existing.session;
+    if (other.date == candidate.date &&
+        other.totalTime == candidate.totalTime &&
+        _normalize(other.device.name) == _normalize(candidate.device.name)) {
+      return DuplicateMatch(
+        confidence: DuplicateConfidence.likely,
+        existingFlightId: existing.id,
+        reason:
+            'Same simulator, date and time as a session already in your '
+            'logbook.',
+      );
+    }
   }
   return null;
 }

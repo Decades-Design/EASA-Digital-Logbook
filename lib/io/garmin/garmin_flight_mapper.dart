@@ -418,9 +418,8 @@ GarminFlightMapping mapGarminFlight({
   final simulatorDuration = _duration(row, 'Simulator Duration');
   if (simulatorDuration.inMinutes > 0) {
     notes.add(
-      'Simulator Duration was set on this row — FSTD time has no home on '
-      'a regular Flight in this app (a separate form, per CLAUDE.md); not '
-      'recorded. Log the simulator session separately if needed.',
+      'Garmin also has simulator time on this entry. It was not imported, '
+      'because a simulator session is logged apart from flights.',
     );
   }
 
