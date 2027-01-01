@@ -2,8 +2,12 @@
 # before the month of the flight. Calendar months, not 730 days: a review on any
 # day of a month is good to the end of the same month two years on.
 #
-# Sec.61.56(d)(1) accepts a proficiency check or practical test instead, if an
-# examiner, an approved check airman or a U.S. Armed Force gave it. An
+# Sec.61.56(c)(2): it counts once the instructor has endorsed the logbook for it,
+# which is what a pass means for this event. A review whose result nobody
+# recorded is reported as unconfirmed.
+#
+# Sec.61.56(d)(1) accepts a passed proficiency check or practical test instead,
+# if an examiner, an approved check airman or a U.S. Armed Force gave it. An
 # instrument proficiency check given by an instructor is not one of those, so it
 # counts here only with an examiner aboard; an instructor who also gives a
 # flight review on the same flight (Sec.61.56(h)) endorses it as one, and the
@@ -42,6 +46,8 @@ requirement:
       window:
         kind: calendar_months
         months: 24
+      conditions:
+        - kind: assessment_passed
     - kind: flight_event_count
       event: faa_instrument_proficiency_check
       simulator: { devices: [full_flight_simulator, flight_training_device] }
@@ -51,6 +57,7 @@ requirement:
         months: 24
       conditions:
         - kind: examiner_aboard
+        - kind: assessment_passed
     - kind: flight_event_count
       event: faa_practical_test_passed
       simulator: { devices: [full_flight_simulator, flight_training_device] }

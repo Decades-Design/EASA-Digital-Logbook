@@ -90,9 +90,20 @@ class CurrencyRuleEvaluator {
         for (final session in subject.sessions) CountedEntry.session(session),
     ];
     for (final candidate in entries) {
+      // An unrecorded result is neither a pass nor a fail, so an entry that
+      // meets everything else is reported instead of left out in silence.
+      final resultUnknown =
+          candidate.assessmentResult == null &&
+          _has(requirement.conditions, ConditionKind.assessmentPassed);
       final qualifying = _qualifying(
         candidate,
-        requirement.conditions,
+        resultUnknown
+            ? [
+                for (final condition in requirement.conditions)
+                  if (condition.kind != ConditionKind.assessmentPassed)
+                    condition,
+              ]
+            : requirement.conditions,
         subject,
       );
       if (qualifying == null) continue;
@@ -117,6 +128,13 @@ class CurrencyRuleEvaluator {
         requirement.event!,
         requirement.conditions,
       );
+      if (resultUnknown) {
+        if (weight > 0) {
+          unconfirmedIds.add(entry.id);
+          unconfirmedFact = UnconfirmedFact.assessmentResult;
+        }
+        continue;
+      }
       if (weight > 0 && accepted == true) {
         occurrences.add(_Occurrence(entry.id, date, weight));
       }
@@ -868,6 +886,20 @@ UnconfirmedFact? _unconfirmedFact(
           entry.hasInstrumentTime == null &&
           !_passesInstrumentConditions(entry, conditions);
       return inDoubt ? UnconfirmedFact.simulatorDetails : null;
+    case CountableFlightEvent.faaPracticalTestPassed:
+      final inDoubt =
+          entry.assessmentResult == null &&
+          entry.alternativeComplianceEvents.contains(
+            AlternativeComplianceEvent.faaPracticalTest,
+          );
+      return inDoubt ? UnconfirmedFact.assessmentResult : null;
+    case CountableFlightEvent.faaPicProficiencyCheckPassed:
+      final inDoubt =
+          entry.assessmentResult == null &&
+          entry.alternativeComplianceEvents.contains(
+            AlternativeComplianceEvent.faaPicProficiencyCheck,
+          );
+      return inDoubt ? UnconfirmedFact.assessmentResult : null;
     case CountableFlightEvent.flights:
     case CountableFlightEvent.sailplaneTows:
     case CountableFlightEvent.bannerTows:
@@ -877,9 +909,7 @@ UnconfirmedFact? _unconfirmedFact(
     case CountableFlightEvent.easaAssessmentOfCompetence:
     case CountableFlightEvent.faaFlightReview:
     case CountableFlightEvent.faaInstrumentProficiencyCheck:
-    case CountableFlightEvent.faaPracticalTestPassed:
     case CountableFlightEvent.faaProficiencyProgramPhase:
-    case CountableFlightEvent.faaPicProficiencyCheckPassed:
     case CountableFlightEvent.faaSecondInCommandTraining:
     case CountableFlightEvent.easaClassRatingProficiencyCheck:
     case CountableFlightEvent.easaInstrumentProficiencyCheck:

@@ -281,7 +281,7 @@ entirely for "every flight of the right event type, unnarrowed."
 | `combined_with_rating_check` | — | — | Gates on the check being a class or type rating check too. `FCL.625.A(a)`. |
 | `minimum_length` | `minutes` | integer | Gates on the block time of the one flight. `FCL.835(g)(2)(ii)`. |
 | `signed_instruction` | — | — | Gates on an instructor who gave instruction and signed for it. |
-| `assessment_passed` | — | — | Gates on the recorded result of a test or check being a pass. A missing result does not count. |
+| `assessment_passed` | — | — | Gates on the recorded result of a test or check being a pass. For a flight review, a pass is the instructor's endorsement. A missing result does not count, and is reported as unconfirmed. |
 | `aircraft_is` | `value` | `multi_crew`, `faa_multi_crew_or_turbojet` | Gates on what the flown aircraft is, whatever the pilot is asking about. |
 
 A rule needing a new condition kind or a new `aircraft_match`/`capacity` value is a schema

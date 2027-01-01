@@ -409,7 +409,8 @@ enum AirworthinessBasis {
 /// need; a new kind is a deliberate addition here, not something a rule
 /// author should be able to invent inline.
 enum AlternativeComplianceEvent {
-  /// `§61.56`: satisfies the biennial flight review requirement.
+  /// `§61.56`: satisfies the biennial flight review requirement once endorsed,
+  /// which [AssessmentResult.passed] records.
   faaFlightReview,
 
   /// `§61.57(c)`: an instrument proficiency check — also a qualifying
@@ -464,5 +465,6 @@ enum AlternativeComplianceEvent {
   easaRefresherTraining,
 }
 
-/// How a skill test, proficiency check or assessment of competence ended.
+/// How a test, check or assessment of competence ended. For an FAA flight review,
+/// [passed] is the instructor's endorsement (`§61.56(c)(2)`).
 enum AssessmentResult { passed, partiallyPassed, failed }

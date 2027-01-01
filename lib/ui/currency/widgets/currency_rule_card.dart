@@ -189,6 +189,8 @@ class CurrencyRuleCard extends StatelessWidget {
       // Flights can be among them, waiting on a fact of their own.
       UnconfirmedFact.simulatorDetails =>
         count == 1 ? '1 simulator session' : '$count entries',
+      UnconfirmedFact.assessmentResult =>
+        count == 1 ? '1 entry' : '$count entries',
       _ => count == 1 ? '1 flight' : '$count flights',
     };
     final missing = switch (fact) {
@@ -212,6 +214,9 @@ class CurrencyRuleCard extends StatelessWidget {
       UnconfirmedFact.simulatorDetails =>
         'the logbook does not say enough about how the simulator is qualified '
             'or how the session was flown',
+      UnconfirmedFact.assessmentResult =>
+        'the logbook does not say whether a review was endorsed or a check '
+            'passed',
     };
     return '$flights not counted: $missing. Tap to confirm.';
   }

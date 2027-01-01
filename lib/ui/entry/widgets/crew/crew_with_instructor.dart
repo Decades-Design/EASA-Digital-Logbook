@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 
-import '../../../../domain/model/flight.dart';
 import '../../../widgets/date_field.dart';
 import '../../../widgets/licence_number_field.dart';
 import '../../../widgets/neu.dart';
 import '../../../widgets/neu_field.dart';
 import '../../entry_form_types.dart';
+import '../assessment_result_choice.dart';
 import '../duration_field.dart';
 import '../entry_segmented_choice.dart';
 import '../entry_toggle_row.dart';
@@ -95,18 +95,15 @@ class CrewWithInstructor extends StatelessWidget {
             onUnfinished: data.onInstructorCertExpiryUnfinished,
           ),
         ],
-        if (examined) ...[
+        if (purposeAsksResult(data.purpose)) ...[
           gap,
-          EntrySegmentedChoice<AssessmentResult>(
-            question: 'Result',
-            options: const [
-              (AssessmentResult.passed, 'Pass'),
-              (AssessmentResult.partiallyPassed, 'Partial'),
-              (AssessmentResult.failed, 'Fail'),
-            ],
+          AssessmentResultChoice(
+            purpose: data.purpose,
             selected: data.result,
             onChanged: data.onResultChanged,
           ),
+        ],
+        if (examined) ...[
           gap,
           NeuTextField(
             label: 'Rating tested',

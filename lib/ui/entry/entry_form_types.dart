@@ -109,6 +109,7 @@ const _refresher = 'SEP/TMG revalidation refresher';
 const _faaPracticalTest = 'FAA practical test or proficiency check (§61.56(d))';
 const _faaPicCheck = 'FAA PIC check or type rating test (§61.58)';
 const _faaIpc = 'FAA IPC (§61.57(d))';
+const _faaReview = 'FAA flight review (§61.56)';
 const _instrumentTraining = 'Instrument training toward a rating';
 
 /// §4B purpose-of-flight options, in the order docs/entry-form.md lists them,
@@ -129,7 +130,7 @@ const Map<String, Set<AlternativeComplianceEvent>> flightPurposes = {
   },
   _competence: {AlternativeComplianceEvent.easaAssessmentOfCompetence},
   _refresher: {AlternativeComplianceEvent.easaRefresherTraining},
-  'FAA flight review (§61.56)': {AlternativeComplianceEvent.faaFlightReview},
+  _faaReview: {AlternativeComplianceEvent.faaFlightReview},
   _faaIpc: {AlternativeComplianceEvent.faaInstrumentProficiencyCheck},
   _faaPracticalTest: {AlternativeComplianceEvent.faaPracticalTest},
   _faaPicCheck: {AlternativeComplianceEvent.faaPicProficiencyCheck},
@@ -223,6 +224,42 @@ bool purposeHasExaminer(String? purpose) => const {
   _faaPracticalTest,
   _faaPicCheck,
 }.contains(purpose);
+
+bool purposeIsFlightReview(String? purpose) => purpose == _faaReview;
+
+/// Whether how it ended is asked. An FAA review or proficiency check counts
+/// toward currency only once endorsed (`§61.56(c)(2)`) or passed, whoever gave
+/// it.
+bool purposeAsksResult(String? purpose) =>
+    purposeHasExaminer(purpose) ||
+    purposeIsFlightReview(purpose) ||
+    purpose == _faaIpc;
+
+/// The result to keep when the purpose changes [from] one [to] another: an
+/// answer to one question is not an answer to a different one.
+AssessmentResult? resultAfterPurposeChange(
+  AssessmentResult? result, {
+  required String? from,
+  required String? to,
+}) =>
+    purposeHasExaminer(from) == purposeHasExaminer(to) &&
+        purposeIsFlightReview(from) == purposeIsFlightReview(to)
+    ? result
+    : null;
+
+/// [result] in words, for an entry that records [events].
+String assessmentResultText(
+  AssessmentResult result,
+  Set<AlternativeComplianceEvent> events,
+) => purposeIsFlightReview(purposeOfEvents(events))
+    ? result == AssessmentResult.passed
+          ? 'Endorsed'
+          : 'Not endorsed'
+    : switch (result) {
+        AssessmentResult.passed => 'Passed',
+        AssessmentResult.partiallyPassed => 'Partially passed',
+        AssessmentResult.failed => 'Failed',
+      };
 
 /// `§61.56(d)(1)`: an IPC also counts as the flight review, but only when an
 /// examiner gave it. An ordinary instructor can give one too, so it is asked.

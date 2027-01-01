@@ -32,7 +32,16 @@ List<String> eventRemarks(
   };
   return [
     for (final MapEntry(key: event, value: label) in labels.entries)
-      if (events.contains(event)) [label, ?rating, ?ended].join(', '),
+      if (events.contains(event))
+        [
+          label,
+          ?rating,
+          // §61.56(c)(2): a review is endorsed, not passed.
+          if (event != AlternativeComplianceEvent.faaFlightReview)
+            ?ended
+          else if (result != null)
+            result == AssessmentResult.passed ? 'endorsed' : 'not endorsed',
+        ].join(', '),
   ];
 }
 

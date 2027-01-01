@@ -562,7 +562,7 @@ final List<Flight> _allFlights = [
     alternativeComplianceEvents: const {
       AlternativeComplianceEvent.faaFlightReview,
     },
-  ),
+  ).copyWith(assessmentResult: AssessmentResult.passed),
 ];
 
 final List<FlightRecord> _flightRecords = [

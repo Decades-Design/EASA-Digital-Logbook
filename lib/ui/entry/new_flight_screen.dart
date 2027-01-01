@@ -1851,7 +1851,10 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
       onInstructorCertExpiryUnfinished: (unfinished) =>
           _instructorCertExpiryUnfinished = unfinished,
       purpose: _purpose,
-      onPurposeChanged: (v) => setState(() => _purpose = v),
+      onPurposeChanged: (v) => setState(() {
+        _result = resultAfterPurposeChange(_result, from: _purpose, to: v);
+        _purpose = v;
+      }),
       result: _result,
       onResultChanged: (v) => setState(() => _result = v),
       ratingAffectedController: _ratingAffectedController,

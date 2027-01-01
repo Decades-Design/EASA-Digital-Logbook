@@ -700,11 +700,10 @@ class _CrewCapacitySection extends StatelessWidget {
         if (flight.assessmentResult != null)
           DetailRow(
             label: 'Result',
-            value: switch (flight.assessmentResult!) {
-              AssessmentResult.passed => 'Passed',
-              AssessmentResult.partiallyPassed => 'Partially passed',
-              AssessmentResult.failed => 'Failed',
-            },
+            value: assessmentResultText(
+              flight.assessmentResult!,
+              flight.alternativeComplianceEvents,
+            ),
             indent: true,
           ),
         DetailRow(label: 'PICUS claimed', value: _yesNo(capacity.picusClaimed)),

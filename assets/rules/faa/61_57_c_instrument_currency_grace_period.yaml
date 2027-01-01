@@ -72,3 +72,4 @@ requirement:
         conditions:
           - kind: aircraft_match
             level: same_category
+          - kind: assessment_passed

@@ -150,7 +150,7 @@ List<FlightRecord> sampleCurrencyFlights(CalendarDate today) => [
       alternativeComplianceEvents: const {
         AlternativeComplianceEvent.faaFlightReview,
       },
-    ),
+    ).copyWith(assessmentResult: AssessmentResult.passed),
     aircraft: sampleAircraft,
   ),
 ];

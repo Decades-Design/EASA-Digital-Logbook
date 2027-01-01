@@ -186,11 +186,7 @@ List<(String label, String value)> describeSession(
     if (session.assessmentResult case final result?)
       (
         'Result',
-        switch (result) {
-          AssessmentResult.passed => 'Passed',
-          AssessmentResult.partiallyPassed => 'Partially passed',
-          AssessmentResult.failed => 'Failed',
-        },
+        assessmentResultText(result, session.alternativeComplianceEvents),
       ),
     if (session.assessedRating case final rating?) ('Rating tested', rating),
     if (session.takeoffs != const CircuitCounts())

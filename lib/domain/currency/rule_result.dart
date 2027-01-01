@@ -92,6 +92,9 @@ enum UnconfirmedFact {
   /// How a simulator is qualified or approved, or how the session was flown,
   /// where the rule depends on it. `§61.57(a)(3)`, `(b)(2)`, `(c)(2)`.
   simulatorDetails,
+
+  /// How a test, check or flight review ended. `§61.56(c)(2)`.
+  assessmentResult,
 }
 
 /// The count/hours/validity numbers a leaf [RuleResult] was decided from —
