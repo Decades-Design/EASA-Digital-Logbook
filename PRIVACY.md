@@ -2,7 +2,7 @@
 
 Last changed: 1 January 2027
 
-Quillog is a pilot logbook app by Decades Design. This policy covers the Android app and the version that runs in a browser.
+Quillog is a pilot logbook app by Decades Design. This policy covers the Android, iPhone and iPad app and the version that runs in a browser.
 
 ## In short
 
@@ -19,9 +19,11 @@ All of it is kept on your device, or in your browser if you use that version. Th
 Nothing, unless you or your phone send it:
 
 - Files you save, print or share, such as backups, exports and the logbook PDF, go where you choose to send them.
-- Your phone may include the app, with a saved signature, in its own backup to your Google account. You can turn that off in the phone's settings.
+- Your phone may include the app, with a saved signature, in its own backup to your Google or Apple account. You can turn that off in the phone's settings.
 
-If you got the app from Google Play, Google handles your download, and may give us crash reports and counts of installs under its own privacy policy. We don't use them to find out who you are, and they do not contain your logbook.
+If you got the app from Google Play, the App Store or TestFlight, Google or Apple handles your download, and may give us crash reports and counts of installs under its own privacy policy. We don't use them to find out who you are, and they do not contain your logbook.
+
+If you test the app through TestFlight, Apple also shows us your device's model and system version, how often you used the app and how often it crashed and, if we invited you by email, your name and email address. Feedback and screenshots you send from TestFlight go to us through Apple, so leave your logbook out of them.
 
 ## If you write to us
 
@@ -45,4 +47,4 @@ Quillog is made for pilots and student pilots, not for children.
 
 ## Changes and questions
 
-If this policy changes, the new version appears here and in the app, with its date. For questions, write to the developer email address on Quillog's Google Play page.
+If this policy changes, the new version appears here and in the app, with its date. For questions, write to the developer email address on Quillog's Google Play page, or use Send feedback in Settings.

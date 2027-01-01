@@ -64,6 +64,20 @@ class _PdfReadySheetState extends ConsumerState<_PdfReadySheet> {
   bool _sealed = false;
   bool _failed = false;
   String? _message;
+  final _shareButton = GlobalKey();
+
+  Future<void> _share(String fileName, Uint8List bytes) {
+    final button = _shareButton.currentContext?.findRenderObject();
+    return ref
+        .read(pdfOutputProvider)
+        .share(
+          fileName,
+          bytes,
+          from: button is RenderBox
+              ? button.localToGlobal(Offset.zero) & button.size
+              : null,
+        );
+  }
 
   Future<void> _seal() async {
     final seal = widget.seal;
@@ -205,10 +219,11 @@ class _PdfReadySheetState extends ConsumerState<_PdfReadySheet> {
               // A browser would only download it, as saving does.
               if (!kIsWeb) ...[
                 NeuButton(
+                  key: _shareButton,
                   label: 'Share',
                   onPressed: unlessBusy(
                     () => _send(
-                      output.share,
+                      _share,
                       failure: 'The share window could not be opened.',
                     ),
                   ),
