@@ -50,7 +50,7 @@ class UtcInstant implements Comparable<UtcInstant> {
         value,
         'value',
         'must be a UTC DateTime (isUtc == true); a local DateTime is never '
-            'silently accepted — see CLAUDE.md rule 3 and ADR-0002',
+            'silently accepted',
       );
     }
     return UtcInstant._(value);

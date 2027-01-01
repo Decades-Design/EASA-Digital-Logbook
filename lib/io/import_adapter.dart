@@ -25,12 +25,14 @@ class ImportParseResult {
     required this.rows,
     required this.errors,
     this.incomplete = const [],
+    this.sessions = const [],
   });
 
   final List<CanonicalImportRow> rows;
 
   /// Rows that can be kept but need more information before they count.
   final List<IncompleteImportRow> incomplete;
+  final List<SessionImportRow> sessions;
   final List<ImportRowError> errors;
 
   bool get hasErrors => errors.isNotEmpty;

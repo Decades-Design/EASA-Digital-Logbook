@@ -435,6 +435,7 @@ EditFormState incompleteFormState(IncompleteFlight flight) {
   return EditFormState(
     date: flight.date,
     route: flight.route,
+    overflownPoints: flight.overflownPoints,
     offBlocks: time(flight.offBlocks),
     onBlocks: time(flight.onBlocks),
     takeoff: time(flight.takeoff),
@@ -465,7 +466,8 @@ EditFormState incompleteFormState(IncompleteFlight flight) {
     otherPilotName: flight.otherPilotName ?? '',
     otherPilotLicence: '',
     sign: SignChoice.defer,
-    ifrFlightPlanFiled: false,
+    ifrFlightPlanFiled: flight.ifrFlightPlanFiled,
+    ifrTime: flight.ifrTime,
     actualInstrumentTime: flight.actualInstrumentTime,
     simulatedInstrumentTime: flight.simulatedInstrumentTime,
     approaches: List.of(flight.approaches),

@@ -2,6 +2,7 @@ import '../data/repositories/aircraft_repository.dart';
 import '../domain/model/aircraft.dart';
 import '../domain/repository/flight_read_repository.dart';
 import '../domain/repository/flight_repository.dart';
+import '../domain/repository/simulator_session_repository.dart';
 import 'canonical_import_row.dart';
 import 'duplicate_matcher.dart';
 import 'import_adapter.dart';
@@ -26,6 +27,14 @@ class ImportPreviewIncompleteRow {
   final DuplicateMatch? duplicate;
 }
 
+/// [ImportPreviewRow]'s counterpart for a simulator session.
+class ImportPreviewSession {
+  const ImportPreviewSession({required this.row, this.duplicate});
+
+  final SessionImportRow row;
+  final DuplicateMatch? duplicate;
+}
+
 /// Everything a preview screen (not yet built — #73 scopes this PR to the
 /// data/orchestration layer) needs to show: every mappable row with its
 /// duplicate verdict, and every row that failed to map at all. Building
@@ -36,10 +45,12 @@ class ImportPreview {
     required this.rows,
     required this.errors,
     this.incomplete = const [],
+    this.sessions = const [],
   });
 
   final List<ImportPreviewRow> rows;
   final List<ImportPreviewIncompleteRow> incomplete;
+  final List<ImportPreviewSession> sessions;
   final List<ImportRowError> errors;
 
   static bool _switches(ImportPreviewIncompleteRow row) =>
@@ -94,7 +105,12 @@ class ImportPreview {
       }
     }
     rows.sort((a, b) => a.row.sourceRowNumber - b.row.sourceRowNumber);
-    return ImportPreview(rows: rows, incomplete: incomplete, errors: errors);
+    return ImportPreview(
+      rows: rows,
+      incomplete: incomplete,
+      sessions: sessions,
+      errors: errors,
+    );
   }
 }
 
@@ -106,6 +122,7 @@ ImportPreview buildImportPreview({
   required ImportParseResult parseResult,
   required List<FlightRecord> existingFlights,
   List<IncompleteFlightRecord> existingIncomplete = const [],
+  List<SimulatorSessionRecord> existingSessions = const [],
 }) {
   final matches = findDuplicates(
     incoming: parseResult.rows,
@@ -127,11 +144,21 @@ ImportPreview buildImportPreview({
           ),
         ),
     ],
+    sessions: [
+      for (final row in parseResult.sessions)
+        ImportPreviewSession(
+          row: row,
+          duplicate: findSessionDuplicate(
+            candidate: row.session,
+            existingSessions: existingSessions,
+          ),
+        ),
+    ],
     errors: parseResult.errors,
   );
 }
 
-/// Commits [rows] and [incomplete] as one all-or-nothing import batch (#73).
+/// Commits [rows], [incomplete] and [sessions] as one all-or-nothing import batch (#73).
 ///
 /// Resolves each row's [CanonicalImportRow.aircraft] to a stored aircraft
 /// id, reusing an existing registration's id
@@ -148,9 +175,13 @@ ImportPreview buildImportPreview({
 /// inside the transaction itself: skipping happens by not including a row
 /// here, the same division of responsibility [buildImportPreview] keeps
 /// pure and this function's own transaction keeps atomic.
+///
+/// The caller names each of [sessions] with a new id, and gives those ids back
+/// to [FlightRepository.undoImportBatch].
 Future<String> applyImport({
   required List<CanonicalImportRow> rows,
   List<IncompleteImportRow> incomplete = const [],
+  Map<String, SessionImportRow> sessions = const {},
   required String sourceLabel,
   required AircraftRepository aircraftRepository,
   required FlightRepository flightRepository,
@@ -180,5 +211,9 @@ Future<String> applyImport({
     sourceLabel: sourceLabel,
     flights: batchFlights,
     incomplete: [for (final row in incomplete) row.flight],
+    sessions: {
+      for (final MapEntry(key: id, value: row) in sessions.entries)
+        id: row.session,
+    },
   );
 }

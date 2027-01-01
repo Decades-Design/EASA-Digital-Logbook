@@ -2,9 +2,11 @@ import 'dart:io';
 
 import 'package:easa_digital_log/domain/model/calendar_date.dart';
 import 'package:easa_digital_log/domain/model/flight.dart';
+import 'package:easa_digital_log/domain/model/flight_duration.dart';
 import 'package:easa_digital_log/domain/model/incomplete_flight.dart';
 import 'package:easa_digital_log/domain/model/instructor_presence.dart';
 import 'package:easa_digital_log/domain/model/pilot_capacity.dart';
+import 'package:easa_digital_log/domain/model/simulator_session.dart';
 import 'package:easa_digital_log/io/garmin/garmin_adapter.dart';
 import 'package:easa_digital_log/io/import_adapter.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -36,11 +38,12 @@ void main() {
         GarminAdapter.logEntriesKey: logEntries ?? logEntriesCsv,
       });
 
-  test('keeps every row but the simulator one', () {
+  test('keeps every row but a simulator session with no length', () {
     final result = parse();
 
     expect(result.rows, hasLength(7));
     expect(result.incomplete, hasLength(5));
+    expect(result.sessions, hasLength(2));
     expect(result.errors, hasLength(1));
     expect(result.hasErrors, isTrue);
   });
@@ -125,12 +128,49 @@ void main() {
     expect(row.flight.notes, contains(contains('GHOSTTYPE')));
   });
 
-  test('an Aircraft Type that is a simulator becomes an error, never '
-      'imported as a regular aircraft flight', () {
-    final result = parse();
-    final error = result.errors.firstWhere((e) => e.rowNumber == 8);
+  test('a row in a simulator becomes a session, even under the id of an '
+      'aircraft, with nothing assumed that Garmin does not say', () {
+    final session = parse().sessions
+        .firstWhere((r) => r.sourceRowNumber == 15)
+        .session;
 
-    expect(error.message, contains('simulator/FTD device'));
+    expect(session.date, const CalendarDate(2026, 1, 13));
+    expect(session.totalTime, const FlightDuration(90));
+    expect(session.instrumentTime, const FlightDuration(72));
+    expect(session.role, SessionRole.pilot);
+    expect(session.multiPilotOperation, isTrue);
+    expect(session.landings.dayFullStop, 2);
+    expect(session.approaches.single.count, 2);
+    expect(session.holdingProceduresCount, 1);
+    expect(session.remarks, 'Engine failures');
+    expect(
+      session.supervisor,
+      const SessionSupervisor(
+        capacity: InstructorCapacity.flightInstructor,
+        name: 'Jane Instructor',
+        credentialNumber: 'IT.FI.1',
+        credentialExpiry: CalendarDate(2027, 6, 30),
+      ),
+    );
+    expect(session.device.name, 'N100AB');
+    expect(session.device.represents.name, 'Redbird SIM01');
+    expect(session.device.qualifications, isEmpty);
+    expect(session.soleManipulator, isNull);
+    expect(session.countersignature, isNull);
+  });
+
+  test('a session without simulator time takes its total duration', () {
+    final row = parse().sessions.firstWhere((r) => r.sourceRowNumber == 8);
+
+    expect(row.session.totalTime, const FlightDuration(120));
+    expect(row.session.supervisor, isNull);
+  });
+
+  test('a session with no length is an error naming the simulator', () {
+    final error = parse().errors.single;
+
+    expect(error.rowNumber, 16);
+    expect(error.message, contains('Redbird SIM01'));
   });
 
   test('a row with only a decimal Total Duration has no times, and says what '
@@ -193,7 +233,7 @@ void main() {
       expect(row.reviewNotes, hasLength(3));
       expect(row.reviewNotes, contains(contains('could not be parsed')));
       expect(row.reviewNotes, contains(contains('ifrFlightPlanFiled')));
-      expect(row.reviewNotes, contains(contains('FSTD time')));
+      expect(row.reviewNotes, contains(contains('simulator time')));
     },
   );
 

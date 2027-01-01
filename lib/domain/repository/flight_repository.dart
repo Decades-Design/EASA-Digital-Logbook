@@ -1,5 +1,6 @@
 import '../model/flight.dart';
 import '../model/incomplete_flight.dart';
+import '../model/simulator_session.dart';
 import '../model/utc_instant.dart';
 
 /// One flight to create as part of an import batch (#73), already resolved
@@ -122,10 +123,15 @@ abstract class FlightRepository {
   /// among [flights] or [incomplete] is written and no batch is recorded.
   /// [incomplete] entries are stored apart, not as drafts. Returns the new
   /// batch's id.
+  ///
+  /// [sessions] are stored under the ids given. One in a simulator that is
+  /// already saved takes that one's details, which the pilot may have
+  /// corrected, and a simulator not seen before is saved with the rest.
   Future<String> applyImportBatch({
     required String sourceLabel,
     required List<ImportBatchFlight> flights,
     List<IncompleteFlight> incomplete = const [],
+    Map<String, SimulatorSession> sessions = const {},
   });
 
   /// Replaces each waiting entry by its [IncompleteUpdate.flight], turning it
@@ -180,7 +186,14 @@ abstract class FlightRepository {
   /// already committed (rule 4: a committed flight is never hard-deleted),
   /// and marks the batch undone. Throws [StateError] if [batchId] is
   /// unknown or already undone.
-  Future<ImportUndoResult> undoImportBatch(String batchId, {String? reason});
+  ///
+  /// [sessionIds] are the simulator sessions it created. They are removed in
+  /// the same way and counted with the flights.
+  Future<ImportUndoResult> undoImportBatch(
+    String batchId, {
+    String? reason,
+    Iterable<String> sessionIds = const [],
+  });
 
   /// Seals every one of [flightIds] to committed as part of export
   /// [exportRecordId] (#83): a flight still draft is committed and gets

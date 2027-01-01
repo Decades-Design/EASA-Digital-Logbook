@@ -1,4 +1,5 @@
 import '../../domain/model/aircraft.dart';
+import '../../domain/model/fstd.dart';
 import '../icao_type_designator.dart';
 
 /// One aircraft-table row mapped to this app's own [Aircraft] model, plus
@@ -81,30 +82,53 @@ bool _isRetractable(String gearType) => gearType.startsWith('retractable');
 /// Maps one aircraft-table [row] to a real [Aircraft], or returns `null`
 /// when it has no canonical equivalent to map to at all:
 ///
-/// - `equipType (FAA)` of `ftd` — a flight training device session, not an
-///   aircraft. FSTD sessions are a separate form CLAUDE.md defers entirely
-///   (`#58`'s dartdoc: "a different form, not built") — importing one as a
-///   regular flight against a fabricated `Aircraft` would misrepresent
-///   simulator time as aircraft time, a data-integrity violation this
-///   adapter refuses to make.
+/// - A simulator ([isForeFlightSimulator]), which is never an aircraft: see
+///   [mapForeFlightSimulator].
 /// - No `Make`/`Model` at all — ForeFlight's own aircraft table routinely
 ///   carries placeholder rows (a bare tail number with every other field
 ///   blank) for entries the pilot never filled in; there is nothing here
 ///   to construct a valid [Aircraft] from.
 ///
-/// The caller (the flight mapper) is responsible for turning a `null` here
-/// into a per-row [ImportRowError] for whichever flights reference this
-/// registration — the gap is real and belongs in front of the pilot, not
-/// silently dropped.
+/// A flight that names such an aircraft is imported as one that still needs it.
 ForeFlightAircraftMapping? mapForeFlightAircraft(Map<String, String> row) {
-  final registration = row['AircraftID'] ?? '';
-  if (registration.isEmpty) return null;
-  if (row['equipType (FAA)'] == 'ftd') return null;
+  if ((row['AircraftID'] ?? '').isEmpty || isForeFlightSimulator(row)) {
+    return null;
+  }
+  if ((row['Make'] ?? '').isEmpty && (row['Model'] ?? '').isEmpty) return null;
+  return _mapAircraft(row);
+}
 
-  final manufacturer = row['Make'] ?? '';
-  final model = row['Model'] ?? '';
-  if (manufacturer.isEmpty && model.isEmpty) return null;
+/// ForeFlight's `equipType (FAA)` values other than `aircraft`.
+const _simulatorTypes = {'ffs', 'ftd', 'aatd', 'batd'};
 
+bool isForeFlightSimulator(Map<String, String> row) =>
+    _simulatorTypes.contains((row['equipType (FAA)'] ?? '').toLowerCase());
+
+/// Maps a simulator's aircraft-table [row], which describes the aircraft it
+/// represents. Leaves every qualification out: `equipType (FAA)` says what
+/// kind of device the pilot picked, not the level an authority gave it.
+({Fstd device, List<String> reviewNotes}) mapForeFlightSimulator(
+  Map<String, String> row,
+) {
+  final ForeFlightAircraftMapping(:aircraft, :reviewNotes) = _mapAircraft(row);
+  return (
+    device: Fstd(
+      name: aircraft.registration,
+      represents: RepresentedAircraft(
+        category: aircraft.category,
+        engineType: aircraft.engineType,
+        engineCount: aircraft.engineCount,
+        operatingSurface: aircraft.operatingSurface,
+        requiresMultiCrew: aircraft.requiresMultiCrew,
+        name: '${aircraft.manufacturer} ${aircraft.model}'.trim(),
+        icaoTypeDesignator: aircraft.icaoTypeDesignator,
+      ),
+    ),
+    reviewNotes: reviewNotes,
+  );
+}
+
+ForeFlightAircraftMapping _mapAircraft(Map<String, String> row) {
   final notes = <String>[];
 
   final parsedClass = _parseAircraftClass(row['aircraftClass (FAA)'] ?? '');
@@ -174,9 +198,9 @@ ForeFlightAircraftMapping? mapForeFlightAircraft(Map<String, String> row) {
 
   return ForeFlightAircraftMapping(
     aircraft: Aircraft(
-      registration: registration,
-      manufacturer: manufacturer,
-      model: model,
+      registration: row['AircraftID'] ?? '',
+      manufacturer: row['Make'] ?? '',
+      model: row['Model'] ?? '',
       icaoTypeDesignator: typeCode.isEmpty ? null : typeCode,
       category: category,
       engineType: engineType ?? EngineType.none,

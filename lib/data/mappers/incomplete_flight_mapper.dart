@@ -16,6 +16,7 @@ typedef _Json = Map<String, Object?>;
 String encodeIncompleteFlight(IncompleteFlight flight) => jsonEncode({
   'aircraftRegistration': flight.aircraftRegistration,
   'route': flight.route,
+  'overflownPoints': flight.overflownPoints,
   'date': flight.date?.toString(),
   'offBlocks': flight.offBlocks?.toIso8601String(),
   'onBlocks': flight.onBlocks?.toIso8601String(),
@@ -27,6 +28,8 @@ String encodeIncompleteFlight(IncompleteFlight flight) => jsonEncode({
   'takeoffs': _encodeCounts(flight.takeoffs),
   'landings': _encodeCounts(flight.landings),
   'landingTypesRecorded': flight.landingTypesRecorded,
+  'ifrFlightPlanFiled': flight.ifrFlightPlanFiled,
+  'ifrMinutes': flight.ifrTime?.inMinutes,
   'actualInstrumentMinutes': flight.actualInstrumentTime.inMinutes,
   'simulatedInstrumentMinutes': flight.simulatedInstrumentTime.inMinutes,
   'approaches': [
@@ -52,9 +55,13 @@ IncompleteFlight decodeIncompleteFlight(String entry) {
   // pre-planned route say so only in this note, which told the pilot to set it
   // by hand.
   final markedCrossCountry = notes.any(_isOldCrossCountryNote);
+  final ifrMinutes = json['ifrMinutes'] as int?;
   return IncompleteFlight(
     aircraftRegistration: json['aircraftRegistration']! as String,
     route: _strings(json['route']),
+    // This and the IFR facts are absent from entries stored before an import
+    // could supply them.
+    overflownPoints: _strings(json['overflownPoints'] ?? const []),
     date: _date(json['date']),
     offBlocks: _instant(json['offBlocks']),
     onBlocks: _instant(json['onBlocks']),
@@ -69,6 +76,8 @@ IncompleteFlight decodeIncompleteFlight(String entry) {
     landings: _decodeCounts(json['landings']! as _Json),
     // Absent from entries stored before the split was tracked.
     landingTypesRecorded: json['landingTypesRecorded'] as bool? ?? false,
+    ifrFlightPlanFiled: json['ifrFlightPlanFiled'] as bool? ?? false,
+    ifrTime: ifrMinutes == null ? null : FlightDuration(ifrMinutes),
     actualInstrumentTime: FlightDuration(
       json['actualInstrumentMinutes']! as int,
     ),

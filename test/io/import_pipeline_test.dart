@@ -4,6 +4,8 @@ import 'package:drift/native.dart';
 import 'package:easa_digital_log/data/database.dart';
 import 'package:easa_digital_log/data/repositories/aircraft_repository.dart';
 import 'package:easa_digital_log/data/repositories/flight_repository_drift.dart';
+import 'package:easa_digital_log/data/repositories/simulator_repository.dart';
+import 'package:easa_digital_log/data/repositories/simulator_session_repository_drift.dart';
 import 'package:easa_digital_log/domain/model/aircraft.dart';
 import 'package:easa_digital_log/domain/model/calendar_date.dart';
 import 'package:easa_digital_log/domain/model/flight.dart';
@@ -19,6 +21,8 @@ import 'package:easa_digital_log/io/garmin/garmin_adapter.dart';
 import 'package:easa_digital_log/io/import_adapter.dart';
 import 'package:easa_digital_log/io/import_pipeline.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../support/sample_sessions.dart';
 
 const _capacity = PilotCapacity(
   commandAuthority: true,
@@ -270,6 +274,65 @@ void main() {
         storedFlights.every((f) => f.aircraftId == storedAircraft.single.id),
         isTrue,
       );
+    });
+
+    group('simulator sessions', () {
+      final parsed = _parseForeFlight().sessions;
+
+      Future<String> import() => applyImport(
+        rows: const [],
+        sessions: {'s1': parsed[0], 's2': parsed[1]},
+        sourceLabel: 'Test importer',
+        aircraftRepository: aircraftRepository,
+        flightRepository: flightRepository,
+      );
+
+      test('are saved with their simulator once, flagged when the file is '
+          'opened again, and undone', () async {
+        final batchId = await import();
+        final sessions = DriftSimulatorSessionRepository(db);
+
+        expect(await db.select(db.simulatorsTable).get(), hasLength(1));
+        expect(await db.select(db.flightsTable).get(), isEmpty);
+        final stored = [
+          for (final id in ['s1', 's2']) (await sessions.find(id))!,
+        ];
+        expect(
+          [for (final s in stored) s.session],
+          [for (final row in parsed) row.session],
+        );
+
+        final again = buildImportPreview(
+          parseResult: _parseForeFlight(),
+          existingFlights: const [],
+          existingSessions: stored,
+        );
+        expect(again.sessions.map((s) => s.duplicate?.existingFlightId), [
+          's1',
+          's2',
+        ]);
+
+        final undone = await flightRepository.undoImportBatch(
+          batchId,
+          sessionIds: ['s1', 's2'],
+        );
+        expect(undone.deletedDraftCount, 2);
+        expect(await db.select(db.simulatorSessionsTable).get(), isEmpty);
+      });
+
+      test('take the details of a simulator the pilot already saved', () async {
+        final device = genericTrainer.copyWith(name: 'sim01');
+        await SimulatorRepository(
+          db,
+          DriftSimulatorSessionRepository(db),
+        ).create(device);
+
+        await import();
+
+        expect(await db.select(db.simulatorsTable).get(), hasLength(1));
+        final stored = await DriftSimulatorSessionRepository(db).find('s1');
+        expect(stored!.session.device, device);
+      });
     });
 
     test(
