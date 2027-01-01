@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:typed_data';
+import 'dart:ui' show Rect;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
@@ -22,8 +23,11 @@ class PdfOutput {
   );
 
   /// Android does not say whether the pilot went on to send the file.
-  Future<void> share(String fileName, Uint8List bytes) =>
-      Printing.sharePdf(bytes: bytes, filename: fileName);
+  ///
+  /// [from] is the button that asked, in the window's coordinates. An iPad
+  /// points its share window at it; nothing else uses it.
+  Future<void> share(String fileName, Uint8List bytes, {Rect? from}) =>
+      Printing.sharePdf(bytes: bytes, filename: fileName, bounds: from);
 
   /// Opens the print window on A4 landscape, the sheet's own paper. Completes
   /// only when the printer is done, which can take minutes, and throws if it

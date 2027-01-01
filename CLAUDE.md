@@ -240,6 +240,8 @@ Easy to get wrong:
   the whole entry as it was when opened.
 - A new table needs a syncing rule in `lib/data/sync/sync_kinds.dart`; a test fails without one. Raise
   `syncFormat` when an older app could misread what this one stores.
+- The iPhone app needs iOS 15 or later and a Mac to build it (`docs/iphone-release.md`). `.github/workflows/ios.yaml`
+  builds it when `ios/` or the packages change. `KeyboardDoneBar` closes the keyboards that have no key for it.
 - Ask before adding a dependency. Prefer the standard library and packages already present.
 - No cloud backend, account system or analytics without being asked. This is personal data
   under GDPR and the scope decision is deliberate.

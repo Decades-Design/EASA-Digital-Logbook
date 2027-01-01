@@ -94,6 +94,8 @@ $env:NIX_SKIP_SODIUM_BUILD_HOOKS = "1"
 
 Never build the app in that window: it would come out without its encryption.
 
+The iPhone app builds on a Mac only: see [`docs/iphone-release.md`](docs/iphone-release.md).
+
 An optional pre-commit hook mirrors the fast checks above (not the full test suite) so failures
 surface before you push rather than after — see [`tool/hooks/`](tool/hooks/) to install it. It is
 opt-in; nothing breaks if you skip it, since CI runs the same checks regardless.

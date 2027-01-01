@@ -95,7 +95,7 @@ class _FakePdfOutput implements PdfOutput {
   }
 
   @override
-  Future<void> share(String fileName, Uint8List bytes) =>
+  Future<void> share(String fileName, Uint8List bytes, {Rect? from}) =>
       _record('share', fileName, bytes);
 
   @override

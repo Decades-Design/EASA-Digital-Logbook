@@ -21,6 +21,7 @@ import 'ui/sync/sync_controller.dart';
 import 'ui/theme/app_theme.dart';
 import 'ui/welcome/welcome_screen.dart';
 import 'ui/widgets/date_format.dart';
+import 'ui/widgets/keyboard_done_bar.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -249,8 +250,10 @@ class MainApp extends ConsumerWidget {
       darkTheme: AppTheme.dark(),
       themeMode: ref.watch(themeModeProvider),
       // Above the navigator, so dialogs and pushed screens get it too.
-      builder: (context, child) =>
-          DateFormatScope(format: ref.watch(dateFormatProvider), child: child!),
+      builder: (context, child) => DateFormatScope(
+        format: ref.watch(dateFormatProvider),
+        child: KeyboardDoneBar(child: child!),
+      ),
       home: const AboutLogbookGate(child: WelcomeGate(child: AppShell())),
     );
   }

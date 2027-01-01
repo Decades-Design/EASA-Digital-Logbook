@@ -57,6 +57,9 @@ Future<FeedbackDetails> _details(
   final source = switch (app.installerStore) {
     _ when kIsWeb => '',
     'com.android.vending' => ', from Google Play',
+    'com.apple.testflight' => ', from TestFlight',
+    // What an iPhone also says of a copy that Xcode installed.
+    'com.apple' => ', from the App Store or Xcode',
     final store => ', installed from ${store ?? 'a file'}',
   };
   return FeedbackDetails(
