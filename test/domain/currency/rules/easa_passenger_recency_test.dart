@@ -283,17 +283,25 @@ void main() {
       );
     });
 
-    test('(b)(2): the night take-off and landing may be in either form, and '
-        'the three of (b)(1) may not', () {
-      final night = _flight(
+    test('(b)(2): the night take-off and landing have to be in the same form '
+        'as the three of (b)(1)', () {
+      FlightRecord night({required bool multiPilot}) => _flight(
         5,
         takeoffs: _night,
         landings: _night,
-        multiPilot: true,
+        multiPilot: multiPilot,
       );
       final single = [_flight(31), _flight(21), _flight(11)];
-      expect(met(nightRule, [...single, night]), isTrue);
-      expect(met(nightRule, [...single.take(2), night]), isFalse);
+      expect(met(nightRule, [...single, night(multiPilot: false)]), isTrue);
+      expect(met(nightRule, [...single, night(multiPilot: true)]), isFalse);
+      expect(
+        met(nightRule, [...multi, night(multiPilot: true)], multiPilot: true),
+        isTrue,
+      );
+      // An IR stands in for the night ones in either form, (b)(2)(ii).
+      final ir = [_sepLand, _held('instrumentRating.IR')];
+      expect(met(nightRule, multi, held: ir, multiPilot: true), isTrue);
+      expect(met(nightRule, multi, held: ir), isFalse);
     });
   });
 
