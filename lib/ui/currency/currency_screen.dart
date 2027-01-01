@@ -257,7 +257,13 @@ class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
     final recency = {
       for (final licence in licences)
         licence.jurisdictionId: recencyGroups(
-          flown: _flights.map((record) => record.aircraft),
+          flown: [
+            for (final record in _flights)
+              (
+                aircraft: record.aircraft,
+                multiPilotOperation: record.flight.capacity.multiPilotOperation,
+              ),
+          ],
           jurisdictionId: licence.jurisdictionId,
           rules: rulesInForce,
         ),
@@ -288,6 +294,10 @@ class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
         referenceAircraft: {
           for (final MapEntry(key: id, value: group) in chosen.entries)
             id: group.reference,
+        },
+        multiPilotOperation: {
+          for (final MapEntry(key: id, value: group) in chosen.entries)
+            id: group.multiPilotOperation,
         },
       ),
       loader: loader,
@@ -321,6 +331,7 @@ class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
                   _HeroCards(
                     groups: groups,
                     chosen: chosen,
+                    recency: recency,
                     asOf: _today,
                     collapsed: _heroesCollapsed,
                     onToggle: () =>
@@ -383,10 +394,13 @@ class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
   }
 }
 
-/// `SEP(land)`, `ASEL · Tailwheel`.
-String _groupLabel(RecencyGroup group) => [
+/// `SEP(land)`, `ASEL · Tailwheel`, or `SET(land) · multi-pilot` where
+/// [options] has to tell the two forms of operation apart.
+String _groupLabel(RecencyGroup group, List<RecencyGroup> options) => [
   group.name,
   for (final q in group.qualifications) qualificationInfo[q]!.label,
+  if (group.namesFormOfOperation(options))
+    group.multiPilotOperation! ? 'multi-pilot' : 'single-pilot',
 ].join(' · ');
 
 /// Everything expired or due soon under any licence: what has lapsed first,
@@ -395,6 +409,7 @@ class _HeroCards extends StatelessWidget {
   const _HeroCards({
     required this.groups,
     required this.chosen,
+    required this.recency,
     required this.asOf,
     required this.collapsed,
     required this.onToggle,
@@ -405,6 +420,9 @@ class _HeroCards extends StatelessWidget {
 
   /// The class or type asked about, by jurisdiction id.
   final Map<String, RecencyGroup> chosen;
+
+  /// Every class and type flown, by jurisdiction id.
+  final Map<String, List<RecencyGroup>> recency;
   final CalendarDate asOf;
   final bool collapsed;
   final VoidCallback onToggle;
@@ -458,7 +476,7 @@ class _HeroCards extends StatelessWidget {
             jurisdictionShortLabels[entry.$2.jurisdictionId] ?? entry.$2.label,
             if (chosen[entry.$2.jurisdictionId] case final group?
                 when entry.$3.asksAboutClass)
-              _groupLabel(group),
+              _groupLabel(group, recency[entry.$2.jurisdictionId]!),
           ].join(' · '),
           asOf: asOf,
           onTap: () => onOpenLicence(entry.$1),
@@ -633,9 +651,11 @@ class _LicenceHeading extends StatelessWidget {
                   child: chosen != null
                       ? NeuDropdown<String>(
                           value: chosen.key,
-                          label: 'Passengers in ${_groupLabel(chosen)}',
+                          label:
+                              'Passengers in ${_groupLabel(chosen, options)}',
                           options: {
-                            for (final g in options) g.key: _groupLabel(g),
+                            for (final g in options)
+                              g.key: _groupLabel(g, options),
                           },
                           onChanged: onChanged,
                         )

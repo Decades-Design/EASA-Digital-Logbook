@@ -2,7 +2,8 @@
 # approach and landing at night in the preceding 90 days, or an IR.
 #
 # (b)(1) applies as well, so its requirements are repeated here: there is no
-# cross-rule reference mechanism.
+# cross-rule reference mechanism. Only (b)(1) asks for the same form of
+# operation, single-pilot or multi-pilot, so the night ones can be in either.
 #
 # A full flight simulator representing the type or class counts too.
 #
@@ -34,15 +35,15 @@ requirement:
       count: 3
       simulator: &ffs { devices: [full_flight_simulator] }
       window: &window { kind: rolling_days, days: 90 }
-      conditions:
+      conditions: &as_in_b1
         - &same_type_or_class { kind: aircraft_match, level: same_type_or_class }
+        - { kind: same_form_of_operation }
     - kind: flight_event_count
       event: landings
       count: 3
       simulator: *ffs
       window: *window
-      conditions:
-        - *same_type_or_class
+      conditions: *as_in_b1
     - kind: any_of
       of:
         - kind: all_of

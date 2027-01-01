@@ -22,6 +22,7 @@ class CurrencyLicenceSpec {
     required this.isPrimary,
     required this.ruleIds,
     this.referenceAircraft,
+    this.multiPilotOperation,
   });
 
   final String jurisdictionId;
@@ -31,6 +32,10 @@ class CurrencyLicenceSpec {
   /// Stands for the class or type asked about under this licence, since two
   /// authorities do not group aircraft alike. Null leaves the subject's own.
   final Aircraft? referenceAircraft;
+
+  /// The form of operation asked about under this licence, if its rules tell
+  /// them apart.
+  final bool? multiPilotOperation;
 
   /// Which loaded [CurrencyRule] ids apply under this licence, in display
   /// order.
@@ -128,6 +133,7 @@ CurrencyDashboard buildCurrencyDashboard({
   for (final licence in licences) {
     final licenceSubject = subject.about(
       licence.referenceAircraft ?? subject.referenceAircraft,
+      multiPilotOperation: licence.multiPilotOperation,
     );
     final rows = <CurrencyDashboardRow>[
       for (final ruleId in licence.ruleIds)

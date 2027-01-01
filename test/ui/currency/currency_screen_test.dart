@@ -262,6 +262,47 @@ void main() {
     },
   );
 
+  testWidgets('a class flown single-pilot and multi-pilot has a result for '
+      'each under EASA, FCL.060(b)(1)', (tester) async {
+    await pumpScreen(
+      tester,
+      seed: (db) async {
+        await seedPilot(db);
+        final today = CalendarDate.fromUtcInstant(
+          UtcInstant.fromDateTime(DateTime.now().toUtc()),
+        );
+        final flight = sampleCurrencyFlights(today).first.flight;
+        final other = sampleAircraft.copyWith(registration: 'G-MULT');
+        // Flown longer ago than the others, so not where the page starts.
+        await DriftFlightRepository(db).createDraft(
+          flight.copyWith(
+            aircraftRegistration: other.registration,
+            offBlocks: flight.offBlocks.add(const Duration(days: -1)),
+            onBlocks: flight.onBlocks.add(const Duration(days: -1)),
+            takeoffs: const CircuitCounts(dayFullStop: 1),
+            landings: const CircuitCounts(dayFullStop: 1),
+            capacity: flight.capacity.copyWith(multiPilotOperation: true),
+          ),
+          aircraftId: await AircraftRepository(db).upsert(other),
+        );
+      },
+    );
+
+    // The multi-pilot flight adds nothing to the single-pilot count.
+    expect(find.text('4 / 3'), findsWidgets);
+    await tester.tap(find.text('Passengers in SEP(land) · single-pilot'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('SEP(land) · multi-pilot'));
+    await tester.pumpAndSettle();
+    expect(find.text('Passengers in SEP(land) · multi-pilot'), findsOneWidget);
+    expect(
+      find.text('NOT CURRENT · EASA · SEP(land) · multi-pilot'),
+      findsWidgets,
+    );
+    expect(find.text('1 / 3'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'the hero card row holds at a large but common text scale (regression: '
     'a fixed-height SizedBox around it used to clip at anything above '

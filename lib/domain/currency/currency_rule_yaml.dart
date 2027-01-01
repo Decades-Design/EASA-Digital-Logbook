@@ -541,6 +541,8 @@ FlightCondition _parseCondition(Object? entry, String ruleId) {
         );
       }
       return FlightCondition.aircraftMatch(match);
+    case 'same_form_of_operation':
+      return FlightCondition.sameFormOfOperation();
     case 'aircraft_is':
       final value = _requiredString(
         entry,
@@ -608,7 +610,8 @@ FlightCondition _parseCondition(Object? entry, String ruleId) {
     default:
       throw FormatException(
         'Currency rule "$ruleId": condition "kind" must be "day_night", '
-        '"landing_type", "aircraft_match", "capacity", "instructor_aboard", '
+        '"landing_type", "aircraft_match", "same_form_of_operation", '
+        '"capacity", "instructor_aboard", '
         '"examiner_aboard", "aircraft_qualification", '
         '"faa_night_currency_window", "instrument_conditions", '
         '"aircraft_class", "aircraft_category", "aircraft_rating", '

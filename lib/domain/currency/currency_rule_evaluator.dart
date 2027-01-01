@@ -93,7 +93,7 @@ class CurrencyRuleEvaluator {
       final qualifying = _qualifying(
         candidate,
         requirement.conditions,
-        subject.referenceAircraft,
+        subject,
       );
       if (qualifying == null) continue;
       final (:entry, :surfaceKnown) = qualifying;
@@ -176,7 +176,7 @@ class CurrencyRuleEvaluator {
       final qualifying = _qualifying(
         CountedEntry.flight(record),
         requirement.conditions,
-        subject.referenceAircraft,
+        subject,
       );
       if (qualifying == null) continue;
       final (:entry, :surfaceKnown) = qualifying;
@@ -889,6 +889,7 @@ int _circuitCount(
       case ConditionKind.landingType:
         landingType = condition.landingType;
       case ConditionKind.aircraftMatch:
+      case ConditionKind.sameFormOfOperation:
       case ConditionKind.capacity:
       case ConditionKind.instructorAboard:
       case ConditionKind.examinerAboard:
@@ -937,10 +938,10 @@ int _circuitCount(
 ({CountedEntry entry, bool surfaceKnown})? _qualifying(
   CountedEntry entry,
   List<FlightCondition> conditions,
-  Aircraft? referenceAircraft,
+  EvaluationSubject subject,
 ) {
   bool passes(CountedEntry candidate) =>
-      _passesFlightLevelConditions(candidate, conditions, referenceAircraft);
+      _passesFlightLevelConditions(candidate, conditions, subject);
   if (!passes(entry)) return null;
   if (!entry.isAmphibianFlight) return (entry: entry, surfaceKnown: true);
 
@@ -957,7 +958,7 @@ int _circuitCount(
 }
 
 /// Whether [entry] passes every flight-level gate condition in
-/// [conditions] — [ConditionKind.aircraftMatch] against [referenceAircraft],
+/// [conditions] — [ConditionKind.aircraftMatch] against what [subject] asks about,
 /// [ConditionKind.capacity] against the entry's own facts, and
 /// [ConditionKind.instructorAboard]. [ConditionKind.dayNight]/
 /// [ConditionKind.landingType] are not gates: they select a [CircuitCounts]
@@ -965,14 +966,15 @@ int _circuitCount(
 /// a qualifying flight contributes rather than *whether* it does.
 ///
 /// Throws [StateError] if an aircraft-match condition is present but
-/// [referenceAircraft] is null — a rule asking "same type as what?" with
+/// `referenceAircraft` is null — a rule asking "same type as what?" with
 /// nothing supplied to compare against is a caller error, not a state to
 /// silently treat as passing or failing.
 bool _passesFlightLevelConditions(
   CountedEntry entry,
   List<FlightCondition> conditions,
-  Aircraft? referenceAircraft,
+  EvaluationSubject subject,
 ) {
+  final referenceAircraft = subject.referenceAircraft;
   for (final condition in conditions) {
     switch (condition.kind) {
       case ConditionKind.aircraftMatch:
@@ -989,6 +991,15 @@ bool _passesFlightLevelConditions(
         )) {
           return false;
         }
+      case ConditionKind.sameFormOfOperation:
+        final asked = subject.multiPilotOperation;
+        if (asked == null) {
+          throw StateError(
+            'Requirement has a sameFormOfOperation condition but '
+            'EvaluationSubject.multiPilotOperation is null',
+          );
+        }
+        if (entry.multiPilotOperation != asked) return false;
       case ConditionKind.capacity:
         if (!_passesCapacity(entry, condition.capacity!)) {
           return false;
@@ -1180,6 +1191,7 @@ String _describeEvent(
       case ConditionKind.landingType:
         landingType = condition.landingType;
       case ConditionKind.aircraftMatch:
+      case ConditionKind.sameFormOfOperation:
       case ConditionKind.capacity:
       case ConditionKind.instructorAboard:
       case ConditionKind.examinerAboard:

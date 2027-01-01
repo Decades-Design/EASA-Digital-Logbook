@@ -29,8 +29,14 @@ void main() {
     for (final path in ruleAssetPaths) File(path).readAsStringSync(),
   ]).allInForce(const CalendarDate(2026, 12, 27));
 
-  List<RecencyGroup> groups(String jurisdiction, List<Aircraft> flown) =>
+  List<RecencyGroup> groupsOf(String jurisdiction, List<FlownAircraft> flown) =>
       recencyGroups(flown: flown, jurisdictionId: jurisdiction, rules: rules);
+
+  List<RecencyGroup> groups(String jurisdiction, List<Aircraft> flown) =>
+      groupsOf(jurisdiction, [
+        for (final aircraft in flown)
+          (aircraft: aircraft, multiPilotOperation: false),
+      ]);
 
   Map<String, List<String>> members(String jurisdiction, List<Aircraft> a) => {
     for (final group in groups(jurisdiction, a))
@@ -118,6 +124,66 @@ void main() {
       OperatingSurface.sea,
     ]);
     expect(faa.first.aircraft, hasLength(2));
+  });
+
+  group('single-pilot and multi-pilot operations, FCL.060(b)(1)', () {
+    final turboprop = _sep.copyWith(
+      registration: 'G-TURB',
+      engineType: EngineType.turboprop,
+      engineCount: 2,
+      typeRatingDesignator: 'BE90/99/100/200',
+    );
+    final single = (aircraft: turboprop, multiPilotOperation: false);
+    final multi = (aircraft: turboprop, multiPilotOperation: true);
+
+    /// Each group's form of operation, and whether the pilot is told it.
+    List<(bool?, bool)> forms(String jurisdiction, List<FlownAircraft> flown) {
+      final found = groupsOf(jurisdiction, flown);
+      return [
+        for (final group in found)
+          (group.multiPilotOperation, group.namesFormOfOperation(found)),
+      ];
+    }
+
+    test('flown both ways is two entries for EASA, the latest first', () {
+      expect(forms(_easa, [multi, single, multi]), [
+        (true, true),
+        (false, true),
+      ]);
+      expect(groupsOf(_easa, [multi, single]).map((g) => g.key).toSet(), {
+        'BE90/99/100/200+multiPilot',
+        'BE90/99/100/200',
+      });
+    });
+
+    test('and one for the FAA, whose §61.57 makes no such difference', () {
+      expect(forms(_faa, [multi, single]), [(null, false)]);
+    });
+
+    test('flown one way is one entry, named only where multi-pilot flying '
+        'says nothing about single-pilot', () {
+      expect(forms(_easa, [single]), [(false, false)]);
+      expect(forms(_easa, [multi]), [(true, true)]);
+    });
+
+    test('an aircraft needing two pilots is multi-pilot whatever its flights '
+        'say', () {
+      final airliner = turboprop.copyWith(requiresMultiCrew: true);
+      expect(
+        forms(_easa, [
+          (aircraft: airliner, multiPilotOperation: false),
+          (aircraft: airliner, multiPilotOperation: true),
+        ]),
+        [(true, false)],
+      );
+    });
+
+    test('another class flown multi-pilot leaves the first one alone', () {
+      expect(
+        forms(_easa, [(aircraft: _sep, multiPilotOperation: false), multi]),
+        [(false, false), (true, true)],
+      );
+    });
   });
 
   group('details never filled in', () {

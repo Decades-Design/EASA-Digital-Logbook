@@ -92,6 +92,7 @@ List<CurrencyLicenceSpec> currencyLicences({
   required List<CurrencyRule> rules,
   required Map<String, String> labels,
   Map<String, Aircraft> referenceAircraft = const {},
+  Map<String, bool?> multiPilotOperation = const {},
 }) => [
   for (final (index, licence) in licences.indexed)
     CurrencyLicenceSpec(
@@ -103,6 +104,7 @@ List<CurrencyLicenceSpec> currencyLicences({
           if (rule.jurisdictionId == licence.jurisdictionId) rule.id,
       ],
       referenceAircraft: referenceAircraft[licence.jurisdictionId],
+      multiPilotOperation: multiPilotOperation[licence.jurisdictionId],
     ),
 ];
 

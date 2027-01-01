@@ -95,6 +95,7 @@ Map<String, RuleResult> _rows(
     subject: EvaluationSubject(
       flights: flights,
       referenceAircraft: reference ?? testAircraft,
+      multiPilotOperation: false,
       heldRecords: held,
     ),
     asOf: _asOf,

@@ -11,6 +11,7 @@ class RecencyGroup {
   const RecencyGroup({
     required this.name,
     required this.qualifications,
+    required this.multiPilotOperation,
     required this.reference,
     required this.aircraft,
     required this.unplaced,
@@ -24,6 +25,10 @@ class RecencyGroup {
   /// What sets this group apart from another of the same [name]: §61.57(a)
   /// (1)(ii) has its own rule for tailwheel aeroplanes.
   final Set<AircraftQualification> qualifications;
+
+  /// Whether this is about multi-pilot operations, which `FCL.060(b)(1)` keeps
+  /// apart from single-pilot ones. Null under an authority that does not.
+  final bool? multiPilotOperation;
 
   /// Stands for the group when a rule is evaluated.
   final Aircraft reference;
@@ -42,16 +47,39 @@ class RecencyGroup {
   final List<Aircraft> unconfirmedQualifications;
 
   /// Identifies the group among one jurisdiction's.
-  String get key => [name, for (final q in qualifications) q.name].join('+');
+  String get key => [
+    name,
+    for (final q in qualifications) q.name,
+    if (multiPilotOperation ?? false) 'multiPilot',
+  ].join('+');
+
+  /// Whether the pilot has to be told which form of operation this is about:
+  /// [groups] has the other form too, or the aircraft can be flown in either
+  /// and only multi-pilot operations were. Someone who only ever flies
+  /// single-pilot has nothing to tell apart.
+  bool namesFormOfOperation(Iterable<RecencyGroup> groups) =>
+      multiPilotOperation != null &&
+      (groups.any(
+            (other) =>
+                other.multiPilotOperation != multiPilotOperation &&
+                other.name == name &&
+                other.qualifications.length == qualifications.length &&
+                other.qualifications.containsAll(qualifications),
+          ) ||
+          multiPilotOperation! && aircraft.any((a) => !a.requiresMultiCrew));
 }
 
+/// An aircraft flown, and whether in multi-pilot operations.
+typedef FlownAircraft = ({Aircraft aircraft, bool multiPilotOperation});
+
 /// The groups [flown] falls into under [jurisdictionId], most recently flown
-/// first. [flown] is newest first; a repeated registration counts once.
+/// first. [flown] is newest first; a repeated registration counts once for each
+/// form of operation the rules tell apart.
 ///
 /// How finely to group is read from the [rules] themselves, so an authority
 /// needs no code of its own here. Empty when none of them asks about a class.
 List<RecencyGroup> recencyGroups({
-  required Iterable<Aircraft> flown,
+  required Iterable<FlownAircraft> flown,
   required String jurisdictionId,
   required Iterable<CurrencyRule> rules,
 }) {
@@ -73,16 +101,25 @@ List<RecencyGroup> recencyGroups({
     ],
   };
 
+  final splitsOperations = own
+      .expand((rule) => _leaves(rule.requirement))
+      .expand((leaf) => leaf.conditions)
+      .any((c) => c.kind == ConditionKind.sameFormOfOperation);
+
   final groups = <String, RecencyGroup>{};
-  final seen = <String>{};
-  for (final aircraft in flown) {
-    if (!seen.add(aircraft.registration)) continue;
+  final seen = <(String, bool?)>{};
+  for (final (:aircraft, :multiPilotOperation) in flown) {
+    final multiPilot = splitsOperations
+        ? multiPilotOperation || aircraft.requiresMultiCrew
+        : null;
+    if (!seen.add((aircraft.registration, multiPilot))) continue;
     final recorded = aircraft.requiredQualifications[jurisdictionId];
     final qualifications = splitting.intersection(recorded ?? const {});
     for (final place in _places(aircraft, level)) {
       final candidate = RecencyGroup(
         name: place.name,
         qualifications: qualifications,
+        multiPilotOperation: multiPilot,
         reference: place.reference,
         aircraft: [aircraft],
         unplaced: place.unplaced,
@@ -101,6 +138,7 @@ List<RecencyGroup> recencyGroups({
         (group) => RecencyGroup(
           name: group.name,
           qualifications: group.qualifications,
+          multiPilotOperation: group.multiPilotOperation,
           reference: group.reference,
           aircraft: [...group.aircraft, ...candidate.aircraft],
           unplaced: group.unplaced,

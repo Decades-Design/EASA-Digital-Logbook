@@ -39,20 +39,27 @@ FlightRecord _flight(
   CircuitCounts takeoffs = _day,
   CircuitCounts landings = _day,
   Aircraft? aircraft,
-}) => currencyTestRecord(
-  '$daysAgo',
-  currencyTestFlight(
+  bool multiPilot = false,
+}) {
+  final flight = currencyTestFlight(
     date: _asOf.addDays(-daysAgo),
     takeoffs: takeoffs,
     landings: landings,
-  ),
-  aircraft: aircraft,
-);
+  );
+  return currencyTestRecord(
+    '$daysAgo',
+    flight.copyWith(
+      capacity: flight.capacity.copyWith(multiPilotOperation: multiPilot),
+    ),
+    aircraft: aircraft,
+  );
+}
 
 /// Three take-offs and landings, the last at night.
 SimulatorSessionRecord _session(
   FstdQualificationLevel level, {
   int engineCount = 1,
+  bool multiPilot = false,
 }) => SimulatorSessionRecord(
   id: 'session',
   session: SimulatorSession(
@@ -70,7 +77,7 @@ SimulatorSessionRecord _session(
     ),
     totalTime: const FlightDuration(60),
     role: SessionRole.pilot,
-    multiPilotOperation: false,
+    multiPilotOperation: multiPilot,
     takeoffs: const CircuitCounts(dayFullStop: 2, nightFullStop: 1),
     landings: const CircuitCounts(dayFullStop: 2, nightFullStop: 1),
   ),
@@ -83,11 +90,13 @@ void main() {
     List<HeldRecord>? held,
     List<SimulatorSessionRecord> sessions = const [],
     Aircraft aircraft = testAircraft,
+    bool multiPilot = false,
   }) => const CurrencyRuleEvaluator()
       .evaluateRequirement(
         rule.requirement,
         EvaluationSubject(
           referenceAircraft: aircraft,
+          multiPilotOperation: multiPilot,
           flights: flights,
           sessions: sessions,
           heldRecords: held ?? [_sepLand],
@@ -216,6 +225,75 @@ void main() {
 
     test('(b)(1) still applies: two landings are not enough', () {
       expect(met(rule, [_flight(30), night]), isFalse);
+    });
+  });
+
+  group('single-pilot and multi-pilot operations', () {
+    final dayRule = _load('fcl060_b1_passenger_recency.yaml');
+    final nightRule = _load('fcl060_b2_night_passenger_recency.yaml');
+    final multi = [
+      for (final d in [30, 20, 10]) _flight(d, multiPilot: true),
+    ];
+
+    test('(b)(1): recent in one does not make the pilot recent in the '
+        'other', () {
+      expect(met(dayRule, multi, multiPilot: true), isTrue);
+      expect(met(dayRule, multi), isFalse);
+      final single = [_flight(31), _flight(21), _flight(11)];
+      expect(met(dayRule, single), isTrue);
+      expect(met(dayRule, single, multiPilot: true), isFalse);
+    });
+
+    test('(b)(1): the two are not added together', () {
+      final mixed = [_flight(40), _flight(35), multi.first];
+      expect(met(dayRule, mixed), isFalse);
+      expect(met(dayRule, mixed, multiPilot: true), isFalse);
+    });
+
+    test('a simulator session counts for the form it was flown in', () {
+      final session = _session(
+        FstdQualificationLevel.fullFlightSimulatorLevelD,
+        multiPilot: true,
+      );
+      expect(
+        met(dayRule, const [], sessions: [session], multiPilot: true),
+        isTrue,
+      );
+      expect(met(dayRule, const [], sessions: [session]), isFalse);
+    });
+
+    test('a flight in an aircraft needing two pilots is multi-pilot, even '
+        'where an import did not say so', () {
+      final airliner = testAircraft.copyWith(
+        requiresMultiCrew: true,
+        typeRatingDesignator: 'A320',
+      );
+      final flights = [
+        for (final d in [30, 20, 10]) _flight(d, aircraft: airliner),
+      ];
+      expect(
+        met(
+          dayRule,
+          flights,
+          aircraft: airliner,
+          multiPilot: true,
+          held: [_held('typeRating.A320')],
+        ),
+        isTrue,
+      );
+    });
+
+    test('(b)(2): the night take-off and landing may be in either form, and '
+        'the three of (b)(1) may not', () {
+      final night = _flight(
+        5,
+        takeoffs: _night,
+        landings: _night,
+        multiPilot: true,
+      );
+      final single = [_flight(31), _flight(21), _flight(11)];
+      expect(met(nightRule, [...single, night]), isTrue);
+      expect(met(nightRule, [...single.take(2), night]), isFalse);
     });
   });
 

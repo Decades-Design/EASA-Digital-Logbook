@@ -47,6 +47,7 @@ Map<String, CurrencyDashboardRow> _rows(
     subject: EvaluationSubject(
       flights: flights,
       referenceAircraft: testAircraft,
+      multiPilotOperation: false,
       heldRecords: held,
     ),
     asOf: asOf,
