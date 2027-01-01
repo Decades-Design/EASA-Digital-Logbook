@@ -88,7 +88,7 @@ void main() {
       await tester.pumpAndSettle();
     }
     if (basedOn != null) {
-      await choose(tester, 'Based on another licence?', 'Yes, $basedOn');
+      await choose(tester, 'Issued under §61.75?', 'Yes, from $basedOn');
     }
     await tester.tap(find.widgetWithText(FilledButton, 'Add'));
     await tester.pumpAndSettle();
@@ -114,7 +114,10 @@ void main() {
         basedOnJurisdictionId: 'eu.easa.part-fcl',
       ),
     ]);
-    expect(find.text('Based on your EASA Part-FCL licence'), findsOneWidget);
+    expect(
+      find.text('Issued under §61.75, based on your EASA Part-FCL licence'),
+      findsOneWidget,
+    );
     // §61.75(a): always a private certificate, so there is nothing to ask.
     await tester.tap(find.byTooltip('Edit FAA Part 61'));
     await tester.pumpAndSettle();
@@ -168,6 +171,60 @@ void main() {
       'eu.easa.part-fcl',
     );
     expect(await HeldRatingRepository(db).findAll(), isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('an instrument rating on a §61.75 certificate asks where it came '
+      'from, and nowhere else', (tester) async {
+    final db = await pumpScreen(tester);
+    await addLicence(tester, 'EASA Part-FCL');
+    await addLicence(tester, 'FAA Part 61', basedOn: 'EASA Part-FCL');
+
+    await tester.tap(inLicence('us.faa.part61', find.text('+ Add a rating')));
+    await tester.pumpAndSettle();
+    await choose(tester, 'Kind', 'Instrument rating');
+    await tester.enterText(field('Issued or last revalidated'), '10012025');
+    await tester.pumpAndSettle();
+    FilledButton add() =>
+        tester.widget(find.widgetWithText(FilledButton, 'Add'));
+    expect(add().onPressed, isNull, reason: 'never assumed');
+    await choose(tester, 'It came from', 'The FAA practical test');
+    await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+    await tester.pumpAndSettle();
+    final ratings = HeldRatingRepository(db);
+    expect(
+      (await ratings.findAll()).single.designator,
+      HeldRating.faaTestedInstrumentRating,
+    );
+
+    await tester.tap(find.text(HeldRating.faaTestedInstrumentRating));
+    await tester.pumpAndSettle();
+    await choose(tester, 'It came from', 'My EASA Part-FCL rating');
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+    expect((await ratings.findAll()).single.designator, 'IR');
+
+    await tester.tap(find.byTooltip('Edit FAA Part 61'));
+    await tester.pumpAndSettle();
+    await choose(tester, 'Issued under §61.75?', 'No, or converted (BASA)');
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+    expect(
+      (await LicenceRepository(db).findAll()).last.basedOnJurisdictionId,
+      isNull,
+    );
+    expect(find.textContaining('Issued under §61.75'), findsNothing);
+    await tester.tap(find.text('IR'));
+    await tester.pumpAndSettle();
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is NeuMenuField && w.label == 'It came from',
+      ),
+      findsNothing,
+    );
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+    expect((await ratings.findAll()).single.designator, 'IR');
     expect(tester.takeException(), isNull);
   });
 
@@ -729,6 +786,10 @@ void main() {
       faa(HeldRatingKind.classRating, 'ASEL'),
       faa(HeldRatingKind.secondInCommandTypeRating, 'CL65'),
       faa(HeldRatingKind.instrumentRating, 'IR'),
+      faa(
+        HeldRatingKind.instrumentRating,
+        HeldRating.faaTestedInstrumentRating,
+      ),
     ];
     const medicals = [
       MedicalCertificate(

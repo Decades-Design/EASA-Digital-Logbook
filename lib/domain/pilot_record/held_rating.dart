@@ -29,6 +29,11 @@ part 'held_rating.freezed.dart';
 /// other (#52's "independent rating sets that do not interfere").
 @freezed
 abstract class HeldRating with _$HeldRating {
+  /// The [designator] of an FAA instrument rating earned by the FAA's own
+  /// practical test and added to a certificate based on another licence. Unlike
+  /// `IR` it does not rest on that licence's instrument rating (§61.75(d)).
+  static const faaTestedInstrumentRating = 'IR (US test)';
+
   const factory HeldRating({
     required HeldRatingKind kind,
 

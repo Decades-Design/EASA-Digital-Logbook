@@ -67,7 +67,8 @@ that asks the same of each type rating. `{held_record}` stands for the record's 
 takes on its limitations (§61.75(e)(3)); it asks nothing of a licence that stands on its own.
 `licence_basis` picks a rule for one of the two cases: `none` hides it from every based licence, so
 a new authority that certificates can be based on needs its own versions of the FAA's
-`61_3_c_medical_foreign_based.yaml` and `61_75_easa_rating.yaml`.
+`61_3_c_medical_foreign_based.yaml`, `61_75_easa_rating.yaml` and
+`61_75_easa_instrument_rating.yaml`.
 `aircraft_requires` and `aircraft_does_not_require` name an
 `AircraftQualification` and are checked against the class or type the pilot is asking about.
 The Currency page's choice of class or type comes from these rules: `aircraft_match` decides how

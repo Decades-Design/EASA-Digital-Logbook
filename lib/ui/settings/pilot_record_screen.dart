@@ -359,7 +359,10 @@ class _LicenceCard extends ConsumerWidget {
           ),
           if (licence.basedOnJurisdictionId case final basis?)
             Text(
-              'Based on your ${_authorityLabel(basis)} licence',
+              id == _faa
+                  ? 'Issued under §61.75, based on your '
+                        '${_authorityLabel(basis)} licence'
+                  : 'Based on your ${_authorityLabel(basis)} licence',
               style: muted,
             ),
           const _GroupLabel('Ratings'),
@@ -436,6 +439,7 @@ class _LicenceCard extends ConsumerWidget {
       builder: (_) => _RatingDialog(
         authority: licence.jurisdictionId,
         isLapl: licence.level == LicenceLevel.lapl,
+        basis: licence.basedOnJurisdictionId,
         hasEnglish: held.any((row) => isEnglishProficiency(row.record)),
         current: current?.record,
       ),
@@ -823,7 +827,25 @@ class _LicenceDialogState extends State<_LicenceDialog> {
           label: 'Licence number (optional)',
           onChanged: (_) => setState(() {}),
         ),
-        if (bases.isNotEmpty)
+        if (bases.isNotEmpty && authority == _faa) ...[
+          _Choice<String?>(
+            label: 'Issued under §61.75?',
+            value: _basedOn,
+            options: {
+              null: 'No, or converted (BASA)',
+              for (final id in bases) id: 'Yes, from ${_authorityLabel(id)}',
+            },
+            onChanged: (id) => setState(() => _basedOn = id),
+          ),
+          // Both are issued "on the basis of" the other licence, in the FAA's
+          // own words (§61.75(a); AC 61-143 §9), so the difference is spelt out.
+          const EntryHint(
+            'A §61.75 certificate is issued without any flying, and only works '
+            'while your other licence is valid. One converted under the EU-US '
+            'agreement (BASA) needed an FAA knowledge test and flight review '
+            'first, and stands on its own.',
+          ),
+        ] else if (bases.isNotEmpty)
           _Choice<String?>(
             label: 'Based on another licence?',
             value: _basedOn,
@@ -846,6 +868,7 @@ class _RatingDialog extends StatefulWidget {
   const _RatingDialog({
     required this.authority,
     required this.isLapl,
+    required this.basis,
     required this.hasEnglish,
     this.current,
   });
@@ -856,6 +879,9 @@ class _RatingDialog extends StatefulWidget {
   /// A LAPL takes fewer classes, which do not expire, and no type or
   /// instrument rating (`FCL.105.A(a)`, `FCL.700(a)(1)`).
   final bool isLapl;
+
+  /// The authority of the licence this one was issued on the basis of, §61.75.
+  final String? basis;
 
   /// Whether an English proficiency is already on file under this licence.
   final bool hasEnglish;
@@ -904,6 +930,13 @@ class _RatingDialogState extends State<_RatingDialog> {
       _instrumentRating == 'IR' &&
       !widget.hasEnglish;
 
+  /// An FAA instrument rating on a §61.75 certificate comes from the other
+  /// licence's one or from the FAA's own test, and only the first lapses with it.
+  bool get _asksInstrumentSource =>
+      _authority == _faa &&
+      widget.basis != null &&
+      _kind == HeldRatingKind.instrumentRating;
+
   String? _currentIf(HeldRatingKind kind) =>
       widget.current?.kind == kind ? widget.current?.designator : null;
 
@@ -929,7 +962,10 @@ class _RatingDialogState extends State<_RatingDialog> {
     HeldRatingKind.typeRating || HeldRatingKind.secondInCommandTypeRating =>
       _type.text.trim().isEmpty ? null : _type.text.trim().toUpperCase(),
     HeldRatingKind.instrumentRating =>
-      _authority == _easa ? _instrumentRating : 'IR',
+      _authority == _easa || _asksInstrumentSource
+          ? _instrumentRating
+          // Kept on a certificate that no longer asks, not overwritten.
+          : _instrumentRating ?? 'IR',
     HeldRatingKind.nightRating => 'Night',
     HeldRatingKind.languageProficiency =>
       _language.text.trim().isEmpty || _languageLevel == null
@@ -1068,6 +1104,21 @@ class _RatingDialogState extends State<_RatingDialog> {
             options: _easaInstrumentRatings,
             onChanged: (value) => setState(() => _instrumentRating = value),
           ),
+        if (_asksInstrumentSource) ...[
+          _Choice<String>(
+            label: 'It came from',
+            value: _instrumentRating,
+            options: {
+              'IR': 'My ${_authorityLabel(widget.basis!)} rating',
+              HeldRating.faaTestedInstrumentRating: 'The FAA practical test',
+            },
+            onChanged: (value) => setState(() => _instrumentRating = value),
+          ),
+          const EntryHint(
+            'A rating earned by the FAA test is marked "U.S. TEST PASSED" on '
+            'the certificate.',
+          ),
+        ],
         if (_kind == HeldRatingKind.typeRating ||
             _kind == HeldRatingKind.secondInCommandTypeRating)
           NeuTextField(

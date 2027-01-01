@@ -14,6 +14,7 @@ import 'package:easa_digital_log/domain/model/flight.dart';
 import 'package:easa_digital_log/domain/model/flight_duration.dart';
 import 'package:easa_digital_log/domain/model/pilot_capacity.dart';
 import 'package:easa_digital_log/domain/model/utc_instant.dart';
+import 'package:easa_digital_log/domain/pilot_record/held_rating.dart';
 import 'package:easa_digital_log/domain/pilot_record/licence.dart';
 import 'package:easa_digital_log/domain/repository/flight_read_repository.dart';
 import 'package:easa_digital_log/ui/currency/rule_asset_paths.dart';
@@ -300,6 +301,56 @@ requirement: {kind: held_record_currently_valid, held_record_kind: x}
         ).satisfied,
         isTrue,
       );
+    });
+
+    group('with an instrument rating', () {
+      const instrumentRule = 'us.faa.61_75.easa_instrument_rating';
+      const currency = 'us.faa.61_57_c.instrument_currency';
+      const easaIr = 'rating.eu.easa.part-fcl.instrumentRating.IR';
+      final faaIr = _held('rating.us.faa.part61.instrumentRating.IR');
+
+      test('has a row for the EASA one it rests on', () {
+        expect(
+          ids([faaIr], licences: const [easa, based]),
+          containsAll([instrumentRule, currency]),
+        );
+      });
+
+      test('has none if it was earned by the FAA test, which still needs '
+          'instrument currency', () {
+        final tested = _held(
+          'rating.us.faa.part61.instrumentRating.'
+          '${HeldRating.faaTestedInstrumentRating}',
+        );
+        final shown = ids([tested], licences: const [easa, based]);
+        expect(shown, isNot(contains(instrumentRule)));
+        expect(shown, contains(currency));
+      });
+
+      test('has none if the certificate stands on its own, as one converted '
+          'under the EU-US agreement does', () {
+        final shown = ids([faaIr], licences: const [easa, standalone]);
+        expect(shown, isNot(contains(instrumentRule)));
+        expect(shown, contains(currency));
+      });
+
+      test('lapses with the EASA one', () {
+        final valid = result(instrumentRule, [_held(easaIr, until: future)]);
+        expect(valid.satisfied, isTrue);
+        expect(valid.expiresOn, future);
+
+        final lapsed = result(instrumentRule, [_held(easaIr, until: past)]);
+        expect(lapsed.satisfied, isFalse);
+        expect(lapsed.explanation, 'Expired on $past');
+      });
+
+      test('a basic instrument rating does not stand in for it', () {
+        final bir = result(instrumentRule, [
+          _held('rating.eu.easa.part-fcl.instrumentRating.BIR', until: future),
+        ]);
+        expect(bir.satisfied, isFalse);
+        expect(bir.explanation, 'None on file');
+      });
     });
 
     test('either medical will do, and the later expiry counts', () {
