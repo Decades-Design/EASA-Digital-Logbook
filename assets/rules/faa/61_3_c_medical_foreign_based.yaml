@@ -1,6 +1,8 @@
 # Sec.61.3(c)(2)(xi) and Sec.61.75(b)(4): with a certificate issued on the basis of
 # an EASA licence, a medical from the country that issued that licence serves
-# as well as a US one, so either being valid is enough.
+# as well as a US one, so either being valid is enough. Only for a certificate
+# "issued under Sec.61.75": one converted under the EU-US agreement needs a US
+# medical, like any other.
 #
 # The certificate is a private one (Sec.61.75(a)), so a US medical counts for
 # as long as it covers private flying. easaClass2 covers a Class 1 too, which

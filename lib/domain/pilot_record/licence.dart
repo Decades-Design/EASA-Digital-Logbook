@@ -24,7 +24,8 @@ abstract class Licence with _$Licence {
 
     /// The held licence this one was issued on the basis of, by its
     /// [jurisdictionId], such as an FAA certificate based on an EASA licence
-    /// (§61.75). Null when it stands on its own.
+    /// (§61.75). Null when it stands on its own, as one converted under the
+    /// EU-US agreement does (Annex 3, §61.71(c)).
     ///
     /// Such a certificate is also subject to the limitations of the licence it is
     /// based on (§61.75(e)(3)), which `RuleApplicability.basisMustHold`

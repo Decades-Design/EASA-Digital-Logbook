@@ -41,5 +41,6 @@ const ruleAssetPaths = [
   'assets/rules/faa/61_58_pic_check_12_months.yaml',
   'assets/rules/faa/61_58_pic_check_in_type.yaml',
   'assets/rules/faa/61_69_glider_towing.yaml',
+  'assets/rules/faa/61_75_easa_instrument_rating.yaml',
   'assets/rules/faa/61_75_easa_rating.yaml',
 ];

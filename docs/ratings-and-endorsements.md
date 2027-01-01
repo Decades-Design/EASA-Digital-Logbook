@@ -182,8 +182,8 @@ the entry — the pilot is the authority.
 
 - **Night is a rating under EASA/UK and not a thing at all under the FAA.** An EASA pilot without
   a night rating cannot fly at night; an FAA private pilot can, subject only to §61.57(b)
-  currency. The exception is an FAA certificate issued on the basis of a foreign licence, which is
-  also subject to that licence's limitations (§61.75(e)(3)). This is the single most likely source of a false "you're not qualified" warning for
+  currency. The exception is an FAA certificate issued on the basis of a foreign licence under §61.75,
+  which is also subject to that licence's limitations (§61.75(e)(3)). This is the single most likely source of a false "you're not qualified" warning for
   a dual-licence holder.
 - **Aerobatics require a rating under EASA/UK and nothing under the FAA.**
 - **IR(R) has no analogue anywhere else** and is geographically restricted to UK airspace.
