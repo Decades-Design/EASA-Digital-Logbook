@@ -774,6 +774,11 @@ class _Tour extends StatelessWidget {
                   'You can still correct it after it was in a logbook PDF, but its '
                   'history keeps what it said before',
             ),
+            _Line(
+              leading: Icon(Icons.mail_outline, size: 22),
+              title: 'Found a problem, or have an idea?',
+              detail: 'Tell us: Settings, then Send feedback',
+            ),
           ],
         ),
       ],

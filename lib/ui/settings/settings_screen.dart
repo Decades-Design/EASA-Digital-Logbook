@@ -14,6 +14,7 @@ import '../../domain/pilot_record/licence_order.dart';
 import '../aerodromes/aerodromes_screen.dart';
 import '../aircraft/aircraft_list_screen.dart';
 import '../currency/rule_asset_paths.dart';
+import '../feedback/send_feedback.dart';
 import '../io/amc1_fcl050_export_screen.dart';
 import '../io/export_screen.dart';
 import '../io/import_screen.dart';
@@ -31,7 +32,6 @@ import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
 import 'about_logbook_screen.dart';
 import 'backup_screen.dart';
-import 'feedback.dart';
 import 'pilot_record_screen.dart';
 import 'privacy_screen.dart';
 import 'starting_totals_screen.dart';
@@ -110,6 +110,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     // Beside each other on a tablet on its side, otherwise one after the other.
     final halves = [
       <Widget>[
+        // Room for the card's shadow under the header.
+        const SizedBox(height: 8),
+        _Row(
+          title: 'Send feedback',
+          subtitle: 'Report a problem or a mistake, or suggest something',
+          onTap: () => sendFeedback(context, ref),
+        ),
         const _Section('LICENCES · PRIORITY ORDER'),
         Padding(
           padding: const EdgeInsets.fromLTRB(8, 0, 8, 14),
@@ -222,11 +229,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ),
         ],
         const _Section('ABOUT'),
-        _Row(
-          title: 'Send feedback',
-          subtitle: 'Opens an email with the app’s version filled in',
-          onTap: () => sendFeedback(context, packageInfo),
-        ),
         if (!listedBeside) ...[
           _Row(
             title: 'Welcome guide',

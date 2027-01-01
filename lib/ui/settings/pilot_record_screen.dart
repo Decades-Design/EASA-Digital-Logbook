@@ -81,7 +81,7 @@ const _faaLevelLabels = {
   LicenceLevel.atpl: 'Airline transport (ATP)',
 };
 
-Map<LicenceLevel, String> _levelLabelsOf(String authority) =>
+Map<LicenceLevel, String> licenceLevelLabelsOf(String authority) =>
     authority == _faa ? _faaLevelLabels : _levelLabels;
 
 /// `FCL.055(a)`: level 4 is the lowest one accepted.
@@ -325,7 +325,7 @@ class _LicenceCard extends ConsumerWidget {
           NeuRowContent(
             title: label,
             subtitle: [
-              ?_levelLabelsOf(licence.jurisdictionId)[licence.level],
+              ?licenceLevelLabelsOf(licence.jurisdictionId)[licence.level],
               licence.number ?? 'No number entered',
               if (isPrimary && licences.length > 1) 'primary',
             ].join(' · '),
@@ -796,7 +796,7 @@ class _LicenceDialogState extends State<_LicenceDialog> {
           _Choice<LicenceLevel>(
             label: 'Type of licence',
             value: _level,
-            options: _levelLabelsOf(authority!),
+            options: licenceLevelLabelsOf(authority!),
             onChanged: (level) => setState(() => _level = level),
           ),
         if (lapl) ...[

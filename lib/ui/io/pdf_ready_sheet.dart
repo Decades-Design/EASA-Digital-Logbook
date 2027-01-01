@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../feedback/last_error.dart';
 import '../theme/app_colors.dart';
 import '../widgets/neu.dart';
 import 'pdf_output.dart';
@@ -98,14 +99,14 @@ class _PdfReadySheetState extends ConsumerState<_PdfReadySheet> {
           .save(widget.fileName, widget.bytes)) {
         return;
       }
-    } catch (error) {
-      debugPrint('saving the PDF failed: $error');
+    } catch (error, stack) {
+      reportFailure('saving the PDF', error, stack);
       return _show('The PDF could not be saved.', failed: true);
     }
     try {
       await _seal();
-    } catch (error) {
-      debugPrint('sealing failed: $error');
+    } catch (error, stack) {
+      reportFailure('sealing', error, stack);
       return _show(
         'Your flights could not be sealed, so the PDF you just saved is not '
         'a finished export. Delete it and try again.',
@@ -123,8 +124,8 @@ class _PdfReadySheetState extends ConsumerState<_PdfReadySheet> {
   }) => _run(() async {
     try {
       await _seal();
-    } catch (error) {
-      debugPrint('sealing failed: $error');
+    } catch (error, stack) {
+      reportFailure('sealing', error, stack);
       return _show(
         'Your flights could not be sealed, so nothing was sent.',
         failed: true,
@@ -132,8 +133,11 @@ class _PdfReadySheetState extends ConsumerState<_PdfReadySheet> {
     }
     widget.onUsed();
     unawaited(
-      open(widget.fileName, widget.bytes).catchError((Object error) {
-        debugPrint('$failure $error');
+      open(widget.fileName, widget.bytes).catchError((
+        Object error,
+        StackTrace stack,
+      ) {
+        reportFailure('opening the PDF', error, stack);
         _show(failure, failed: true);
       }),
     );

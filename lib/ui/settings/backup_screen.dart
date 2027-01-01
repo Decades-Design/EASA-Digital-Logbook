@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../feedback/last_error.dart';
 import '../../brand.dart';
 import '../../data/database_backup.dart';
 import '../../data/logbook_storage.dart';
@@ -68,8 +69,8 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
       await action();
     } on BackupRejected catch (rejected) {
       _showMessage(rejected.message);
-    } catch (error) {
-      debugPrint('${work.name} a backup failed: $error');
+    } catch (error, stack) {
+      reportFailure('${work.name} a backup', error, stack);
       _showMessage(
         work == _Work.saving
             ? 'The backup could not be saved.'

@@ -47,6 +47,7 @@ import 'package:easa_digital_log/ui/settings/backup_screen.dart';
 import 'package:easa_digital_log/ui/settings/pilot_record_screen.dart';
 import 'package:easa_digital_log/ui/settings/privacy_policy_screen.dart';
 import 'package:easa_digital_log/ui/settings/privacy_screen.dart';
+import 'package:easa_digital_log/ui/settings/settings_screen.dart';
 import 'package:easa_digital_log/ui/settings/starting_totals_screen.dart';
 import 'package:easa_digital_log/ui/shell/app_shell.dart';
 import 'package:easa_digital_log/ui/simulator/simulator_edit_screen.dart';
@@ -359,6 +360,17 @@ void main() {
           await tester.tap(find.text(next));
           await check(tester, 'welcome after $next $scale');
         }
+      });
+
+      testWidgets('choosing and writing feedback fits', (tester) async {
+        final container = await open(tester, scale);
+        await show(tester, container, const SettingsScreen());
+        await tester.tap(find.text('Send feedback'));
+        await check(tester, 'kinds of feedback $scale');
+        await tester.ensureVisible(find.text('Something else'));
+        await tester.tap(find.text('Something else'));
+        await check(tester, 'no email app $scale');
+        expect(find.text('Copy text'), findsOneWidget);
       });
 
       testWidgets('signing an export fits', (tester) async {

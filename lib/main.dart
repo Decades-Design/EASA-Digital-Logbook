@@ -3,11 +3,13 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show ProviderException;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'brand.dart';
 import 'data/app_database_bootstrap.dart';
 import 'data/logbook_storage.dart';
+import 'ui/feedback/last_error.dart';
 import 'ui/preferences/app_preferences.dart';
 import 'ui/providers/database_provider.dart';
 import 'ui/recovery/database_recovery_screen.dart';
@@ -23,6 +25,7 @@ import 'ui/widgets/date_format.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final prefs = await SharedPreferences.getInstance();
+  keepLastError(prefs);
   runApp(RootApp(prefs: prefs));
 }
 
@@ -127,8 +130,8 @@ class _RootAppState extends State<RootApp> {
     try {
       await ready.db.close();
       await change();
-    } catch (error) {
-      debugPrint('$failed $error');
+    } catch (error, stack) {
+      reportFailure('replacing the logbook', error, stack);
       outcome = failed;
     }
     await _bootstrap();
@@ -180,7 +183,7 @@ class _RootAppState extends State<RootApp> {
 
     final ready = result as DatabaseBootstrapReady;
     return ProviderScope(
-      observers: const [if (kDebugMode) _FailureLogger()],
+      observers: const [_FailureLogger()],
       overrides: [
         sharedPreferencesProvider.overrideWithValue(widget.prefs),
         databaseProvider.overrideWithValue(ready.db),
@@ -199,7 +202,7 @@ class _RootAppState extends State<RootApp> {
 }
 
 /// Screens show a plain "could not be loaded" message when a provider fails;
-/// this puts the actual error in the `flutter run` output.
+/// this keeps the actual error, and puts it in the `flutter run` output.
 final class _FailureLogger extends ProviderObserver {
   const _FailureLogger();
 
@@ -209,7 +212,12 @@ final class _FailureLogger extends ProviderObserver {
     Object error,
     StackTrace stackTrace,
   ) {
-    debugPrint('${context.provider} failed: $error\n$stackTrace');
+    // Another provider's failure, already seen here.
+    if (error is ProviderException) return;
+    recordError('loading data', error, stackTrace);
+    if (kDebugMode) {
+      debugPrint('${context.provider} failed: $error\n$stackTrace');
+    }
   }
 }
 
