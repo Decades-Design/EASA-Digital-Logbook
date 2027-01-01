@@ -2,9 +2,11 @@ import '../../domain/model/aircraft.dart';
 import '../../domain/model/calendar_date.dart';
 import '../../domain/model/flight.dart';
 import '../../domain/model/flight_duration.dart';
+import '../../domain/model/fstd.dart';
 import '../../domain/model/incomplete_flight.dart';
 import '../../domain/model/instructor_presence.dart';
 import '../../domain/model/pilot_capacity.dart';
+import '../../domain/model/simulator_session.dart';
 import '../../domain/model/utc_instant.dart';
 
 /// One mapped row: a complete [flight], or an [incomplete] one when the row
@@ -44,8 +46,8 @@ int _count(Map<String, String> row, String column) =>
 List<String> _route(Map<String, String> row) =>
     (row['Route'] ?? '').split('-').where((s) => s.isNotEmpty).toList();
 
-CalendarDate? _date(Map<String, String> row) {
-  final start = UtcInstant.tryParse('${row['Date'] ?? ''}T00:00:00Z');
+CalendarDate? _date(Map<String, String> row, [String column = 'Date']) {
+  final start = UtcInstant.tryParse('${row[column] ?? ''}T00:00:00Z');
   return start == null ? null : CalendarDate.fromUtcInstant(start);
 }
 
@@ -498,4 +500,120 @@ GarminFlightMapping mapGarminFlight({
   }
 
   return GarminFlightMapping.mapped(flight: flight, reviewNotes: notes);
+}
+
+/// Maps one flight-log [row] flown in the simulator [device], or returns null
+/// when it has no date or no length of time.
+///
+/// What Garmin never says stays null: who was on the controls, whether it was
+/// an approved course, and whether the instructor signed.
+({SimulatorSession session, List<String> reviewNotes})? mapGarminSession({
+  required Map<String, String> row,
+  required Fstd device,
+}) {
+  final date = _date(row);
+  final times = _times(row, date);
+  var total = _duration(row, 'Simulator Duration');
+  if (total.inMinutes == 0) total = _duration(row, 'Total Duration');
+  if (total.inMinutes == 0) {
+    if ((times.offBlocks, times.onBlocks) case (final start?, final end?)) {
+      total = FlightDuration(end.minutesSince(start));
+    }
+  }
+  if (date == null || total.inMinutes <= 0) return null;
+
+  final notes = <String>[];
+  final role = _duration(row, 'Dual Given Duration').inMinutes > 0
+      ? SessionRole.instructor
+      : SessionRole.pilot;
+  // The rest is what the pilot did in the device, which a session given to
+  // someone else does not record.
+  final flying = role == SessionRole.pilot;
+
+  FlightDuration? instrumentTime = FlightDuration(
+    _duration(row, 'Simulated Instrument Duration').inMinutes +
+        _duration(row, 'Actual Instrument Duration').inMinutes,
+  );
+  if (instrumentTime.inMinutes > total.inMinutes) {
+    notes.add(
+      'The instrument time in Garmin is longer than the session, so it was '
+      'not used.',
+    );
+    instrumentTime = null;
+  } else if (instrumentTime.inMinutes == 0) {
+    instrumentTime = null;
+  }
+
+  final approaches = _parseApproaches(row['Approaches'] ?? '');
+  final landings = CircuitCounts(
+    dayFullStop: _count(row, 'Day Landings'),
+    nightFullStop: _count(row, 'Night Landings'),
+  );
+  if (flying) {
+    if (approaches.unparsed != null) {
+      notes.add(
+        'Approaches ("${approaches.unparsed}") could not be parsed — dropped.',
+      );
+    }
+    if (landings != const CircuitCounts()) {
+      notes.add(
+        'Garmin does not say which landings were touch-and-go, so all are '
+        'recorded as full stop. Verify.',
+      );
+    }
+  }
+
+  // As for a flight, evaluator time is read as this pilot being examined.
+  final examined = _duration(row, 'Evaluator Duration').inMinutes > 0;
+  final instructorName = (row['Instructor Name'] ?? '').trim();
+  final instructorNumber = (row['Instructor Certificate ID'] ?? '').trim();
+  final supervised =
+      flying &&
+      (examined ||
+          instructorName.isNotEmpty ||
+          _duration(row, 'Dual Received Duration').inMinutes > 0);
+  if (flying && examined) {
+    notes.add(
+      'Garmin has evaluator time on this session, read as you being '
+      'examined. Verify.',
+    );
+  }
+
+  return (
+    session: SimulatorSession(
+      date: date,
+      device: device,
+      totalTime: total,
+      instrumentTime: flying ? instrumentTime : null,
+      role: role,
+      // Unlike for a flight, this asks how the session was flown, not what
+      // the aircraft's type certificate requires, so Garmin's flag answers it.
+      multiPilotOperation: (row['Multi-Pilot'] ?? '').toLowerCase() == 'true',
+      takeoffs: flying
+          ? CircuitCounts(
+              dayFullStop: _count(row, 'Day Takeoffs'),
+              nightFullStop: _count(row, 'Night Takeoffs'),
+            )
+          : const CircuitCounts(),
+      landings: flying ? landings : const CircuitCounts(),
+      approaches: flying ? approaches.approaches : const [],
+      holdingProceduresCount: flying ? _count(row, 'Holding Patterns') : 0,
+      trackingPerformed:
+          flying && (row['Track Nav Aid'] ?? '').toLowerCase() == 'true',
+      supervisor: supervised
+          ? SessionSupervisor(
+              capacity: examined
+                  ? InstructorCapacity.flightExaminer
+                  : InstructorCapacity.flightInstructor,
+              name: instructorName.isEmpty ? null : instructorName,
+              credentialNumber: instructorNumber.isEmpty
+                  ? null
+                  : instructorNumber,
+              credentialExpiry: _date(row, 'Instructor Certificate Expiration'),
+            )
+          : null,
+      remarks: (row['Remarks'] ?? '').trim(),
+    ),
+    reviewNotes: notes,
+  );
 }

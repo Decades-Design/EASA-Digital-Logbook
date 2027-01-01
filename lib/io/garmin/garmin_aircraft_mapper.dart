@@ -1,4 +1,5 @@
 import '../../domain/model/aircraft.dart';
+import '../../domain/model/fstd.dart';
 
 /// One aircraft-*type* row from Garmin's separate aircraft-types export
 /// mapped to this app's own [Aircraft] model, plus any notes about
@@ -82,17 +83,54 @@ bool isGarminSimulator(Map<String, String>? typeRow) =>
 /// (`Simulator` == `true`) or is missing the bare minimum (`Name` and
 /// `Manufacturer`) to construct one at all.
 ///
-/// The caller ([GarminAdapter]) is responsible for putting a `null` here in
-/// front of the pilot: an [ImportRowError] for a simulator, otherwise an
-/// incomplete flight whose aircraft is still to be chosen.
+/// A flight in a type without the minimum is imported as one that still needs
+/// its aircraft. For a simulator, see [mapGarminSimulator].
 GarminAircraftMapping? mapGarminAircraft(Map<String, String> row) {
-  final name = row['Name'] ?? '';
-  if (name.isEmpty) return null;
-  if (isGarminSimulator(row)) return null;
+  if (isGarminSimulator(row) ||
+      (row['Name'] ?? '').isEmpty ||
+      (row['Manufacturer'] ?? '').isEmpty) {
+    return null;
+  }
+  return _mapType(row);
+}
 
-  final manufacturer = row['Manufacturer'] ?? '';
-  if (manufacturer.isEmpty) return null;
+/// Maps the simulator type [row], flown as [aircraftId], which may be empty.
+///
+/// Garmin has one name for a type whether it is the device's or that of the
+/// aircraft it represents. With an id to call the device by, the type is kept
+/// as the aircraft; without one it names the device.
+///
+/// `FAA Simulator Type` and `EASA Simulator Type` are only passed on as notes:
+/// a kind of device is not the level an authority gave it.
+({Fstd device, List<String> reviewNotes}) mapGarminSimulator(
+  Map<String, String> row, {
+  required String aircraftId,
+}) {
+  final GarminAircraftMapping(:aircraft, :reviewNotes) = _mapType(row);
+  final type = '${aircraft.manufacturer} ${aircraft.model}'.trim();
+  final named = aircraftId.isNotEmpty && aircraftId != aircraft.model;
+  return (
+    device: Fstd(
+      name: named ? aircraftId : type,
+      represents: RepresentedAircraft(
+        category: aircraft.category,
+        engineType: aircraft.engineType,
+        engineCount: aircraft.engineCount,
+        operatingSurface: aircraft.operatingSurface,
+        requiresMultiCrew: aircraft.requiresMultiCrew,
+        name: named ? type : '',
+      ),
+    ),
+    reviewNotes: [
+      ...reviewNotes,
+      for (final column in ['EASA Simulator Type', 'FAA Simulator Type'])
+        if ((row[column] ?? '').isNotEmpty)
+          '$column in Garmin: ${row[column]}. Confirm the level under Aircraft.',
+    ],
+  );
+}
 
+GarminAircraftMapping _mapType(Map<String, String> row) {
   final notes = <String>[];
 
   final category = _parseCategory(
@@ -188,8 +226,8 @@ GarminAircraftMapping? mapGarminAircraft(Map<String, String> row) {
   return GarminAircraftMapping(
     aircraft: Aircraft(
       registration: '',
-      manufacturer: manufacturer,
-      model: name,
+      manufacturer: row['Manufacturer'] ?? '',
+      model: row['Name'] ?? '',
       category: category ?? AircraftCategory.aeroplane,
       engineType: engineType ?? EngineType.none,
       engineCount: engineCount ?? 1,

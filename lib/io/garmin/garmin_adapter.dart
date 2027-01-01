@@ -17,8 +17,8 @@ import 'garmin_flight_mapper.dart';
 /// be logged with only take-off and landing times, or only a decimal total
 /// duration. Such a row is imported as incomplete, for the pilot to finish,
 /// rather than given an off/on-blocks time that never happened — see
-/// `garmin_flight_mapper.dart`'s `_times`. A simulator row is still an error:
-/// it is not a flight with something missing.
+/// `garmin_flight_mapper.dart`'s `_times`. A row whose type is a simulator
+/// becomes a simulator session, never a flight.
 class GarminAdapter implements ImportAdapter {
   /// Key for the aircraft-types export in [parse]'s `sources`.
   static const aircraftTypesKey = 'aircraftTypes';
@@ -86,6 +86,7 @@ class GarminAdapter implements ImportAdapter {
     final aircraftByRegistration = <String, GarminAircraftMapping>{};
     final rows = <CanonicalImportRow>[];
     final incomplete = <IncompleteImportRow>[];
+    final sessions = <SessionImportRow>[];
     final errors = <ImportRowError>[];
 
     for (var i = 0; i < flightRows.length; i++) {
@@ -94,21 +95,36 @@ class GarminAdapter implements ImportAdapter {
       final sourceRowNumber = i + 2;
       final registration = row['Aircraft ID'] ?? '';
 
-      var aircraftMapping = aircraftByRegistration[registration];
-      if (aircraftMapping == null) {
-        final type = row['Aircraft Type'] ?? '';
-        final typeRow = typesByName[type];
-        if (isGarminSimulator(typeRow)) {
+      final type = row['Aircraft Type'] ?? '';
+      final typeRow = typesByName[type];
+
+      if (typeRow != null && isGarminSimulator(typeRow)) {
+        final simulator = mapGarminSimulator(typeRow, aircraftId: registration);
+        final mapped = mapGarminSession(row: row, device: simulator.device);
+        if (mapped == null) {
           errors.add(
             ImportRowError(
               rowNumber: sourceRowNumber,
               message:
-                  '"$type" is a simulator. Simulator sessions can\'t be '
-                  'imported from Garmin Pilot yet, so add this one by hand.',
+                  'This session in the simulator ${simulator.device.name} has '
+                  'no date or no time. Add it in Garmin Pilot and export '
+                  'again, or enter the session by hand.',
             ),
           );
-          continue;
+        } else {
+          sessions.add(
+            SessionImportRow(
+              sourceRowNumber: sourceRowNumber,
+              session: mapped.session,
+              reviewNotes: [...simulator.reviewNotes, ...mapped.reviewNotes],
+            ),
+          );
         }
+        continue;
+      }
+
+      var aircraftMapping = aircraftByRegistration[registration];
+      if (aircraftMapping == null) {
         final mapped = typeRow == null ? null : mapGarminAircraft(typeRow);
         if (mapped != null && registration.isNotEmpty) {
           aircraftMapping = GarminAircraftMapping(
@@ -150,6 +166,7 @@ class GarminAdapter implements ImportAdapter {
     return ImportParseResult(
       rows: rows,
       incomplete: incomplete,
+      sessions: sessions,
       errors: errors,
     );
   }

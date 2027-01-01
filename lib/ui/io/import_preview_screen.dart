@@ -438,9 +438,9 @@ class _PreviewBody extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(20, 2, 20, 4),
                   child: Text(
-                    'These are not counted as flight time. The file does not '
-                    "say the simulator's qualification level: add it under "
-                    'Aircraft if they should count for currency.',
+                    'These are not counted as flight time. To have them count '
+                    "for currency, add the simulator's qualification level "
+                    'under Aircraft.',
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: ink.muted,
                     ),
