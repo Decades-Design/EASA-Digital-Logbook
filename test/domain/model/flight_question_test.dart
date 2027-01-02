@@ -58,7 +58,7 @@ void main() {
     }) => openQuestions(
       record.flight.copyWith(notAsked: notAsked ?? everything),
       asked: asked ?? everything,
-      today: UtcInstant.utc(2026, 12, 28, 12),
+      today: const CalendarDate(2026, 12, 28),
     );
 
     test('holds only what was never asked and a licence needs', () {

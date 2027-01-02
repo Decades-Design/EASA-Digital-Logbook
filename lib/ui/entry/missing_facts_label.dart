@@ -12,10 +12,14 @@ String requiredFactLabel(RequiredFact fact) => switch (fact) {
 /// [orTotal] is whether a total would do in place of the block times.
 String missingFactsLabel(List<RequiredFact> missing, {bool orTotal = false}) {
   if (missing.isEmpty) return 'Nothing missing: open it to check and save';
-  final noTimes =
-      orTotal &&
-      missing.contains(RequiredFact.offBlocks) &&
-      missing.contains(RequiredFact.onBlocks);
-  return 'Missing: ${[for (final fact in missing)
-    if (!noTimes || fact != RequiredFact.onBlocks) noTimes && fact == RequiredFact.offBlocks ? 'times, or the total time' : requiredFactLabel(fact)].join(', ')}';
+  const times = [RequiredFact.offBlocks, RequiredFact.onBlocks];
+  final either = orTotal && times.every(missing.contains);
+  final labels = [
+    for (final fact in missing)
+      if (either && fact == RequiredFact.offBlocks)
+        'times, or the total time'
+      else if (!either || fact != RequiredFact.onBlocks)
+        requiredFactLabel(fact),
+  ];
+  return 'Missing: ${labels.join(', ')}';
 }

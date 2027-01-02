@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../domain/model/calendar_date.dart';
 import '../../domain/model/flight_question.dart';
 import '../../domain/model/utc_instant.dart';
 import '../../domain/pilot_record/held_rating.dart';
@@ -43,7 +44,9 @@ final openFlightQuestionsProvider =
     Provider<Map<FlightQuestion, List<FlightRecord>>>((ref) {
       final asked = ref.watch(flightQuestionsProvider).value ?? const {};
       final records = ref.watch(allFlightRecordsProvider).value ?? const [];
-      final today = UtcInstant.fromDateTime(DateTime.now().toUtc());
+      final today = CalendarDate.fromUtcInstant(
+        UtcInstant.fromDateTime(DateTime.now().toUtc()),
+      );
       final open = <FlightQuestion, List<FlightRecord>>{};
       for (final record in records) {
         for (final question in openQuestions(

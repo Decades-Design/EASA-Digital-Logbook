@@ -62,9 +62,9 @@ String whyNightIsUnknown(Flight flight) => flight.blockTimes == null
           'be resolved to a position, so night time cannot be computed';
 
 /// Whether the take-off and the landing of [flight] were at night, or null when
-/// that cannot be told: an aerodrome the app does not know, or a flight without
-/// any times, or one without wheel times whose first or last minutes on blocks run into night or out of
-/// it, where it depends on how long the taxi took.
+/// that cannot be told: an aerodrome the app does not know, a flight without any
+/// times, or one without wheel times whose first or last minutes on blocks run
+/// into night or out of it, where it depends on how long the taxi took.
 ({bool takeoff, bool landing})? nightAtTakeoffAndLanding(
   Flight flight,
   AerodromeDirectory aerodromes,

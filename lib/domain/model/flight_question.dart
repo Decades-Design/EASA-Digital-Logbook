@@ -1,6 +1,6 @@
+import 'calendar_date.dart';
 import 'flight.dart';
 import 'flight_logbook_date.dart';
-import 'utc_instant.dart';
 
 /// A question of the flight form that matters only to some authorities. Each
 /// profile in `assets/jurisdictions/` lists the ones it needs answered, and the
@@ -55,11 +55,9 @@ enum FlightQuestion {
 Set<FlightQuestion> openQuestions(
   Flight flight, {
   required Set<FlightQuestion> asked,
-  required UtcInstant today,
+  required CalendarDate today,
 }) {
-  final now = today.asUtcDateTime;
-  bool since(DateTime first) =>
-      !flight.logbookOrder.asUtcDateTime.isBefore(first);
+  final date = flight.logbookDate;
   return {
     for (final question in flight.notAsked)
       if (asked.contains(question))
@@ -69,10 +67,9 @@ Set<FlightQuestion> openQuestions(
                         flight.takeoffs.nightTouchAndGo +
                         flight.landings.nightFullStop >
                     0 &&
-                since(now.subtract(const Duration(days: 91))),
-          FlightQuestion.instrumentProcedures => since(
-            DateTime.utc(now.year, now.month - 6),
-          ),
+                date >= today.addDays(-90),
+          FlightQuestion.instrumentProcedures =>
+            date >= CalendarDate(today.year, today.month, 1).addMonths(-6),
           FlightQuestion.blockTimes => flight.offBlocks == null,
           _ => true,
         })
