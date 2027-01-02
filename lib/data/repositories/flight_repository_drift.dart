@@ -14,6 +14,7 @@ import '../mappers/incomplete_flight_mapper.dart';
 import '../mappers/simulator_session_mapper.dart';
 import '../ulid.dart';
 import '../unexported_flights.dart';
+import 'aircraft_repository.dart';
 import 'simulator_session_repository_drift.dart';
 
 class DriftFlightRepository implements FlightRepository {
@@ -56,7 +57,11 @@ class DriftFlightRepository implements FlightRepository {
   }
 
   @override
-  Future<void> updateDraft(String flightId, Flight flight) {
+  Future<void> updateDraft(
+    String flightId,
+    Flight flight, {
+    String? aircraftId,
+  }) {
     return _db.transaction(() async {
       final current = await _requireRow(flightId);
       if (current.committedAt != null) {
@@ -66,8 +71,14 @@ class DriftFlightRepository implements FlightRepository {
         );
       }
 
-      await (_db.update(_db.flightsTable)..where((t) => t.id.equals(flightId)))
-          .write(_editedRow(current, flight).toCompanion(false));
+      await (_db.update(
+        _db.flightsTable,
+      )..where((t) => t.id.equals(flightId))).write(
+        _editedRow(
+          current,
+          flight,
+        ).copyWith(aircraftId: aircraftId).toCompanion(false),
+      );
       await _replaceChildren(flightId, flight);
     });
   }
@@ -601,6 +612,7 @@ class DriftFlightRepository implements FlightRepository {
     String batchId, {
     String? reason,
     Iterable<String> sessionIds = const [],
+    Iterable<String> aircraftIds = const [],
   }) {
     return _db.transaction(() async {
       final batch = await (_db.select(
@@ -644,6 +656,10 @@ class DriftFlightRepository implements FlightRepository {
           reason: reason ?? 'Import batch $batchId undone',
         );
         stored.isDraft ? deletedDrafts++ : tombstonedCommitted++;
+      }
+      // Last, once the flights above no longer use them.
+      for (final id in aircraftIds) {
+        await AircraftRepository(_db).deleteIfUnused(id);
       }
 
       await (_db.update(

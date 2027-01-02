@@ -20,16 +20,27 @@ import 'package:easa_digital_log/ui/aerodromes/aerodrome_map.dart';
 import 'package:easa_digital_log/ui/aerodromes/aerodromes_screen.dart';
 import 'package:easa_digital_log/ui/aircraft/aircraft_edit_screen.dart';
 import 'package:easa_digital_log/ui/aircraft/aircraft_list_screen.dart';
+import 'package:easa_digital_log/ui/currency/currency_screen.dart';
 import 'package:easa_digital_log/ui/entry/new_flight_screen.dart';
 import 'package:easa_digital_log/ui/io/print_logbook_screen.dart';
 import 'package:easa_digital_log/export/pilot_signature.dart';
 import 'package:easa_digital_log/ui/io/export_screen.dart';
+import 'package:easa_digital_log/io/canonical_import_row.dart';
+import 'package:easa_digital_log/io/import_adapter.dart';
+import 'package:easa_digital_log/io/import_formats.dart';
+import 'package:easa_digital_log/ui/io/credit_cross_country_screen.dart';
+import 'package:easa_digital_log/ui/io/generic_csv_mapping_screen.dart';
+import 'package:easa_digital_log/ui/io/import_preview_screen.dart';
 import 'package:easa_digital_log/ui/io/import_screen.dart';
+import 'package:easa_digital_log/ui/io/two_file_import_screen.dart';
+import 'package:easa_digital_log/ui/logbook/logbook_filter.dart';
+import 'package:easa_digital_log/ui/logbook/logbook_filters_screen.dart';
 import 'package:easa_digital_log/ui/io/signature_pad.dart';
 import 'package:easa_digital_log/ui/preferences/app_preferences.dart';
 import 'package:easa_digital_log/ui/logbook/deleted_flights_screen.dart';
 import 'package:easa_digital_log/ui/logbook/flight_detail_screen.dart';
 import 'package:easa_digital_log/ui/logbook/incomplete_flights.dart';
+import 'package:easa_digital_log/ui/logbook/logbook_screen.dart';
 import 'package:easa_digital_log/ui/progress/custom_goal_screen.dart';
 import 'package:easa_digital_log/ui/progress/goal_screen.dart';
 import 'package:easa_digital_log/ui/progress/progress_screen.dart';
@@ -38,6 +49,7 @@ import 'package:easa_digital_log/ui/providers/currency_providers.dart';
 import 'package:easa_digital_log/ui/providers/database_provider.dart';
 import 'package:easa_digital_log/ui/providers/logbook_export_providers.dart';
 import 'package:easa_digital_log/ui/providers/flight_records_providers.dart';
+import 'package:easa_digital_log/ui/providers/jurisdiction_projection_providers.dart';
 import 'package:easa_digital_log/ui/providers/jurisdiction_providers.dart';
 import 'package:easa_digital_log/ui/providers/pilot_profile_providers.dart';
 import 'package:easa_digital_log/ui/providers/progress_providers.dart';
@@ -120,6 +132,7 @@ void main() {
     double width = 360,
     double height = 844,
     List<Override> overrides = const [],
+    bool filled = true,
   }) async {
     tester.view.physicalSize = Size(width, height);
     tester.view.devicePixelRatio = 1.0;
@@ -150,20 +163,27 @@ void main() {
       final today = CalendarDate.fromUtcInstant(
         UtcInstant.fromDateTime(DateTime.now().toUtc()),
       );
-      await PilotProfileRepository(db).save(samplePilotProfile);
-      for (final licence in sampleLicences) {
-        await LicenceRepository(db).save(licence);
+      if (filled) {
+        await PilotProfileRepository(db).save(samplePilotProfile);
+        for (final licence in sampleLicences) {
+          await LicenceRepository(db).save(licence);
+        }
+        for (final rating in sampleHeldRatings(today)) {
+          await HeldRatingRepository(db).upsert(rating);
+        }
+        for (final medical in sampleMedicalCertificates(today)) {
+          await MedicalCertificateRepository(db).upsert(medical);
+        }
+        await seedDevFlights(
+          db,
+          flightCount: 40,
+          years: 1,
+          random: Random(135),
+        );
+        await AircraftRepository(
+          db,
+        ).upsert(sampleFleet.singleWhere((a) => a.requiresMultiCrew));
       }
-      for (final rating in sampleHeldRatings(today)) {
-        await HeldRatingRepository(db).upsert(rating);
-      }
-      for (final medical in sampleMedicalCertificates(today)) {
-        await MedicalCertificateRepository(db).upsert(medical);
-      }
-      await seedDevFlights(db, flightCount: 40, years: 1, random: Random(135));
-      await AircraftRepository(
-        db,
-      ).upsert(sampleFleet.singleWhere((a) => a.requiresMultiCrew));
       await container.read(easaProjectionProvider.future);
       await container.read(currencyRuleLoaderProvider.future);
       await container.read(primaryJurisdictionIdProvider.future);
@@ -286,6 +306,89 @@ void main() {
         for (final MapEntry(key: name, value: screen) in screens.entries) {
           await show(tester, container, screen);
           await check(tester, '$name $scale');
+        }
+      });
+
+      testWidgets('importing and filtering fit', (tester) async {
+        final container = await open(tester, scale, height: 12000);
+        final parsed = foreFlightImportFormat.parse(
+          File(
+            'test/io/foreflight/fixtures/logbook_template_sample.csv',
+          ).readAsStringSync(),
+        );
+        expect(parsed.incomplete, isNotEmpty);
+        final records = container.read(allFlightRecordsProvider).requireValue;
+        final screens = <String, Widget>{
+          'import preview': ImportPreviewScreen(
+            parseResult: ImportParseResult(
+              rows: [
+                ...parsed.rows,
+                // One the logbook already has.
+                CanonicalImportRow(
+                  sourceRowNumber: 99,
+                  flight: records.first.flight,
+                  aircraft: records.first.aircraft,
+                ),
+              ],
+              incomplete: parsed.incomplete,
+              sessions: parsed.sessions,
+              errors: const [
+                ImportRowError(rowNumber: 100, message: 'Date is not a date.'),
+              ],
+              aircraftNotes: {
+                for (final row in parsed.rows)
+                  row.aircraft.registration: ['Entered as a land aeroplane.'],
+              },
+            ),
+            sourceLabel: 'sample.csv',
+          ),
+          'two-file import': TwoFileImportScreen(format: garminImportFormat),
+          'columns of a spreadsheet': const GenericCsvMappingScreen(
+            csv: 'Date of flight,Registration of the aircraft,From,To\n',
+          ),
+          'cross-country credit': CreditCrossCountryScreen(
+            candidates: [
+              (record: records.first, exported: false),
+              (record: records.last, exported: true),
+            ],
+            sourceLabel: 'sample.csv',
+          ),
+          'filters': const LogbookFiltersScreen(initial: LogbookFilter()),
+        };
+        for (final MapEntry(key: name, value: screen) in screens.entries) {
+          await show(tester, container, screen);
+          await check(tester, '$name $scale');
+        }
+      });
+
+      testWidgets('the pages of a new logbook fit a short phone', (
+        tester,
+      ) async {
+        final container = await open(tester, scale, height: 640, filled: false);
+        for (final screen in const [
+          LogbookScreen(),
+          CurrencyScreen(),
+          TotalsScreen(),
+          IncompleteFlightsScreen(),
+        ]) {
+          await show(tester, container, screen);
+          await check(tester, '$screen without a licence $scale');
+        }
+        await tester.runAsync(() async {
+          await LicenceRepository(
+            container.read(databaseProvider),
+          ).save(sampleLicences.first);
+          container.invalidate(licencesProvider);
+          await container.read(jurisdictionProjectionsProvider.future);
+          await container.read(currencyRuleLoaderProvider.future);
+        });
+        for (final (screen, text) in const [
+          (LogbookScreen(), 'No flights logged yet'),
+          (CurrencyScreen(), 'Nothing is checked yet'),
+        ]) {
+          await show(tester, container, screen);
+          await check(tester, '$screen without flights $scale');
+          expect(find.textContaining(text), findsOneWidget);
         }
       });
 

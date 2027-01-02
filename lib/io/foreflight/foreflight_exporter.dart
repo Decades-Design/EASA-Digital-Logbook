@@ -97,7 +97,7 @@ const _flightHeader = [
 ];
 
 String _csvField(String value) {
-  if (value.contains(',') || value.contains('"') || value.contains('\n')) {
+  if (value.contains(RegExp('[,"\r\n]'))) {
     return '"${value.replaceAll('"', '""')}"';
   }
   return value;

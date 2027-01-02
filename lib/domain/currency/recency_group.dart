@@ -167,6 +167,19 @@ bool asksAboutClass(CurrencyRule rule) =>
           rule.requirement,
         ).any((r) => r.kind == RequirementKind.aircraftRatingCurrentlyValid));
 
+/// Whether [rule] looks only at dates on documents, so that it can be answered
+/// before any flight is logged. A rule that counts flying cannot: a logbook
+/// nobody has filled yet says nothing about how much the pilot has flown.
+bool needsOnlyDocuments(CurrencyRule rule) =>
+    !asksAboutClass(rule) &&
+    _leaves(rule.requirement).every(
+      (r) => const {
+        RequirementKind.heldRecordCurrentlyValid,
+        RequirementKind.heldRecordsAllValid,
+        RequirementKind.heldRecordsAnyValid,
+      }.contains(r.kind),
+    );
+
 typedef _Place = ({
   String name,
   Aircraft reference,

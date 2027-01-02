@@ -135,8 +135,8 @@ ForeFlightAircraftMapping _mapAircraft(Map<String, String> row) {
   final category = parsedClass?.category ?? AircraftCategory.aeroplane;
   if (parsedClass == null) {
     notes.add(
-      'aircraftClass (FAA) was blank or unrecognised — category defaulted '
-      'to aeroplane, verify.',
+      'ForeFlight does not say what class of aircraft it is, so it is '
+      'recorded as a single-engine land aeroplane.',
     );
   }
   final operatingSurface =
@@ -144,16 +144,17 @@ ForeFlightAircraftMapping _mapAircraft(Map<String, String> row) {
 
   final engineTypeRaw = row['EngineType'] ?? '';
   final engineType = _engineTypes[engineTypeRaw];
-  if (engineType == null && engineTypeRaw.isNotEmpty) {
+  if (engineType == null) {
     notes.add(
-      'EngineType "$engineTypeRaw" was not recognised — defaulted to none.',
+      engineTypeRaw.isEmpty
+          ? 'ForeFlight does not say what engine it has, so it is recorded '
+                'with none.'
+          : 'Engine type "$engineTypeRaw" in ForeFlight was not recognised, so '
+                'it is recorded with none.',
     );
   }
 
   final engineCount = parsedClass?.isMultiEngine == true ? 2 : 1;
-  if (parsedClass == null) {
-    notes.add('Engine count defaulted to 1 — aircraftClass did not say.');
-  }
 
   final gearType = row['GearType'] ?? '';
   final requiredQualifications = <String, Set<AircraftQualification>>{};
@@ -181,9 +182,9 @@ ForeFlightAircraftMapping _mapAircraft(Map<String, String> row) {
   for (final column in ['taa (FAA)', 'pressurized (FAA)']) {
     if (row[column] == 'TRUE') {
       notes.add(
-        '$column is set but has no equivalent AircraftQualification — not '
-        'recorded. Set it up manually in Aircraft management if it should '
-        'gate a qualification.',
+        'ForeFlight marks it as '
+        '${column == 'taa (FAA)' ? 'technically advanced' : 'pressurised'}, '
+        'which is not recorded. Add the training it needs under Aircraft.',
       );
     }
   }
@@ -191,8 +192,8 @@ ForeFlightAircraftMapping _mapAircraft(Map<String, String> row) {
   final typeCode = row['TypeCode'] ?? '';
   if (typeCode.isNotEmpty && !looksLikeIcaoTypeDesignator(typeCode)) {
     notes.add(
-      'TypeCode "$typeCode" does not look like a real ICAO type designator '
-      '— kept as entered, verify under Aircraft management.',
+      'The type "$typeCode" does not look like a real ICAO type designator. '
+      'It is kept as it is.',
     );
   }
 

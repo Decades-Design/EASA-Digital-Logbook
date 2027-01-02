@@ -10,15 +10,15 @@ enum GenericCsvField {
   /// requires. Required.
   date,
 
-  /// Time-of-day off blocks, `HH:MM`. Required — this app has no
-  /// duration-only path for a regular flight (the same rule #71's Garmin
-  /// importer established: `Flight.offBlocks`/`onBlocks` are non-nullable
-  /// raw facts, and the entry form itself has no "just enter total hours"
-  /// mode either).
+  /// Time-of-day off blocks, `HH:MM`. A row without one waits for the pilot to
+  /// add it: many spreadsheets hold only a total.
   offBlocksTime,
 
-  /// Time-of-day on blocks, `HH:MM`. Required.
+  /// Time-of-day on blocks, `HH:MM`, as [offBlocksTime].
   onBlocksTime,
+
+  /// The flight's total, kept with a row that has no block times.
+  totalDuration,
 
   /// The aircraft's registration, e.g. `G-ABCD`. Required.
   aircraftRegistration,
@@ -51,6 +51,12 @@ enum GenericCsvField {
   /// pre-planned route, as for the vendor imports.
   crossCountryDuration,
 
+  /// Night duration, used in place of the one worked out from the route.
+  nightDuration,
+
+  dayTakeoffs,
+  nightTakeoffs,
+
   /// Day landings, full-stop and touch-and-go combined — a hand-kept
   /// spreadsheet essentially never splits the two, so there's nothing to
   /// disambiguate here the way #69/#71 did against a vendor total.
@@ -68,8 +74,6 @@ enum GenericCsvField {
 /// defaults to zero/blank when unmapped.
 const Set<GenericCsvField> requiredGenericCsvFields = {
   GenericCsvField.date,
-  GenericCsvField.offBlocksTime,
-  GenericCsvField.onBlocksTime,
   GenericCsvField.aircraftRegistration,
   GenericCsvField.departure,
   GenericCsvField.destination,

@@ -71,13 +71,14 @@ void main() {
       (await reader.findDraft(row.id))!,
   ];
 
-  Future<String> importAll(ImportParseResult result) => applyImport(
-    rows: result.rows,
-    incomplete: result.incomplete,
-    sourceLabel: 'Test',
-    aircraftRepository: AircraftRepository(db),
-    flightRepository: flights,
-  );
+  Future<String> importAll(ImportParseResult result) async =>
+      (await applyImport(
+        rows: result.rows,
+        incomplete: result.incomplete,
+        sourceLabel: 'Test',
+        aircraftRepository: AircraftRepository(db),
+        flightRepository: flights,
+      )).batchId;
 
   Future<IncompleteFlightRecord> stored(int sourceRow) async {
     final flight = parse().incomplete

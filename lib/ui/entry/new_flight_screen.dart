@@ -21,12 +21,14 @@ import '../../domain/pilot_record/held_rating.dart';
 import '../../domain/pilot_record/licence.dart';
 import '../../domain/primitives/easa_aircraft_class.dart';
 import '../../domain/primitives/default_primitives.dart';
+import '../../domain/primitives/night_time_support.dart';
 import '../../domain/projection/jurisdiction_projection.dart';
 import '../../domain/projection/projection_result.dart';
 import '../../domain/repository/flight_read_repository.dart';
 import '../aerodromes/aerodrome_picker_screen.dart';
 import '../aircraft/aircraft_edit_screen.dart';
 import '../preferences/app_preferences.dart';
+import '../providers/aerodrome_providers.dart';
 import '../providers/aircraft_providers.dart';
 import '../providers/flight_records_providers.dart';
 import '../providers/jurisdiction_projection_providers.dart';
@@ -36,6 +38,7 @@ import '../simulator/simulator_session_screen.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
 import '../widgets/neu_field.dart';
+import '../widgets/save_once.dart';
 import '../widgets/date_field.dart';
 import '../widgets/date_format.dart';
 import '../widgets/neu.dart';
@@ -144,7 +147,7 @@ class NewFlightScreen extends ConsumerStatefulWidget implements UsesFullWidth {
 }
 
 class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, SaveOnce {
   /// See [_formBody].
   final _flightColumnKey = GlobalKey();
   final _conditionsColumnKey = GlobalKey();
@@ -178,10 +181,13 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
         : _instructorCertExpiryUnfinished
         ? 'Finish or clear the certificate expiry date to save.'
         : null;
-    if (message == null) return save();
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
+    if (message != null) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(message)));
+      return;
+    }
+    await saveOnce(save);
   }
 
   /// False while the date field does not hold a whole date, as in an entry
@@ -206,7 +212,6 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
   TimeOfDay? _takeoff;
   TimeOfDay? _landing;
   TimeOfDay? _ownPower;
-  String? _blockOverride;
 
   // ---- §4 Crew.
   CrewSelection? _crew;
@@ -432,6 +437,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
 
     _registrationController.text = record.aircraft.registration;
     _applyFormState(resolution.state);
+    _airworthinessRegistration = record.aircraft.registration;
   }
 
   void _applyFormState(EditFormState state) {
@@ -503,15 +509,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     );
 
     _sign = state.sign;
-    _signedAt = state.signedAt == null
-        ? null
-        : DateTime.utc(
-            _date.year,
-            _date.month,
-            _date.day,
-            state.signedAt!.$1,
-            state.signedAt!.$2,
-          );
+    _signedAt = state.signedAt?.asUtcDateTime;
 
     _ifrFlightPlanFiled = state.ifrFlightPlanFiled;
     // Not [_fillDuration], which leaves a recorded zero looking unanswered.
@@ -703,7 +701,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
 
   SpecialOperationsQuestions get _specialQuestions =>
       SpecialOperationsQuestions(
-        aircraft: widget.editingRecord?.aircraft ?? _resolvedAircraft,
+        aircraft: _knownAircraft,
         ratings: ref.read(heldRatingsProvider).value ?? const [],
         recorded: _recordedSpecial,
       );
@@ -714,7 +712,8 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     final asks = _specialQuestions;
     final surface = _takeoffs + _landings > 0 ? _surface : null;
     int? onWater(int? recorded, int? counted, int total) => !asks.water
-        ? recorded
+        // Water landings recorded for one aircraft say nothing of another.
+        ? (_aircraftChanged ? null : recorded)
         : switch (surface) {
             null => null,
             SurfaceAnswer.land => 0,
@@ -748,7 +747,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
   /// matter: [held] has no EASA licence, or the aircraft's rating is not
   /// revalidated by them.
   int? _maxRouteSectors(List<String> held) {
-    final aircraft = _resolvedAircraft;
+    final aircraft = _knownAircraft;
     if (!held.contains('eu.easa.part-fcl') ||
         aircraft == null ||
         !easaCountsRouteSectors(aircraft)) {
@@ -823,7 +822,6 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     _landing,
     _ownPower,
     _overflownController.text,
-    _blockOverride,
     ..._crewSnapshot(),
     _sign,
     _signedAt,
@@ -934,7 +932,6 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
       _takeoff,
       _landing,
       _ownPower,
-      _blockOverride,
       _nightHoursController.text,
       _nightMinutesController.text,
       _ifrFlightPlanFiled,
@@ -1285,14 +1282,23 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     requiresMultiCrew: false,
   );
 
-  /// Editing always keeps the flight's existing aircraft — see
-  /// `flight_repository_drift.dart`'s `updateDraft`/`updateCommitted`,
-  /// which reuse the row's current `aircraftId` and have no parameter to
-  /// change it, so the aircraft field is locked while editing rather than
-  /// letting a picked-but-unpersisted change silently fail to
-  /// take effect.
-  Aircraft get _effectiveAircraft =>
-      widget.editingRecord?.aircraft ?? _resolvedAircraft ?? _fallbackAircraft;
+  /// The aircraft the entry is about, or null while none is chosen. A flight
+  /// printed in a logbook keeps the one it was printed with. Any other flight
+  /// can be given another, because picking the wrong one is an easy mistake.
+  Aircraft? get _knownAircraft =>
+      _aircraftChanged || widget.editingRecord == null
+      ? _resolvedAircraft
+      : widget.editingRecord!.aircraft;
+
+  bool get _aircraftChanged {
+    final edited = widget.editingRecord;
+    return edited != null &&
+        !_isEditingCommitted &&
+        registrationKey(_registrationController.text) !=
+            registrationKey(edited.aircraft.registration);
+  }
+
+  Aircraft get _effectiveAircraft => _knownAircraft ?? _fallbackAircraft;
 
   Duration? get _blockTime {
     final off = _offBlocks;
@@ -1304,13 +1310,13 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     return Duration(minutes: onMinutes - offMinutes);
   }
 
-  String get _startLabel => switch (_resolvedAircraft?.category) {
+  String get _startLabel => switch (_knownAircraft?.category) {
     AircraftCategory.helicopter => 'Rotors start',
     AircraftCategory.airship => 'Released from mast',
     _ => 'Off blocks',
   };
 
-  String get _endLabel => switch (_resolvedAircraft?.category) {
+  String get _endLabel => switch (_knownAircraft?.category) {
     AircraftCategory.helicopter => 'Rotors stop',
     AircraftCategory.airship => 'Secured on mast',
     _ => 'On blocks',
@@ -1642,6 +1648,47 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     });
   }
 
+  /// Opens the page for a new aircraft with the registration typed here, and
+  /// picks what was saved there.
+  Future<void> _addAircraft() async {
+    final added = await Navigator.of(context).push<Aircraft>(
+      AppPageRoute(
+        builder: (_) => AircraftEditScreen(
+          // One that is saved already would only be refused there.
+          registration: _knownAircraft == null
+              ? _registrationController.text
+              : '',
+        ),
+      ),
+    );
+    if (added != null && mounted) _pickAircraft(added);
+  }
+
+  /// Whether this pilot flew the aircraft, so that it would be odd for the
+  /// entry to have no take-off and no landing.
+  bool get _wasFlying => switch (_crew) {
+    null => false,
+    CrewSelection.justMe ||
+    CrewSelection.withPassengers ||
+    CrewSelection.withInstructor => true,
+    CrewSelection.withOtherPilot ||
+    CrewSelection.asInstructor => _flying == FlyingChoice.me,
+  };
+
+  /// Counts one take-off and one landing, by day or night as worked out from
+  /// the route and times. Null where that leaves any doubt.
+  VoidCallback? get _addOneOfEach {
+    final flight = _draftFlight;
+    final aerodromes = ref.watch(aerodromeDirectoryProvider).value;
+    if (flight == null || aerodromes == null) return null;
+    final night = nightAtTakeoffAndLanding(flight, aerodromes);
+    if (night == null) return null;
+    return () => setState(() {
+      night.takeoff ? _takeoffsNight = 1 : _takeoffsDay = 1;
+      night.landing ? _landingsNight = 1 : _landingsDay = 1;
+    });
+  }
+
   void _addApproach() {
     setState(() {
       final prefillIcao = _route.isNotEmpty ? _route.last : '';
@@ -1704,8 +1751,9 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
   /// existing draft stays unremarkable, without this kind of background
   /// side effect. Silent and best-effort: no snackbar, no navigation, and
   /// nothing happens at all until there's a real aircraft and a valid
-  /// [Flight] to save (the same bar [_saveNewFlight] itself uses) — a form
-  /// with only a few characters typed in has nothing worth persisting.
+  /// [Flight] to save — a form with only a few characters typed in has nothing
+  /// worth persisting. Less than [_saveNewFlight] asks for: here a missing
+  /// route would cost the pilot everything else.
   Future<void> _autosaveIfPossible() async {
     if (widget.editingRecord != null || widget.completing != null) return;
     final flight = _draftFlight;
@@ -1722,22 +1770,22 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
   /// derivation-strip preview is never a real aircraft to save against.
   Future<void> _saveNewFlight() async {
     final flight = _draftFlight;
-    if (flight == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Fill in the route, times and crew first.'),
-        ),
-      );
-      return;
-    }
-    if (_resolvedAircraft == null) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Pick an aircraft first.')));
-      return;
-    }
+    final missing = _stillMissing;
+    if (missing.isNotEmpty || flight == null) return _showMissing(missing);
     await _upsertAutosaveDraft(flight);
     if (mounted) Navigator.of(context).pop();
+  }
+
+  void _showMissing(List<RequiredFact> missing) => ScaffoldMessenger.of(
+    context,
+  ).showSnackBar(SnackBar(content: Text('${missingFactsLabel(missing)}.')));
+
+  /// True once the pilot has been told that an edit took the route away. An
+  /// older entry saved without one can still be changed.
+  bool _routeRemoved(FlightRecord record) {
+    if (_route.length >= 2 || record.flight.route.length < 2) return false;
+    _showMissing(const [RequiredFact.route]);
+    return true;
   }
 
   /// Turns the imported entry into a draft, or says what it still lacks.
@@ -1745,12 +1793,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     final record = widget.completing!;
     final missing = _stillMissing;
     final flight = _draftFlight;
-    if (missing.isNotEmpty || flight == null) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(missingFactsLabel(missing))));
-      return;
-    }
+    if (missing.isNotEmpty || flight == null) return _showMissing(missing);
     await ref
         .read(flightRepositoryProvider)
         .completeIncomplete(
@@ -1767,7 +1810,9 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
   Future<void> _saveEditedDraft() async {
     final flight = _draftFlight;
     final record = widget.editingRecord;
-    if (flight == null || record == null) return;
+    if (flight == null || record == null || _routeRemoved(record)) return;
+    final aircraft = _knownAircraft;
+    if (aircraft == null) return _showMissing(const [RequiredFact.aircraft]);
     final finalFlight = preserveWizardBlindSpots(
       flight,
       record.flight,
@@ -1775,7 +1820,13 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     );
     await ref
         .read(flightRepositoryProvider)
-        .updateDraft(record.id, finalFlight);
+        .updateDraft(
+          record.id,
+          finalFlight,
+          aircraftId: _aircraftChanged
+              ? await _resolveAircraftId(aircraft)
+              : null,
+        );
     if (mounted) Navigator.of(context).pop();
   }
 
@@ -1787,7 +1838,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
   Future<void> _saveEditedCommitted() async {
     final flight = _draftFlight;
     final record = widget.editingRecord;
-    if (flight == null || record == null) return;
+    if (flight == null || record == null || _routeRemoved(record)) return;
     final finalFlight = preserveWizardBlindSpots(
       flight,
       record.flight,
@@ -1945,14 +1996,12 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
               ? () => setState(_useWheelTimes)
               : null,
         ),
-      if (editingRecord == null)
+      if (!isEditingCommitted)
         AircraftSection(
           controller: _registrationController,
           fleet: _pickableFleet,
-          resolved: _resolvedAircraft,
-          onAddAircraft: () => Navigator.of(context).push<void>(
-            AppPageRoute(builder: (_) => const AircraftEditScreen()),
-          ),
+          resolved: _knownAircraft,
+          onAddAircraft: _addAircraft,
           fleetOpen: _fleetOpen,
           onToggleFleet: () => setState(() {
             _fleetOpen = !_fleetOpen;
@@ -1961,8 +2010,10 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
           onFocusRegistration: () => setState(() => _fleetOpen = true),
           onPickAircraft: _pickAircraft,
           simulators: [
-            // An import or a repeat is already a flight.
-            if (completing == null && widget.duplicatingFrom == null)
+            // An import, a repeat or a saved entry is already a flight.
+            if (completing == null &&
+                editingRecord == null &&
+                widget.duplicatingFrom == null)
               for (final simulator
                   in ref.watch(simulatorsProvider).value ??
                       const <SimulatorRecord>[])
@@ -1977,9 +2028,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
           aircraft: editingRecord.aircraft,
           dateField: dateField,
         ),
-      QualificationGapBanner(
-        aircraft: _resolvedAircraft ?? editingRecord?.aircraft,
-      ),
+      QualificationGapBanner(aircraft: _knownAircraft),
       EntrySection(
         label: 'Route and time',
         trailing: Text(
@@ -2028,8 +2077,6 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
                 helpText: '${_endLabel.toUpperCase()} (ZULU)',
               ),
               blockTime: _blockTime,
-              blockOverrideText: _blockOverride,
-              onBlockOverrideChanged: (v) => setState(() => _blockOverride = v),
               startLabel: _startLabel,
               endLabel: _endLabel,
               takeoff: _takeoff,
@@ -2044,6 +2091,9 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
                 _landing,
                 helpText: 'LANDING (ZULU)',
               ),
+              onClearTakeoff: () => setState(() => _takeoff = null),
+              onClearLanding: () => setState(() => _landing = null),
+              onClearOwnPower: () => setState(() => _ownPower = null),
               ownPower: _ownPower,
               ownPowerOutsideBlocks: _ownPowerOutsideBlocks,
               onTapOwnPower: !_hasFaaLicence
@@ -2115,6 +2165,8 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
         holdingProceduresCount: _holdingProceduresCount,
         onChangeHoldingProcedures: (v) =>
             setState(() => _holdingProceduresCount = v),
+        asksWhetherFlown: _wasFlying && _takeoffs + _landings == 0,
+        onAddOneOfEach: _addOneOfEach,
         special: SpecialOperationsFields(
           questions: _specialQuestions,
           // A total can have come down since these were counted.
@@ -2178,7 +2230,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
         sign: _sign,
         onSignChanged: (v) => setState(() {
           _sign = v;
-          if (v == SignChoice.now) _signedAt = DateTime.now();
+          if (v == SignChoice.now) _signedAt = DateTime.now().toUtc();
         }),
         signedAt: _signedAt,
       ),
@@ -2393,10 +2445,8 @@ class _MissingFactsCard extends StatelessWidget {
   }
 }
 
-/// The aircraft field while editing — read-only, since saving an edit has no
-/// way to change it; see
-/// `_effectiveAircraft`'s own dartdoc for why silently allowing a pick here
-/// would look like it worked and then not persist.
+/// The aircraft of a flight that has been printed in a logbook, which cannot be
+/// changed.
 class _LockedAircraftSection extends StatelessWidget {
   const _LockedAircraftSection({
     required this.aircraft,

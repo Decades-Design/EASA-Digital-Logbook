@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../data/repositories/aircraft_repository.dart';
 import '../../data/ulid.dart';
+import '../../domain/model/aircraft.dart';
 import '../../domain/model/utc_instant.dart';
 import '../../domain/repository/flight_read_repository.dart';
 import '../../domain/repository/simulator_session_repository.dart';
@@ -12,6 +14,7 @@ import '../../io/import_adapter.dart';
 import '../../io/import_pipeline.dart';
 import '../entry/missing_facts_label.dart';
 import '../logbook/incomplete_flights.dart';
+import '../providers/aircraft_providers.dart';
 import '../providers/flight_records_providers.dart';
 import '../providers/repository_providers.dart';
 import '../providers/simulator_session_providers.dart';
@@ -134,7 +137,7 @@ class _ImportPreviewScreenState extends ConsumerState<ImportPreviewScreen> {
 
     setState(() => _importing = true);
     try {
-      final batchId = await applyImport(
+      final imported = await applyImport(
         rows: selected,
         incomplete: incomplete,
         sessions: sessions,
@@ -170,8 +173,9 @@ class _ImportPreviewScreenState extends ConsumerState<ImportPreviewScreen> {
                 // committed in the meantime is tombstoned, not deleted, so
                 // the pilot needs to know both counts, not just "undone".
                 final result = await flightRepository.undoImportBatch(
-                  batchId,
+                  imported.batchId,
                   sessionIds: sessions.keys,
+                  aircraftIds: imported.addedAircraftIds,
                 );
                 // Replace the "imported" SnackBar immediately rather than
                 // queuing behind its own display duration — the pilot just
@@ -197,6 +201,17 @@ class _ImportPreviewScreenState extends ConsumerState<ImportPreviewScreen> {
           ),
         ),
       );
+    } catch (error, stack) {
+      // The entries are written together or not at all.
+      FlutterError.reportError(
+        FlutterErrorDetails(exception: error, stack: stack),
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Nothing was imported. Your logbook is unchanged.'),
+        ),
+      );
     } finally {
       if (mounted) setState(() => _importing = false);
     }
@@ -208,6 +223,12 @@ class _ImportPreviewScreenState extends ConsumerState<ImportPreviewScreen> {
     final existingAsync = ref.watch(allFlightRecordsProvider);
     final incompleteAsync = ref.watch(incompleteFlightsProvider);
     final sessionsAsync = ref.watch(simulatorSessionsProvider);
+    final storedRegistrations = {
+      for (final record
+          in ref.watch(aircraftRecordsProvider).value ??
+              const <AircraftRecord>[])
+        registrationKey(record.aircraft.registration),
+    };
 
     return Scaffold(
       body: SafeArea(
@@ -243,6 +264,13 @@ class _ImportPreviewScreenState extends ConsumerState<ImportPreviewScreen> {
                       : parsed;
                   return _PreviewBody(
                     preview: preview,
+                    // One already stored is used as the pilot has it.
+                    newAircraft: {
+                      for (final MapEntry(:key, :value)
+                          in preview.aircraftNotes.entries)
+                        if (!storedRegistrations.contains(registrationKey(key)))
+                          key: value,
+                    },
                     wheelTimesCount: parsed.wheelTimesCount,
                     wheelTimesAreBlockTimes: _wheelTimesAreBlockTimes,
                     onWheelTimesChanged: (value) =>
@@ -271,6 +299,7 @@ class _ImportPreviewScreenState extends ConsumerState<ImportPreviewScreen> {
 class _PreviewBody extends StatelessWidget {
   const _PreviewBody({
     required this.preview,
+    required this.newAircraft,
     required this.wheelTimesCount,
     required this.wheelTimesAreBlockTimes,
     required this.onWheelTimesChanged,
@@ -285,6 +314,9 @@ class _PreviewBody extends StatelessWidget {
   });
 
   final ImportPreview preview;
+
+  /// What to check about each aircraft this import adds.
+  final Map<String, List<String>> newAircraft;
 
   /// Entries whose wheel times can stand in for missing block times.
   final int wheelTimesCount;
@@ -404,6 +436,30 @@ class _PreviewBody extends StatelessWidget {
                     ),
                   ),
                 ),
+              if (newAircraft.isNotEmpty) ...[
+                const SectionCaps('AIRCRAFT TO CHECK'),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 2, 20, 4),
+                  child: Text(
+                    'After the import, open these under Aircraft and correct '
+                    'them. Your currency and class ratings depend on them.',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: ink.muted,
+                    ),
+                  ),
+                ),
+                for (final MapEntry(key: registration, value: notes)
+                    in newAircraft.entries)
+                  NeuCard(
+                    radius: 18,
+                    margin: const EdgeInsets.fromLTRB(16, 0, 16, 11),
+                    child: NeuRowContent(
+                      title: registration,
+                      subtitle: notes.join('\n'),
+                    ),
+                  ),
+                if (preview.rows.isNotEmpty) const SectionCaps('FLIGHTS'),
+              ],
               for (final row in preview.rows)
                 _PreviewRowTile(
                   row: row,
@@ -429,6 +485,7 @@ class _PreviewBody extends StatelessWidget {
                   _SelectableTile(
                     title: incompleteFlightTitle(context, row.row.flight),
                     subtitle: missingFactsLabel(row.row.missing),
+                    notes: row.row.flight.notes,
                     duplicate: row.duplicate,
                     selected: !excludedRowNumbers.contains(
                       row.row.sourceRowNumber,
@@ -455,9 +512,8 @@ class _PreviewBody extends StatelessWidget {
                     title:
                         '${context.dateFormat.format(row.row.session.date)} · '
                         '${simulatorLabel(row.row.session.device)}',
-                    subtitle:
-                        '${row.row.session.totalTime.text}'
-                        '${row.row.reviewNotes.isNotEmpty ? ' · ${row.row.reviewNotes.length} note(s) to verify' : ''}',
+                    subtitle: row.row.session.totalTime.text,
+                    notes: row.row.reviewNotes,
                     duplicate: row.duplicate,
                     selected: !excludedRowNumbers.contains(
                       row.row.sourceRowNumber,
@@ -528,8 +584,8 @@ class _PreviewRowTile extends StatelessWidget {
           '${flight.route.join(" → ")}',
       subtitle:
           '${_formatUtcTime(flight.offBlocks)}–'
-          '${_formatUtcTime(flight.onBlocks)}'
-          '${row.row.reviewNotes.isNotEmpty ? ' · ${row.row.reviewNotes.length} note(s) to verify' : ''}',
+          '${_formatUtcTime(flight.onBlocks)}',
+      notes: row.row.reviewNotes,
       duplicate: row.duplicate,
       selected: selected,
       onChanged: onChanged,
@@ -537,10 +593,11 @@ class _PreviewRowTile extends StatelessWidget {
   }
 }
 
-class _SelectableTile extends StatelessWidget {
+class _SelectableTile extends StatefulWidget {
   const _SelectableTile({
     required this.title,
     required this.subtitle,
+    required this.notes,
     required this.duplicate,
     required this.selected,
     required this.onChanged,
@@ -548,16 +605,39 @@ class _SelectableTile extends StatelessWidget {
 
   final String title;
   final String subtitle;
+
+  /// What was filled in, left out or assumed.
+  final List<String> notes;
   final DuplicateMatch? duplicate;
   final bool selected;
   final ValueChanged<bool> onChanged;
 
   @override
+  State<_SelectableTile> createState() => _SelectableTileState();
+}
+
+class _SelectableTileState extends State<_SelectableTile>
+    with AutomaticKeepAliveClientMixin {
+  bool _notesShown = false;
+
+  /// Keeps the notes open while the list is scrolled.
+  @override
+  bool get wantKeepAlive => _notesShown;
+
+  @override
   Widget build(BuildContext context) {
+    super.build(context);
     final theme = Theme.of(context);
     final ink = context.inkTiers;
     final semantic = context.semanticColors;
-    final duplicate = this.duplicate;
+    final _SelectableTile(
+      :title,
+      :subtitle,
+      :notes,
+      :duplicate,
+      :selected,
+      :onChanged,
+    ) = widget;
 
     return NeuCard(
       radius: 18,
@@ -600,6 +680,24 @@ class _SelectableTile extends StatelessWidget {
                     ),
                   ),
                 ],
+                if (notes.isNotEmpty)
+                  TextButton(
+                    style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                    onPressed: () {
+                      setState(() => _notesShown = !_notesShown);
+                      updateKeepAlive();
+                    },
+                    child: Text(
+                      '${_notesShown ? 'Hide' : 'Show'} ${notes.length} '
+                      '${notes.length == 1 ? 'note' : 'notes'} to check',
+                    ),
+                  ),
+                if (_notesShown)
+                  for (final note in notes)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: Text(note, style: theme.textTheme.bodySmall),
+                    ),
               ],
             ),
           ),

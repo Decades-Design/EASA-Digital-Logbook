@@ -246,4 +246,27 @@ void main() {
       'us.faa.61_75.easa_rating',
     });
   });
+
+  test('knows which rules look only at documents', () {
+    final documents = {
+      for (final rule in rules)
+        if (needsOnlyDocuments(rule)) rule.id,
+    };
+    expect(documents, {
+      'eu.easa.fcl040.ratings_valid',
+      'eu.easa.fcl055.language_proficiency',
+      'eu.easa.fcl055d.english_for_ir',
+      'eu.easa.med_a045.class1_validity',
+      'eu.easa.med_a045.class2_validity',
+      'eu.easa.med_a045.lapl_validity',
+      'us.faa.61_23.first_class_medical_airline_transport',
+      'us.faa.61_23.first_class_medical_commercial',
+      'us.faa.61_23.first_class_medical_validity',
+      'us.faa.61_23.second_class_medical_commercial',
+      'us.faa.61_23.second_class_medical_validity',
+      'us.faa.61_23.third_class_medical_validity',
+      'us.faa.61_3_c.medical_foreign_based',
+      'us.faa.61_75.easa_instrument_rating',
+    });
+  });
 }

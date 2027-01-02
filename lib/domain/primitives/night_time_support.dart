@@ -54,6 +54,34 @@ FlightDuration? civilTwilightNightPortion(
   );
 }
 
+/// Whether the take-off and the landing of [flight] were at night, or null when
+/// that cannot be told: an aerodrome the app does not know, or a flight without
+/// wheel times whose first or last minutes on blocks run into night or out of
+/// it, where it depends on how long the taxi took.
+({bool takeoff, bool landing})? nightAtTakeoffAndLanding(
+  Flight flight,
+  AerodromeDirectory aerodromes,
+) {
+  const longTaxi = Duration(minutes: 20);
+  final departure = _resolvePosition(_firstOrNull(flight.route), aerodromes);
+  final destination = _resolvePosition(_lastOrNull(flight.route), aerodromes);
+  if (departure == null || destination == null) return null;
+
+  final takeoff = flight.takeoff;
+  final landing = flight.landing;
+  final takeoffAtNight = isNight(takeoff ?? flight.offBlocks, departure);
+  final landingAtNight = isNight(landing ?? flight.onBlocks, destination);
+  if (takeoff == null &&
+          isNight(flight.offBlocks.add(longTaxi), departure) !=
+              takeoffAtNight ||
+      landing == null &&
+          isNight(flight.onBlocks.add(-longTaxi), destination) !=
+              landingAtNight) {
+    return null;
+  }
+  return (takeoff: takeoffAtNight, landing: landingAtNight);
+}
+
 /// The night quantity for a flight whose pilot recorded one, or null when it
 /// is to be worked out. [flightTime] is the authority's own flight time and
 /// [citation] its definition of night.

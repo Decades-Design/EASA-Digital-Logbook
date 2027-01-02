@@ -138,6 +138,15 @@ void main() {
     await settle(tester);
   }
 
+  /// "Before you start" can be accepted only once its end was on the screen.
+  Future<void> acceptBeforeYouStart(WidgetTester tester) async {
+    final page = tester.state<ScrollableState>(find.byType(Scrollable).first);
+    page.position.jumpTo(page.position.maxScrollExtent);
+    await settle(tester);
+    await tester.tap(find.text('I understand'));
+    await settle(tester);
+  }
+
   Finder menu(String label) => find
       .descendant(
         of: find.byType(SiteApp),
@@ -223,10 +232,21 @@ void main() {
   ) async {
     await pumpSite(tester, at: '/settings/backup', accepted: false);
     expect(find.byType(BackupScreen), findsNothing);
-    await tester.tap(find.text('I understand'));
-    await settle(tester);
+    await acceptBeforeYouStart(tester);
     expect(find.byType(BackupScreen), findsOneWidget);
     expect(address(), '/settings/backup');
+  });
+
+  testWidgets('a new pilot with only a keyboard can read it to the end', (
+    tester,
+  ) async {
+    await pumpSite(tester, accepted: false);
+    final page = tester.state<ScrollableState>(find.byType(Scrollable).first);
+    for (var i = 0; i < 100 && page.position.extentAfter > 0; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await settle(tester);
+    }
+    expect(find.text('Scroll to the end to continue'), findsNothing);
   });
 
   testWidgets('the welcome comes before the page asked for, and what it opens '
@@ -277,8 +297,7 @@ void main() {
           welcomed: false,
         );
         expect(tester.takeException(), isNull);
-        await tester.tap(find.text('I understand'));
-        await settle(tester);
+        await acceptBeforeYouStart(tester);
         expect(find.byType(WelcomeScreen), findsOneWidget);
         await tester.ensureVisible(find.text('Open my logbook'));
         await settle(tester);

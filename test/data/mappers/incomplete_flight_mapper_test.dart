@@ -65,6 +65,7 @@ void main() {
         nightFullStop: 7,
         nightTouchAndGo: 8,
       ),
+      recordedNight: const FlightDuration(7),
       actualInstrumentTime: const FlightDuration(9),
       simulatedInstrumentTime: const FlightDuration(10),
       approaches: const [
@@ -88,6 +89,25 @@ void main() {
     const flight = IncompleteFlight(aircraftRegistration: 'G-ABCD', route: []);
 
     expect(decodeIncompleteFlight(encodeIncompleteFlight(flight)), flight);
+  });
+
+  test('a night time kept as a note is read as the night time', () {
+    for (final (figure, minutes) in [('0.5', 30), ('0:25', 25)]) {
+      final read = decodeIncompleteFlight(
+        encodeIncompleteFlight(
+          IncompleteFlight(
+            aircraftRegistration: 'G-ABCD',
+            route: const [],
+            notes: [
+              'Total duration in Garmin: 1.5 h.',
+              'Night duration in Garmin: $figure h.',
+            ],
+          ),
+        ),
+      );
+      expect(read.recordedNight, FlightDuration(minutes));
+      expect(read.notes, ['Total duration in Garmin: 1.5 h.']);
+    }
   });
 
   test('an entry stored with the old cross-country note is read as '

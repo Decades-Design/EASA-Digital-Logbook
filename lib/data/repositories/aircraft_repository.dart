@@ -72,16 +72,19 @@ class AircraftRepository {
     });
   }
 
-  /// Looks up a stored aircraft's id by its (unique) registration, so a
-  /// caller minting a new row for a registration it hasn't seen before
-  /// (the entry form's create path) can reuse the existing id instead of
-  /// hitting the `registration` unique-constraint violation a blind
-  /// `upsert` with a fresh id would throw.
+  /// Looks up a stored aircraft's id by its registration, whatever its hyphens
+  /// and capitals, so that a caller adding one reuses it instead of storing the
+  /// same aircraft twice. Two stored spellings, which older logbooks can have,
+  /// are told apart by the one that matches exactly.
   Future<String?> findIdByRegistration(String registration) async {
-    final row = await (_db.select(
-      _db.aircraftsTable,
-    )..where((t) => t.registration.equals(registration))).getSingleOrNull();
-    return row?.id;
+    final rows = await _db.select(_db.aircraftsTable).get();
+    final key = domain.registrationKey(registration);
+    String? found;
+    for (final row in rows) {
+      if (row.registration == registration) return row.id;
+      if (domain.registrationKey(row.registration) == key) found ??= row.id;
+    }
+    return found;
   }
 
   Future<domain.Aircraft?> find(String id) async {
@@ -158,7 +161,7 @@ class AircraftRepository {
     final deleted = flights.where((f) => f.tombstonedAt != null).length;
     // An incomplete entry names its aircraft only by registration, as the file
     // it was imported from spelled it.
-    final registration = _normalized(aircraft.registration);
+    final registration = domain.registrationKey(aircraft.registration);
     final incomplete = await _db.select(_db.incompleteFlightsTable).get();
     return RecordUses(
       active: flights.length - deleted,
@@ -166,7 +169,7 @@ class AircraftRepository {
       incomplete: incomplete
           .where(
             (row) =>
-                _normalized(
+                domain.registrationKey(
                   decodeIncompleteFlight(row.entry).aircraftRegistration,
                 ) ==
                 registration,
@@ -174,9 +177,6 @@ class AircraftRepository {
           .length,
     );
   });
-
-  static String _normalized(String registration) =>
-      registration.trim().toUpperCase();
 
   /// Deletes the aircraft if no entry uses it, and otherwise leaves it alone.
   /// Returns the uses found.

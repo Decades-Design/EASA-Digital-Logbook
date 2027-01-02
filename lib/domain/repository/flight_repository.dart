@@ -85,9 +85,13 @@ abstract class FlightRepository {
     String? importBatchId,
   });
 
-  /// Overwrites a draft flight in place. Throws [StateError] if [flightId]
-  /// names a committed flight.
-  Future<void> updateDraft(String flightId, Flight flight);
+  /// Overwrites a draft flight in place, giving it to [aircraftId] unless that
+  /// is null. Throws [StateError] if [flightId] names a committed flight.
+  Future<void> updateDraft(
+    String flightId,
+    Flight flight, {
+    String? aircraftId,
+  });
 
   /// Deletes a draft flight outright, along with its route/approach rows.
   /// Throws [StateError] if [flightId] names a committed flight — a
@@ -188,11 +192,13 @@ abstract class FlightRepository {
   /// unknown or already undone.
   ///
   /// [sessionIds] are the simulator sessions it created. They are removed in
-  /// the same way and counted with the flights.
+  /// the same way and counted with the flights. [aircraftIds] are the aircraft
+  /// it added: those that nothing uses any more are deleted.
   Future<ImportUndoResult> undoImportBatch(
     String batchId, {
     String? reason,
     Iterable<String> sessionIds = const [],
+    Iterable<String> aircraftIds = const [],
   });
 
   /// Seals every one of [flightIds] to committed as part of export

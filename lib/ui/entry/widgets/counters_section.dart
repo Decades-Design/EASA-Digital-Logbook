@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../widgets/neu.dart';
 import '../entry_form_types.dart';
 import 'counter_stepper.dart';
 import 'entry_section_label.dart';
@@ -44,6 +45,8 @@ class CountersSection extends StatelessWidget {
     required this.onRouteSectorsChanged,
     required this.holdingProceduresCount,
     required this.onChangeHoldingProcedures,
+    this.asksWhetherFlown = false,
+    this.onAddOneOfEach,
     this.special = const SizedBox.shrink(),
   });
 
@@ -97,6 +100,14 @@ class CountersSection extends StatelessWidget {
 
   final int holdingProceduresCount;
   final ValueChanged<int> onChangeHoldingProcedures;
+
+  /// Nothing is counted although this pilot was flying. Passenger currency
+  /// then misses the flight, so a line says so. It never stops the save:
+  /// another pilot may have flown both.
+  final bool asksWhetherFlown;
+
+  /// Counts one take-off and one landing. Null where day or night is unknown.
+  final VoidCallback? onAddOneOfEach;
 
   /// What only some pilots and aircraft are asked, last.
   final Widget special;
@@ -159,10 +170,20 @@ class CountersSection extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 12),
-        const EntryHint(
-          'Count every landing you flew, then how many of them were '
-          'touch-and-goes.',
-        ),
+        if (asksWhetherFlown) ...[
+          const EntryHint(
+            'No take-offs or landings entered. Leave it like this if someone '
+            'else flew them.',
+          ),
+          if (onAddOneOfEach case final add?) ...[
+            const SizedBox(height: 10),
+            NeuButton(label: 'Add 1 take-off and 1 landing', onPressed: add),
+          ],
+        ] else
+          const EntryHint(
+            'Count every landing you flew, then how many of them were '
+            'touch-and-goes.',
+          ),
         if (asksLandingTypes && landingsDay + landingsNight > 0)
           EntryToggleRow(
             label: 'Touch-and-goes are right',

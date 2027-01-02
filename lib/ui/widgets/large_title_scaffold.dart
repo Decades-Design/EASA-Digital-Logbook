@@ -75,7 +75,10 @@ class EmptyStateMessage extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final ink = context.inkTiers;
-    return Padding(
+    // Scrolls, because at the largest text size the action would otherwise be
+    // off the bottom of a small phone.
+    return SingleChildScrollView(
+      primary: false,
       padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 64),
       child: Column(
         // Fills the width it is given, or it would sit at the left of a tablet.

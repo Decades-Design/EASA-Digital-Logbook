@@ -8,6 +8,7 @@ import '../entry/widgets/entry_top_bar.dart';
 import '../providers/repository_providers.dart';
 import '../widgets/neu.dart';
 import '../widgets/neu_field.dart';
+import '../widgets/save_once.dart';
 
 /// #63: "User-defined aerodromes for strips absent from the dataset, with
 /// manual coordinates." Only [name] and a position are required — an ICAO
@@ -27,7 +28,8 @@ class AddCustomAerodromeScreen extends ConsumerStatefulWidget {
 }
 
 class _AddCustomAerodromeScreenState
-    extends ConsumerState<AddCustomAerodromeScreen> {
+    extends ConsumerState<AddCustomAerodromeScreen>
+    with SaveOnce {
   late final TextEditingController _nameController;
   final _icaoController = TextEditingController();
   final _iataController = TextEditingController();
@@ -104,7 +106,7 @@ class _AddCustomAerodromeScreenState
           children: [
             EntryTopBar(
               title: 'New aerodrome',
-              onSaveDraft: _save,
+              onSaveDraft: () => saveOnce(_save),
               saveLabel: 'Save',
             ),
             Expanded(

@@ -25,14 +25,24 @@ import 'database.dart';
 /// framework (#36) that already exists to open an old on-device database.
 
 /// What a logbook file holds, for telling two of them apart.
-typedef LogbookContents = ({int flightCount, CalendarDate? lastFlight});
+typedef LogbookContents = ({
+  int flightCount,
+  CalendarDate? lastFlight,
 
-/// Counts the flights in [db], leaving out deleted ones.
+  /// Imported flights that still need information.
+  int incompleteCount,
+  int sessionCount,
+});
+
+/// Counts the entries in [db], leaving out deleted ones.
 Future<LogbookContents> readLogbookContents(AppDatabase db) async {
   final row = await db
       .customSelect(
-        'SELECT COUNT(*) AS flights, MAX(off_blocks) AS latest FROM flights '
-        'WHERE tombstoned_at IS NULL',
+        'SELECT COUNT(*) AS flights, MAX(off_blocks) AS latest, '
+        '(SELECT COUNT(*) FROM incomplete_flights) AS incomplete, '
+        '(SELECT COUNT(*) FROM simulator_sessions '
+        'WHERE tombstoned_at IS NULL) AS sessions '
+        'FROM flights WHERE tombstoned_at IS NULL',
       )
       .getSingle();
   final latest = row.read<int?>('latest');
@@ -45,6 +55,8 @@ Future<LogbookContents> readLogbookContents(AppDatabase db) async {
               DateTime.fromMillisecondsSinceEpoch(latest, isUtc: true),
             ),
           ),
+    incompleteCount: row.read<int>('incomplete'),
+    sessionCount: row.read<int>('sessions'),
   );
 }
 

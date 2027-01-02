@@ -69,14 +69,17 @@ class AircraftSection extends StatelessWidget {
 
   List<Aircraft> get _fleetMatches {
     final query = searchController.text.trim().toLowerCase();
+    final queryKey = registrationKey(query);
     final matches = query.isEmpty
         ? fleet
         : fleet.where(
             (entry) =>
                 entry.registration.toLowerCase().contains(query) ||
+                queryKey.isNotEmpty &&
+                    registrationKey(entry.registration).contains(queryKey) ||
                 aircraftTypeLabel(entry).toLowerCase().contains(query),
           );
-    return matches.take(_maxFleetResults).toList();
+    return matches.toList();
   }
 
   List<Fstd> get _simulatorMatches {
@@ -93,6 +96,7 @@ class AircraftSection extends StatelessWidget {
     final muted = context.inkTiers.muted;
     final resolved = this.resolved;
     final matches = _fleetMatches;
+    final shown = matches.take(_maxFleetResults).toList();
     final simulatorMatches = _simulatorMatches;
 
     return EntrySection(
@@ -162,17 +166,23 @@ class AircraftSection extends StatelessWidget {
                 ),
               )
             else
-              for (final entry in matches) ...[
+              for (final entry in shown) ...[
                 _FleetRow(
                   entry: entry,
-                  selected:
-                      entry.registration.toUpperCase() ==
-                      controller.text.trim().toUpperCase(),
+                  selected: entry.registration == resolved?.registration,
                   onTap: () => onPickAircraft(entry),
                 ),
-                if (entry != matches.last)
+                if (entry != shown.last)
                   Divider(height: 1, color: context.surfaces.hairline),
               ],
+            if (matches.length > shown.length)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: EntryHint(
+                  '${matches.length - shown.length} more aircraft. Search '
+                  'above to find them.',
+                ),
+              ),
             for (final device in simulatorMatches) ...[
               if (matches.isNotEmpty || device != simulatorMatches.first)
                 Divider(height: 1, color: context.surfaces.hairline),

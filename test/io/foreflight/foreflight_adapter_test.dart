@@ -64,7 +64,7 @@ void main() {
     expect(row.flight.capacity.commandAuthority, isFalse);
     expect(row.flight.capacity.instructor?.influencedFlight, isTrue);
     expect(row.flight.capacity.instructor?.name, 'Jane Instructor');
-    expect(row.reviewNotes, contains(contains('SPIC vs. dual')));
+    expect(row.reviewNotes, contains(contains('not SPIC')));
   });
 
   test('a PICUS claim is mapped, flagged for countersignature review', () {
@@ -193,7 +193,7 @@ void main() {
     final row = result.rows.firstWhere((r) => r.sourceRowNumber == 20);
 
     expect(row.flight.approaches, isEmpty);
-    expect(row.reviewNotes, contains(contains('could not be parsed')));
+    expect(row.reviewNotes, contains(contains('could not be read')));
   });
 
   test(
@@ -209,5 +209,223 @@ void main() {
     ).rows.where((row) => row.flight.prePlannedNavigation);
 
     expect(credited.single.flight.route, ['KABC', 'KGHI']);
+  });
+
+  group('a file edited by hand or kept by another pilot', () {
+    /// A file with one row in the fixture's shape for each of [flights],
+    /// holding only what it gives. A null one is a row of blanks.
+    ImportParseResult parseFlights(List<Map<String, String>?> flights) {
+      final lines = csv.split('\n');
+      final header = lines.indexWhere((line) => line.startsWith('Date,'));
+      final columns = lines[header].trim().split(',');
+      String line(Map<String, String>? flight) {
+        final values = {
+          if (flight == null)
+            'Date': ' '
+          else ...{
+            'Date': '2026-02-01',
+            'AircraftID': 'N100AB',
+            'From': 'KABC',
+            'To': 'KDEF',
+            'TimeOut': '14:00',
+            'TimeIn': '15:30',
+            ...flight,
+          },
+        };
+        expect(columns, containsAll(values.keys));
+        return [for (final column in columns) values[column] ?? ''].join(',');
+      }
+
+      return parse(
+        [...lines.take(header + 1), ...flights.map(line), ''].join('\n'),
+      );
+    }
+
+    test('decimal hours are read like hours and minutes', () {
+      final flight = parseFlights([
+        {
+          'PIC': '1.5',
+          'Solo': '1.5',
+          'CrossCountry': '1.5',
+          'IFR': '1.2',
+          'ActualInstrument': '.5',
+        },
+      ]).rows.single.flight;
+
+      expect(flight.capacity.commandAuthority, isTrue);
+      expect(flight.capacity.soleOccupant, isTrue);
+      expect(flight.prePlannedNavigation, isTrue);
+      expect(flight.ifrTime, const FlightDuration(72));
+      expect(flight.actualInstrumentTime, const FlightDuration(30));
+    });
+
+    test('the night time in the file is used, and the app works it out only '
+        'where the file gives none', () {
+      ImportParseResult night(String figure) => parseFlights([
+        {'PIC': '1:30', 'Solo': '1:30', 'Night': figure},
+      ]);
+
+      // On blocks for 1:30. A tenth of an hour can round up past the flight.
+      for (final (figure, minutes) in [
+        ('0.5', 30),
+        ('1:30', 90),
+        ('1.55', 90),
+        ('', null),
+        ('0.0', null),
+      ]) {
+        final row = night(figure).rows.single;
+        expect(row.flight.recordedNight?.inMinutes, minutes, reason: figure);
+        expect(row.reviewNotes, isEmpty, reason: figure);
+      }
+
+      final tooLong = night('2.5').rows.single;
+      expect(tooLong.flight.recordedNight, isNull);
+      expect(tooLong.reviewNotes.single, contains('longer than the flight'));
+    });
+
+    test('a figure that cannot be read is mentioned', () {
+      final row = parseFlights([
+        {'PIC': '1:30', 'CrossCountry': '1h30', 'Holds': 'two'},
+      ]).rows.single;
+
+      expect(row.reviewNotes, contains(contains('CrossCountry')));
+      expect(row.reviewNotes, contains(contains('"two"')));
+    });
+
+    test('second-in-command time counts as EASA co-pilot time', () {
+      final capacity = parseFlights([
+        {'SIC': '1:30'},
+      ]).rows.single.flight.capacity;
+
+      expect(capacity.multiPilotOperation, isTrue);
+      expect(capacity.otherPilotRole, OtherPilotRole.requiredCrew);
+    });
+
+    test('solo time alone says that the pilot was in command', () {
+      final capacity = parseFlights([
+        {'Solo': '1:30'},
+      ]).rows.single.flight.capacity;
+
+      expect(capacity.commandAuthority, isTrue);
+      expect(capacity.soleOccupant, isTrue);
+    });
+
+    test('a flight without a role waits for it, rather than counting as '
+        'flight time that nobody flew', () {
+      final result = parseFlights([
+        {'TotalTime': '1:30'},
+      ]);
+
+      expect(result.rows, isEmpty);
+      expect(result.incomplete.single.missing, [RequiredFact.crew]);
+    });
+
+    test('a day or time that does not exist is left for the pilot, and is '
+        'not counted on into the next month or day', () {
+      final result = parseFlights([
+        {'Date': '2026-02-30', 'PIC': '1:30'},
+        {'Date': '02-01-2026', 'PIC': '1:30'},
+        {'TimeIn': '25:30', 'PIC': '1:30'},
+      ]);
+
+      expect(result.rows, isEmpty);
+      expect(
+        [for (final row in result.incomplete) row.missing],
+        [
+          [RequiredFact.date, RequiredFact.offBlocks, RequiredFact.onBlocks],
+          [RequiredFact.date, RequiredFact.offBlocks, RequiredFact.onBlocks],
+          [RequiredFact.onBlocks],
+        ],
+      );
+      expect(
+        result.incomplete.first.flight.notes,
+        contains('Date in ForeFlight: 2026-02-30.'),
+      );
+    });
+
+    test('taking off after midnight Zulu is the day after off blocks', () {
+      final flight = parseFlights([
+        {
+          'TimeOut': '23:55',
+          'TimeOff': '00:05',
+          'TimeOn': '00:55',
+          'TimeIn': '01:00',
+          'PIC': '1:05',
+        },
+      ]).rows.single.flight;
+
+      expect(flight.takeoff, UtcInstant.utc(2026, 2, 2, 0, 5));
+      expect(flight.landing, UtcInstant.utc(2026, 2, 2, 0, 55));
+      expect(flight.onBlocks, UtcInstant.utc(2026, 2, 2, 1, 0));
+    });
+
+    test('times in the air outside the block times are left out', () {
+      final row = parseFlights([
+        {'TimeOff': '13:50', 'TimeOn': '15:25', 'PIC': '1:30'},
+      ]).rows.single;
+
+      expect(row.flight.takeoff, isNull);
+      expect(row.flight.landing, UtcInstant.utc(2026, 2, 1, 15, 25));
+      expect(row.reviewNotes.single, contains('13:50'));
+    });
+
+    test('a flight that ends when it starts has no block times', () {
+      final row = parseFlights([
+        {'TimeIn': '14:00', 'TotalTime': '1.5', 'PIC': '1.5'},
+      ]).incomplete.single;
+
+      expect(row.missing, [RequiredFact.offBlocks, RequiredFact.onBlocks]);
+      expect(row.flight.sourceTotal, const FlightDuration(90));
+    });
+
+    test('block times far from the total are pointed out', () {
+      final row = parseFlights([
+        // On blocks before off blocks, so read as the next day.
+        {'TimeIn': '13:30', 'TotalTime': '0:30', 'PIC': '0:30'},
+      ]).rows.single;
+
+      expect(
+        row.reviewNotes.single,
+        allOf(contains('23:30'), contains('0:30')),
+      );
+    });
+
+    test('a flight ticked as a review or check is one, with its result still '
+        'to be given', () {
+      final result = parseFlights([
+        {'DualReceived': '1:30', 'Flight Review (FAA)': 'TRUE'},
+        {'PIC': '1:30', 'Flight Review (FAA)': 'FALSE'},
+        {'TimeIn': '', 'DualReceived': '1:30', 'IPC (FAA)': 'TRUE'},
+      ]);
+      final [review, plain] = result.rows;
+
+      expect(review.flight.alternativeComplianceEvents, {
+        AlternativeComplianceEvent.faaFlightReview,
+      });
+      expect(review.flight.assessmentResult, isNull);
+      expect(review.reviewNotes, contains(contains('flight review')));
+      expect(plain.flight.alternativeComplianceEvents, isEmpty);
+      expect(
+        result.incomplete.single.flight.notes,
+        contains(contains('instrument proficiency check')),
+      );
+    });
+
+    test('a blank row does not end the file', () {
+      final result = parseFlights([
+        {'PIC': '1:30'},
+        null,
+        {'Date': '2026-02-03', 'PIC': '1:30'},
+      ]);
+
+      expect([for (final row in result.rows) row.sourceRowNumber], [11, 13]);
+    });
+  });
+
+  test('a file whose tables have no column names is refused', () {
+    expect(
+      () => parse('Aircraft Table\n\nFlights Table\n'),
+      throwsFormatException,
+    );
   });
 }

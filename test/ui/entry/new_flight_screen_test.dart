@@ -20,6 +20,7 @@ import 'package:easa_digital_log/domain/pilot_record/held_aircraft_qualification
 import 'package:easa_digital_log/domain/pilot_record/held_rating.dart';
 import 'package:easa_digital_log/domain/repository/flight_read_repository.dart';
 import 'package:easa_digital_log/ui/entry/new_flight_screen.dart';
+import 'package:easa_digital_log/ui/entry/widgets/aircraft_section.dart';
 import 'package:easa_digital_log/ui/entry/widgets/approach_row.dart';
 import 'package:easa_digital_log/ui/entry/widgets/conditions_section.dart';
 import 'package:easa_digital_log/ui/entry/widgets/duration_field.dart';
@@ -1181,23 +1182,68 @@ void main() {
     },
   );
 
-  testWidgets('a two-digit-hour block time is not clipped by the BLOCK field '
-      '(regression: a 74px-wide box cut "15:19" down to "15:1")', (
-    tester,
-  ) async {
+  testWidgets('the block time is worked out across midnight, and cannot be '
+      'typed over: a figure typed there was never saved', (tester) async {
     await pumpScreen(tester);
 
     await setTime(tester, '21', '56'); // off blocks
     await setTime(tester, '13', '15'); // on blocks — crosses midnight
 
-    final blockField = tester.widget<TextField>(
-      find.descendant(
-        of: find.byType(TimesSection),
-        matching: find.byType(TextField),
+    final times = find.byType(TimesSection);
+    expect(
+      find.descendant(of: times, matching: find.text('15:19')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: times, matching: find.byType(TextField)),
+      findsNothing,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the aircraft list says how many it does not show', (
+    tester,
+  ) async {
+    final search = TextEditingController();
+    addTearDown(search.dispose);
+    final fleet = [
+      for (var i = 0; i < 23; i++)
+        sampleFleet.first.copyWith(
+          registration: 'G-AB${String.fromCharCode(65 + i)}X',
+        ),
+    ];
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: ListenableBuilder(
+              listenable: search,
+              builder: (_, _) => AircraftSection(
+                controller: search,
+                dateField: const SizedBox(),
+                fleet: fleet,
+                onAddAircraft: () {},
+                resolved: null,
+                fleetOpen: true,
+                onToggleFleet: () {},
+                onFocusRegistration: () {},
+                onPickAircraft: (_) {},
+                searchController: search,
+              ),
+            ),
+          ),
+        ),
       ),
     );
-    expect(blockField.controller!.text, '15:19');
-    expect(tester.takeException(), isNull);
+    expect(find.text('G-ABTX'), findsOneWidget);
+    expect(find.text('G-ABUX'), findsNothing);
+    expect(find.textContaining('3 more aircraft'), findsOneWidget);
+
+    search.text = 'ABU';
+    await tester.pump();
+    expect(find.text('G-ABUX'), findsOneWidget);
+    expect(find.textContaining('more aircraft'), findsNothing);
   });
 
   testWidgets(
@@ -1362,6 +1408,36 @@ void main() {
       final saved = await db.select(db.flightsTable).getSingle();
       expect(saved.committedAt, isNull);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a second tap on Save does not log the flight twice', (
+      tester,
+    ) async {
+      final db = await pumpDuplicate(tester);
+      await setTime(tester, '09', '00');
+      await setTime(tester, '10', '00');
+      await tester.tap(find.text('Save flight'));
+      await tester.tap(find.text('Save flight'));
+      await tester.pumpAndSettle();
+
+      expect(await db.select(db.flightsTable).get(), hasLength(1));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a flight is not saved without its route, and the message says '
+        'what is missing', (tester) async {
+      final db = await pumpDuplicate(tester);
+      await setTime(tester, '09', '00');
+      await tester.enterText(find.widgetWithText(TextField, 'EGTB'), '');
+      await tester.tap(find.text('Save flight'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Missing: departure and destination, on blocks.'),
+        findsOneWidget,
+      );
+      expect(await db.select(db.flightsTable).get(), isEmpty);
+      expect(find.byType(NewFlightScreen), findsOneWidget);
     });
 
     testWidgets(
@@ -1839,6 +1915,47 @@ void main() {
     for (final (name, flight) in [
       ('alone', base),
       (
+        'past midnight, with seconds',
+        base.copyWith(
+          offBlocks: UtcInstant.utc(2026, 6, 1, 23, 50, 20),
+          takeoff: UtcInstant.utc(2026, 6, 1, 23, 58),
+          landing: UtcInstant.utc(2026, 6, 2, 0, 32),
+          onBlocks: UtcInstant.utc(2026, 6, 2, 0, 40, 10),
+        ),
+      ),
+      (
+        'as the second pilot the rules ask for in a single-pilot aircraft',
+        base.copyWith(
+          capacity: withPilot.copyWith(
+            commandAuthority: false,
+            soleManipulator: false,
+            multiPilotOperation: true,
+            additionalCrewRequiredByRule: true,
+            otherPilotRole: OtherPilotRole.requiredCrew,
+          ),
+        ),
+      ),
+      (
+        'signed for on a later day, with a second pilot and an instructor',
+        base.copyWith(
+          otherPilotName: 'O. Ther',
+          capacity: withPilot.copyWith(
+            commandAuthority: false,
+            multiPilotOperation: true,
+            instructor: const InstructorPresence(
+              capacity: InstructorCapacity.flightInstructor,
+              influencedFlight: true,
+              name: 'I. Structor',
+            ),
+            countersignature: Countersignature(
+              status: CountersignatureStatus.signed,
+              signatoryName: 'I. Structor',
+              signedAt: UtcInstant.utc(2026, 6, 20, 17, 5, 9),
+            ),
+          ),
+        ),
+      ),
+      (
         'with facts the form has no place for',
         base.copyWith(
           ownPowerMovement: off.add(const Duration(hours: -2)),
@@ -1878,6 +1995,34 @@ void main() {
         expect(await editAndSave(tester, flight), flight);
       });
     }
+
+    testWidgets('a cleared take-off time is cleared', (tester) async {
+      final saved = await editAndSave(tester, base, () async {
+        await tester.tap(find.bySemanticsLabel('Clear take-off'));
+        await tester.pumpAndSettle();
+      });
+      expect(saved, base.copyWith(takeoff: null));
+    });
+
+    testWidgets('a flight corrected to solo does not keep the other pilot', (
+      tester,
+    ) async {
+      final saved = await editAndSave(
+        tester,
+        base.copyWith(
+          otherPilotName: 'O. Ther',
+          otherPilotCredentialNumber: '123',
+          capacity: withPilot.copyWith(
+            otherPilotRole: OtherPilotRole.notRequiredCrew,
+          ),
+        ),
+        () async {
+          await tester.tap(find.text('Just me'));
+          await tester.pumpAndSettle();
+        },
+      );
+      expect(saved, base);
+    });
 
     testWidgets('a cleared night time is cleared', (tester) async {
       final saved = await editAndSave(

@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/currency/currency_rule_loader.dart';
@@ -15,23 +16,120 @@ import '../widgets/neu.dart';
 
 /// #94: what the app is and isn't, and which rules it checks.
 ///
-/// With [onAccepted] it is the page a new pilot reads before the app opens.
-/// Changing what it asks the pilot to accept means raising
-/// [aboutLogbookVersion], which shows it to everyone once more.
-class AboutLogbookScreen extends ConsumerWidget {
+/// With [onAccepted] it is the page a new pilot reads before the app opens, and
+/// can be accepted only once its end has been on the screen. Changing what it
+/// asks the pilot to accept means raising [aboutLogbookVersion], which shows it
+/// to everyone once more.
+class AboutLogbookScreen extends ConsumerStatefulWidget {
   const AboutLogbookScreen({super.key, this.onAccepted});
 
   final VoidCallback? onAccepted;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<AboutLogbookScreen> createState() => _AboutLogbookScreenState();
+}
+
+class _AboutLogbookScreenState extends ConsumerState<AboutLogbookScreen> {
+  /// The empty space below the last line. A screen reader stops scrolling once
+  /// that line shows, so the page has been read by then.
+  static const _spaceBelow = 40.0;
+
+  final _text = GlobalKey();
+
+  /// Stays true once the end was reached, wherever the pilot scrolls next.
+  bool _reachedEnd = false;
+
+  void _checkEnd() {
+    if (_reachedEnd || !mounted || widget.onAccepted == null) return;
+    // The list of rules is last, and the page is short until it has loaded.
+    final rules = ref.read(currencyRuleLoaderProvider);
+    if (!rules.hasValue && !rules.hasError) return;
+    final text = _text.currentContext;
+    final position = text == null ? null : Scrollable.maybeOf(text)?.position;
+    if (position == null || !position.hasContentDimensions) return;
+    // Also true where everything fits, and there is nothing to scroll.
+    // The extra pixel is for text whose height isn't a whole number.
+    if (position.extentAfter > _spaceBelow + 1) return;
+    setState(() => _reachedEnd = true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final muted = theme.textTheme.bodyMedium?.copyWith(
       color: context.inkTiers.muted,
     );
-    final onAccepted = this.onAccepted;
+    final onAccepted = widget.onAccepted;
+    // For rules that load without changing what can be scrolled.
+    if (onAccepted != null && !_reachedEnd) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _checkEnd());
+    }
     Widget heading(String text) =>
         SectionCaps(text, padding: const EdgeInsets.fromLTRB(4, 26, 4, 8));
+
+    final text = Column(
+      key: _text,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (onAccepted != null) ...[
+          const SizedBox(height: 28),
+          Text(
+            'Before you start',
+            style: context.isSitePage
+                ? sitePageTitle(context)
+                : theme.textTheme.headlineMedium,
+          ),
+          const SizedBox(height: 12),
+        ],
+        Text(
+          'You stay responsible for your logbook and for deciding '
+          'whether you may fly. The app works out totals and '
+          'currency from what you enter, and it can be wrong or '
+          'incomplete. Check anything you rely on against the '
+          'regulation.',
+          style: muted,
+        ),
+        heading('YOUR OFFICIAL RECORD'),
+        Text(
+          'The record to show an authority is the logbook PDF, '
+          'printed, signed and dated by you, not the app itself. '
+          'Authorities can have their own requirements for '
+          'electronic logbooks, so ask yours what it accepts.',
+          style: muted,
+        ),
+        heading('SIGNATURES FROM INSTRUCTORS AND OTHERS'),
+        Text(
+          'The app doesn’t check signatures. It only records what '
+          'you tell it.',
+          style: muted,
+        ),
+        heading('KEEP YOUR PAPER LOGBOOK'),
+        Text(
+          'Keep the paper logbook you have. Your entries here are '
+          'only ${kIsWeb ? 'in this browser' : 'on this device'}, '
+          'so save a backup somewhere else regularly: Settings, '
+          'then Back up and restore.',
+          style: muted,
+        ),
+        heading('NOT CHECKED BY THE APP'),
+        Text(
+          'The app says nothing about these on the Currency page. '
+          'If one applies to you, keep track of it yourself.',
+          style: muted,
+        ),
+        for (final MapEntry(key: id, value: items) in notCovered.entries)
+          _RuleList(jurisdictionId: id, items: items),
+        heading('CHECKED BY THE APP'),
+        switch (ref.watch(currencyRuleLoaderProvider)) {
+          AsyncData(value: final loader) => _CheckedRules(loader),
+          AsyncError() => Text(
+            'The list of rules could not be loaded.',
+            style: muted,
+          ),
+          _ => const Center(child: CircularProgressIndicator()),
+        },
+      ],
+    );
 
     return Scaffold(
       body: SafeArea(
@@ -40,88 +138,93 @@ class AboutLogbookScreen extends ConsumerWidget {
             if (onAccepted == null)
               const PushedScreenBar(title: 'What the app can and can’t do'),
             Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 40),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (onAccepted != null) ...[
-                      const SizedBox(height: 28),
-                      Text(
-                        'Before you start',
-                        style: context.isSitePage
-                            ? sitePageTitle(context)
-                            : theme.textTheme.headlineMedium,
-                      ),
-                      const SizedBox(height: 12),
-                    ],
-                    Text(
-                      'You stay responsible for your logbook and for deciding '
-                      'whether you may fly. The app works out totals and '
-                      'currency from what you enter, and it can be wrong or '
-                      'incomplete. Check anything you rely on against the '
-                      'regulation.',
-                      style: muted,
-                    ),
-                    heading('YOUR OFFICIAL RECORD'),
-                    Text(
-                      'The record to show an authority is the logbook PDF, '
-                      'printed, signed and dated by you, not the app itself. '
-                      'Authorities can have their own requirements for '
-                      'electronic logbooks, so ask yours what it accepts.',
-                      style: muted,
-                    ),
-                    heading('SIGNATURES FROM INSTRUCTORS AND OTHERS'),
-                    Text(
-                      'The app doesn’t check signatures. It only records what '
-                      'you tell it.',
-                      style: muted,
-                    ),
-                    heading('KEEP YOUR PAPER LOGBOOK'),
-                    Text(
-                      'Keep the paper logbook you have. Your entries here are '
-                      'only ${kIsWeb ? 'in this browser' : 'on this device'}, '
-                      'so save a backup somewhere else regularly: Settings, '
-                      'then Back up and restore.',
-                      style: muted,
-                    ),
-                    heading('NOT CHECKED BY THE APP'),
-                    Text(
-                      'The app says nothing about these on the Currency page. '
-                      'If one applies to you, keep track of it yourself.',
-                      style: muted,
-                    ),
-                    for (final MapEntry(key: id, value: items)
-                        in notCovered.entries)
-                      _RuleList(jurisdictionId: id, items: items),
-                    heading('CHECKED BY THE APP'),
-                    switch (ref.watch(currencyRuleLoaderProvider)) {
-                      AsyncData(value: final loader) => _CheckedRules(loader),
-                      AsyncError() => Text(
-                        'The list of rules could not be loaded.',
-                        style: muted,
-                      ),
-                      _ => const Center(child: CircularProgressIndicator()),
-                    },
-                  ],
+              child: _OnScroll(
+                onScroll: _checkEnd,
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, _spaceBelow),
+                  child: onAccepted == null
+                      ? text
+                      : _ScrolledByKeys(child: text),
                 ),
               ),
             ),
-            if (onAccepted != null)
+            if (onAccepted != null) ...[
+              if (!_reachedEnd)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 10, 18, 0),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: Text(
+                      'Scroll to the end to continue',
+                      // Above the button, which is at the side on a web page.
+                      textAlign: context.isSitePage
+                          ? TextAlign.end
+                          : TextAlign.center,
+                      style: muted,
+                    ),
+                  ),
+                ),
               PinnedActions(
                 children: [
                   NeuButton(
                     label: 'I understand',
                     style: NeuButtonStyle.accent,
-                    onPressed: onAccepted,
+                    onPressed: _reachedEnd ? onAccepted : null,
                   ),
                 ],
               ),
+            ],
           ],
         ),
       ),
     );
   }
+}
+
+/// Lets the arrow, page and space keys scroll [child] from the start. Without
+/// it, a pilot who uses only a keyboard could never reach the end.
+class _ScrolledByKeys extends StatelessWidget {
+  const _ScrolledByKeys({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Shortcuts(
+    // On a web page the arrows would move a text selection instead.
+    shortcuts: const {
+      SingleActivator(LogicalKeyboardKey.arrowUp): ScrollIntent(
+        direction: AxisDirection.up,
+      ),
+      SingleActivator(LogicalKeyboardKey.arrowDown): ScrollIntent(
+        direction: AxisDirection.down,
+      ),
+    },
+    child: Focus(autofocus: true, includeSemantics: false, child: child),
+  );
+}
+
+/// Calls [onScroll] when [child] is scrolled, or how far it can be changes.
+class _OnScroll extends StatelessWidget {
+  const _OnScroll({required this.onScroll, required this.child});
+
+  final VoidCallback onScroll;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) =>
+      NotificationListener<ScrollUpdateNotification>(
+        onNotification: (_) {
+          onScroll();
+          return false;
+        },
+        child: NotificationListener<ScrollMetricsNotification>(
+          onNotification: (_) {
+            onScroll();
+            return false;
+          },
+          child: child,
+        ),
+      );
 }
 
 class _CheckedRules extends StatelessWidget {

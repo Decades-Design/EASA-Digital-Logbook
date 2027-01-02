@@ -54,6 +54,10 @@ abstract class IncompleteFlight with _$IncompleteFlight {
     /// As [Flight.ifrFlightPlanFiled] and [Flight.ifrTime].
     @Default(false) bool ifrFlightPlanFiled,
     FlightDuration? ifrTime,
+
+    /// As [Flight.recordedNight], as the source gave it. Null when it gave none,
+    /// or zero: that says as little as an empty column does.
+    FlightDuration? recordedNight,
     @Default(FlightDuration.zero) FlightDuration actualInstrumentTime,
     @Default(FlightDuration.zero) FlightDuration simulatedInstrumentTime,
     @Default(<Approach>[]) List<Approach> approaches,
@@ -110,12 +114,25 @@ abstract class IncompleteFlight with _$IncompleteFlight {
   }
 
   /// Whether the wheel times span clearly less or more than [sourceTotal], in
-  /// which case they probably are air time after all. Three minutes is what
-  /// rounding to a tenth of an hour can hide.
+  /// which case they probably are air time after all.
   bool get wheelTimesDisagreeWithTotal {
     final (off, on, total) = (takeoff, landing, sourceTotal);
     if (off == null || on == null || total == null) return false;
-    return (on.minutesSince(off) - total.inMinutes).abs() > 3;
+    return (on.minutesSince(off) - total.inMinutes).abs() > _rounding;
+  }
+
+  /// Whether [recordedNight] is clearly longer than the block times allow, and
+  /// so a mistake that [toFlight] leaves out.
+  bool get nightLongerThanFlight {
+    final (off, on, night) = (offBlocks, onBlocks, recordedNight);
+    if (off == null || on == null || night == null) return false;
+    return night.inMinutes > on.minutesSince(off) + _rounding;
+  }
+
+  FlightDuration? _nightWithin(FlightDuration block) {
+    final night = recordedNight;
+    if (night == null || nightLongerThanFlight) return null;
+    return night > block ? block : night;
   }
 
   /// The [Flight] this describes, or null while a fact is [missing] other than
@@ -146,6 +163,7 @@ abstract class IncompleteFlight with _$IncompleteFlight {
       landingTypesRecorded: landingTypesRecorded,
       ifrFlightPlanFiled: ifrFlightPlanFiled,
       ifrTime: ifrTime,
+      recordedNight: _nightWithin(FlightDuration(on.minutesSince(off))),
       actualInstrumentTime: actualInstrumentTime,
       simulatedInstrumentTime: simulatedInstrumentTime,
       approaches: approaches,
@@ -155,5 +173,8 @@ abstract class IncompleteFlight with _$IncompleteFlight {
     );
   }
 }
+
+/// The minutes that rounding to a tenth of an hour can hide.
+const _rounding = 3;
 
 final _totalNote = RegExp(r'^Total duration in .+: (\d+(?:\.\d+|:\d\d)?) h\.$');

@@ -72,7 +72,7 @@ void main() {
     expect(row.flight.capacity.commandAuthority, isFalse);
     expect(row.flight.capacity.instructor?.influencedFlight, isTrue);
     expect(row.flight.capacity.instructor?.name, 'Jane Instructor');
-    expect(row.reviewNotes, contains(contains('SPIC vs. dual')));
+    expect(row.reviewNotes, contains(contains('not SPIC')));
   });
 
   test('an SIC / safety-pilot-style arrangement records the other pilot\'s '
@@ -85,8 +85,11 @@ void main() {
     expect(row.flight.capacity.multiPilotOperation, isFalse);
     expect(row.flight.capacity.otherPilotRole, OtherPilotRole.requiredCrew);
     expect(row.flight.otherPilotName, 'Sam Otherpilot');
-    expect(row.reviewNotes, contains(contains('safety-pilot')));
-    expect(row.reviewNotes, contains(contains("Multi-Pilot flag was set")));
+    expect(row.reviewNotes, contains(contains('safety pilot')));
+    expect(
+      row.reviewNotes,
+      contains(contains('marks this flight as multi-pilot')),
+    );
   });
 
   test('evaluator time is read as this pilot being examined, not acting as '
@@ -111,10 +114,7 @@ void main() {
 
     expect(row.flight.landings.dayFullStop, 3);
     expect(row.flight.landings.dayTouchAndGo, 0);
-    expect(
-      row.reviewNotes,
-      contains(contains('no full-stop vs. touch-and-go split')),
-    );
+    expect(row.reviewNotes, contains(contains('which were touch-and-go')));
   });
 
   test('an aircraft the types file does not describe is left for the pilot, '
@@ -231,8 +231,8 @@ void main() {
 
       expect(row.flight.approaches, isEmpty);
       expect(row.reviewNotes, hasLength(3));
-      expect(row.reviewNotes, contains(contains('could not be parsed')));
-      expect(row.reviewNotes, contains(contains('ifrFlightPlanFiled')));
+      expect(row.reviewNotes, contains(contains('could not be read')));
+      expect(row.reviewNotes, contains(contains('IFR flight plan')));
       expect(row.reviewNotes, contains(contains('simulator time')));
     },
   );
@@ -283,5 +283,90 @@ void main() {
       marked.wheelTimesAsBlockTimes!.toFlight()!.prePlannedNavigation,
       isTrue,
     );
+  });
+
+  group('a row filled in another way', () {
+    /// The fixture's first flight with [changes] made to it.
+    ImportParseResult parseFlight(Map<String, String> changes) {
+      final [header, row, ...] = logEntriesCsv.split('\n');
+      final columns = header.trim().split(',');
+      final cells = row.trim().split(',');
+      changes.forEach((column, value) {
+        expect(columns, contains(column));
+        cells[columns.indexOf(column)] = value;
+      });
+      return parse(logEntries: '$header\n${cells.join(',')}\n');
+    }
+
+    test('departure and destination stand in for a blank route', () {
+      List<String> route(String departure, String destination, String route) =>
+          parseFlight({
+            'Departure': departure,
+            'Destination': destination,
+            'Route': route,
+          }).rows.single.flight.route;
+
+      expect(route('LIQB', 'LIRZ', ''), ['LIQB', 'LIRZ']);
+      expect(route('LIQB', 'LIQB', ''), ['LIQB', 'LIQB']);
+      expect(route('LIQB', 'LIQB', 'LIQB'), ['LIQB', 'LIQB']);
+      expect(route('LIQB', 'LIRZ', 'LIPY'), ['LIQB', 'LIPY', 'LIRZ']);
+      expect(route('LIQB', 'LIRZ', 'LIQB LIPY LIRZ'), ['LIQB', 'LIPY', 'LIRZ']);
+    });
+
+    test('hours and minutes are read like decimal hours', () {
+      final flight = parseFlight({
+        'PIC Duration': '1:30',
+        'Actual Instrument Duration': '0:20',
+      }).rows.single.flight;
+
+      expect(flight.capacity.commandAuthority, isTrue);
+      expect(flight.actualInstrumentTime, const FlightDuration(20));
+    });
+
+    test('the night time in the file is used, and the app works it out only '
+        'where the file gives none', () {
+      ImportParseResult night(String figure) =>
+          parseFlight({'Night Duration': figure});
+
+      // On blocks for 1:30. A tenth of an hour can round up past the flight.
+      for (final (figure, minutes) in [
+        ('0.5', 30),
+        ('1:30', 90),
+        ('1.55', 90),
+        ('', null),
+        ('0.0', null),
+      ]) {
+        final row = night(figure).rows.single;
+        expect(row.flight.recordedNight?.inMinutes, minutes, reason: figure);
+        expect(row.reviewNotes, isEmpty, reason: figure);
+      }
+
+      final tooLong = night('2.5').rows.single;
+      expect(tooLong.flight.recordedNight, isNull);
+      expect(tooLong.reviewNotes.single, contains('longer than the flight'));
+    });
+
+    test('each approach that cannot be kept is mentioned, beside one that '
+        'can', () {
+      final row = parseFlight({
+        'Approaches':
+            "'LIRZ' 'ILS' '27' (1) 'LIRZ' 'VISUAL' '09' (1) "
+            "'LIRZ' 'RNAV (GPS) Y' '09' (2)",
+      }).rows.single;
+
+      expect(
+        [for (final approach in row.flight.approaches) approach.type],
+        [ApproachType.ils, ApproachType.rnav],
+      );
+      expect(row.reviewNotes.single, contains('VISUAL'));
+      expect(row.reviewNotes.single, isNot(contains('ILS')));
+    });
+
+    test('an air time that was left out is mentioned', () {
+      final row = parseFlight({'Time Off': '2026-01-01T13:00:00Z'}).rows.single;
+
+      expect(row.flight.takeoff, isNull);
+      expect(row.reviewNotes.single, contains('outside the block times'));
+    });
   });
 }
