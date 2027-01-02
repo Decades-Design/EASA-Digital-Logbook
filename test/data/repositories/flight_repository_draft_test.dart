@@ -107,6 +107,24 @@ void main() {
     expect(legs.map((l) => l.identifier), ['EGKB']);
   });
 
+  test(
+    'updateDraft gives the flight another aircraft only when told',
+    () async {
+      final id = await flights.createDraft(_draft(), aircraftId: aircraftId);
+      final first = (await AircraftRepository(db).find(aircraftId))!;
+      final other = await AircraftRepository(
+        db,
+      ).upsert(first.copyWith(registration: 'G-OTHR'));
+      Future<String> stored() async =>
+          (await db.select(db.flightsTable).getSingle()).aircraftId;
+
+      await flights.updateDraft(id, _draft());
+      expect(await stored(), aircraftId);
+      await flights.updateDraft(id, _draft(), aircraftId: other);
+      expect(await stored(), other);
+    },
+  );
+
   test('updateDraft throws on a committed flight', () async {
     final id = await flights.createDraft(_draft(), aircraftId: aircraftId);
     await flights.commit(id);

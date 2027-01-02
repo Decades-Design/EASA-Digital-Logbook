@@ -26,11 +26,14 @@ import '../widgets/save_once.dart';
 /// non-null pre-fills every field and offers Archive/Unarchive and Delete — there is
 /// no draft/committed split here (`Aircraft` is a current reference record,
 /// not a historical one, per its own class dartdoc), so unlike the flight
-/// entry form there is exactly one save action.
+/// entry form there is exactly one save action. Closes with the saved aircraft.
 class AircraftEditScreen extends ConsumerStatefulWidget {
-  const AircraftEditScreen({super.key, this.existing});
+  const AircraftEditScreen({super.key, this.existing, this.registration = ''});
 
   final AircraftRecord? existing;
+
+  /// What the pilot already typed for the aircraft being added.
+  final String registration;
 
   @override
   ConsumerState<AircraftEditScreen> createState() => _AircraftEditScreenState();
@@ -61,7 +64,7 @@ class _AircraftEditScreenState extends ConsumerState<AircraftEditScreen>
     super.initState();
     final aircraft = widget.existing?.aircraft;
     _registrationController = TextEditingController(
-      text: aircraft?.registration ?? '',
+      text: aircraft?.registration ?? widget.registration.trim(),
     );
     _manufacturerController = TextEditingController(
       text: aircraft?.manufacturer ?? '',
@@ -187,7 +190,7 @@ class _AircraftEditScreenState extends ConsumerState<AircraftEditScreen>
     );
 
     await repository.upsert(aircraft, id: existingId);
-    if (mounted) Navigator.of(context).pop();
+    if (mounted) Navigator.of(context).pop(aircraft);
   }
 
   /// The authorities whose requirements are asked for: those the pilot holds a

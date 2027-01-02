@@ -85,9 +85,13 @@ abstract class FlightRepository {
     String? importBatchId,
   });
 
-  /// Overwrites a draft flight in place. Throws [StateError] if [flightId]
-  /// names a committed flight.
-  Future<void> updateDraft(String flightId, Flight flight);
+  /// Overwrites a draft flight in place, giving it to [aircraftId] unless that
+  /// is null. Throws [StateError] if [flightId] names a committed flight.
+  Future<void> updateDraft(
+    String flightId,
+    Flight flight, {
+    String? aircraftId,
+  });
 
   /// Deletes a draft flight outright, along with its route/approach rows.
   /// Throws [StateError] if [flightId] names a committed flight — a

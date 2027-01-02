@@ -56,7 +56,11 @@ class DriftFlightRepository implements FlightRepository {
   }
 
   @override
-  Future<void> updateDraft(String flightId, Flight flight) {
+  Future<void> updateDraft(
+    String flightId,
+    Flight flight, {
+    String? aircraftId,
+  }) {
     return _db.transaction(() async {
       final current = await _requireRow(flightId);
       if (current.committedAt != null) {
@@ -66,8 +70,14 @@ class DriftFlightRepository implements FlightRepository {
         );
       }
 
-      await (_db.update(_db.flightsTable)..where((t) => t.id.equals(flightId)))
-          .write(_editedRow(current, flight).toCompanion(false));
+      await (_db.update(
+        _db.flightsTable,
+      )..where((t) => t.id.equals(flightId))).write(
+        _editedRow(
+          current,
+          flight,
+        ).copyWith(aircraftId: aircraftId).toCompanion(false),
+      );
       await _replaceChildren(flightId, flight);
     });
   }
