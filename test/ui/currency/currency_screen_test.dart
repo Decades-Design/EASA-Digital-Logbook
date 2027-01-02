@@ -373,6 +373,38 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('a licence with nothing entered under it is not "all current"', (
+    tester,
+  ) async {
+    Future<void> seed(AppDatabase db, {required bool withEasa}) async {
+      final today = CalendarDate.fromUtcInstant(
+        UtcInstant.fromDateTime(DateTime.now().toUtc()),
+      );
+      await PilotProfileRepository(db).save(samplePilotProfile);
+      for (final id in [if (withEasa) 'eu.easa.part-fcl', 'us.faa.part61']) {
+        await LicenceRepository(
+          db,
+        ).save(Licence(jurisdictionId: id, level: LicenceLevel.ppl));
+      }
+      final aircraftId = await AircraftRepository(db).upsert(sampleAircraft);
+      for (final record in sampleCurrencyFlights(today)) {
+        await DriftFlightRepository(
+          db,
+        ).createDraft(record.flight, aircraftId: aircraftId);
+      }
+    }
+
+    await pumpScreen(tester, seed: (db) => seed(db, withEasa: false));
+    expect(find.textContaining('Nothing is checked yet'), findsOneWidget);
+    expect(find.text('Add ratings and medical'), findsOneWidget);
+    expect(find.textContaining('Nothing expired'), findsNothing);
+
+    await pumpScreen(tester, seed: (db) => seed(db, withEasa: true));
+    expect(find.text('nothing to check'), findsOneWidget);
+    expect(find.text('all current'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('says why night landings nobody described do not count for the '
       'FAA, and opens them', (tester) async {
     late CalendarDate today;

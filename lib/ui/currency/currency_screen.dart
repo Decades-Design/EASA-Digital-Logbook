@@ -372,13 +372,17 @@ class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
                       ),
                     ),
                     if (group.rows.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.all(20),
-                        child: Text(
-                          'No currency rule applies to what you hold here.',
-                          style: Theme.of(context).textTheme.bodyMedium
-                              ?.copyWith(color: context.inkTiers.muted),
-                        ),
+                      _NothingToCheck(
+                        nothingHeld:
+                            !ratings.any(
+                              (rating) =>
+                                  rating.jurisdictionId == group.jurisdictionId,
+                            ) &&
+                            !medicals.any(
+                              (medical) =>
+                                  medical.jurisdictionId ==
+                                  group.jurisdictionId,
+                            ),
                       ),
                     NotCoveredButton(
                       jurisdictionId: group.jurisdictionId,
@@ -440,6 +444,10 @@ class _HeroCards extends StatelessWidget {
         for (final row in group.rows)
           if (row.isAtRisk) (index, group, row),
     ];
+    // A tick over a page that checked nothing would read as "current".
+    if (groups.every((group) => group.rows.isEmpty)) {
+      return const SizedBox.shrink();
+    }
     if (atRisk.isEmpty) {
       return Padding(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
@@ -554,6 +562,37 @@ class _HeroCards extends StatelessWidget {
   }
 }
 
+/// Instead of the rules of a licence that none applies to.
+class _NothingToCheck extends StatelessWidget {
+  const _NothingToCheck({required this.nothingHeld});
+
+  /// No rating or medical is entered under the licence, which is why.
+  final bool nothingHeld;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.all(20),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          nothingHeld
+              ? 'Nothing is checked yet, because no rating or medical is '
+                    'entered under this licence.'
+              : 'No currency rule applies to what you hold here.',
+          style: Theme.of(
+            context,
+          ).textTheme.bodyMedium?.copyWith(color: context.inkTiers.muted),
+        ),
+        if (nothingHeld) ...[
+          const SizedBox(height: 14),
+          const AddLicenceButton(label: 'Add ratings and medical'),
+        ],
+      ],
+    ),
+  );
+}
+
 class _LicenceTab extends StatelessWidget {
   const _LicenceTab({required this.group});
 
@@ -565,7 +604,9 @@ class _LicenceTab extends StatelessWidget {
     final surfaces = context.surfaces;
     final lapsed = group.rows.where((row) => row.isNotCurrent).length;
     final dueSoon = group.rows.where((row) => row.isAtRisk).length - lapsed;
-    final (color, status) = lapsed > 0
+    final (color, status) = group.rows.isEmpty
+        ? (context.inkTiers.muted, 'nothing to check')
+        : lapsed > 0
         ? (surfaces.bad, '$lapsed not current')
         : dueSoon > 0
         ? (surfaces.warn, '$dueSoon due soon')

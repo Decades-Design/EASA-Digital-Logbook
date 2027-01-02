@@ -632,14 +632,16 @@ class _GroupLabel extends StatelessWidget {
 
 /// The way in from an empty Logbook, Totals or Currency screen.
 class AddLicenceButton extends StatelessWidget {
-  const AddLicenceButton({super.key});
+  const AddLicenceButton({super.key, this.label = 'Add your licence'});
+
+  final String label;
 
   @override
   Widget build(BuildContext context) => FilledButton(
     onPressed: () => Navigator.of(
       context,
     ).push<void>(AppPageRoute(builder: (_) => const PilotRecordScreen())),
-    child: const Text('Add your licence'),
+    child: Text(label),
   );
 }
 
