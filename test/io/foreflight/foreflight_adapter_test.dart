@@ -259,6 +259,30 @@ void main() {
       expect(flight.actualInstrumentTime, const FlightDuration(30));
     });
 
+    test('the night time in the file is used, and the app works it out only '
+        'where the file gives none', () {
+      ImportParseResult night(String figure) => parseFlights([
+        {'PIC': '1:30', 'Solo': '1:30', 'Night': figure},
+      ]);
+
+      // On blocks for 1:30. A tenth of an hour can round up past the flight.
+      for (final (figure, minutes) in [
+        ('0.5', 30),
+        ('1:30', 90),
+        ('1.55', 90),
+        ('', null),
+        ('0.0', null),
+      ]) {
+        final row = night(figure).rows.single;
+        expect(row.flight.recordedNight?.inMinutes, minutes, reason: figure);
+        expect(row.reviewNotes, isEmpty, reason: figure);
+      }
+
+      final tooLong = night('2.5').rows.single;
+      expect(tooLong.flight.recordedNight, isNull);
+      expect(tooLong.reviewNotes.single, contains('longer than the flight'));
+    });
+
     test('a figure that cannot be read is mentioned', () {
       final row = parseFlights([
         {'PIC': '1:30', 'CrossCountry': '1h30', 'Holds': 'two'},

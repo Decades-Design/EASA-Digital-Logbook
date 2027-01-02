@@ -1,3 +1,4 @@
+import '../../domain/model/aircraft.dart';
 import '../../domain/model/fstd.dart';
 import '../canonical_import_row.dart';
 import '../import_adapter.dart';
@@ -41,7 +42,7 @@ class ForeFlightAdapter implements ImportAdapter {
     final typeByRegistration = <String, String>{};
     final simulators = <String, ({Fstd device, List<String> reviewNotes})>{};
     for (final row in tables.aircraftRows) {
-      final registration = row['AircraftID'] ?? '';
+      final registration = registrationKey(row['AircraftID'] ?? '');
       if (registration.isEmpty) continue;
       if (isForeFlightSimulator(row)) {
         simulators[registration] = mapForeFlightSimulator(row);
@@ -63,7 +64,8 @@ class ForeFlightAdapter implements ImportAdapter {
       final sourceRowNumber = tables.flightDataStartLine + i;
       final registration = row['AircraftID'] ?? '';
 
-      if (simulators[registration] case final simulator?) {
+      final key = registrationKey(registration);
+      if (simulators[key] case final simulator?) {
         final mapped = mapForeFlightSession(row: row, device: simulator.device);
         if (mapped == null) {
           errors.add(
@@ -87,12 +89,12 @@ class ForeFlightAdapter implements ImportAdapter {
         continue;
       }
 
-      final aircraftMapping = aircraftByRegistration[registration];
+      final aircraftMapping = aircraftByRegistration[key];
 
       final mapped = mapForeFlightFlight(
         row: row,
         aircraft: aircraftMapping?.aircraft,
-        aircraftType: typeByRegistration[registration] ?? '',
+        aircraftType: typeByRegistration[key] ?? '',
       );
 
       if (mapped.incomplete case final flight?) {
@@ -122,9 +124,9 @@ class ForeFlightAdapter implements ImportAdapter {
       sessions: sessions,
       errors: errors,
       aircraftNotes: {
-        for (final MapEntry(key: registration, value: mapping)
-            in aircraftByRegistration.entries)
-          if (mapping.reviewNotes.isNotEmpty) registration: mapping.reviewNotes,
+        for (final mapping in aircraftByRegistration.values)
+          if (mapping.reviewNotes.isNotEmpty)
+            mapping.aircraft.registration: mapping.reviewNotes,
       },
     );
   }

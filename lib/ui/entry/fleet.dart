@@ -3,18 +3,20 @@ import '../../domain/model/aircraft.dart';
 import '../../domain/primitives/easa_aircraft_class.dart';
 import '../aircraft/aircraft_qualification_display.dart';
 
-/// Looks up one of the pilot's stored aircraft by registration,
-/// case-insensitively. `null` when nothing matches — an unresolved aircraft,
+/// Looks up one of the pilot's stored aircraft by registration, whatever its
+/// hyphens and capitals. `null` when nothing matches — an unresolved aircraft,
 /// never guessed (CLAUDE.md: "never guess a missing discriminator").
 Aircraft? findFleetAircraft(List<AircraftRecord> fleet, String registration) {
-  final needle = registration.trim().toUpperCase();
-  if (needle.isEmpty) return null;
-  for (final record in fleet) {
-    if (record.aircraft.registration.toUpperCase() == needle) {
-      return record.aircraft;
-    }
+  final typed = registration.trim().toUpperCase();
+  final key = registrationKey(typed);
+  if (key.isEmpty) return null;
+  Aircraft? found;
+  for (final Aircraft aircraft in fleet.map((record) => record.aircraft)) {
+    // A logbook from before these were matched can hold both spellings.
+    if (aircraft.registration.toUpperCase() == typed) return aircraft;
+    if (registrationKey(aircraft.registration) == key) found ??= aircraft;
   }
-  return null;
+  return found;
 }
 
 String aircraftTypeLabel(Aircraft aircraft) =>

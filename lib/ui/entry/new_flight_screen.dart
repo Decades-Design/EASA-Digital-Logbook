@@ -1294,8 +1294,8 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     final edited = widget.editingRecord;
     return edited != null &&
         !_isEditingCommitted &&
-        _registrationController.text.trim().toUpperCase() !=
-            edited.aircraft.registration.toUpperCase();
+        registrationKey(_registrationController.text) !=
+            registrationKey(edited.aircraft.registration);
   }
 
   Aircraft get _effectiveAircraft => _knownAircraft ?? _fallbackAircraft;

@@ -51,13 +51,14 @@ void main() {
       parseResult: parseResult,
       existingFlights: const [],
     );
-    expect(preview.rows, hasLength(6));
+    expect(preview.rows, hasLength(5));
+    expect(preview.incomplete, hasLength(1));
     expect(preview.errors, hasLength(2));
     expect(preview.rows.every((r) => r.duplicate == null), isTrue);
 
     final db = AppDatabase(NativeDatabase.memory());
     addTearDown(db.close);
-    final batchId = await applyImport(
+    final (:batchId, addedAircraftIds: _) = await applyImport(
       rows: parseResult.rows,
       sourceLabel: 'Generic CSV (${mapping.name})',
       aircraftRepository: AircraftRepository(db),
@@ -65,7 +66,7 @@ void main() {
     );
 
     final storedFlights = await db.select(db.flightsTable).get();
-    expect(storedFlights, hasLength(6));
+    expect(storedFlights, hasLength(5));
     expect(storedFlights.every((f) => f.importBatchId == batchId), isTrue);
     expect(storedFlights.every((f) => f.committedAt == null), isTrue);
   });

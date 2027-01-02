@@ -1,3 +1,4 @@
+import '../domain/model/aircraft.dart';
 import '../domain/model/calendar_date.dart';
 import '../domain/model/flight.dart';
 import '../domain/model/incomplete_flight.dart';
@@ -60,7 +61,8 @@ const Duration _defaultTolerance = Duration(minutes: 5);
 String _normalize(String value) => value.trim().toUpperCase();
 
 bool _sameAircraft(Flight a, Flight b) =>
-    _normalize(a.aircraftRegistration) == _normalize(b.aircraftRegistration);
+    registrationKey(a.aircraftRegistration) ==
+    registrationKey(b.aircraftRegistration);
 
 bool _sameFullRoute(Flight a, Flight b) {
   if (a.route.length != b.route.length) return false;
@@ -193,6 +195,7 @@ List<DuplicateMatch?> findIncompleteDuplicates({
   IncompleteFlight withoutText(IncompleteFlight flight) =>
       (flight.wheelTimesAsBlockTimes ?? flight).copyWith(
         prePlannedNavigation: null,
+        recordedNight: null,
         remarks: '',
         notes: const [],
       );
@@ -201,7 +204,7 @@ List<DuplicateMatch?> findIncompleteDuplicates({
     List<String> route,
     CalendarDate date,
   ) => (
-    _normalize(registration),
+    registrationKey(registration),
     _normalize(route.first),
     _normalize(route.last),
     date,

@@ -501,6 +501,7 @@ EditFormState incompleteFormState(IncompleteFlight flight) {
     sign: SignChoice.defer,
     ifrFlightPlanFiled: flight.ifrFlightPlanFiled,
     ifrTime: flight.ifrTime,
+    recordedNight: flight.recordedNight,
     actualInstrumentTime: flight.actualInstrumentTime,
     simulatedInstrumentTime: flight.simulatedInstrumentTime,
     approaches: List.of(flight.approaches),

@@ -125,10 +125,13 @@ class _AircraftEditScreenState extends ConsumerState<AircraftEditScreen>
     final existingId = widget.existing?.id;
     final duplicateId = await repository.findIdByRegistration(registration);
     if (duplicateId != null && duplicateId != existingId) {
+      // It may be written another way there.
+      final stored = await repository.find(duplicateId);
+      if (!mounted) return;
       setState(
         () => _error =
-            '$registration is already registered to another '
-            'aircraft in this logbook.',
+            '${stored?.registration ?? registration} is already registered to '
+            'another aircraft in this logbook.',
       );
       return;
     }

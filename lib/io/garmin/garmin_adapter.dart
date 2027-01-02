@@ -1,3 +1,4 @@
+import '../../domain/model/aircraft.dart';
 import '../canonical_import_row.dart';
 import '../import_adapter.dart';
 import 'garmin_aircraft_mapper.dart';
@@ -123,7 +124,8 @@ class GarminAdapter implements ImportAdapter {
         continue;
       }
 
-      var aircraftMapping = aircraftByRegistration[registration];
+      final key = registrationKey(registration);
+      var aircraftMapping = aircraftByRegistration[key];
       if (aircraftMapping == null) {
         final mapped = typeRow == null ? null : mapGarminAircraft(typeRow);
         if (mapped != null && registration.isNotEmpty) {
@@ -131,7 +133,7 @@ class GarminAdapter implements ImportAdapter {
             aircraft: mapped.aircraft.copyWith(registration: registration),
             reviewNotes: mapped.reviewNotes,
           );
-          aircraftByRegistration[registration] = aircraftMapping;
+          aircraftByRegistration[key] = aircraftMapping;
         }
       }
 
@@ -167,9 +169,9 @@ class GarminAdapter implements ImportAdapter {
       sessions: sessions,
       errors: errors,
       aircraftNotes: {
-        for (final MapEntry(key: registration, value: mapping)
-            in aircraftByRegistration.entries)
-          if (mapping.reviewNotes.isNotEmpty) registration: mapping.reviewNotes,
+        for (final mapping in aircraftByRegistration.values)
+          if (mapping.reviewNotes.isNotEmpty)
+            mapping.aircraft.registration: mapping.reviewNotes,
       },
     );
   }

@@ -35,6 +35,7 @@ int _count(Map<String, String> row, String column) =>
     int.tryParse(row[column] ?? '') ?? 0;
 
 const _durationColumns = [
+  'Night Duration',
   'PIC Duration',
   'SIC Duration',
   'Solo Duration',
@@ -476,6 +477,7 @@ GarminFlightMapping mapGarminFlight({
   final trackingPerformed =
       (row['Track Nav Aid'] ?? '').toLowerCase() == 'true';
 
+  final night = _duration(row, 'Night Duration');
   final entry = IncompleteFlight(
     aircraftRegistration: registration,
     route: route,
@@ -489,6 +491,7 @@ GarminFlightMapping mapGarminFlight({
     otherPilotName: otherPilotName,
     takeoffs: takeoffs,
     landings: landings,
+    recordedNight: night.inMinutes > 0 ? night : null,
     actualInstrumentTime: actualInstrumentTime,
     simulatedInstrumentTime: simulatedInstrumentTime,
     approaches: approachParse.approaches,
@@ -496,6 +499,9 @@ GarminFlightMapping mapGarminFlight({
     trackingPerformed: trackingPerformed,
     remarks: remarks,
   );
+  if (entry.nightLongerThanFlight) {
+    notes.add(nightTooLongNote('Garmin', row['Night Duration']!));
+  }
   // Null too while the pilot's role is unknown: a flight with none counts as
   // flight time that nobody flew.
   final flight = registration.isEmpty || aircraft == null
@@ -505,7 +511,6 @@ GarminFlightMapping mapGarminFlight({
   if (flight == null) {
     final type = row['Aircraft Type'] ?? '';
     final totalDuration = row['Total Duration'] ?? '';
-    final nightDuration = _duration(row, 'Night Duration');
     return GarminFlightMapping.incomplete(
       entry.copyWith(
         // Kept with the entry, unlike a complete row's: it may be weeks
@@ -514,8 +519,6 @@ GarminFlightMapping mapGarminFlight({
           if (totalDuration.isNotEmpty)
             // Read back by [IncompleteFlight.sourceTotal].
             'Total duration in Garmin: $totalDuration h.',
-          if (nightDuration.inMinutes > 0)
-            'Night duration in Garmin: ${row['Night Duration']} h.',
           if (aircraft == null && type.isNotEmpty)
             'Aircraft type in Garmin: $type.',
           if (date == null && (row['Date'] ?? '').isNotEmpty)

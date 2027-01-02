@@ -59,6 +59,7 @@ int _count(Map<String, String> row, String column) =>
     int.tryParse(row[column] ?? '') ?? 0;
 
 const _durationColumns = [
+  'Night',
   'PIC',
   'SIC',
   'Solo',
@@ -586,6 +587,7 @@ ForeFlightFlightMapping mapForeFlightFlight({
   }
 
   final date = _parseDateTime(row['Date'] ?? '', '00:00');
+  final night = _duration(row, 'Night');
   final entry = IncompleteFlight(
     aircraftRegistration: registration,
     route: viaAreStops || via.isEmpty ? route : [route.first, route.last],
@@ -605,12 +607,16 @@ ForeFlightFlightMapping mapForeFlightFlight({
     landingTypesRecorded: false,
     ifrFlightPlanFiled: ifrFlightPlanFiled,
     ifrTime: ifrFlightPlanFiled ? ifrTime : null,
+    recordedNight: night.inMinutes > 0 ? night : null,
     actualInstrumentTime: _duration(row, 'ActualInstrument'),
     simulatedInstrumentTime: _duration(row, 'SimulatedInstrument'),
     approaches: approaches,
     holdingProceduresCount: _count(row, 'Holds'),
     remarks: (row['PilotComments'] ?? '').trim(),
   );
+  if (entry.nightLongerThanFlight) {
+    notes.add(nightTooLongNote('ForeFlight', row['Night']!));
+  }
   final compliance = [
     for (final MapEntry(:key, :value) in _complianceColumns.entries)
       if (_isTicked(row[key])) value,
@@ -642,7 +648,6 @@ ForeFlightFlightMapping mapForeFlightFlight({
         notes: [
           // Read back by [IncompleteFlight.sourceTotal].
           ?said('Total duration', 'TotalTime', duration: true),
-          ?said('Night duration', 'Night', duration: true),
           if (aircraft == null && aircraftType.isNotEmpty)
             'Aircraft type in ForeFlight: $aircraftType.',
           if (date == null) ?said('Date', 'Date'),

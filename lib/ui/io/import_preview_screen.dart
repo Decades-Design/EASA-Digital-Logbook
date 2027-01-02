@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/repositories/aircraft_repository.dart';
 import '../../data/ulid.dart';
+import '../../domain/model/aircraft.dart';
 import '../../domain/model/utc_instant.dart';
 import '../../domain/repository/flight_read_repository.dart';
 import '../../domain/repository/simulator_session_repository.dart';
@@ -136,7 +137,7 @@ class _ImportPreviewScreenState extends ConsumerState<ImportPreviewScreen> {
 
     setState(() => _importing = true);
     try {
-      final batchId = await applyImport(
+      final imported = await applyImport(
         rows: selected,
         incomplete: incomplete,
         sessions: sessions,
@@ -172,8 +173,9 @@ class _ImportPreviewScreenState extends ConsumerState<ImportPreviewScreen> {
                 // committed in the meantime is tombstoned, not deleted, so
                 // the pilot needs to know both counts, not just "undone".
                 final result = await flightRepository.undoImportBatch(
-                  batchId,
+                  imported.batchId,
                   sessionIds: sessions.keys,
+                  aircraftIds: imported.addedAircraftIds,
                 );
                 // Replace the "imported" SnackBar immediately rather than
                 // queuing behind its own display duration — the pilot just
@@ -225,7 +227,7 @@ class _ImportPreviewScreenState extends ConsumerState<ImportPreviewScreen> {
       for (final record
           in ref.watch(aircraftRecordsProvider).value ??
               const <AircraftRecord>[])
-        record.aircraft.registration,
+        registrationKey(record.aircraft.registration),
     };
 
     return Scaffold(
@@ -266,7 +268,8 @@ class _ImportPreviewScreenState extends ConsumerState<ImportPreviewScreen> {
                     newAircraft: {
                       for (final MapEntry(:key, :value)
                           in preview.aircraftNotes.entries)
-                        if (!storedRegistrations.contains(key)) key: value,
+                        if (!storedRegistrations.contains(registrationKey(key)))
+                          key: value,
                     },
                     wheelTimesCount: parsed.wheelTimesCount,
                     wheelTimesAreBlockTimes: _wheelTimesAreBlockTimes,

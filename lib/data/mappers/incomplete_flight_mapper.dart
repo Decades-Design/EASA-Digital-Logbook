@@ -30,6 +30,7 @@ String encodeIncompleteFlight(IncompleteFlight flight) => jsonEncode({
   'landingTypesRecorded': flight.landingTypesRecorded,
   'ifrFlightPlanFiled': flight.ifrFlightPlanFiled,
   'ifrMinutes': flight.ifrTime?.inMinutes,
+  'nightMinutes': flight.recordedNight?.inMinutes,
   'actualInstrumentMinutes': flight.actualInstrumentTime.inMinutes,
   'simulatedInstrumentMinutes': flight.simulatedInstrumentTime.inMinutes,
   'approaches': [
@@ -56,6 +57,7 @@ IncompleteFlight decodeIncompleteFlight(String entry) {
   // by hand.
   final markedCrossCountry = notes.any(_isOldCrossCountryNote);
   final ifrMinutes = json['ifrMinutes'] as int?;
+  final nightMinutes = json['nightMinutes'] as int?;
   return IncompleteFlight(
     aircraftRegistration: json['aircraftRegistration']! as String,
     route: _strings(json['route']),
@@ -78,6 +80,9 @@ IncompleteFlight decodeIncompleteFlight(String entry) {
     landingTypesRecorded: json['landingTypesRecorded'] as bool? ?? false,
     ifrFlightPlanFiled: json['ifrFlightPlanFiled'] as bool? ?? false,
     ifrTime: ifrMinutes == null ? null : FlightDuration(ifrMinutes),
+    recordedNight: nightMinutes == null
+        ? _oldNight(notes)
+        : FlightDuration(nightMinutes),
     actualInstrumentTime: FlightDuration(
       json['actualInstrumentMinutes']! as int,
     ),
@@ -99,9 +104,28 @@ IncompleteFlight decodeIncompleteFlight(String entry) {
     remarks: json['remarks']! as String,
     notes: [
       for (final note in notes)
-        if (!_isOldCrossCountryNote(note)) note,
+        if (!_isOldCrossCountryNote(note) && !_oldNightNote.hasMatch(note))
+          note,
     ],
   );
+}
+
+/// How the night time of an entry was kept before the entry had a place for it.
+final _oldNightNote = RegExp(r'^Night duration in .+: (\S+) h\.$');
+
+FlightDuration? _oldNight(List<String> notes) {
+  for (final note in notes) {
+    final figure = _oldNightNote.firstMatch(note)?[1];
+    if (figure == null) continue;
+    try {
+      return figure.contains(':')
+          ? FlightDuration.parseHoursMinutes(figure)
+          : FlightDuration.parseDecimalHours(figure.replaceAll(',', '.'));
+    } on FormatException {
+      return null;
+    }
+  }
+  return null;
 }
 
 bool _isOldCrossCountryNote(String note) =>

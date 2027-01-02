@@ -69,11 +69,14 @@ class AircraftSection extends StatelessWidget {
 
   List<Aircraft> get _fleetMatches {
     final query = searchController.text.trim().toLowerCase();
+    final queryKey = registrationKey(query);
     final matches = query.isEmpty
         ? fleet
         : fleet.where(
             (entry) =>
                 entry.registration.toLowerCase().contains(query) ||
+                queryKey.isNotEmpty &&
+                    registrationKey(entry.registration).contains(queryKey) ||
                 aircraftTypeLabel(entry).toLowerCase().contains(query),
           );
     return matches.toList();
@@ -166,9 +169,7 @@ class AircraftSection extends StatelessWidget {
               for (final entry in shown) ...[
                 _FleetRow(
                   entry: entry,
-                  selected:
-                      entry.registration.toUpperCase() ==
-                      controller.text.trim().toUpperCase(),
+                  selected: entry.registration == resolved?.registration,
                   onTap: () => onPickAircraft(entry),
                 ),
                 if (entry != shown.last)

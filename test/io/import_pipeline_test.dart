@@ -276,16 +276,70 @@ void main() {
       );
     });
 
+    test('an aircraft is the same whatever its hyphens and capitals, in the '
+        'file and in the logbook', () async {
+      const spellings = ['GABCD', 'g-abcd', 'G ABCD'];
+      Future<List<String>> import(int hour) async => (await applyImport(
+        rows: [
+          for (final (i, spelling) in spellings.indexed)
+            CanonicalImportRow(
+              sourceRowNumber: i,
+              flight: _flight(hour: hour + i),
+              aircraft: _importedAircraft.copyWith(registration: spelling),
+            ),
+        ],
+        sourceLabel: 'Test importer',
+        aircraftRepository: aircraftRepository,
+        flightRepository: flightRepository,
+      )).addedAircraftIds;
+
+      expect(await import(9), hasLength(1));
+      expect(await import(14), isEmpty);
+      expect(await db.select(db.aircraftsTable).get(), hasLength(1));
+    });
+
+    test('undoing an import removes the aircraft it added, unless something '
+        'else uses them', () async {
+      CanonicalImportRow row(int hour, String registration) =>
+          CanonicalImportRow(
+            sourceRowNumber: hour,
+            flight: _flight(hour: hour),
+            aircraft: _importedAircraft.copyWith(registration: registration),
+          );
+      await aircraftRepository.upsert(
+        _importedAircraft.copyWith(registration: 'G-MINE'),
+      );
+      final imported = await applyImport(
+        rows: [row(8, 'G-MINE'), row(9, 'G-USED'), row(10, 'G-GONE')],
+        sourceLabel: 'Test importer',
+        aircraftRepository: aircraftRepository,
+        flightRepository: flightRepository,
+      );
+      await flightRepository.createDraft(
+        _flight(hour: 20),
+        aircraftId: (await aircraftRepository.findIdByRegistration('G-USED'))!,
+      );
+
+      await flightRepository.undoImportBatch(
+        imported.batchId,
+        aircraftIds: imported.addedAircraftIds,
+      );
+      expect([
+        for (final a in await db.select(db.aircraftsTable).get())
+          a.registration,
+      ], unorderedEquals(['G-MINE', 'G-USED']));
+    });
+
     group('simulator sessions', () {
       final parsed = _parseForeFlight().sessions;
 
-      Future<String> import() => applyImport(
+      Future<String> import() async => (await applyImport(
         rows: const [],
         sessions: {'s1': parsed[0], 's2': parsed[1]},
         sourceLabel: 'Test importer',
         aircraftRepository: aircraftRepository,
         flightRepository: flightRepository,
-      );
+      )).batchId;
 
       test('are saved with their simulator once, flagged when the file is '
           'opened again, and undone', () async {
@@ -338,7 +392,7 @@ void main() {
     test(
       'the returned batch id is recorded and covers every imported row',
       () async {
-        final batchId = await applyImport(
+        final (:batchId, :addedAircraftIds) = await applyImport(
           rows: [
             CanonicalImportRow(
               sourceRowNumber: 2,
@@ -358,6 +412,7 @@ void main() {
 
         final batches = await flightRepository.listImportBatches();
         expect(batches.single.id, batchId);
+        expect(addedAircraftIds, hasLength(1));
         expect(batches.single.sourceLabel, 'Test importer');
         expect(batches.single.flightCount, 2);
       },

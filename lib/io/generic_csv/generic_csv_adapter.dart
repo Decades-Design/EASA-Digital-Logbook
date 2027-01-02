@@ -1,8 +1,10 @@
 import 'package:csv/csv.dart';
 
 import '../../domain/model/aircraft.dart';
+import '../../domain/model/calendar_date.dart';
 import '../../domain/model/flight.dart';
 import '../../domain/model/flight_duration.dart';
+import '../../domain/model/incomplete_flight.dart';
 import '../../domain/model/instructor_presence.dart';
 import '../../domain/model/pilot_capacity.dart';
 import '../../domain/model/utc_instant.dart';
@@ -83,12 +85,21 @@ FlightDuration? _readDuration(String raw, CsvDurationFormat format) =>
 FlightDuration _parseDuration(String raw, CsvDurationFormat format) =>
     _readDuration(raw, format) ?? FlightDuration.zero;
 
+const _countFields = {
+  GenericCsvField.dayTakeoffs: 'take-offs',
+  GenericCsvField.nightTakeoffs: 'take-offs',
+  GenericCsvField.dayLandings: 'landings',
+  GenericCsvField.nightLandings: 'landings',
+};
+
 const _durationFields = [
+  GenericCsvField.totalDuration,
   GenericCsvField.picDuration,
   GenericCsvField.sicDuration,
   GenericCsvField.dualReceivedDuration,
   GenericCsvField.soloDuration,
   GenericCsvField.crossCountryDuration,
+  GenericCsvField.nightDuration,
 ];
 
 /// What is wrong with the first figure in [row] that is neither a time nor a
@@ -105,14 +116,11 @@ String? _unreadable(Map<String, String> row, GenericCsvMapping mapping) {
           'time written like $example, the format chosen for this file.';
     }
   }
-  for (final field in const [
-    GenericCsvField.dayLandings,
-    GenericCsvField.nightLandings,
-  ]) {
+  for (final MapEntry(key: field, value: counted) in _countFields.entries) {
     final raw = _value(row, mapping, field);
     if (raw.isNotEmpty && int.tryParse(raw) == null) {
       return '"${mapping.columnByField[field]}" is "$raw", which is not a '
-          'number of landings.';
+          'number of $counted.';
     }
   }
   return null;
@@ -125,8 +133,9 @@ String? _unreadable(Map<String, String> row, GenericCsvMapping mapping) {
 /// spreadsheet realistically distinguishes. No PICUS, evaluator or
 /// examiner column exists in this canonical field set at all: a generic
 /// mapping has no structured way to say more than "the pilot flying logged
-/// this much time in this capacity."
-PilotCapacity _classifyCapacity(
+/// this much time in this capacity." Null when none of them is filled in: the
+/// flight then waits for the pilot to say, as for every other import.
+PilotCapacity? _classifyCapacity(
   Map<String, String> row,
   GenericCsvMapping mapping,
   List<String> notes,
@@ -206,40 +215,27 @@ PilotCapacity _classifyCapacity(
     );
   }
 
-  notes.add(
-    'The file has no PIC, SIC, dual or solo time for this flight, so it is '
-    'recorded without your role. Open the flight to add it.',
-  );
-  return const PilotCapacity(
-    commandAuthority: false,
-    soleManipulator: false,
-    soleOccupant: false,
-    multiPilotOperation: false,
-    additionalCrewRequiredByRule: false,
-    actingAsInstructor: false,
-    actingAsExaminer: false,
-    picusClaimed: false,
-    picInterventionNotRequired: false,
-  );
+  notes.add('The file has no PIC, SIC, dual or solo time for this flight.');
+  return null;
 }
 
-/// Either a mapped `(flight, aircraft, reviewNotes)`
-/// bundle, or an [error] — the same shape ForeFlight's/Garmin's own row
-/// mappings use, and for the same reason (#69's dartdoc): one bad row
-/// reports its own problem rather than aborting the file.
+/// Either an [entry] with what to check about it, or an [error] — the same shape
+/// ForeFlight's/Garmin's own row mappings use, and for the same reason (#69's
+/// dartdoc): one bad row reports its own problem rather than aborting the file.
 class GenericCsvRowMapping {
   const GenericCsvRowMapping.mapped({
-    required this.flight,
+    required this.entry,
     required this.aircraft,
     this.reviewNotes = const [],
   }) : error = null;
 
   const GenericCsvRowMapping.error(this.error)
-    : flight = null,
+    : entry = null,
       aircraft = null,
       reviewNotes = const [];
 
-  final Flight? flight;
+  /// A complete flight when [IncompleteFlight.toFlight] gives one.
+  final IncompleteFlight? entry;
   final Aircraft? aircraft;
   final String? error;
   final List<String> reviewNotes;
@@ -272,41 +268,39 @@ GenericCsvRowMapping mapGenericCsvRow(
   }
 
   final dateRaw = _value(row, mapping, GenericCsvField.date);
-  final offBlocks = _parseDateTime(
-    dateRaw,
-    _value(row, mapping, GenericCsvField.offBlocksTime),
-    mapping.dateFormat,
-  );
-  var onBlocks = _parseDateTime(
-    dateRaw,
-    _value(row, mapping, GenericCsvField.onBlocksTime),
-    mapping.dateFormat,
-  );
-  if (offBlocks == null || onBlocks == null) {
-    final dateIsFine =
-        _parseDateTime(dateRaw, '00:00', mapping.dateFormat) != null;
+  final date = _parseDateTime(dateRaw, '00:00', mapping.dateFormat);
+  if (date == null) {
     return GenericCsvRowMapping.error(
-      dateIsFine
-          ? 'The off-blocks time '
-                '"${_value(row, mapping, GenericCsvField.offBlocksTime)}" or '
-                'the on-blocks time '
-                '"${_value(row, mapping, GenericCsvField.onBlocksTime)}" is '
-                'missing or not a time like 14:05. Every flight needs both.'
-          : 'The date "$dateRaw" is not a day written as '
-                '${switch (mapping.dateFormat) {
-                  CsvDateFormat.isoYmd => 'YYYY-MM-DD',
-                  CsvDateFormat.usMdy => 'MM/DD/YYYY',
-                  CsvDateFormat.dmy => 'DD/MM/YYYY',
-                }}, '
-                'the date format chosen for this file.',
+      'The date "$dateRaw" is not a day written as '
+      '${switch (mapping.dateFormat) {
+        CsvDateFormat.isoYmd => 'YYYY-MM-DD',
+        CsvDateFormat.usMdy => 'MM/DD/YYYY',
+        CsvDateFormat.dmy => 'DD/MM/YYYY',
+      }}, '
+      'the date format chosen for this file.',
     );
   }
-  if (onBlocks == offBlocks) {
-    return const GenericCsvRowMapping.error(
-      'The off-blocks and on-blocks times are the same.',
+  final offRaw = _value(row, mapping, GenericCsvField.offBlocksTime);
+  final onRaw = _value(row, mapping, GenericCsvField.onBlocksTime);
+  final offBlocks = _parseDateTime(dateRaw, offRaw, mapping.dateFormat);
+  var onBlocks = _parseDateTime(dateRaw, onRaw, mapping.dateFormat);
+  // A blank time is one the pilot never wrote down. Anything else that cannot
+  // be read is a mistake in the file.
+  if (offBlocks == null && offRaw.isNotEmpty ||
+      onBlocks == null && onRaw.isNotEmpty) {
+    return GenericCsvRowMapping.error(
+      'The off-blocks time "$offRaw" or the on-blocks time "$onRaw" is not a '
+      'time like 14:05.',
     );
   }
-  if (onBlocks < offBlocks) onBlocks = onBlocks.add(const Duration(days: 1));
+  if (offBlocks != null && onBlocks != null) {
+    if (onBlocks == offBlocks) {
+      return const GenericCsvRowMapping.error(
+        'The off-blocks and on-blocks times are the same.',
+      );
+    }
+    if (onBlocks < offBlocks) onBlocks = onBlocks.add(const Duration(days: 1));
+  }
 
   final departure = _value(row, mapping, GenericCsvField.departure);
   final destination = _value(row, mapping, GenericCsvField.destination);
@@ -341,34 +335,47 @@ GenericCsvRowMapping mapGenericCsvRow(
     mapping.durationFormat,
   );
 
-  final flight = Flight(
+  final nightRaw = _value(row, mapping, GenericCsvField.nightDuration);
+  final night = _parseDuration(nightRaw, mapping.durationFormat);
+  int count(GenericCsvField field) =>
+      int.tryParse(_value(row, mapping, field)) ?? 0;
+
+  final entry = IncompleteFlight(
     aircraftRegistration: registration,
     route: [departure, destination],
-    prePlannedNavigation: crossCountry.inMinutes > 0,
+    date: CalendarDate.fromUtcInstant(date),
     offBlocks: offBlocks,
     onBlocks: onBlocks,
+    prePlannedNavigation: crossCountry.inMinutes > 0 ? true : null,
     capacity: capacity,
-    carryingPassengers: false,
-    takeoffs: const CircuitCounts(),
-    landings: CircuitCounts(
-      dayFullStop:
-          int.tryParse(_value(row, mapping, GenericCsvField.dayLandings)) ?? 0,
-      nightFullStop:
-          int.tryParse(_value(row, mapping, GenericCsvField.nightLandings)) ??
-          0,
+    takeoffs: CircuitCounts(
+      dayFullStop: count(GenericCsvField.dayTakeoffs),
+      nightFullStop: count(GenericCsvField.nightTakeoffs),
     ),
-    landingTypesRecorded: false,
-    ifrFlightPlanFiled: false,
-    actualInstrumentTime: FlightDuration.zero,
-    simulatedInstrumentTime: FlightDuration.zero,
-    approaches: const [],
-    holdingProceduresCount: 0,
-    trackingPerformed: false,
+    landings: CircuitCounts(
+      dayFullStop: count(GenericCsvField.dayLandings),
+      nightFullStop: count(GenericCsvField.nightLandings),
+    ),
+    recordedNight: night.inMinutes > 0 ? night : null,
     remarks: _value(row, mapping, GenericCsvField.remarks),
+  );
+  if (entry.nightLongerThanFlight) {
+    notes.add(nightTooLongNote('the file', nightRaw));
+  }
+  final total = _parseDuration(
+    _value(row, mapping, GenericCsvField.totalDuration),
+    mapping.durationFormat,
   );
 
   return GenericCsvRowMapping.mapped(
-    flight: flight,
+    entry: entry.copyWith(
+      notes: [
+        // Read back by [IncompleteFlight.sourceTotal].
+        if (total.inMinutes > 0)
+          'Total duration in the file: ${total.toHoursMinutes()} h.',
+        ...notes,
+      ],
+    ),
     aircraft: aircraft,
     reviewNotes: notes,
   );
@@ -421,7 +428,9 @@ class GenericCsvAdapter implements ImportAdapter {
 
     final rows = _parseCsvRows(csvContent);
     final canonicalRows = <CanonicalImportRow>[];
+    final incomplete = <IncompleteImportRow>[];
     final errors = <ImportRowError>[];
+    final aircraftNotes = <String, List<String>>{};
 
     for (var i = 0; i < rows.length; i++) {
       // +1 for 1-based, +1 to move past the header row itself.
@@ -435,23 +444,33 @@ class GenericCsvAdapter implements ImportAdapter {
         continue;
       }
 
-      canonicalRows.add(
-        CanonicalImportRow(
-          sourceRowNumber: sourceRowNumber,
-          flight: mapped.flight!,
-          aircraft: mapped.aircraft!,
-          reviewNotes: mapped.reviewNotes,
-        ),
-      );
+      final aircraft = mapped.aircraft!;
+      aircraftNotes[aircraft.registration] = const [_aircraftNote];
+      if (mapped.entry!.toFlight() case final flight?) {
+        canonicalRows.add(
+          CanonicalImportRow(
+            sourceRowNumber: sourceRowNumber,
+            flight: flight,
+            aircraft: aircraft,
+            reviewNotes: mapped.reviewNotes,
+          ),
+        );
+      } else {
+        incomplete.add(
+          IncompleteImportRow(
+            sourceRowNumber: sourceRowNumber,
+            flight: mapped.entry!,
+            aircraft: aircraft,
+          ),
+        );
+      }
     }
 
     return ImportParseResult(
       rows: canonicalRows,
+      incomplete: incomplete,
       errors: errors,
-      aircraftNotes: {
-        for (final row in canonicalRows)
-          row.aircraft.registration: const [_aircraftNote],
-      },
+      aircraftNotes: aircraftNotes,
     );
   }
 }

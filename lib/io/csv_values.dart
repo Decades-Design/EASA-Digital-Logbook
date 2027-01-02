@@ -65,3 +65,8 @@ UtcInstant? utcInstantFromParts(
       ? instant
       : null;
 }
+
+/// Why the night time of a row is not on its flight.
+String nightTooLongNote(String source, String figure) =>
+    'The night time in $source ($figure h) is longer than the flight, so it '
+    'was not used. The app works it out from the route and times.';
