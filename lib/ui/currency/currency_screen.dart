@@ -216,31 +216,10 @@ class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
       ),
     );
 
-    // Before anything is evaluated: with no flights there is no aircraft to ask
-    // the passenger rules about, and the engine refuses to guess one.
-    if (_flights.isEmpty) {
-      return Scaffold(
-        body: Column(
-          children: [
-            titleRow,
-            const IncompleteFlightsNotice(
-              consequence: 'Not counted.',
-              dismissKey: 'currency',
-              margin: EdgeInsets.fromLTRB(16, 6, 16, 8),
-            ),
-            const Expanded(
-              child: EmptyStateMessage(
-                icon: Icons.verified_outlined,
-                headline: 'No flights logged yet',
-                caption:
-                    'Currency requirements will appear here once you log your '
-                    'first flight.',
-              ),
-            ),
-          ],
-        ),
-      );
-    }
+    // Until the first flight only the documents are checked. There is no
+    // aircraft to ask the passenger rules about, and hours flown but not
+    // entered yet would read as "not current".
+    final noFlights = _flights.isEmpty;
 
     final heldRecords = [
       for (final rating in ratings) heldRatingHeldRecord(rating),
@@ -276,7 +255,7 @@ class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
             orElse: () => options.first,
           ),
     };
-    final latestAircraft = _flights.first.aircraft;
+    final latestAircraft = _flights.firstOrNull?.aircraft;
     final dashboard = buildCurrencyDashboard(
       licences: currencyLicences(
         licences: licences,
@@ -288,7 +267,11 @@ class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
               heldRecords: heldRecords,
               referenceAircraft: chosen[id]?.reference ?? latestAircraft,
               asOf: _today,
-            ).where((rule) => rule.jurisdictionId == id),
+            ).where(
+              (rule) =>
+                  rule.jurisdictionId == id &&
+                  (!noFlights || needsOnlyDocuments(rule)),
+            ),
         ],
         labels: jurisdictionLabels,
         referenceAircraft: {
@@ -340,7 +323,10 @@ class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
                   ),
                 ],
               ),
-              tabs: [for (final group in groups) _LicenceTab(group: group)],
+              tabs: [
+                for (final group in groups)
+                  _LicenceTab(group: group, onlyDocuments: noFlights),
+              ],
               pages: [
                 for (final group in groups)
                   [
@@ -371,18 +357,23 @@ class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
                         ],
                       ),
                     ),
-                    if (group.rows.isEmpty)
-                      _NothingToCheck(
-                        nothingHeld:
+                    if (group.rows.isEmpty || noFlights)
+                      _NotChecked(
+                        reason:
                             !ratings.any(
-                              (rating) =>
-                                  rating.jurisdictionId == group.jurisdictionId,
-                            ) &&
-                            !medicals.any(
-                              (medical) =>
-                                  medical.jurisdictionId ==
-                                  group.jurisdictionId,
-                            ),
+                                  (rating) =>
+                                      rating.jurisdictionId ==
+                                      group.jurisdictionId,
+                                ) &&
+                                !medicals.any(
+                                  (medical) =>
+                                      medical.jurisdictionId ==
+                                      group.jurisdictionId,
+                                )
+                            ? _NotCheckedReason.nothingHeld
+                            : noFlights
+                            ? _NotCheckedReason.noFlights
+                            : _NotCheckedReason.noRule,
                       ),
                     NotCoveredButton(
                       jurisdictionId: group.jurisdictionId,
@@ -562,12 +553,27 @@ class _HeroCards extends StatelessWidget {
   }
 }
 
-/// Instead of the rules of a licence that none applies to.
-class _NothingToCheck extends StatelessWidget {
-  const _NothingToCheck({required this.nothingHeld});
+enum _NotCheckedReason {
+  /// No rating or medical is entered under the licence.
+  nothingHeld(
+    'Nothing is checked yet, because no rating or medical is entered under '
+    'this licence.',
+  ),
+  noFlights(
+    'The rules about recent flying are checked once you log your first flight.',
+  ),
+  noRule('No currency rule applies to what you hold here.');
 
-  /// No rating or medical is entered under the licence, which is why.
-  final bool nothingHeld;
+  const _NotCheckedReason(this.text);
+
+  final String text;
+}
+
+/// Why a licence's page has no rules on it, or only some.
+class _NotChecked extends StatelessWidget {
+  const _NotChecked({required this.reason});
+
+  final _NotCheckedReason reason;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -576,15 +582,12 @@ class _NothingToCheck extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          nothingHeld
-              ? 'Nothing is checked yet, because no rating or medical is '
-                    'entered under this licence.'
-              : 'No currency rule applies to what you hold here.',
+          reason.text,
           style: Theme.of(
             context,
           ).textTheme.bodyMedium?.copyWith(color: context.inkTiers.muted),
         ),
-        if (nothingHeld) ...[
+        if (reason == _NotCheckedReason.nothingHeld) ...[
           const SizedBox(height: 14),
           const AddLicenceButton(label: 'Add ratings and medical'),
         ],
@@ -594,9 +597,12 @@ class _NothingToCheck extends StatelessWidget {
 }
 
 class _LicenceTab extends StatelessWidget {
-  const _LicenceTab({required this.group});
+  const _LicenceTab({required this.group, required this.onlyDocuments});
 
   final CurrencyLicenceGroup group;
+
+  /// Nothing about recent flying was checked, so nothing may say "current".
+  final bool onlyDocuments;
 
   @override
   Widget build(BuildContext context) {
@@ -610,7 +616,7 @@ class _LicenceTab extends StatelessWidget {
         ? (surfaces.bad, '$lapsed not current')
         : dueSoon > 0
         ? (surfaces.warn, '$dueSoon due soon')
-        : (surfaces.ok, 'all current');
+        : (surfaces.ok, onlyDocuments ? 'documents valid' : 'all current');
     return Column(
       children: [
         AuthorityName(

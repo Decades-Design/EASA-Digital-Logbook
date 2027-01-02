@@ -382,10 +382,13 @@ void main() {
           await container.read(jurisdictionProjectionsProvider.future);
           await container.read(currencyRuleLoaderProvider.future);
         });
-        for (final screen in const [LogbookScreen(), CurrencyScreen()]) {
+        for (final (screen, text) in const [
+          (LogbookScreen(), 'No flights logged yet'),
+          (CurrencyScreen(), 'Nothing is checked yet'),
+        ]) {
           await show(tester, container, screen);
           await check(tester, '$screen without flights $scale');
-          expect(find.text('No flights logged yet'), findsOneWidget);
+          expect(find.textContaining(text), findsOneWidget);
         }
       });
 

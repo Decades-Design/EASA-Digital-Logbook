@@ -20,6 +20,7 @@ import 'package:easa_digital_log/domain/model/instructor_presence.dart';
 import 'package:easa_digital_log/domain/model/utc_instant.dart';
 import 'package:easa_digital_log/domain/pilot_record/held_rating.dart';
 import 'package:easa_digital_log/domain/pilot_record/licence.dart';
+import 'package:easa_digital_log/domain/pilot_record/medical_certificate.dart';
 import 'package:easa_digital_log/ui/currency/currency_screen.dart';
 import 'package:easa_digital_log/ui/logbook/flight_detail_screen.dart';
 import 'package:easa_digital_log/ui/providers/currency_providers.dart';
@@ -149,12 +150,20 @@ void main() {
 
         expect(tester.takeException(), isNull);
         expect(
-          find.text(
-            licences ? 'No flights logged yet' : 'No licence on file yet',
+          find.textContaining(
+            licences
+                ? 'checked once you log your first flight'
+                : 'No licence on file yet',
           ),
           findsOneWidget,
         );
         if (licences) {
+          // Nobody has said how much was flown, so nothing may say "not
+          // current" about it, or "current".
+          expect(find.text('Class 2 medical'), findsOneWidget);
+          expect(find.textContaining('Passenger recency'), findsNothing);
+          expect(find.textContaining('revalidation'), findsNothing);
+          expect(find.textContaining('all current'), findsNothing);
           expect(
             find.textContaining('Not counted'),
             incomplete ? findsOneWidget : findsNothing,
@@ -162,6 +171,36 @@ void main() {
         }
       });
     }
+  });
+
+  testWidgets('an expired medical shows before the first flight is logged', (
+    tester,
+  ) async {
+    await pumpScreen(
+      tester,
+      seed: (db) async {
+        await PilotProfileRepository(db).save(samplePilotProfile);
+        await LicenceRepository(
+          db,
+        ).save(const Licence(jurisdictionId: 'eu.easa.part-fcl'));
+        await MedicalCertificateRepository(db).upsert(
+          const MedicalCertificate(
+            certificateClass: MedicalCertificateClass.easaClass2,
+            jurisdictionId: 'eu.easa.part-fcl',
+            issueDate: CalendarDate(2015, 1, 1),
+          ),
+        );
+      },
+    );
+
+    expect(find.text('NOT CURRENT · EASA'), findsOneWidget);
+    expect(find.text('Class 2 medical'), findsNWidgets(2));
+    expect(find.text('Expired'), findsNWidgets(2));
+    // Rules about flying say nothing yet, not even that they are not met.
+    expect(
+      find.textContaining('checked once you log your first flight'),
+      findsOneWidget,
+    );
   });
 
   testWidgets("evaluates the pilot's own draft flights, and only the rules "
