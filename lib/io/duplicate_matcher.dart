@@ -167,27 +167,28 @@ DuplicateMatch? findDuplicate({
   );
 }
 
-/// [findDuplicate] for an entry with facts missing, so importing the same file
+/// [findIncompleteDuplicates] for one entry.
+DuplicateMatch? findIncompleteDuplicate({
+  required IncompleteFlight candidate,
+  required List<FlightRecord> existingFlights,
+  required List<IncompleteFlightRecord> existingIncomplete,
+}) => findIncompleteDuplicates(
+  incoming: [candidate],
+  existingFlights: existingFlights,
+  existingIncomplete: existingIncomplete,
+).single;
+
+/// [findDuplicates] for entries with facts missing, so importing the same file
 /// again does not pile up a second copy. An identical waiting entry is
 /// [DuplicateConfidence.exact], or [DuplicateConfidence.likely] when only its
 /// remarks or notes differ: those follow what the importer chose to keep. A flight already in the logbook is only ever
 /// [DuplicateConfidence.likely]: same aircraft, date, departure and
 /// destination, and not contradicted by any time the entry does have.
-DuplicateMatch? findIncompleteDuplicate({
-  required IncompleteFlight candidate,
+List<DuplicateMatch?> findIncompleteDuplicates({
+  required List<IncompleteFlight> incoming,
   required List<FlightRecord> existingFlights,
   required List<IncompleteFlightRecord> existingIncomplete,
 }) {
-  for (final existing in existingIncomplete) {
-    if (existing.flight == candidate) {
-      return DuplicateMatch(
-        confidence: DuplicateConfidence.exact,
-        existingFlightId: existing.id,
-        reason: 'Already imported and waiting for more information.',
-      );
-    }
-  }
-
   // An entry may have had its wheel times switched to block times since.
   IncompleteFlight withoutText(IncompleteFlight flight) =>
       (flight.wheelTimesAsBlockTimes ?? flight).copyWith(
@@ -195,47 +196,79 @@ DuplicateMatch? findIncompleteDuplicate({
         remarks: '',
         notes: const [],
       );
+  (String, String, String, CalendarDate) keyOf(
+    String registration,
+    List<String> route,
+    CalendarDate date,
+  ) => (
+    _normalize(registration),
+    _normalize(route.first),
+    _normalize(route.last),
+    date,
+  );
+
+  // Looked up rather than compared one by one: a career's file can hold
+  // thousands of these, and so can the logbook it is imported into again.
+  final waiting = <IncompleteFlight, String>{};
+  final waitingWithoutText = <IncompleteFlight, String>{};
   for (final existing in existingIncomplete) {
-    if (withoutText(existing.flight) == withoutText(candidate)) {
+    waiting.putIfAbsent(existing.flight, () => existing.id);
+    waitingWithoutText.putIfAbsent(
+      withoutText(existing.flight),
+      () => existing.id,
+    );
+  }
+  final flights =
+      <(String, String, String, CalendarDate), List<FlightRecord>>{};
+  for (final existing in existingFlights) {
+    final Flight(:aircraftRegistration, :route, :offBlocks) = existing.flight;
+    if (route.isEmpty) continue;
+    final date = CalendarDate.fromUtcInstant(offBlocks);
+    (flights[keyOf(aircraftRegistration, route, date)] ??= []).add(existing);
+  }
+
+  DuplicateMatch? match(IncompleteFlight candidate) {
+    if (waiting[candidate] case final id?) {
+      return DuplicateMatch(
+        confidence: DuplicateConfidence.exact,
+        existingFlightId: id,
+        reason: 'Already imported and waiting for more information.',
+      );
+    }
+    if (waitingWithoutText[withoutText(candidate)] case final id?) {
       return DuplicateMatch(
         confidence: DuplicateConfidence.likely,
-        existingFlightId: existing.id,
+        existingFlightId: id,
         reason:
             'Already imported and waiting for more information, with '
             'different times or remarks. Compare before deciding.',
       );
     }
+
+    final IncompleteFlight(:date, :route) = candidate;
+    if (date == null || route.isEmpty) return null;
+    final sameDay =
+        flights[keyOf(candidate.aircraftRegistration, route, date)] ?? const [];
+    for (final FlightRecord(:id, flight: other) in sameDay) {
+      final contradicted = [
+        candidate.offBlocks,
+        candidate.takeoff,
+        candidate.landing,
+        candidate.onBlocks,
+      ].nonNulls.any((time) => time < other.offBlocks || time > other.onBlocks);
+      if (contradicted) continue;
+      return DuplicateMatch(
+        confidence: DuplicateConfidence.likely,
+        existingFlightId: id,
+        reason:
+            'Same aircraft, date and departure/destination as a flight '
+            'already in your logbook. Compare before deciding.',
+      );
+    }
+    return null;
   }
 
-  final date = candidate.date;
-  final route = candidate.route;
-  if (date == null || route.isEmpty) return null;
-  for (final existing in existingFlights) {
-    final other = existing.flight;
-    if (_normalize(candidate.aircraftRegistration) !=
-            _normalize(other.aircraftRegistration) ||
-        other.route.isEmpty ||
-        _normalize(route.first) != _normalize(other.route.first) ||
-        _normalize(route.last) != _normalize(other.route.last) ||
-        CalendarDate.fromUtcInstant(other.offBlocks) != date) {
-      continue;
-    }
-    final contradicted = [
-      candidate.offBlocks,
-      candidate.takeoff,
-      candidate.landing,
-      candidate.onBlocks,
-    ].nonNulls.any((time) => time < other.offBlocks || time > other.onBlocks);
-    if (contradicted) continue;
-    return DuplicateMatch(
-      confidence: DuplicateConfidence.likely,
-      existingFlightId: existing.id,
-      reason:
-          'Same aircraft, date and departure/destination as a flight already '
-          'in your logbook. Compare before deciding.',
-    );
-  }
-  return null;
+  return [for (final candidate in incoming) match(candidate)];
 }
 
 /// [findDuplicate] for a simulator session, which has no times to compare: the
@@ -276,11 +309,26 @@ List<DuplicateMatch?> findDuplicates({
   required List<CanonicalImportRow> incoming,
   required List<FlightRecord> existingFlights,
   Duration tolerance = _defaultTolerance,
-}) => [
-  for (final row in incoming)
-    findDuplicate(
-      candidate: row.flight,
-      existingFlights: existingFlights,
-      tolerance: tolerance,
-    ),
-];
+}) {
+  // By day of departure: comparing every row with every flight kept the app
+  // from answering for many seconds when a career's file was imported again.
+  final byDay = <CalendarDate, List<FlightRecord>>{};
+  for (final existing in existingFlights) {
+    final day = CalendarDate.fromUtcInstant(existing.flight.offBlocks);
+    (byDay[day] ??= []).add(existing);
+  }
+  return [
+    for (final CanonicalImportRow(:flight) in incoming)
+      findDuplicate(
+        candidate: flight,
+        existingFlights: [
+          for (final day in {
+            CalendarDate.fromUtcInstant(flight.offBlocks.subtract(tolerance)),
+            CalendarDate.fromUtcInstant(flight.offBlocks.add(tolerance)),
+          })
+            ...?byDay[day],
+        ],
+        tolerance: tolerance,
+      ),
+  ];
+}

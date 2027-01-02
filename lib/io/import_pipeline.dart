@@ -133,20 +133,21 @@ ImportPreview buildImportPreview({
     incoming: parseResult.rows,
     existingFlights: existingFlights,
   );
+  final incompleteMatches = findIncompleteDuplicates(
+    incoming: [for (final row in parseResult.incomplete) row.flight],
+    existingFlights: existingFlights,
+    existingIncomplete: existingIncomplete,
+  );
   return ImportPreview(
     rows: [
       for (var i = 0; i < parseResult.rows.length; i++)
         ImportPreviewRow(row: parseResult.rows[i], duplicate: matches[i]),
     ],
     incomplete: [
-      for (final row in parseResult.incomplete)
+      for (var i = 0; i < parseResult.incomplete.length; i++)
         ImportPreviewIncompleteRow(
-          row: row,
-          duplicate: findIncompleteDuplicate(
-            candidate: row.flight,
-            existingFlights: existingFlights,
-            existingIncomplete: existingIncomplete,
-          ),
+          row: parseResult.incomplete[i],
+          duplicate: incompleteMatches[i],
         ),
     ],
     sessions: [

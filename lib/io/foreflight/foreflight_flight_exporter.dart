@@ -2,7 +2,6 @@ import '../../domain/model/aircraft.dart';
 import '../../domain/model/flight.dart';
 import '../../domain/model/flight_duration.dart';
 import '../../domain/model/flight_times.dart';
-import '../../domain/model/instructor_presence.dart';
 import '../../domain/model/pilot_capacity.dart';
 import '../../domain/model/utc_instant.dart';
 import '../../domain/projection/projection.dart';
@@ -24,8 +23,16 @@ String _formatTime(UtcInstant instant) {
 String _formatDuration(FlightDuration duration) =>
     duration.inMinutes == 0 ? '0:00' : duration.toHoursMinutes();
 
-FlightDuration _quantity(ProjectionResult result, String name) =>
-    result[name]?.value ?? FlightDuration.zero;
+/// Blank rather than `0:00` where the figure can't be worked out, such as
+/// night from an aerodrome without a known position: a zero would claim a
+/// flight by day.
+String _formatQuantity(ProjectionResult result, String name) {
+  final quantity = result[name];
+  final value = quantity?.value ?? FlightDuration.zero;
+  return quantity?.creditable == false && value == FlightDuration.zero
+      ? ''
+      : _formatDuration(value);
+}
 
 /// Reverse of `foreflight_flight_mapper.dart`'s approach-type keyword
 /// classification. [ApproachType.backCourse] has no import-side keyword at
@@ -76,7 +83,7 @@ const _approachColumns = [
 /// Everything else here is a raw [PilotCapacity]/[Flight] fact read
 /// directly, not projected — `DualGiven`, `Examiner`, `MultiPilot`, `PICUS`
 /// and `IFR` all have a single, jurisdiction-independent meaning already
-/// (whether this pilot instructed, was examined, flew a multi-pilot
+/// (whether this pilot instructed, examined, flew a multi-pilot
 /// operation, claimed PICUS, or filed an IFR plan), so there is no
 /// projection to run for them — the whole block time is attributed to
 /// whichever of these flags is set, the same simplifying assumption the
@@ -112,10 +119,6 @@ Map<String, String> exportForeFlightFlightRow({
       flight.landings.nightFullStop +
       flight.landings.nightTouchAndGo;
 
-  final instructor = capacity.instructor;
-  final examinerPresent =
-      instructor?.capacity == InstructorCapacity.flightExaminer;
-
   final row = <String, String>{
     'Date': _formatDate(flight.offBlocks),
     'AircraftID': flight.aircraftRegistration,
@@ -129,11 +132,11 @@ Map<String, String> exportForeFlightFlightRow({
     'OnDuty': '',
     'OffDuty': '',
     'TotalTime': _formatDuration(blockTime),
-    'PIC': _formatDuration(_quantity(result, 'loggedPic')),
-    'SIC': _formatDuration(_quantity(result, 'sic')),
-    'Night': _formatDuration(_quantity(result, 'nightFlightTime')),
-    'Solo': _formatDuration(_quantity(result, 'solo')),
-    'CrossCountry': _formatDuration(_quantity(result, 'crossCountry')),
+    'PIC': _formatQuantity(result, 'loggedPic'),
+    'SIC': _formatQuantity(result, 'sic'),
+    'Night': _formatQuantity(result, 'nightFlightTime'),
+    'Solo': _formatQuantity(result, 'solo'),
+    'CrossCountry': _formatQuantity(result, 'crossCountry'),
     'PICUS': _formatDuration(
       capacity.picusClaimed ? blockTime : FlightDuration.zero,
     ),
@@ -141,16 +144,16 @@ Map<String, String> exportForeFlightFlightRow({
       capacity.multiPilotOperation ? blockTime : FlightDuration.zero,
     ),
     'IFR': flight.ifrTime == null ? '' : _formatDuration(flight.ifrTime!),
+    // The pilot's own time as examiner, like every duration here. An examiner
+    // who tested them is a person aboard.
     'Examiner': _formatDuration(
-      examinerPresent ? blockTime : FlightDuration.zero,
+      capacity.actingAsExaminer ? blockTime : FlightDuration.zero,
     ),
     'NVG': '',
     'NVG Ops': '',
     'Distance': '',
-    'ActualInstrument': _formatDuration(_quantity(result, 'actualInstrument')),
-    'SimulatedInstrument': _formatDuration(
-      _quantity(result, 'simulatedInstrument'),
-    ),
+    'ActualInstrument': _formatQuantity(result, 'actualInstrument'),
+    'SimulatedInstrument': _formatQuantity(result, 'simulatedInstrument'),
     'HobbsStart': '',
     'HobbsEnd': '',
     'TachStart': '',
@@ -163,11 +166,11 @@ Map<String, String> exportForeFlightFlightRow({
     'DualGiven': _formatDuration(
       capacity.actingAsInstructor ? blockTime : FlightDuration.zero,
     ),
-    'DualReceived': _formatDuration(_quantity(result, 'dualReceived')),
+    'DualReceived': _formatQuantity(result, 'dualReceived'),
     'SimulatedFlight': '',
     'GroundTraining': '',
     'GroundTrainingGiven': '',
-    'InstructorName': instructor?.name ?? '',
+    'InstructorName': capacity.instructor?.name ?? '',
     'InstructorComments': '',
     'Person1': '',
     'Person2': '',

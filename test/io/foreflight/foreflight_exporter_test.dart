@@ -14,7 +14,10 @@ import 'package:easa_digital_log/domain/projection/jurisdiction_projection.dart'
 import 'package:easa_digital_log/domain/repository/flight_read_repository.dart';
 import 'package:easa_digital_log/io/foreflight/foreflight_adapter.dart';
 import 'package:easa_digital_log/io/foreflight/foreflight_exporter.dart';
+import 'package:easa_digital_log/io/foreflight/foreflight_flight_exporter.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../../fixtures/decoders/pilot_capacity_fixture.dart';
 
 /// Exercises the ForeFlight exporter (#70) against a real ForeFlight
 /// importer (#69) round trip — the acceptance criterion is equivalence,
@@ -167,6 +170,72 @@ void main() {
     expect(reimported.approaches, isEmpty);
     expect(reimported.holdingProceduresCount, 0);
     expect(reimported.ifrFlightPlanFiled, isFalse);
+  });
+
+  group('figures that must not be claimed for the pilot', () {
+    Flight testFlight(PilotCapacity capacity) {
+      final offBlocks = UtcInstant.utc(2026, 4, 1, 9, 0);
+      return Flight(
+        aircraftRegistration: 'N100AB',
+        route: const ['KABC', 'KDEF'],
+        prePlannedNavigation: false,
+        offBlocks: offBlocks,
+        onBlocks: offBlocks.add(const Duration(minutes: 45)),
+        capacity: capacity,
+        carryingPassengers: false,
+        takeoffs: const CircuitCounts(dayFullStop: 1),
+        landings: const CircuitCounts(dayFullStop: 1),
+        ifrFlightPlanFiled: false,
+        actualInstrumentTime: FlightDuration.zero,
+        simulatedInstrumentTime: FlightDuration.zero,
+        approaches: const [],
+        holdingProceduresCount: 0,
+        trackingPerformed: false,
+        remarks: '',
+      );
+    }
+
+    Map<String, String> exported(PilotCapacity capacity) =>
+        exportForeFlightFlightRow(
+          flight: testFlight(capacity),
+          aircraft: aircraft,
+          faaProjection: faaProjection,
+        );
+
+    final examiner = pilotCapacityFromFixture('examiner');
+    final candidate = pilotCapacityFromFixture('skill_test_with_examiner');
+
+    test('examiner time is the examiner\'s own, and comes back as such', () {
+      expect(exported(examiner)['Examiner'], '00:45');
+      expect(exported(candidate)['Examiner'], '0:00');
+
+      final csv = exportForeFlightCsv(
+        flights: [
+          FlightRecord(
+            id: 'f1',
+            flight: testFlight(examiner),
+            aircraft: aircraft,
+          ),
+        ],
+        faaProjection: faaProjection,
+      );
+      final row = ForeFlightAdapter()
+          .parse({ForeFlightAdapter.logbookKey: csv})
+          .rows
+          .single;
+      expect(row.flight.capacity.actingAsExaminer, isTrue);
+      expect(row.flight.capacity.soleManipulator, isFalse);
+      // ForeFlight never says where the examiner sat.
+      expect(row.flight.capacity.examinerInPilotSeat, isNull);
+      expect(row.reviewNotes, contains(contains('you as the examiner')));
+    });
+
+    test('night time that can\'t be worked out stays blank', () {
+      // Neither aerodrome has a known position here.
+      final row = exported(examiner);
+      expect(row['Night'], '');
+      expect(row['ActualInstrument'], '0:00');
+    });
   });
 
   test(

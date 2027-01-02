@@ -301,6 +301,25 @@ PilotCapacity? _classifyCapacity(Map<String, String> row, List<String> notes) {
     );
   }
 
+  if (_duration(row, 'Examiner').inMinutes > 0) {
+    notes.add(
+      'Recorded with you as the examiner, because ForeFlight has Examiner '
+      'time for it. Change it if you were the one being tested, and enter '
+      'whether you sat in a pilot seat.',
+    );
+    return PilotCapacity(
+      commandAuthority: pic.inMinutes > 0,
+      soleManipulator: false,
+      soleOccupant: false,
+      multiPilotOperation: multiPilot.inMinutes > 0,
+      additionalCrewRequiredByRule: false,
+      actingAsInstructor: false,
+      actingAsExaminer: true,
+      picusClaimed: false,
+      picInterventionNotRequired: false,
+    );
+  }
+
   if (picus.inMinutes > 0) {
     notes.add(
       'Recorded as PICUS, which counts only once you enter that the captain '
