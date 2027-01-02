@@ -139,8 +139,8 @@ GarminAircraftMapping _mapType(Map<String, String> row) {
   );
   if (category == null) {
     notes.add(
-      'Neither EASA Category nor FAA Category was recognised — category '
-      'defaulted to aeroplane, verify.',
+      'Garmin does not say what category of aircraft it is, so it is '
+      'recorded as an aeroplane.',
     );
   }
 
@@ -151,15 +151,22 @@ GarminAircraftMapping _mapType(Map<String, String> row) {
 
   final engineTypeRaw = row['Engine Type'] ?? '';
   final engineType = _engineTypes[engineTypeRaw];
-  if (engineType == null && engineTypeRaw.isNotEmpty) {
+  if (engineType == null) {
     notes.add(
-      'Engine Type "$engineTypeRaw" was not recognised — defaulted to none.',
+      engineTypeRaw.isEmpty
+          ? 'Garmin does not say what engine it has, so it is recorded with '
+                'none.'
+          : 'Engine type "$engineTypeRaw" in Garmin was not recognised, so it '
+                'is recorded with none.',
     );
   }
 
   final engineCount = int.tryParse(row['Engine Count'] ?? '');
   if (engineCount == null) {
-    notes.add('Engine Count was blank or unparseable — defaulted to 1.');
+    notes.add(
+      'Garmin does not say how many engines it has, so it is recorded with '
+      'one.',
+    );
   }
 
   final tailWheel = _bool(row, 'Tail Wheel');
@@ -194,33 +201,28 @@ GarminAircraftMapping _mapType(Map<String, String> row) {
   // be flagged, not recorded.
   if (_bool(row, 'EASA Complex') || _bool(row, 'EASA High Performance')) {
     notes.add(
-      "Garmin's EASA Complex/High Performance flags have no single "
-      'equivalent here — EASA differentiates by specific item (retractable '
-      'gear, EFIS, pressurisation, etc.) rather than one combined '
-      'complexity flag. Check Retractable Landing Gear, EFIS and '
-      'Pressurized above, or set qualifications manually.',
+      'Garmin marks it as complex or high performance under EASA without '
+      'saying why. Check the differences training it needs, such as '
+      'retractable gear, EFIS or a pressurised cabin.',
     );
   }
 
   if (_bool(row, 'FAA Type Rating Required') ||
       _bool(row, 'EASA Type Rating Required')) {
     notes.add(
-      'A type rating is flagged as required, but Garmin does not name '
-      'which one — set Aircraft.typeRatingDesignator manually.',
+      'Garmin says it needs a type rating, but not which one. Add it to the '
+      'aircraft.',
     );
   }
 
   if (_bool(row, 'FAA Large')) {
     notes.add(
-      'FAA Large is set but has no equivalent AircraftQualification — not '
-      'recorded.',
+      'Garmin marks it as large under FAA rules, which is not recorded.',
     );
   }
 
   if (_bool(row, 'Military')) {
-    notes.add(
-      'Military is set but has no equivalent field on Aircraft — not recorded.',
-    );
+    notes.add('Garmin marks it as military, which is not recorded.');
   }
 
   return GarminAircraftMapping(

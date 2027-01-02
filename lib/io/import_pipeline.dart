@@ -46,12 +46,16 @@ class ImportPreview {
     required this.errors,
     this.incomplete = const [],
     this.sessions = const [],
+    this.aircraftNotes = const {},
   });
 
   final List<ImportPreviewRow> rows;
   final List<ImportPreviewIncompleteRow> incomplete;
   final List<ImportPreviewSession> sessions;
   final List<ImportRowError> errors;
+
+  /// See [ImportParseResult.aircraftNotes].
+  final Map<String, List<String>> aircraftNotes;
 
   static bool _switches(ImportPreviewIncompleteRow row) =>
       row.row.flight.wheelTimesAsBlockTimes != null &&
@@ -110,6 +114,7 @@ class ImportPreview {
       incomplete: incomplete,
       sessions: sessions,
       errors: errors,
+      aircraftNotes: aircraftNotes,
     );
   }
 }
@@ -155,6 +160,7 @@ ImportPreview buildImportPreview({
         ),
     ],
     errors: parseResult.errors,
+    aircraftNotes: parseResult.aircraftNotes,
   );
 }
 

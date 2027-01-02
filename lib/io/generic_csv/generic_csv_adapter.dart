@@ -3,9 +3,11 @@ import 'package:csv/csv.dart';
 import '../../domain/model/aircraft.dart';
 import '../../domain/model/flight.dart';
 import '../../domain/model/flight_duration.dart';
+import '../../domain/model/instructor_presence.dart';
 import '../../domain/model/pilot_capacity.dart';
 import '../../domain/model/utc_instant.dart';
 import '../canonical_import_row.dart';
+import '../csv_values.dart';
 import '../import_adapter.dart';
 import 'generic_csv_field.dart';
 import 'generic_csv_mapping.dart';
@@ -40,59 +42,80 @@ String _value(
   return row[column] ?? '';
 }
 
-({int year, int month, int day})? _parseDateParts(
-  String raw,
-  CsvDateFormat format,
-) {
-  final parts = raw.trim().split(RegExp(r'[-/]'));
-  if (parts.length != 3) return null;
-  final a = int.tryParse(parts[0]);
-  final b = int.tryParse(parts[1]);
-  final c = int.tryParse(parts[2]);
-  if (a == null || b == null || c == null) return null;
-
-  return switch (format) {
-    CsvDateFormat.isoYmd => (year: a, month: b, day: c),
-    CsvDateFormat.usMdy => (year: c, month: a, day: b),
-    CsvDateFormat.dmy => (year: c, month: b, day: a),
-  };
-}
-
 UtcInstant? _parseDateTime(
   String dateRaw,
   String timeRaw,
   CsvDateFormat format,
 ) {
-  final dateParts = _parseDateParts(dateRaw, format);
-  if (dateParts == null) return null;
-  final timeParts = timeRaw.trim().split(':');
-  if (timeParts.length != 2) return null;
-  final hour = int.tryParse(timeParts[0]);
-  final minute = int.tryParse(timeParts[1]);
-  if (hour == null || minute == null) return null;
-
-  try {
-    return UtcInstant.utc(
-      dateParts.year,
-      dateParts.month,
-      dateParts.day,
-      hour,
-      minute,
+  final parts = [
+    for (final part in dateRaw.trim().split(RegExp('[-/.]')))
+      int.tryParse(part),
+  ];
+  final clock = readTimeOfDay(timeRaw);
+  if (clock == null) return null;
+  if (parts case [final a?, final b?, final c?]) {
+    final (year, month, day) = switch (format) {
+      CsvDateFormat.isoYmd => (a, b, c),
+      CsvDateFormat.usMdy => (c, a, b),
+      CsvDateFormat.dmy => (c, b, a),
+    };
+    return utcInstantFromParts(
+      year,
+      month,
+      day,
+      hour: clock.hour,
+      minute: clock.minute,
     );
-  } on ArgumentError {
-    return null;
   }
+  return null;
 }
 
-FlightDuration _parseDuration(String raw, CsvDurationFormat format) {
-  if (raw.trim().isEmpty) return FlightDuration.zero;
-  try {
-    return format == CsvDurationFormat.decimalHours
-        ? FlightDuration.parseDecimalHours(raw)
-        : FlightDuration.parseHoursMinutes(raw);
-  } on FormatException {
-    return FlightDuration.zero;
+/// Null when [raw] isn't a length of time in [format]. `1:30` can only be one
+/// thing, so it is read either way, but `1.30` may be an hour and a half or an
+/// hour and eighteen minutes: only the chosen format says which, and a file of
+/// hours and minutes has no reason to hold it.
+FlightDuration? _readDuration(String raw, CsvDurationFormat format) =>
+    format == CsvDurationFormat.hoursMinutes && raw.contains(RegExp('[.,]'))
+    ? null
+    : readDuration(raw);
+
+/// Zero for a value that can't be read: see [_unreadable].
+FlightDuration _parseDuration(String raw, CsvDurationFormat format) =>
+    _readDuration(raw, format) ?? FlightDuration.zero;
+
+const _durationFields = [
+  GenericCsvField.picDuration,
+  GenericCsvField.sicDuration,
+  GenericCsvField.dualReceivedDuration,
+  GenericCsvField.soloDuration,
+  GenericCsvField.crossCountryDuration,
+];
+
+/// What is wrong with the first figure in [row] that is neither a time nor a
+/// count, or null. The row is refused: with its PIC time read as zero it would
+/// look imported and count for nothing.
+String? _unreadable(Map<String, String> row, GenericCsvMapping mapping) {
+  for (final field in _durationFields) {
+    final raw = _value(row, mapping, field);
+    if (_readDuration(raw, mapping.durationFormat) == null) {
+      final example = mapping.durationFormat == CsvDurationFormat.decimalHours
+          ? '1.5'
+          : '1:30';
+      return '"${mapping.columnByField[field]}" is "$raw", which is not a '
+          'time written like $example, the format chosen for this file.';
+    }
   }
+  for (final field in const [
+    GenericCsvField.dayLandings,
+    GenericCsvField.nightLandings,
+  ]) {
+    final raw = _value(row, mapping, field);
+    if (raw.isNotEmpty && int.tryParse(raw) == null) {
+      return '"${mapping.columnByField[field]}" is "$raw", which is not a '
+          'number of landings.';
+    }
+  }
+  return null;
 }
 
 /// This pilot's [PilotCapacity], reverse-projected from whichever of
@@ -127,10 +150,8 @@ PilotCapacity _classifyCapacity(
 
   if (dualReceived.inMinutes > 0) {
     notes.add(
-      'Logged as dual received — EASA SPIC vs. dual, and countersignature '
-      'state, cannot be recovered from a generic CSV mapping and default '
-      'to "not SPIC, no countersignature". Verify against the original '
-      'record.',
+      'Recorded as dual, not SPIC, and not signed. Change it if it was '
+      'either, and add the instructor.',
     );
     return const PilotCapacity(
       commandAuthority: false,
@@ -142,28 +163,36 @@ PilotCapacity _classifyCapacity(
       actingAsExaminer: false,
       picusClaimed: false,
       picInterventionNotRequired: false,
+      // Without one it is dual under no authority.
+      instructor: InstructorPresence(
+        capacity: InstructorCapacity.flightInstructor,
+        influencedFlight: true,
+      ),
     );
   }
 
   if (sic.inMinutes > 0) {
     notes.add(
-      'Logged as SIC — recorded as required crew, not holding command '
-      'authority. Verify.',
+      'Recorded as a multi-pilot flight with you as co-pilot, because the '
+      'file has SIC time for it.',
     );
     return const PilotCapacity(
       commandAuthority: false,
       soleManipulator: false,
       soleOccupant: false,
-      multiPilotOperation: false,
+      // Both needed for EASA co-pilot time.
+      multiPilotOperation: true,
       additionalCrewRequiredByRule: true,
       actingAsInstructor: false,
       actingAsExaminer: false,
       picusClaimed: false,
       picInterventionNotRequired: false,
+      otherPilotRole: OtherPilotRole.requiredCrew,
     );
   }
 
-  if (pic.inMinutes > 0) {
+  // Nobody else was aboard, whether or not the time was logged as PIC too.
+  if (pic.inMinutes > 0 || solo.inMinutes > 0) {
     return PilotCapacity(
       commandAuthority: true,
       soleManipulator: true,
@@ -178,9 +207,8 @@ PilotCapacity _classifyCapacity(
   }
 
   notes.add(
-    'None of PIC/SIC/dual received were mapped or populated for this row '
-    "— pilot capacity couldn't be determined and defaults to every flag "
-    'unset. Verify.',
+    'The file has no PIC, SIC, dual or solo time for this flight, so it is '
+    'recorded without your role. Open the flight to add it.',
   );
   return const PilotCapacity(
     commandAuthority: false,
@@ -225,9 +253,8 @@ class GenericCsvRowMapping {
 /// `import_pipeline.dart`'s own `applyImport` already reuses an existing
 /// stored registration's aircraft record instead of overwriting it — the
 /// placeholder only ever matters for a registration genuinely new to this
-/// app, and is heavily flagged for the pilot to correct under Aircraft
-/// management rather than silently feeding a wrong category/engine into a
-/// real currency calculation.
+/// app, and [_aircraftNote] asks the pilot to correct it: until they do, its
+/// flights count towards no class rating.
 GenericCsvRowMapping mapGenericCsvRow(
   Map<String, String> row,
   GenericCsvMapping mapping,
@@ -256,12 +283,27 @@ GenericCsvRowMapping mapGenericCsvRow(
     mapping.dateFormat,
   );
   if (offBlocks == null || onBlocks == null) {
+    final dateIsFine =
+        _parseDateTime(dateRaw, '00:00', mapping.dateFormat) != null;
     return GenericCsvRowMapping.error(
-      'Date "$dateRaw", off-blocks time '
-      '"${_value(row, mapping, GenericCsvField.offBlocksTime)}" or on-blocks '
-      'time "${_value(row, mapping, GenericCsvField.onBlocksTime)}" is '
-      "missing or unparseable for the mapping's configured formats — every "
-      'flight needs both block times.',
+      dateIsFine
+          ? 'The off-blocks time '
+                '"${_value(row, mapping, GenericCsvField.offBlocksTime)}" or '
+                'the on-blocks time '
+                '"${_value(row, mapping, GenericCsvField.onBlocksTime)}" is '
+                'missing or not a time like 14:05. Every flight needs both.'
+          : 'The date "$dateRaw" is not a day written as '
+                '${switch (mapping.dateFormat) {
+                  CsvDateFormat.isoYmd => 'YYYY-MM-DD',
+                  CsvDateFormat.usMdy => 'MM/DD/YYYY',
+                  CsvDateFormat.dmy => 'DD/MM/YYYY',
+                }}, '
+                'the date format chosen for this file.',
+    );
+  }
+  if (onBlocks == offBlocks) {
+    return const GenericCsvRowMapping.error(
+      'The off-blocks and on-blocks times are the same.',
     );
   }
   if (onBlocks < offBlocks) onBlocks = onBlocks.add(const Duration(days: 1));
@@ -275,16 +317,14 @@ GenericCsvRowMapping mapGenericCsvRow(
     );
   }
 
+  if (_unreadable(row, mapping) case final problem?) {
+    return GenericCsvRowMapping.error(problem);
+  }
+
   final notes = <String>[];
   final capacity = _classifyCapacity(row, mapping, notes);
 
   final aircraftType = _value(row, mapping, GenericCsvField.aircraftType);
-  notes.add(
-    'Aircraft "$registration" details defaulted (category: aeroplane, '
-    'engine: none, land) — a generic CSV mapping has no aircraft '
-    'specification to read real values from. Correct it under Aircraft '
-    'management if this is a new registration.',
-  );
   final aircraft = Aircraft(
     registration: registration,
     manufacturer: '',
@@ -333,6 +373,10 @@ GenericCsvRowMapping mapGenericCsvRow(
     reviewNotes: notes,
   );
 }
+
+const _aircraftNote =
+    'A spreadsheet does not describe the aircraft, so it is recorded as a land '
+    'aeroplane without an engine.';
 
 /// Imports a spreadsheet the pilot has manually mapped to this app's
 /// canonical fields (#72) — for LogTen, Skylog, MCC Pilot Log, and the
@@ -401,6 +445,13 @@ class GenericCsvAdapter implements ImportAdapter {
       );
     }
 
-    return ImportParseResult(rows: canonicalRows, errors: errors);
+    return ImportParseResult(
+      rows: canonicalRows,
+      errors: errors,
+      aircraftNotes: {
+        for (final row in canonicalRows)
+          row.aircraft.registration: const [_aircraftNote],
+      },
+    );
   }
 }

@@ -59,6 +59,7 @@ class ForeFlightAdapter implements ImportAdapter {
 
     for (var i = 0; i < tables.flightRows.length; i++) {
       final row = tables.flightRows[i];
+      if (row.isEmpty) continue;
       final sourceRowNumber = tables.flightDataStartLine + i;
       final registration = row['AircraftID'] ?? '';
 
@@ -110,12 +111,6 @@ class ForeFlightAdapter implements ImportAdapter {
           sourceRowNumber: sourceRowNumber,
           flight: mapped.flight!,
           aircraft: aircraftMapping!.aircraft,
-          // Aircraft-level review notes (e.g. an engine count that had to
-          // be defaulted) apply once per aircraft, not once per flight —
-          // repeating them on every one of that aircraft's rows would
-          // drown out the flight-specific ones. They're available via
-          // `mapForeFlightAircraft` directly for a caller that wants an
-          // aircraft-level report instead.
           reviewNotes: mapped.reviewNotes,
         ),
       );
@@ -126,6 +121,11 @@ class ForeFlightAdapter implements ImportAdapter {
       incomplete: incomplete,
       sessions: sessions,
       errors: errors,
+      aircraftNotes: {
+        for (final MapEntry(key: registration, value: mapping)
+            in aircraftByRegistration.entries)
+          if (mapping.reviewNotes.isNotEmpty) registration: mapping.reviewNotes,
+      },
     );
   }
 }

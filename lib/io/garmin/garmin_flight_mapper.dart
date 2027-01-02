@@ -8,6 +8,7 @@ import '../../domain/model/instructor_presence.dart';
 import '../../domain/model/pilot_capacity.dart';
 import '../../domain/model/simulator_session.dart';
 import '../../domain/model/utc_instant.dart';
+import '../csv_values.dart';
 
 /// One mapped row: a complete [flight], or an [incomplete] one when the row
 /// lacks a fact every flight must have.
@@ -26,29 +27,75 @@ class GarminFlightMapping {
   final List<String> reviewNotes;
 }
 
-FlightDuration _duration(Map<String, String> row, String column) {
-  final raw = row[column] ?? '';
-  if (raw.isEmpty) return FlightDuration.zero;
-  try {
-    return FlightDuration.parseDecimalHours(raw);
-  } on FormatException {
-    return FlightDuration.zero;
-  }
-}
+/// Zero for a value that can't be read: see [_unreadableNotes].
+FlightDuration _duration(Map<String, String> row, String column) =>
+    readDuration(row[column] ?? '') ?? FlightDuration.zero;
 
 int _count(Map<String, String> row, String column) =>
     int.tryParse(row[column] ?? '') ?? 0;
 
+const _durationColumns = [
+  'PIC Duration',
+  'SIC Duration',
+  'Solo Duration',
+  'Dual Received Duration',
+  'Dual Given Duration',
+  'Evaluator Duration',
+  'Cross Country Duration',
+  'Actual Instrument Duration',
+  'Simulated Instrument Duration',
+  'Simulator Duration',
+];
+
+const _countColumns = [
+  'Day Takeoffs',
+  'Night Takeoffs',
+  'Day Landings',
+  'Night Landings',
+  'Holding Patterns',
+];
+
+/// A note for each figure in [row] that is neither a time nor a count, which
+/// would otherwise be left out without a word.
+List<String> _unreadableNotes(Map<String, String> row) => [
+  for (final column in [..._durationColumns, ..._countColumns])
+    if ((row[column] ?? '') case final raw when raw.isNotEmpty)
+      if ((_countColumns.contains(column)
+              ? int.tryParse(raw)
+              : readDuration(raw)) ==
+          null)
+        '$column in Garmin is "$raw", which could not be read, so it was not '
+            'used.',
+];
+
 /// Splits Garmin's single `Route` column (e.g. `LIQB-LIRZ-LIPY-LIQB`) into
-/// [Flight.route]. Unlike ForeFlight, Garmin's `Route` already includes the
-/// departure and destination — `Departure`/`Destination` are redundant
-/// duplicates of its first and last element, not a separate fact.
-List<String> _route(Map<String, String> row) =>
-    (row['Route'] ?? '').split('-').where((s) => s.isNotEmpty).toList();
+/// [Flight.route]. Unlike ForeFlight's, it usually holds the departure and the
+/// destination as well, and `Departure` and `Destination` only repeat them. A
+/// route that lacks either, or is blank, gets them from there.
+List<String> _route(Map<String, String> row) {
+  final departure = (row['Departure'] ?? '').trim();
+  final destination = (row['Destination'] ?? '').trim();
+  final route = (row['Route'] ?? '')
+      .split(RegExp(r'[-\s]+'))
+      .where((s) => s.isNotEmpty)
+      .toList();
+  if (departure.isNotEmpty && route.firstOrNull != departure) {
+    route.insert(0, departure);
+  }
+  if (destination.isNotEmpty &&
+      (route.length < 2 || route.last != destination)) {
+    route.add(destination);
+  }
+  return route;
+}
 
 CalendarDate? _date(Map<String, String> row, [String column = 'Date']) {
-  final start = UtcInstant.tryParse('${row[column] ?? ''}T00:00:00Z');
-  return start == null ? null : CalendarDate.fromUtcInstant(start);
+  final raw = row[column] ?? '';
+  final start = UtcInstant.tryParse('${raw}T00:00:00Z');
+  if (start == null) return null;
+  final date = CalendarDate.fromUtcInstant(start);
+  // `DateTime.parse` counts on into the next month for a day that isn't there.
+  return date.toString() == raw ? date : null;
 }
 
 typedef _Times = ({
@@ -136,23 +183,27 @@ _Times _times(Map<String, String> row, CalendarDate? date) {
 
 /// Parses Garmin's `Approaches` cell, formatted as one or more
 /// `'AERODROME' 'TYPE' 'RUNWAY' (COUNT)` groups, e.g. `'LIPO' 'ILS' '32'
-/// (1)`. Returns every group matched; the caller adds a review note when
-/// the cell is non-blank but nothing matched, rather than dropping it
-/// silently.
-final _approachPattern = RegExp(r"'(\w+)'\s*'([\w]+)'\s*'(\w+)'\s*\((\d+)\)");
+/// (1)`. What isn't such a group, or is a kind of approach this app has no
+/// name for, comes back in `unparsed` for the caller's review note.
+final _approachPattern = RegExp(
+  r"'([^']*)'\s*'([^']*)'\s*'([^']*)'\s*\((\d+)\)",
+);
 
 ({List<Approach> approaches, String? unparsed}) _parseApproaches(String cell) {
-  if (cell.trim().isEmpty) return (approaches: const [], unparsed: null);
-
-  final matches = _approachPattern.allMatches(cell).toList();
-  if (matches.isEmpty) return (approaches: const [], unparsed: cell);
-
   final approaches = <Approach>[];
-  for (final match in matches) {
-    final aerodrome = match.group(1)!;
+  final unparsed = <String>[];
+  var end = 0;
+  void leftOver(String text) {
+    if (text.trim().isNotEmpty) unparsed.add(text.trim());
+  }
+
+  for (final match in _approachPattern.allMatches(cell)) {
+    leftOver(cell.substring(end, match.start));
+    end = match.end;
+    final aerodrome = match.group(1)!.trim();
     final description = match.group(2)!.toUpperCase();
-    final runway = match.group(3)!;
-    final count = int.tryParse(match.group(4)!) ?? 1;
+    final runway = match.group(3)!.trim();
+    final count = int.parse(match.group(4)!);
 
     final type = switch (description) {
       _ when description.contains('ILS') => ApproachType.ils,
@@ -171,7 +222,10 @@ final _approachPattern = RegExp(r"'(\w+)'\s*'([\w]+)'\s*'(\w+)'\s*\((\d+)\)");
       _ when description.contains('LOC') => ApproachType.loc,
       _ => null,
     };
-    if (type == null) continue;
+    if (type == null || aerodrome.isEmpty) {
+      unparsed.add(match.group(0)!);
+      continue;
+    }
 
     approaches.add(
       Approach(
@@ -183,7 +237,12 @@ final _approachPattern = RegExp(r"'(\w+)'\s*'([\w]+)'\s*'(\w+)'\s*\((\d+)\)");
     );
   }
 
-  return (approaches: approaches, unparsed: approaches.isEmpty ? cell : null);
+  leftOver(cell.substring(end));
+
+  return (
+    approaches: approaches,
+    unparsed: unparsed.isEmpty ? null : unparsed.join(' '),
+  );
 }
 
 /// This pilot's [PilotCapacity] reverse-projected from Garmin's own
@@ -218,22 +277,17 @@ PilotCapacity? _classifyCapacity({
   if ((row['Multi-Pilot'] ?? '').toLowerCase() == 'true' &&
       !multiPilotOperation) {
     notes.add(
-      "Garmin's own Multi-Pilot flag was set on this row, but the aircraft "
-      "record isn't marked as requiring multiple crew — multiPilotOperation "
-      'left false. Garmin also sets this flag for a single-pilot aircraft '
-      'flown with a required second pilot for other reasons (e.g. a '
-      "safety pilot), which AMC1 FCL.050's multi-pilot time column does "
-      'not count; verify.',
+      'Garmin marks this flight as multi-pilot, but the aircraft does not '
+      'need two pilots, so it is recorded as single-pilot. Garmin also marks '
+      'a flight with a safety pilot, which is not multi-pilot time.',
     );
   }
 
   if (dualReceived.inMinutes > 0) {
     notes.add(
-      'Logged as dual received from Garmin (instructor: '
-      '${instructorName.isEmpty ? "not named" : instructorName}) — EASA '
-      "SPIC vs. dual, and countersignature state, aren't recoverable from "
-      'Garmin\'s export and default to "not SPIC, no countersignature". '
-      'Verify against the original record.',
+      'Recorded as dual, not SPIC, and not signed: Garmin does not say '
+      '${instructorName.isEmpty ? 'who the instructor was, or ' : ''}'
+      'whether it was either.',
     );
     return PilotCapacity(
       commandAuthority: false,
@@ -255,9 +309,8 @@ PilotCapacity? _classifyCapacity({
 
   if (dualGiven.inMinutes > 0) {
     notes.add(
-      'Logged as dual given from Garmin — this pilot is recorded as the '
-      "instructor. Whether the student was sole manipulator isn't "
-      "recoverable from Garmin's export; verify.",
+      'Recorded with you as the instructor and the student flying, because '
+      'Garmin does not say who was on the controls.',
     );
     return PilotCapacity(
       commandAuthority: true,
@@ -274,10 +327,8 @@ PilotCapacity? _classifyCapacity({
 
   if (evaluator.inMinutes > 0) {
     notes.add(
-      'Logged as evaluator time from Garmin — read as this pilot being '
-      "examined (a checkride), not acting as the examiner; Garmin's export "
-      "doesn't distinguish the two directions. Correct actingAsExaminer "
-      'manually if this pilot was the examiner instead.',
+      'Recorded as you being examined, because Garmin has evaluator time for '
+      'it. Change it if you were the examiner.',
     );
     return PilotCapacity(
       commandAuthority: pic.inMinutes > 0,
@@ -299,11 +350,9 @@ PilotCapacity? _classifyCapacity({
 
   if (sic.inMinutes > 0) {
     notes.add(
-      'Logged as SIC from Garmin — recorded as required crew, not holding '
-      'command authority. Garmin uses this same figure for a §91.109 '
-      "safety-pilot arrangement, which it doesn't distinguish from genuine "
-      'multi-crew SIC; verify, and set otherPilotRole to safetyPilot '
-      'manually if that applies.',
+      'Recorded with you as co-pilot and not in command, because Garmin has '
+      'SIC time for it. Garmin uses the same time for a safety pilot, so '
+      'change it if that is what you were.',
     );
     return PilotCapacity(
       commandAuthority: false,
@@ -319,7 +368,8 @@ PilotCapacity? _classifyCapacity({
     );
   }
 
-  if (pic.inMinutes > 0) {
+  // Nobody else was aboard, whether or not the time was logged as PIC too.
+  if (pic.inMinutes > 0 || solo.inMinutes > 0) {
     return PilotCapacity(
       commandAuthority: true,
       soleManipulator: true,
@@ -338,7 +388,7 @@ PilotCapacity? _classifyCapacity({
 
 /// Maps one flight-log [row] to a [Flight] against the [aircraft] already
 /// resolved from the aircraft-types export, or to an [IncompleteFlight] when
-/// the row lacks an aircraft, date, route or block times. [aircraft] is null
+/// the row lacks an aircraft, date, route, block times or the pilot's role. [aircraft] is null
 /// when the row's `Aircraft Type` can't be described from that export.
 GarminFlightMapping mapGarminFlight({
   required Map<String, String> row,
@@ -349,27 +399,14 @@ GarminFlightMapping mapGarminFlight({
   final times = _times(row, date);
   final route = _route(row);
 
-  final notes = <String>[];
-  final classified = _classifyCapacity(
+  final notes = _unreadableNotes(row);
+  final capacity = _classifyCapacity(
     row: row,
     aircraft: aircraft,
     notes: notes,
   );
-  final capacity =
-      classified ??
-      PilotCapacity(
-        commandAuthority: false,
-        soleManipulator: false,
-        soleOccupant: false,
-        multiPilotOperation: aircraft?.requiresMultiCrew ?? false,
-        additionalCrewRequiredByRule: false,
-        actingAsInstructor: false,
-        actingAsExaminer: false,
-        picusClaimed: false,
-        picInterventionNotRequired: false,
-      );
   final picName = (row['PIC Name'] ?? '').trim();
-  final otherPilotName = capacity.otherPilotRole != null && picName.isNotEmpty
+  final otherPilotName = capacity?.otherPilotRole != null && picName.isNotEmpty
       ? picName
       : null;
 
@@ -386,12 +423,10 @@ GarminFlightMapping mapGarminFlight({
   // subtract it from, and landingTypesRecorded says it was never split.
   if (route.length > 1 && dayLandings + nightLandings > expectedLandings) {
     notes.add(
-      'Garmin logs one landings total per day/night with no full-stop '
-      'vs. touch-and-go split — more landings ($dayLandings day, '
-      '$nightLandings night) were recorded than the route has legs '
-      '($expectedLandings), which usually means extra circuits at one '
-      'aerodrome. Set how many were full-stop if FAA night or tailwheel '
-      'currency matters.',
+      'Garmin has more landings ($dayLandings day, $nightLandings night) '
+      'than the route has legs ($expectedLandings), and does not say which '
+      'were touch-and-go. Enter that if FAA night or tailwheel currency '
+      'matters to you.',
     );
   }
 
@@ -403,17 +438,16 @@ GarminFlightMapping mapGarminFlight({
   final approachParse = _parseApproaches(row['Approaches'] ?? '');
   if (approachParse.unparsed != null) {
     notes.add(
-      'Approaches ("${approachParse.unparsed}") could not be parsed — '
-      'dropped.',
+      'These approaches in Garmin could not be read, so they were left out: '
+      '${approachParse.unparsed}',
     );
   }
 
   final actualInstrumentTime = _duration(row, 'Actual Instrument Duration');
   if (actualInstrumentTime.inMinutes > 0) {
     notes.add(
-      'ifrFlightPlanFiled defaulted to false — Garmin has no field for '
-      'this, unlike actual/simulated instrument time; set manually if an '
-      'IFR flight plan was filed.',
+      'Garmin does not say if this flight was on an IFR flight plan, so it is '
+      'recorded as not. Change it if it was.',
     );
   }
 
@@ -451,7 +485,7 @@ GarminFlightMapping mapGarminFlight({
     takeoff: times.takeoff,
     landing: times.landing,
     prePlannedNavigation: crossCountry.inMinutes > 0 ? true : null,
-    capacity: classified,
+    capacity: capacity,
     otherPilotName: otherPilotName,
     takeoffs: takeoffs,
     landings: landings,
@@ -462,9 +496,11 @@ GarminFlightMapping mapGarminFlight({
     trackingPerformed: trackingPerformed,
     remarks: remarks,
   );
+  // Null too while the pilot's role is unknown: a flight with none counts as
+  // flight time that nobody flew.
   final flight = registration.isEmpty || aircraft == null
       ? null
-      : entry.copyWith(capacity: capacity).toFlight();
+      : entry.toFlight();
 
   if (flight == null) {
     final type = row['Aircraft Type'] ?? '';
@@ -491,15 +527,10 @@ GarminFlightMapping mapGarminFlight({
     );
   }
 
-  if (classified == null) {
-    notes.add(
-      "None of Garmin's PIC/SIC/dual/evaluator duration columns were "
-      "populated for this row — pilot capacity couldn't be determined and "
-      'defaults to every flag unset. Verify.',
-    );
-  }
-
-  return GarminFlightMapping.mapped(flight: flight, reviewNotes: notes);
+  return GarminFlightMapping.mapped(
+    flight: flight,
+    reviewNotes: [...times.notes, ...notes],
+  );
 }
 
 /// Maps one flight-log [row] flown in the simulator [device], or returns null
@@ -522,7 +553,7 @@ GarminFlightMapping mapGarminFlight({
   }
   if (date == null || total.inMinutes <= 0) return null;
 
-  final notes = <String>[];
+  final notes = _unreadableNotes(row);
   final role = _duration(row, 'Dual Given Duration').inMinutes > 0
       ? SessionRole.instructor
       : SessionRole.pilot;
@@ -552,7 +583,8 @@ GarminFlightMapping mapGarminFlight({
   if (flying) {
     if (approaches.unparsed != null) {
       notes.add(
-        'Approaches ("${approaches.unparsed}") could not be parsed — dropped.',
+        'These approaches in Garmin could not be read, so they were left out: '
+        '${approaches.unparsed}',
       );
     }
     if (landings != const CircuitCounts()) {

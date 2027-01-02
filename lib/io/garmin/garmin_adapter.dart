@@ -156,8 +156,6 @@ class GarminAdapter implements ImportAdapter {
           sourceRowNumber: sourceRowNumber,
           flight: mapped.flight!,
           aircraft: aircraftMapping!.aircraft,
-          // Aircraft-level review notes apply once per aircraft, not once
-          // per flight — see foreflight_adapter.dart's identical note.
           reviewNotes: mapped.reviewNotes,
         ),
       );
@@ -168,6 +166,11 @@ class GarminAdapter implements ImportAdapter {
       incomplete: incomplete,
       sessions: sessions,
       errors: errors,
+      aircraftNotes: {
+        for (final MapEntry(key: registration, value: mapping)
+            in aircraftByRegistration.entries)
+          if (mapping.reviewNotes.isNotEmpty) registration: mapping.reviewNotes,
+      },
     );
   }
 }
