@@ -40,6 +40,9 @@ class LicencesTable extends Table {
   String get tableName => 'licences';
 
   TextColumn get jurisdictionId => text()();
+
+  /// False for one in training or planned -- see `Licence.held`.
+  BoolColumn get held => boolean().withDefault(const Constant(true))();
   TextColumn get number => text().nullable()();
   TextColumn get basedOnJurisdictionId => text().nullable()();
   TextColumn get level => text().nullable()();

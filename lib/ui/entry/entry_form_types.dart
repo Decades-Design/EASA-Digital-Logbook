@@ -225,6 +225,14 @@ bool purposeHasExaminer(String? purpose) => const {
   _faaPicCheck,
 }.contains(purpose);
 
+/// Flown by instruments, or under a hood.
+bool purposeIsInstrument(String? purpose) => const {
+  _instrumentTraining,
+  _instrumentCheck,
+  _combinedCheck,
+  _faaIpc,
+}.contains(purpose);
+
 bool purposeIsFlightReview(String? purpose) => purpose == _faaReview;
 
 /// Whether how it ended is asked. An FAA review or proficiency check counts

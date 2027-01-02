@@ -29,6 +29,7 @@ const ruleAssetPaths = [
   'assets/rules/faa/61_23_first_class_medical_validity.yaml',
   'assets/rules/faa/61_23_second_class_medical_commercial.yaml',
   'assets/rules/faa/61_23_second_class_medical_validity.yaml',
+  'assets/rules/faa/61_23_student_medical.yaml',
   'assets/rules/faa/61_23_third_class_medical_validity.yaml',
   'assets/rules/faa/61_3_c_medical_foreign_based.yaml',
   'assets/rules/faa/61_55_second_in_command.yaml',

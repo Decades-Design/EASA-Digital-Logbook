@@ -9,6 +9,7 @@ import '../../io/import_adapter.dart';
 import '../providers/csv_mapping_profile_providers.dart';
 import '../providers/repository_providers.dart';
 import 'import_preview_screen.dart';
+import '../entry/widgets/entry_section_label.dart';
 import '../entry/widgets/entry_toggle_row.dart';
 import '../widgets/neu.dart';
 import '../widgets/neu_field.dart';
@@ -18,6 +19,7 @@ const Map<GenericCsvField, String> _fieldLabels = {
   GenericCsvField.date: 'Date',
   GenericCsvField.offBlocksTime: 'Off-blocks time',
   GenericCsvField.onBlocksTime: 'On-blocks time',
+  GenericCsvField.totalDuration: 'Total duration',
   GenericCsvField.aircraftRegistration: 'Aircraft registration',
   GenericCsvField.aircraftType: 'Aircraft type (optional)',
   GenericCsvField.departure: 'Departure',
@@ -27,6 +29,9 @@ const Map<GenericCsvField, String> _fieldLabels = {
   GenericCsvField.dualReceivedDuration: 'Dual received duration',
   GenericCsvField.soloDuration: 'Solo duration',
   GenericCsvField.crossCountryDuration: 'Cross-country duration',
+  GenericCsvField.nightDuration: 'Night duration',
+  GenericCsvField.dayTakeoffs: 'Day take-offs',
+  GenericCsvField.nightTakeoffs: 'Night take-offs',
   GenericCsvField.dayLandings: 'Day landings',
   GenericCsvField.nightLandings: 'Night landings',
   GenericCsvField.remarks: 'Remarks',
@@ -170,6 +175,14 @@ class _GenericCsvMappingScreenState
                       ),
                     ),
                   const SectionCaps('COLUMNS', padding: _capsPadding),
+                  const Padding(
+                    padding: EdgeInsets.fromLTRB(2, 0, 2, 14),
+                    child: EntryHint(
+                      'Columns marked * are needed. Flights without block '
+                      'times or without your role are kept in the Logbook '
+                      'under "needs information".',
+                    ),
+                  ),
                   for (final field in GenericCsvField.values)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 14),

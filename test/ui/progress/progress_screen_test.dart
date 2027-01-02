@@ -115,7 +115,10 @@ void main() {
     tester,
   ) async {
     await pump(tester, load: const []);
-    expect(find.textContaining('Add a licence you hold'), findsOneWidget);
+    expect(
+      find.textContaining('one you hold or one you are training for'),
+      findsOneWidget,
+    );
     expect(find.text('Add goal'), findsOneWidget);
   });
 

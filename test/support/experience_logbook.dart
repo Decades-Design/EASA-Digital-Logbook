@@ -12,6 +12,8 @@ import 'package:easa_digital_log/domain/model/calendar_date.dart';
 import 'package:easa_digital_log/domain/model/countersignature.dart';
 import 'package:easa_digital_log/domain/model/flight.dart';
 import 'package:easa_digital_log/domain/model/flight_duration.dart';
+import 'package:easa_digital_log/domain/model/flight_logbook_date.dart';
+import 'package:easa_digital_log/domain/model/flight_times.dart';
 import 'package:easa_digital_log/domain/model/fstd.dart';
 import 'package:easa_digital_log/domain/model/geo_coordinate.dart';
 import 'package:easa_digital_log/domain/model/instructor_presence.dart';
@@ -151,6 +153,18 @@ FlightRecord flight({
   );
 }
 
+/// [record] as it is when nobody wrote down its times.
+FlightRecord withoutTimes(FlightRecord record) => FlightRecord(
+  id: record.id,
+  aircraft: record.aircraft,
+  flight: record.flight.copyWith(
+    offBlocks: null,
+    onBlocks: null,
+    recordedDate: record.flight.logbookDate,
+    recordedTotal: record.flight.blockTime,
+  ),
+);
+
 /// [hours] made of flights like [one], which is two hours long.
 List<FlightRecord> hoursOf(int hours, FlightRecord Function() one) => [
   for (var done = 0; done < hours; done += 2) one(),
@@ -193,7 +207,8 @@ SimulatorSession session({
       : const Countersignature(status: CountersignatureStatus.pending),
 );
 
-final _registry = JurisdictionRegistry([
+/// The shipped profiles.
+final registry = JurisdictionRegistry([
   for (final id in [easa, faa])
     parseJurisdictionProfileYaml(
       File('assets/jurisdictions/$id.yaml').readAsStringSync(),
@@ -202,7 +217,7 @@ final _registry = JurisdictionRegistry([
 
 JurisdictionProjection projectionOf(String jurisdiction) =>
     JurisdictionProjection(
-      registry: _registry,
+      registry: registry,
       primitives: defaultPrimitives,
       aerodromes: aerodromes,
       jurisdictionId: jurisdiction,

@@ -20,6 +20,7 @@ String encodeIncompleteFlight(IncompleteFlight flight) => jsonEncode({
   'date': flight.date?.toString(),
   'offBlocks': flight.offBlocks?.toIso8601String(),
   'onBlocks': flight.onBlocks?.toIso8601String(),
+  'recordedTotal': ?flight.recordedTotal?.inMinutes,
   'takeoff': flight.takeoff?.toIso8601String(),
   'landing': flight.landing?.toIso8601String(),
   'prePlannedNavigation': flight.prePlannedNavigation,
@@ -28,8 +29,12 @@ String encodeIncompleteFlight(IncompleteFlight flight) => jsonEncode({
   'takeoffs': _encodeCounts(flight.takeoffs),
   'landings': _encodeCounts(flight.landings),
   'landingTypesRecorded': flight.landingTypesRecorded,
+  'alternativeComplianceEvents': [
+    for (final event in flight.alternativeComplianceEvents) event.name,
+  ],
   'ifrFlightPlanFiled': flight.ifrFlightPlanFiled,
   'ifrMinutes': flight.ifrTime?.inMinutes,
+  'nightMinutes': flight.recordedNight?.inMinutes,
   'actualInstrumentMinutes': flight.actualInstrumentTime.inMinutes,
   'simulatedInstrumentMinutes': flight.simulatedInstrumentTime.inMinutes,
   'approaches': [
@@ -56,6 +61,7 @@ IncompleteFlight decodeIncompleteFlight(String entry) {
   // by hand.
   final markedCrossCountry = notes.any(_isOldCrossCountryNote);
   final ifrMinutes = json['ifrMinutes'] as int?;
+  final nightMinutes = json['nightMinutes'] as int?;
   return IncompleteFlight(
     aircraftRegistration: json['aircraftRegistration']! as String,
     route: _strings(json['route']),
@@ -65,6 +71,10 @@ IncompleteFlight decodeIncompleteFlight(String entry) {
     date: _date(json['date']),
     offBlocks: _instant(json['offBlocks']),
     onBlocks: _instant(json['onBlocks']),
+    recordedTotal: switch (json['recordedTotal']) {
+      final int minutes => FlightDuration(minutes),
+      _ => null,
+    },
     takeoff: _instant(json['takeoff']),
     landing: _instant(json['landing']),
     prePlannedNavigation:
@@ -76,8 +86,16 @@ IncompleteFlight decodeIncompleteFlight(String entry) {
     landings: _decodeCounts(json['landings']! as _Json),
     // Absent from entries stored before the split was tracked.
     landingTypesRecorded: json['landingTypesRecorded'] as bool? ?? false,
+    alternativeComplianceEvents: {
+      for (final name
+          in json['alternativeComplianceEvents'] as List? ?? const [])
+        AlternativeComplianceEvent.values.byName(name as String),
+    },
     ifrFlightPlanFiled: json['ifrFlightPlanFiled'] as bool? ?? false,
     ifrTime: ifrMinutes == null ? null : FlightDuration(ifrMinutes),
+    recordedNight: nightMinutes == null
+        ? _oldNight(notes)
+        : FlightDuration(nightMinutes),
     actualInstrumentTime: FlightDuration(
       json['actualInstrumentMinutes']! as int,
     ),
@@ -99,9 +117,28 @@ IncompleteFlight decodeIncompleteFlight(String entry) {
     remarks: json['remarks']! as String,
     notes: [
       for (final note in notes)
-        if (!_isOldCrossCountryNote(note)) note,
+        if (!_isOldCrossCountryNote(note) && !_oldNightNote.hasMatch(note))
+          note,
     ],
   );
+}
+
+/// How the night time of an entry was kept before the entry had a place for it.
+final _oldNightNote = RegExp(r'^Night duration in .+: (\S+) h\.$');
+
+FlightDuration? _oldNight(List<String> notes) {
+  for (final note in notes) {
+    final figure = _oldNightNote.firstMatch(note)?[1];
+    if (figure == null) continue;
+    try {
+      return figure.contains(':')
+          ? FlightDuration.parseHoursMinutes(figure)
+          : FlightDuration.parseDecimalHours(figure.replaceAll(',', '.'));
+    } on FormatException {
+      return null;
+    }
+  }
+  return null;
 }
 
 bool _isOldCrossCountryNote(String note) =>

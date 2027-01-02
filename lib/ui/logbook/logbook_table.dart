@@ -233,7 +233,7 @@ class _TableRow extends ConsumerWidget {
       final FlightRowView flight => (
         _TableLine(
           date: mono(
-            format.formatInstant(flight.record.flight.offBlocks),
+            format.format(flight.record.flight.logbookDate),
             color: ink.medium,
           ),
           route: mono(flight.route.join(' → '), weight: FontWeight.w600),

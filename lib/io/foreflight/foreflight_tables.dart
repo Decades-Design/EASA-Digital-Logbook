@@ -70,6 +70,14 @@ ForeFlightTables parseForeFlightTables(String csvContent) {
     );
   }
 
+  if (flightsMarkerIndex == aircraftMarkerIndex + 1 ||
+      flightsMarkerIndex == allRows.length - 1) {
+    throw const FormatException(
+      'The ForeFlight file has no column names under "Aircraft Table" or '
+      '"Flights Table". Export it from ForeFlight again.',
+    );
+  }
+
   final aircraftHeaderRow = allRows[aircraftMarkerIndex + 1];
   final aircraftDataRows = allRows.sublist(
     aircraftMarkerIndex + 2,
@@ -90,9 +98,10 @@ ForeFlightTables parseForeFlightTables(String csvContent) {
 bool _isBlankRow(List<dynamic> row) =>
     row.every((cell) => cell.toString().trim().isEmpty);
 
-/// Zips each data row against [header] into a `columnName -> value` map,
-/// stopping at a blank row (both tables are padded to a shared column
-/// width with a blank separator row between them, not a fixed row count).
+/// Zips each data row against [header] into a `columnName -> value` map. A
+/// blank row stays, as an empty map, so that the rows after it keep their
+/// place in the file. Both tables are padded to a shared column width with a
+/// blank row between them, and a pilot may have left one between flights.
 List<Map<String, String>> _zipRows(
   List<dynamic> header,
   List<List<dynamic>> dataRows,
@@ -101,7 +110,10 @@ List<Map<String, String>> _zipRows(
   final rows = <Map<String, String>>[];
 
   for (final row in dataRows) {
-    if (_isBlankRow(row)) break;
+    if (_isBlankRow(row)) {
+      rows.add(const {});
+      continue;
+    }
     final map = <String, String>{};
     for (var i = 0; i < headerNames.length; i++) {
       map[headerNames[i]] = i < row.length ? row[i].toString().trim() : '';

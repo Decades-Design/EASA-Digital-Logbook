@@ -22,15 +22,9 @@ import '../../widgets/duration_text.dart';
 /// OpenFlights' `airports.dat`, neither of which is in this repo yet. Land
 /// that as its own pass rather than half-wiring it here.
 ///
-/// The block figure is itself editable: typing a value that differs from
-/// the computed one is an override (docs/entry-form.md §2 — "store the
-/// override alongside the raw times; never silently rewrite the times to
-/// match"). The override is display-only for now: it never rewrites
-/// [offBlocks]/[onBlocks], and — since `Flight` has nowhere to persist a
-/// block-time override yet — it isn't fed into the draft `Flight` used for
-/// the derivation strip either. That's `flight_draft_mapper.dart`'s
-/// [DraftFlightInputs] deliberately not taking one.
-class TimesSection extends StatefulWidget {
+/// The block figure is worked out from the two times, which are what `Flight`
+/// stores. Only a flight without them has a total of its own, see [totalField].
+class TimesSection extends StatelessWidget {
   const TimesSection({
     super.key,
     required this.offBlocks,
@@ -38,14 +32,18 @@ class TimesSection extends StatefulWidget {
     required this.onTapOffBlocks,
     required this.onTapOnBlocks,
     required this.blockTime,
-    required this.blockOverrideText,
-    required this.onBlockOverrideChanged,
     required this.startLabel,
     required this.endLabel,
     required this.takeoff,
     required this.landing,
     required this.onTapTakeoff,
     required this.onTapLanding,
+    required this.onClearTakeoff,
+    required this.onClearLanding,
+    required this.onClearOwnPower,
+    this.onClearOffBlocks,
+    this.onClearOnBlocks,
+    this.totalField,
     this.ownPower,
     this.ownPowerOutsideBlocks = false,
     this.onTapOwnPower,
@@ -57,10 +55,6 @@ class TimesSection extends StatefulWidget {
   final VoidCallback onTapOnBlocks;
   final Duration? blockTime;
 
-  /// The pilot's raw override text, or `null`/empty when not overridden.
-  final String? blockOverrideText;
-  final ValueChanged<String> onBlockOverrideChanged;
-
   /// "Off blocks"/"On blocks" for an aeroplane, "Rotors start"/"Rotors
   /// stop" for a helicopter — read from the resolved aircraft's category.
   final String startLabel;
@@ -71,51 +65,27 @@ class TimesSection extends StatefulWidget {
   final VoidCallback onTapTakeoff;
   final VoidCallback onTapLanding;
 
+  /// Only a time that is not required can be taken out again. The block times
+  /// are not where a total will do.
+  final VoidCallback? onClearOffBlocks;
+  final VoidCallback? onClearOnBlocks;
+
+  /// Takes the place of the block figure where a total will do and neither
+  /// block time is given.
+  final Widget? totalField;
+  final VoidCallback onClearTakeoff;
+  final VoidCallback onClearLanding;
+  final VoidCallback onClearOwnPower;
+
   /// First movement under own power, after a pushback or tow. FAA flight time
   /// starts there (`§1.1`). Not shown without [onTapOwnPower].
   final TimeOfDay? ownPower;
   final bool ownPowerOutsideBlocks;
   final VoidCallback? onTapOwnPower;
 
-  @override
-  State<TimesSection> createState() => _TimesSectionState();
-}
-
-class _TimesSectionState extends State<TimesSection> {
-  late final TextEditingController _blockController;
-
-  String get _computedText =>
-      widget.blockTime != null ? formatHoursMinutes(widget.blockTime!) : '—:—';
-
-  @override
-  void initState() {
-    super.initState();
-    _blockController = TextEditingController(
-      text: widget.blockOverrideText?.isNotEmpty == true
-          ? widget.blockOverrideText
-          : _computedText,
-    );
-  }
-
-  @override
-  void didUpdateWidget(TimesSection oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    final overridden = widget.blockOverrideText?.isNotEmpty == true;
-    final shown = overridden ? widget.blockOverrideText! : _computedText;
-    if (_blockController.text != shown && !overridden) {
-      _blockController.text = shown;
-    }
-  }
-
-  @override
-  void dispose() {
-    _blockController.dispose();
-    super.dispose();
-  }
-
   /// Shown only, like the block figure: the two times are what is stored.
   String? get _airTimeText {
-    final (takeoff, landing) = (widget.takeoff, widget.landing);
+    final (takeoff, landing) = (this.takeoff, this.landing);
     if (takeoff == null || landing == null) return null;
     var minutes =
         landing.hour * 60 + landing.minute - takeoff.hour * 60 - takeoff.minute;
@@ -128,9 +98,6 @@ class _TimesSectionState extends State<TimesSection> {
     final muted = context.inkTiers.muted;
     final theme = Theme.of(context);
     final ink = theme.colorScheme.onSurface;
-    final overridden =
-        widget.blockOverrideText?.isNotEmpty == true &&
-        widget.blockOverrideText != _computedText;
     TextStyle figure(Color color) =>
         AppMonoText.value(color, size: 14.5, weight: FontWeight.w600);
 
@@ -138,70 +105,83 @@ class _TimesSectionState extends State<TimesSection> {
       String label,
       TimeOfDay? value,
       VoidCallback onTap, {
-      Widget? below,
+      VoidCallback? onClear,
+      String? warning,
     }) => NeuField(
       label: label,
       onTap: onTap,
-      below: below,
+      below: value == null || onClear == null
+          ? null
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (warning != null)
+                  Text(
+                    warning,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: context.semanticColors.currencyWarning,
+                    ),
+                  ),
+                TextButton(
+                  onPressed: onClear,
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(48, 32),
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    textStyle: theme.textTheme.labelMedium,
+                  ),
+                  child: Text(
+                    'Clear',
+                    semanticsLabel: 'Clear ${label.toLowerCase()}',
+                  ),
+                ),
+              ],
+            ),
       child: Text(
         value == null ? '--:--' : '${_formatTimeOfDay(value)}Z',
         style: figure(value == null ? muted : ink),
       ),
     );
 
-    return EntryGrid(
-      columns: 3,
+    Widget workedOut(String label, String? value) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        time(widget.startLabel, widget.offBlocks, widget.onTapOffBlocks),
-        time(widget.endLabel, widget.onBlocks, widget.onTapOnBlocks),
-        NeuTextField(
-          label: 'Block',
-          controller: _blockController,
-          mono: true,
-          onChanged: widget.onBlockOverrideChanged,
-          below: Text(
-            overridden ? 'was $_computedText' : 'computed',
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: overridden
-                  ? context.semanticColors.currencyWarning
-                  : muted,
+        Text(label, style: theme.textTheme.labelMedium?.copyWith(color: muted)),
+        const SizedBox(height: 6),
+        SizedBox(
+          height: 46,
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: Text(
+              value ?? '—:—',
+              style: figure(value == null ? muted : ink),
             ),
           ),
         ),
-        time('Take-off', widget.takeoff, widget.onTapTakeoff),
-        time('Landing', widget.landing, widget.onTapLanding),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Air time',
-              style: theme.textTheme.labelMedium?.copyWith(color: muted),
+      ],
+    );
+
+    return EntryGrid(
+      columns: 3,
+      children: [
+        time(startLabel, offBlocks, onTapOffBlocks, onClear: onClearOffBlocks),
+        time(endLabel, onBlocks, onTapOnBlocks, onClear: onClearOnBlocks),
+        totalField ??
+            workedOut(
+              'Block',
+              blockTime == null ? null : formatHoursMinutes(blockTime!),
             ),
-            const SizedBox(height: 6),
-            SizedBox(
-              height: 46,
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  _airTimeText ?? '—:—',
-                  style: figure(_airTimeText == null ? muted : ink),
-                ),
-              ),
-            ),
-          ],
-        ),
-        if (widget.onTapOwnPower case final onTap?)
+        time('Take-off', takeoff, onTapTakeoff, onClear: onClearTakeoff),
+        time('Landing', landing, onTapLanding, onClear: onClearLanding),
+        workedOut('Air time', _airTimeText),
+        if (onTapOwnPower case final onTap?)
           time(
             'Own power',
-            widget.ownPower,
+            ownPower,
             onTap,
-            below: widget.ownPowerOutsideBlocks
-                ? Text(
-                    'not within the block times',
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: context.semanticColors.currencyWarning,
-                    ),
-                  )
+            onClear: onClearOwnPower,
+            warning: ownPowerOutsideBlocks
+                ? 'not within the block times'
                 : null,
           ),
       ],

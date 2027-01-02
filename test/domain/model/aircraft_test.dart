@@ -20,6 +20,15 @@ const String faa = 'us.faa.part61';
 const String easa = 'eu.easa.part-fcl';
 
 void main() {
+  test('a registration is the same however it is written', () {
+    for (final other in ['g-abcd', ' GABCD ', 'G ABCD', 'G\u2011ABCD']) {
+      expect(registrationKey(other), registrationKey('G-ABCD'), reason: other);
+    }
+    expect(registrationKey('G-ABCE'), isNot(registrationKey('G-ABCD')));
+    // Letters outside A to Z are part of it.
+    expect(registrationKey('РА-123'), isNot(registrationKey('РБ-123')));
+  });
+
   group('aircraft fixtures', () {
     test('every fixture decodes', () {
       for (final name in aircraftFixtures) {

@@ -1,3 +1,4 @@
+import '../../domain/model/aircraft.dart';
 import '../../domain/model/fstd.dart';
 import '../canonical_import_row.dart';
 import '../import_adapter.dart';
@@ -41,7 +42,7 @@ class ForeFlightAdapter implements ImportAdapter {
     final typeByRegistration = <String, String>{};
     final simulators = <String, ({Fstd device, List<String> reviewNotes})>{};
     for (final row in tables.aircraftRows) {
-      final registration = row['AircraftID'] ?? '';
+      final registration = registrationKey(row['AircraftID'] ?? '');
       if (registration.isEmpty) continue;
       if (isForeFlightSimulator(row)) {
         simulators[registration] = mapForeFlightSimulator(row);
@@ -59,10 +60,12 @@ class ForeFlightAdapter implements ImportAdapter {
 
     for (var i = 0; i < tables.flightRows.length; i++) {
       final row = tables.flightRows[i];
+      if (row.isEmpty) continue;
       final sourceRowNumber = tables.flightDataStartLine + i;
       final registration = row['AircraftID'] ?? '';
 
-      if (simulators[registration] case final simulator?) {
+      final key = registrationKey(registration);
+      if (simulators[key] case final simulator?) {
         final mapped = mapForeFlightSession(row: row, device: simulator.device);
         if (mapped == null) {
           errors.add(
@@ -86,12 +89,12 @@ class ForeFlightAdapter implements ImportAdapter {
         continue;
       }
 
-      final aircraftMapping = aircraftByRegistration[registration];
+      final aircraftMapping = aircraftByRegistration[key];
 
       final mapped = mapForeFlightFlight(
         row: row,
         aircraft: aircraftMapping?.aircraft,
-        aircraftType: typeByRegistration[registration] ?? '',
+        aircraftType: typeByRegistration[key] ?? '',
       );
 
       if (mapped.incomplete case final flight?) {
@@ -110,12 +113,6 @@ class ForeFlightAdapter implements ImportAdapter {
           sourceRowNumber: sourceRowNumber,
           flight: mapped.flight!,
           aircraft: aircraftMapping!.aircraft,
-          // Aircraft-level review notes (e.g. an engine count that had to
-          // be defaulted) apply once per aircraft, not once per flight —
-          // repeating them on every one of that aircraft's rows would
-          // drown out the flight-specific ones. They're available via
-          // `mapForeFlightAircraft` directly for a caller that wants an
-          // aircraft-level report instead.
           reviewNotes: mapped.reviewNotes,
         ),
       );
@@ -126,6 +123,11 @@ class ForeFlightAdapter implements ImportAdapter {
       incomplete: incomplete,
       sessions: sessions,
       errors: errors,
+      aircraftNotes: {
+        for (final mapping in aircraftByRegistration.values)
+          if (mapping.reviewNotes.isNotEmpty)
+            mapping.aircraft.registration: mapping.reviewNotes,
+      },
     );
   }
 }

@@ -206,6 +206,30 @@ void main() {
     expect(replacedLogbookFile(directory).existsSync(), isFalse);
   });
 
+  testWidgets('a logbook with no whole flight is not described as empty', (
+    tester,
+  ) async {
+    late BuildContext context;
+    await tester.pumpWidget(
+      Builder(
+        builder: (c) {
+          context = c;
+          return const SizedBox();
+        },
+      ),
+    );
+    expect(
+      describeLogbook(context, (
+        flightCount: 0,
+        lastFlight: null,
+        incompleteCount: 1,
+        sessionCount: 2,
+      )),
+      'no flights, 1 imported flight that still needs information, '
+      '2 simulator sessions',
+    );
+  });
+
   testWidgets('the Logbook asks for a backup until one is saved or the '
       'reminder is closed', (tester) async {
     await startApp(tester, seeded: true);

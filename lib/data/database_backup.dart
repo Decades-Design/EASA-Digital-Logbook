@@ -4,7 +4,6 @@ import 'dart:typed_data';
 import 'package:drift/drift.dart' show QueryExecutor, driftRuntimeOptions;
 
 import '../domain/model/calendar_date.dart';
-import '../domain/model/utc_instant.dart';
 import 'database.dart';
 
 /// #37: user-facing backup/restore of the whole logbook. Distinct from
@@ -25,26 +24,33 @@ import 'database.dart';
 /// framework (#36) that already exists to open an old on-device database.
 
 /// What a logbook file holds, for telling two of them apart.
-typedef LogbookContents = ({int flightCount, CalendarDate? lastFlight});
+typedef LogbookContents = ({
+  int flightCount,
+  CalendarDate? lastFlight,
 
-/// Counts the flights in [db], leaving out deleted ones.
+  /// Imported flights that still need information.
+  int incompleteCount,
+  int sessionCount,
+});
+
+/// Counts the entries in [db], leaving out deleted ones.
 Future<LogbookContents> readLogbookContents(AppDatabase db) async {
   final row = await db
       .customSelect(
-        'SELECT COUNT(*) AS flights, MAX(off_blocks) AS latest FROM flights '
-        'WHERE tombstoned_at IS NULL',
+        'SELECT COUNT(*) AS flights, MAX(COALESCE(recorded_date, '
+        "strftime('%Y-%m-%d', off_blocks / 1000, 'unixepoch'))) AS latest, "
+        '(SELECT COUNT(*) FROM incomplete_flights) AS incomplete, '
+        '(SELECT COUNT(*) FROM simulator_sessions '
+        'WHERE tombstoned_at IS NULL) AS sessions '
+        'FROM flights WHERE tombstoned_at IS NULL',
       )
       .getSingle();
-  final latest = row.read<int?>('latest');
+  final latest = row.read<String?>('latest');
   return (
     flightCount: row.read<int>('flights'),
-    lastFlight: latest == null
-        ? null
-        : CalendarDate.fromUtcInstant(
-            UtcInstant.fromDateTime(
-              DateTime.fromMillisecondsSinceEpoch(latest, isUtc: true),
-            ),
-          ),
+    lastFlight: latest == null ? null : CalendarDate.parse(latest),
+    incompleteCount: row.read<int>('incomplete'),
+    sessionCount: row.read<int>('sessions'),
   );
 }
 

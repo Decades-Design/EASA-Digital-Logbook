@@ -69,8 +69,8 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
                     const _Loading()
                   else if (jurisdictionId == null)
                     Text(
-                      'Add a licence you hold under Settings to see what the '
-                      'next one asks for.',
+                      'Add a licence under Settings, one you hold or one you are '
+                      'training for, to see what it asks for.',
                       style: muted,
                     )
                   else ...[

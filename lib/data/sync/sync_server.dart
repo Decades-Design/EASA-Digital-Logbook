@@ -70,4 +70,5 @@ class SyncChange {
 /// new field inside a JSON column, which an older app would drop on editing.
 ///
 /// 2: `EngineType.hybrid`, and `certificatedSingleEngine` in a simulator.
-const int syncFormat = 2;
+/// 3: a licence in training, which an older app would take as held.
+const int syncFormat = 3;

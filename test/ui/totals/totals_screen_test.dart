@@ -10,6 +10,7 @@ import 'package:easa_digital_log/domain/totals/starting_totals.dart';
 import '../../support/sample_currency_data.dart' show sampleLicences;
 import '../../support/seed_sample_data.dart';
 import 'package:easa_digital_log/ui/providers/database_provider.dart';
+import 'package:easa_digital_log/ui/providers/flight_question_providers.dart';
 import 'package:easa_digital_log/ui/providers/flight_records_providers.dart';
 import 'package:easa_digital_log/ui/providers/jurisdiction_projection_providers.dart';
 import 'package:easa_digital_log/ui/providers/jurisdiction_providers.dart';
@@ -59,6 +60,7 @@ void main() {
       await container.read(jurisdictionProjectionsProvider.future);
       await container.read(allFlightRecordsProvider.future);
       await container.read(primaryJurisdictionIdProvider.future);
+      await container.read(flightQuestionsProvider.future);
     });
 
     await tester.pumpWidget(
@@ -71,12 +73,30 @@ void main() {
   }
 
   testWidgets(
-    'shows the no-licence empty state for a fresh install with no pilot '
-    'profile',
+    'without a licence it shows the time flown, and asks for one where '
+    'a figure depends on it',
     (tester) async {
-      await pumpScreen(tester);
-
-      expect(find.text('No licence on file yet'), findsOneWidget);
+      await pumpScreen(
+        tester,
+        seed: (db) async {
+          await seedSampleData(db);
+          for (final licence in await LicenceRepository(db).findAll()) {
+            await LicenceRepository(db).delete(licence.jurisdictionId);
+          }
+        },
+      );
+      expect(find.text('Add your licence'), findsNothing);
+      await tester.tap(find.text('Function'));
+      await tester.pumpAndSettle();
+      expect(find.text('Add your licence'), findsOneWidget);
+      expect(find.text('Solo'), findsOneWidget);
+      for (final figure in ['PIC', 'Dual', 'Night', 'Cross-country']) {
+        expect(find.text(figure), findsNothing, reason: figure);
+      }
+      await tester.tap(find.text('Conditions'));
+      await tester.pumpAndSettle();
+      expect(find.text('Add your licence'), findsOneWidget);
+      expect(find.text('Night'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
@@ -86,7 +106,7 @@ void main() {
   ) async {
     await pumpScreen(tester, seed: seedSampleData);
 
-    expect(find.text('No licence on file yet'), findsNothing);
+    expect(find.text('Add your licence'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

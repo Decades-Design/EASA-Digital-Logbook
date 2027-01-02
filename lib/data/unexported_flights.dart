@@ -34,8 +34,10 @@ Future<void> reopenUnexportedFlights(AppDatabase db) =>
                 WHERE e.format IN ($formats)
                   AND e.exported_at >= f.committed_at
                   AND (
-                    strftime('%Y-%m-%d', f.off_blocks / 1000, 'unixepoch')
-                      BETWEEN e.range_from AND e.range_to
+                    COALESCE(
+                      f.recorded_date,
+                      strftime('%Y-%m-%d', f.off_blocks / 1000, 'unixepoch')
+                    ) BETWEEN e.range_from AND e.range_to
                     OR EXISTS (
                       SELECT 1 FROM flight_revisions AS r
                       WHERE r.flight_id = f.id

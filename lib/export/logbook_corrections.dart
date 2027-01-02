@@ -1,5 +1,6 @@
 import '../domain/model/calendar_date.dart';
 import '../domain/model/flight.dart';
+import '../domain/model/flight_logbook_date.dart';
 import '../domain/model/simulator_session.dart';
 import '../domain/model/utc_instant.dart';
 import '../domain/projection/projection.dart';
@@ -95,17 +96,16 @@ LogbookCorrections logbookCorrections<R, T>(
         sheet.flightRow(flight, record.aircraft, projection);
     for (final change in entries) {
       final before = change.before!;
-      if (![
-        before,
-        change.after,
-      ].any((f) => isCovered(CalendarDate.fromUtcInstant(f.offBlocks)))) {
+      if (![before, change.after].any((f) => isCovered(f.logbookDate))) {
         continue;
       }
       add(
         id: record.id,
         entry: [
-          '${sheet.formatDate(CalendarDate.fromUtcInstant(before.offBlocks))} '
-              '${utcTime(before.offBlocks)}',
+          [
+            sheet.formatDate(before.logbookDate),
+            if (before.offBlocks != null) utcTime(before.offBlocks),
+          ].join(' '),
           [
             if (before.route.isNotEmpty)
               {before.route.first, before.route.last}.join('-'),

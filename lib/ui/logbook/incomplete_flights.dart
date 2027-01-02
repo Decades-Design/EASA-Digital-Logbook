@@ -12,6 +12,7 @@ import '../theme/app_colors.dart';
 import '../widgets/date_format.dart';
 import '../widgets/neu.dart';
 import 'delete_flight.dart';
+import 'total_times_screen.dart';
 import 'wheel_times_screen.dart';
 import '../widgets/adaptive.dart';
 
@@ -92,54 +93,78 @@ class IncompleteFlightsScreen extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const PushedScreenBar(title: 'Needs information'),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
-              child: Text(
-                'These imported flights are missing details. They are left out '
-                'of totals, currency and exports until you fill them in.',
-                style: theme.textTheme.bodyMedium?.copyWith(color: ink.muted),
-              ),
-            ),
-            WheelTimesOffer(records: records.value ?? const []),
             Expanded(
-              child: records.when(
-                loading: () => const Center(child: CircularProgressIndicator()),
-                error: (_, _) => const Padding(
-                  padding: EdgeInsets.all(20),
-                  child: Text('These flights could not be loaded.'),
-                ),
-                data: (records) => records.isEmpty
-                    ? const Padding(
-                        padding: EdgeInsets.all(20),
-                        child: Text('Nothing left to fill in.'),
-                      )
-                    : ListView.builder(
-                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-                        itemCount: records.length,
-                        itemBuilder: (context, index) {
-                          final record = records[index];
-                          final flight = record.flight;
-                          return IncompleteFlightCard(
-                            flight: flight,
-                            missing: flight.missing(
-                              aircraftKnown:
-                                  findFleetAircraft(
-                                    fleet,
-                                    flight.aircraftRegistration,
-                                  ) !=
-                                  null,
-                            ),
-                            onDelete: () =>
-                                deleteIncompleteFlight(context, record),
-                            onTap: () => Navigator.of(context).push<void>(
-                              AppPageRoute(
-                                builder: (_) =>
-                                    NewFlightScreen.complete(record: record),
-                              ),
-                            ),
-                          );
-                        },
+              child: CustomScrollView(
+                slivers: [
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+                      child: Text(
+                        'These imported flights are missing details. They are '
+                        'left out of totals, currency and exports until you '
+                        'fill them in.',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: ink.muted,
+                        ),
                       ),
+                    ),
+                  ),
+                  SliverToBoxAdapter(
+                    child: WheelTimesOffer(records: records.value ?? const []),
+                  ),
+                  SliverToBoxAdapter(
+                    child: TotalTimesOffer(records: records.value ?? const []),
+                  ),
+                  records.when(
+                    loading: () => const SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: Center(child: CircularProgressIndicator()),
+                    ),
+                    error: (_, _) => const SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.all(20),
+                        child: Text('These flights could not be loaded.'),
+                      ),
+                    ),
+                    data: (records) => records.isEmpty
+                        ? const SliverToBoxAdapter(
+                            child: Padding(
+                              padding: EdgeInsets.all(20),
+                              child: Text('Nothing left to fill in.'),
+                            ),
+                          )
+                        : SliverPadding(
+                            padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                            sliver: SliverList.builder(
+                              itemCount: records.length,
+                              itemBuilder: (context, index) {
+                                final record = records[index];
+                                final flight = record.flight;
+                                return IncompleteFlightCard(
+                                  flight: flight,
+                                  missing: flight.missing(
+                                    aircraftKnown:
+                                        findFleetAircraft(
+                                          fleet,
+                                          flight.aircraftRegistration,
+                                        ) !=
+                                        null,
+                                  ),
+                                  onDelete: () =>
+                                      deleteIncompleteFlight(context, record),
+                                  onTap: () => Navigator.of(context).push<void>(
+                                    AppPageRoute(
+                                      builder: (_) => NewFlightScreen.complete(
+                                        record: record,
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+                  ),
+                ],
               ),
             ),
           ],

@@ -38,6 +38,10 @@ abstract class IncompleteFlight with _$IncompleteFlight {
     UtcInstant? takeoff,
     UtcInstant? landing,
 
+    /// The total the pilot lets stand in for the block times, as
+    /// [Flight.recordedTotal]. Null until they do, whatever [sourceTotal] says.
+    FlightDuration? recordedTotal,
+
     /// As [Flight.prePlannedNavigation]. Null when the source does not say.
     bool? prePlannedNavigation,
 
@@ -51,9 +55,17 @@ abstract class IncompleteFlight with _$IncompleteFlight {
     /// As [Flight.landingTypesRecorded].
     @Default(false) bool landingTypesRecorded,
 
+    /// As [Flight.alternativeComplianceEvents].
+    @Default(<AlternativeComplianceEvent>{})
+    Set<AlternativeComplianceEvent> alternativeComplianceEvents,
+
     /// As [Flight.ifrFlightPlanFiled] and [Flight.ifrTime].
     @Default(false) bool ifrFlightPlanFiled,
     FlightDuration? ifrTime,
+
+    /// As [Flight.recordedNight], as the source gave it. Null when it gave none,
+    /// or zero: that says as little as an empty column does.
+    FlightDuration? recordedNight,
     @Default(FlightDuration.zero) FlightDuration actualInstrumentTime,
     @Default(FlightDuration.zero) FlightDuration simulatedInstrumentTime,
     @Default(<Approach>[]) List<Approach> approaches,
@@ -74,10 +86,20 @@ abstract class IncompleteFlight with _$IncompleteFlight {
     if (!aircraftKnown) RequiredFact.aircraft,
     if (date == null) RequiredFact.date,
     if (route.length < 2) RequiredFact.route,
-    if (offBlocks == null) RequiredFact.offBlocks,
-    if (onBlocks == null) RequiredFact.onBlocks,
+    if (_block == null) ...[
+      if (offBlocks == null) RequiredFact.offBlocks,
+      if (onBlocks == null) RequiredFact.onBlocks,
+    ],
     if (capacity == null) RequiredFact.crew,
   ];
+
+  /// The flight's length, from its block times or the total that stands in for
+  /// them.
+  FlightDuration? get _block => switch ((offBlocks, onBlocks)) {
+    (final off?, final on?) => FlightDuration(on.minutesSince(off)),
+    (null, null) => recordedTotal,
+    _ => null,
+  };
 
   /// This entry with its take-off and landing times moved to the block times,
   /// or null where that does not apply. For a pilot who logged block times
@@ -95,8 +117,8 @@ abstract class IncompleteFlight with _$IncompleteFlight {
   }
 
   /// The flight's total as its source gave it, which survives only as one of
-  /// [notes]. Never a time to store; it is a check on
-  /// [wheelTimesAsBlockTimes].
+  /// [notes]. A check on [wheelTimesAsBlockTimes], and what
+  /// [withSourceTotal] offers.
   FlightDuration? get sourceTotal {
     for (final note in notes) {
       final match = _totalNote.firstMatch(note);
@@ -109,23 +131,59 @@ abstract class IncompleteFlight with _$IncompleteFlight {
     return null;
   }
 
+  /// This entry with [sourceTotal] standing in for its missing block times, or
+  /// null where that does not apply. For a pilot none of whose licences asks
+  /// for the times, or who says that they are not to be had.
+  IncompleteFlight? get withSourceTotal {
+    final total = sourceTotal;
+    if (offBlocks != null ||
+        onBlocks != null ||
+        recordedTotal != null ||
+        date == null ||
+        total == null ||
+        total == FlightDuration.zero) {
+      return null;
+    }
+    final accepted = copyWith(recordedTotal: total);
+    return accepted.nightLongerThanFlight
+        ? accepted.copyWith(
+            notes: [
+              ...notes,
+              'The night time is longer than the flight, so it was not used.',
+            ],
+          )
+        : accepted;
+  }
+
   /// Whether the wheel times span clearly less or more than [sourceTotal], in
-  /// which case they probably are air time after all. Three minutes is what
-  /// rounding to a tenth of an hour can hide.
+  /// which case they probably are air time after all.
   bool get wheelTimesDisagreeWithTotal {
     final (off, on, total) = (takeoff, landing, sourceTotal);
     if (off == null || on == null || total == null) return false;
-    return (on.minutesSince(off) - total.inMinutes).abs() > 3;
+    return (on.minutesSince(off) - total.inMinutes).abs() > _rounding;
+  }
+
+  /// Whether [recordedNight] is clearly longer than the block times allow, and
+  /// so a mistake that [toFlight] leaves out.
+  bool get nightLongerThanFlight {
+    final (block, night) = (_block, recordedNight);
+    if (block == null || night == null) return false;
+    return night.inMinutes > block.inMinutes + _rounding;
+  }
+
+  FlightDuration? _nightWithin(FlightDuration block) {
+    final night = recordedNight;
+    if (night == null || nightLongerThanFlight) return null;
+    return night > block ? block : night;
   }
 
   /// The [Flight] this describes, or null while a fact is [missing] other than
   /// the aircraft. What an import never says stays at "no", as it does for a
   /// flight imported complete.
   Flight? toFlight() {
-    final (off, on, capacity) = (offBlocks, onBlocks, this.capacity);
+    final (block, capacity) = (_block, this.capacity);
     if (missing(aircraftKnown: true).isNotEmpty ||
-        off == null ||
-        on == null ||
+        block == null ||
         capacity == null) {
       return null;
     }
@@ -134,8 +192,10 @@ abstract class IncompleteFlight with _$IncompleteFlight {
       route: route,
       overflownPoints: overflownPoints,
       prePlannedNavigation: prePlannedNavigation ?? false,
-      offBlocks: off,
-      onBlocks: on,
+      offBlocks: offBlocks,
+      onBlocks: onBlocks,
+      recordedDate: offBlocks == null ? date : null,
+      recordedTotal: offBlocks == null ? block : null,
       takeoff: takeoff,
       landing: landing,
       capacity: capacity,
@@ -144,8 +204,10 @@ abstract class IncompleteFlight with _$IncompleteFlight {
       takeoffs: takeoffs,
       landings: landings,
       landingTypesRecorded: landingTypesRecorded,
+      alternativeComplianceEvents: alternativeComplianceEvents,
       ifrFlightPlanFiled: ifrFlightPlanFiled,
       ifrTime: ifrTime,
+      recordedNight: _nightWithin(block),
       actualInstrumentTime: actualInstrumentTime,
       simulatedInstrumentTime: simulatedInstrumentTime,
       approaches: approaches,
@@ -155,5 +217,8 @@ abstract class IncompleteFlight with _$IncompleteFlight {
     );
   }
 }
+
+/// The minutes that rounding to a tenth of an hour can hide.
+const _rounding = 3;
 
 final _totalNote = RegExp(r'^Total duration in .+: (\d+(?:\.\d+|:\d\d)?) h\.$');

@@ -8,12 +8,18 @@ library;
 
 import '../../domain/model/countersignature.dart';
 import '../../domain/model/flight.dart';
+import '../../domain/model/flight_logbook_date.dart';
+import '../../domain/model/flight_question.dart';
 import '../../domain/model/flight_times.dart';
+import '../../domain/model/pilot_capacity.dart';
+import '../../domain/model/second_pilot.dart';
 import '../../domain/model/special_operations.dart';
 import '../../domain/model/utc_instant.dart';
 import '../widgets/date_format.dart';
 import '../widgets/duration_text.dart';
 import 'entry_form_types.dart';
+import 'flight_question_text.dart';
+import 'widgets/crew/crew_with_other_pilot.dart' show secondPilotLabels;
 import 'widgets/special_operations_fields.dart';
 
 class FlightFieldChange {
@@ -30,7 +36,8 @@ List<FlightFieldChange> diffFlightsForDisplay(
 }) {
   final changes = <FlightFieldChange>[];
 
-  String utc(UtcInstant instant) {
+  String utc(UtcInstant? instant) {
+    if (instant == null) return '—';
     final time = instant.toIso8601String().substring(11, 16);
     return '${dateFormat.formatInstant(instant)} ${time}Z';
   }
@@ -41,14 +48,22 @@ List<FlightFieldChange> diffFlightsForDisplay(
     }
   }
 
+  add('Never asked', _neverAsked(before), _neverAsked(after));
   add('Route', before.route.join(' → '), after.route.join(' → '));
+  if (before.offBlocks == null || after.offBlocks == null) {
+    add(
+      'Date',
+      dateFormat.format(before.logbookDate),
+      dateFormat.format(after.logbookDate),
+    );
+  }
   add('Off-blocks', utc(before.offBlocks), utc(after.offBlocks));
   add('On-blocks', utc(before.onBlocks), utc(after.onBlocks));
   add('Block time', before.blockTime.text, after.blockTime.text);
   add(
     'Own power movement',
-    before.ownPowerMovement == null ? '—' : utc(before.ownPowerMovement!),
-    after.ownPowerMovement == null ? '—' : utc(after.ownPowerMovement!),
+    utc(before.ownPowerMovement),
+    utc(after.ownPowerMovement),
   );
   add(
     'Flown over',
@@ -85,10 +100,20 @@ List<FlightFieldChange> diffFlightsForDisplay(
     _yesNo(before.capacity.soleOccupant),
     _yesNo(after.capacity.soleOccupant),
   );
+  final secondPilot = (_secondPilot(before), _secondPilot(after));
+  add('Second pilot required', secondPilot.$1, secondPilot.$2);
+  // The same answer again, where that one changed.
+  if (secondPilot.$1 == secondPilot.$2) {
+    add(
+      'Multi-pilot operation',
+      _yesNo(before.capacity.multiPilotOperation),
+      _yesNo(after.capacity.multiPilotOperation),
+    );
+  }
   add(
-    'Multi-pilot operation',
-    _yesNo(before.capacity.multiPilotOperation),
-    _yesNo(after.capacity.multiPilotOperation),
+    'Other pilot was safety pilot',
+    _yesNo(before.capacity.otherPilotRole == OtherPilotRole.safetyPilot),
+    _yesNo(after.capacity.otherPilotRole == OtherPilotRole.safetyPilot),
   );
   add(
     'PICUS claimed',
@@ -114,6 +139,16 @@ List<FlightFieldChange> diffFlightsForDisplay(
     'Flying as a student',
     _yesNoUnknown(before.capacity.studentPilot),
     _yesNoUnknown(after.capacity.studentPilot),
+  );
+  add(
+    'Solo endorsement (FAA)',
+    _yesNoUnknown(before.capacity.soloEndorsementHeld),
+    _yesNoUnknown(after.capacity.soloEndorsementHeld),
+  );
+  add(
+    'Endorsing instructor',
+    before.capacity.endorsingInstructorName ?? '—',
+    after.capacity.endorsingInstructorName ?? '—',
   );
   add('Purpose', _purposes(before), _purposes(after));
   add(
@@ -245,6 +280,21 @@ List<FlightFieldChange> diffFlightsForDisplay(
 
   return changes;
 }
+
+/// What the flight itself says, whatever its aircraft needs.
+String _secondPilot(Flight flight) {
+  final answer = secondPilotIn(
+    secondPilotFactsOf(flight.capacity),
+    otherInCommand: !flight.capacity.commandAuthority,
+    aircraftNeedsTwo: false,
+  );
+  return secondPilotLabels[answer] ?? '—';
+}
+
+String _neverAsked(Flight flight) => _list([
+  for (final question in FlightQuestion.values)
+    if (flight.notAsked.contains(question)) questionLabels[question]!,
+]);
 
 String _yesNo(bool value) => value ? 'Yes' : 'No';
 

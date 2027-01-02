@@ -3,6 +3,7 @@ import '../domain/model/aircraft.dart';
 import '../domain/model/calendar_date.dart';
 import '../domain/model/countersignature.dart';
 import '../domain/model/flight.dart';
+import '../domain/model/flight_logbook_date.dart';
 import '../domain/model/fstd.dart';
 import '../domain/model/instructor_presence.dart';
 import '../domain/model/pilot_capacity.dart';
@@ -149,7 +150,7 @@ FaaLogbookRow faaFlightRow(
   final instructorName = capacity.instructor?.name;
 
   return FaaLogbookRow(
-    date: faaDate(CalendarDate.fromUtcInstant(flight.offBlocks)),
+    date: faaDate(flight.logbookDate),
     makeAndModel: [
       aircraft.manufacturer,
       aircraft.model,

@@ -12,6 +12,7 @@ import 'package:easa_digital_log/domain/jurisdiction/jurisdiction_registry.dart'
 import 'package:easa_digital_log/domain/model/calendar_date.dart';
 import 'package:easa_digital_log/domain/model/flight.dart';
 import 'package:easa_digital_log/domain/model/flight_duration.dart';
+import 'package:easa_digital_log/domain/model/flight_question.dart';
 import 'package:easa_digital_log/domain/primitives/default_primitives.dart';
 import 'package:easa_digital_log/domain/projection/jurisdiction_projection.dart';
 import 'package:easa_digital_log/domain/totals/starting_totals.dart';
@@ -201,6 +202,41 @@ void main() {
       contains('TYPE OF PILOT TIME, SOLO'),
     );
   });
+
+  test(
+    'a flight exported with a total alone has its times listed once they are '
+    'known, and an answer to a new question is only counted',
+    () async {
+      final times = flight(route: ['HOME', 'AWAY'], hours: 1.5);
+      final total = withoutTimes(times).flight.copyWith(
+        notAsked: {FlightQuestion.blockTimes, FlightQuestion.ownPower},
+      );
+      final id = await log(total);
+      final timed = times.flight.copyWith(notAsked: {FlightQuestion.ownPower});
+      await flights.updateCommitted(id, timed);
+      await flights.updateCommitted(
+        id,
+        answerNo(timed, FlightQuestion.ownPower),
+      );
+
+      final onEasa = await plan(easa);
+      final correction = onEasa.corrections.changes.single;
+      final date = correction.entry.split('\n').first;
+      expect(date, hasLength('14/03/2026'.length));
+      expect(correction.entry, endsWith('\nHOME-AWAY I-SEPA'));
+      final [departure, arrival] = correction.columns;
+      expect(departure.column, '2. DEPARTURE, TIME');
+      expect(arrival.column, '3. ARRIVAL, TIME');
+      expect([departure.before, arrival.before], ['', '']);
+      expect([departure.after, arrival.after], everyElement(hasLength(5)));
+      expect(onEasa.corrections.notPrinted, 1);
+
+      // That sheet has no times of departure and arrival.
+      final onFaa = await plan(faa);
+      expect(onFaa.corrections.changes, isEmpty);
+      expect(onFaa.corrections.notPrinted, 2);
+    },
+  );
 
   test('a logbook lists the changes to what it prints or brings forward, and '
       'no others', () async {

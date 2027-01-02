@@ -17,6 +17,7 @@ import '../../domain/model/flight.dart';
 import '../../domain/model/flight_duration.dart';
 import '../../domain/model/instructor_presence.dart';
 import '../../domain/model/pilot_capacity.dart';
+import '../../domain/model/second_pilot.dart';
 import '../../domain/model/special_operations.dart';
 import '../../domain/model/utc_instant.dart';
 import 'entry_form_types.dart';
@@ -30,14 +31,15 @@ class DraftFlightInputs {
   const DraftFlightInputs({
     required this.aircraft,
     required this.route,
-    required this.offBlocks,
-    required this.onBlocks,
+    this.offBlocks,
+    this.onBlocks,
+    this.recordedDate,
+    this.recordedTotal,
     this.takeoff,
     this.landing,
     required this.crew,
-    required this.isStudent,
-    required this.soloEndorsementHeld,
-    required this.endorsingInstructorName,
+    this.soloEndorsementHeld,
+    this.endorsingInstructorName = '',
     required this.arrangement,
     required this.instructorName,
     required this.instructorLicence,
@@ -56,8 +58,7 @@ class DraftFlightInputs {
     required this.flying,
     required this.otherPilotName,
     required this.otherPilotLicence,
-    required this.multiPilotOperation,
-    this.otherPilotRole,
+    required this.secondPilot,
     required this.picusClaimed,
     required this.picInterventionNotRequired,
     this.otherManipulationTime,
@@ -90,14 +91,19 @@ class DraftFlightInputs {
 
   final Aircraft aircraft;
   final List<String> route;
-  final UtcInstant offBlocks;
-  final UtcInstant onBlocks;
+  final UtcInstant? offBlocks;
+  final UtcInstant? onBlocks;
+
+  /// Instead of the block times, see [Flight.recordedTotal].
+  final CalendarDate? recordedDate;
+  final FlightDuration? recordedTotal;
   final UtcInstant? takeoff;
   final UtcInstant? landing;
 
   final CrewSelection crew;
-  final bool isStudent;
-  final bool soloEndorsementHeld;
+
+  /// Both asked only of a student flying alone. See [studentPilot].
+  final bool? soloEndorsementHeld;
   final String endorsingInstructorName;
 
   final InstructorArrangement arrangement;
@@ -108,7 +114,8 @@ class DraftFlightInputs {
   final AssessmentResult? assessmentResult;
   final String assessedRating;
 
-  /// Asked only when an instructor observed this pilot in command.
+  /// Asked when an instructor observed this pilot in command, and of a pilot
+  /// with a licence in training who was alone.
   final bool? studentPilot;
 
   final InstructingRole instructingRole;
@@ -123,8 +130,7 @@ class DraftFlightInputs {
   final FlyingChoice flying;
   final String otherPilotName;
   final String otherPilotLicence;
-  final bool multiPilotOperation;
-  final OtherPilotRole? otherPilotRole;
+  final SecondPilotFacts secondPilot;
   final bool picusClaimed;
   final bool picInterventionNotRequired;
   final FlightDuration? otherManipulationTime;
@@ -182,12 +188,20 @@ Flight? buildDraftFlight(DraftFlightInputs input) {
   final events = flightPurposes[purpose] ?? const {};
   final assessed = purposeHasExaminer(purpose);
 
+  // Typed before the pilot chose another crew, a name stays in the form. Kept
+  // on a solo flight, it would bring the other pilot back when it is reopened.
+  final withAnother =
+      input.crew == CrewSelection.withOtherPilot ||
+      input.crew == CrewSelection.asInstructor;
+
   return Flight(
     aircraftRegistration: input.aircraft.registration,
     route: input.route,
     prePlannedNavigation: input.prePlannedNavigation,
     offBlocks: input.offBlocks,
     onBlocks: input.onBlocks,
+    recordedDate: input.recordedDate,
+    recordedTotal: input.recordedTotal,
     takeoff: input.takeoff,
     landing: input.landing,
     capacity: capacity.copyWith(
@@ -200,10 +214,10 @@ Flight? buildDraftFlight(DraftFlightInputs input) {
           ? input.safetyPilotTime
           : null,
     ),
-    otherPilotName: input.otherPilotName.isEmpty ? null : input.otherPilotName,
-    otherPilotCredentialNumber: input.otherPilotLicence.isEmpty
-        ? null
-        : input.otherPilotLicence,
+    otherPilotName: withAnother ? _orNull(input.otherPilotName) : null,
+    otherPilotCredentialNumber: withAnother
+        ? _orNull(input.otherPilotLicence)
+        : null,
     carryingPassengers: switch (input.crew) {
       CrewSelection.justMe => false,
       CrewSelection.withInstructor => input.instructorPassengers,
@@ -251,8 +265,11 @@ PilotCapacity? _buildCapacity(DraftFlightInputs input) {
         actingAsExaminer: false,
         picusClaimed: false,
         picInterventionNotRequired: false,
-        soloEndorsementHeld: input.isStudent ? input.soloEndorsementHeld : null,
-        endorsingInstructorName: input.isStudent
+        studentPilot: input.studentPilot,
+        soloEndorsementHeld: input.studentPilot ?? false
+            ? input.soloEndorsementHeld
+            : null,
+        endorsingInstructorName: input.studentPilot ?? false
             ? _orNull(input.endorsingInstructorName)
             : null,
       );
@@ -304,17 +321,14 @@ PilotCapacity? _buildCapacity(DraftFlightInputs input) {
     case CrewSelection.withOtherPilot:
       final commandMe = input.command == CommandChoice.me;
       final flyingMe = input.flying == FlyingChoice.me;
-      final canClaimPicus =
-          (input.multiPilotOperation || input.aircraft.requiresMultiCrew) &&
-          !commandMe;
+      final canClaimPicus = input.secondPilot.multiPilot && !commandMe;
       final picus = canClaimPicus && input.picusClaimed;
       return PilotCapacity(
         commandAuthority: commandMe,
         soleManipulator: flyingMe,
         soleOccupant: false,
-        multiPilotOperation:
-            input.multiPilotOperation || input.aircraft.requiresMultiCrew,
-        additionalCrewRequiredByRule: false,
+        multiPilotOperation: input.secondPilot.multiPilot,
+        additionalCrewRequiredByRule: input.secondPilot.requiredByRule,
         actingAsInstructor: false,
         actingAsExaminer: false,
         picusClaimed: picus,
@@ -322,7 +336,7 @@ PilotCapacity? _buildCapacity(DraftFlightInputs input) {
         manipulationTime: input.flying == FlyingChoice.bothSplit
             ? input.otherManipulationTime
             : null,
-        otherPilotRole: input.otherPilotRole,
+        otherPilotRole: input.secondPilot.role,
         countersignature: picus
             ? _countersignature(
                 input.sign,
@@ -340,7 +354,7 @@ PilotCapacity? _buildCapacity(DraftFlightInputs input) {
         soleManipulator: input.flying == FlyingChoice.me,
         soleOccupant: false,
         multiPilotOperation:
-            input.multiPilotOperation || input.aircraft.requiresMultiCrew,
+            input.secondPilot.multiPilot || input.aircraft.requiresMultiCrew,
         additionalCrewRequiredByRule: false,
         actingAsInstructor: !examining,
         actingAsExaminer: examining,

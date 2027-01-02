@@ -9,10 +9,15 @@ import 'package:easa_digital_log/data/repositories/licence_repository.dart';
 import 'package:easa_digital_log/data/repositories/medical_certificate_repository.dart';
 import 'package:easa_digital_log/data/repositories/pilot_profile_repository.dart';
 import 'package:easa_digital_log/domain/model/calendar_date.dart';
+import 'package:easa_digital_log/domain/model/incomplete_flight.dart';
 import 'package:easa_digital_log/domain/model/utc_instant.dart';
+import 'package:easa_digital_log/domain/repository/flight_read_repository.dart';
 import 'package:easa_digital_log/export/logbook_export_plan.dart';
 import 'package:easa_digital_log/export/amc1_fcl050_layout.dart';
 import 'package:easa_digital_log/export/logbook_layout.dart';
+import 'package:easa_digital_log/io/canonical_import_row.dart';
+import 'package:easa_digital_log/io/import_adapter.dart';
+import 'package:easa_digital_log/io/import_pipeline.dart';
 import 'package:easa_digital_log/ui/currency/currency_screen.dart';
 import 'package:easa_digital_log/ui/logbook/logbook_screen.dart';
 import 'package:easa_digital_log/ui/providers/currency_providers.dart';
@@ -191,6 +196,67 @@ void main() {
       () => show(tester, container, const CurrencyScreen()),
     );
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a file with the whole logbook imports again', (tester) async {
+    final container = await openLogbook(tester);
+    await tester.runAsync(() async {
+      final existing = await container.read(allFlightRecordsProvider.future);
+      final rows = [
+        for (final (i, record) in existing.indexed)
+          CanonicalImportRow(
+            sourceRowNumber: i,
+            flight: record.flight,
+            aircraft: record.aircraft,
+          ),
+      ];
+      // Each flight also without its block times, as from a pilot who logged
+      // only totals.
+      final incomplete = [
+        for (final row in rows)
+          IncompleteImportRow(
+            sourceRowNumber: rows.length + row.sourceRowNumber,
+            flight: IncompleteFlight(
+              aircraftRegistration: row.flight.aircraftRegistration,
+              route: row.flight.route,
+              date: CalendarDate.fromUtcInstant(row.flight.offBlocks!),
+              remarks: '${row.sourceRowNumber}',
+            ),
+          ),
+      ];
+      final preview = await timed(
+        'Looking for duplicates',
+        5000,
+        () async => buildImportPreview(
+          parseResult: ImportParseResult(
+            rows: rows,
+            incomplete: incomplete,
+            errors: const [],
+          ),
+          existingFlights: existing,
+          existingIncomplete: [
+            for (final row in incomplete)
+              IncompleteFlightRecord(
+                id: '${row.sourceRowNumber}',
+                flight: row.flight,
+              ),
+          ],
+        ),
+      );
+      expect(preview.rows.every((row) => row.duplicate != null), isTrue);
+      expect(preview.incomplete.every((row) => row.duplicate != null), isTrue);
+      await timed(
+        'Importing every flight',
+        60000,
+        () => applyImport(
+          rows: rows,
+          incomplete: incomplete,
+          sourceLabel: 'test',
+          aircraftRepository: container.read(aircraftRepositoryProvider),
+          flightRepository: container.read(flightRepositoryProvider),
+        ),
+      );
+    });
   });
 
   testWidgets('the whole logbook exports as a PDF', (tester) async {

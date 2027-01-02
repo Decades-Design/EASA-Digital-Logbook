@@ -50,9 +50,8 @@ Flight _rebuild(EditFormState state, Aircraft aircraft) {
       takeoff: _instant(state, state.takeoff),
       landing: _instant(state, state.landing),
       crew: state.crew!,
-      isStudent: false,
-      soloEndorsementHeld: true,
-      endorsingInstructorName: '',
+      soloEndorsementHeld: state.soloEndorsementHeld,
+      endorsingInstructorName: state.endorsingInstructorName,
       arrangement: state.arrangement,
       instructorName: state.instructorName,
       instructorLicence: state.instructorLicence,
@@ -77,14 +76,13 @@ Flight _rebuild(EditFormState state, Aircraft aircraft) {
       flying: state.flying,
       otherPilotName: state.otherPilotName,
       otherPilotLicence: state.otherPilotLicence,
-      multiPilotOperation: state.multiPilotOperation,
-      otherPilotRole: state.otherPilotRole,
+      secondPilot: state.secondPilot,
       picusClaimed: state.picusClaimed,
       picInterventionNotRequired: state.picInterventionNotRequired,
       otherManipulationTime: state.otherManipulationTime,
       otherPilotPassengers: state.otherPilotPassengers,
       sign: state.sign,
-      signedAt: _instant(state, state.signedAt),
+      signedAt: state.signedAt,
       ifrFlightPlanFiled: state.ifrFlightPlanFiled,
       recordedNight: state.recordedNight,
       ifrTime: state.ifrTime,
@@ -554,45 +552,43 @@ void main() {
       );
     });
 
-    test(
-      'on-blocks past midnight, a different calendar date than off-blocks',
-      () {
-        final flight = Flight(
-          aircraftRegistration: 'G-ABCD',
-          route: const ['EGKA', 'EGKA'],
-          prePlannedNavigation: false,
-          offBlocks: UtcInstant.utc(2026, 3, 1, 23, 50),
-          onBlocks: UtcInstant.utc(2026, 3, 2, 0, 15),
-          capacity: const PilotCapacity(
-            commandAuthority: true,
-            soleManipulator: true,
-            soleOccupant: true,
-            multiPilotOperation: false,
-            additionalCrewRequiredByRule: false,
-            actingAsInstructor: false,
-            actingAsExaminer: false,
-            picusClaimed: false,
-            picInterventionNotRequired: false,
-          ),
-          carryingPassengers: false,
-          takeoffs: const CircuitCounts(dayFullStop: 1),
-          landings: const CircuitCounts(dayFullStop: 1),
-          ifrFlightPlanFiled: false,
-          actualInstrumentTime: FlightDuration.zero,
-          simulatedInstrumentTime: FlightDuration.zero,
-          approaches: const [],
-          holdingProceduresCount: 0,
-          trackingPerformed: false,
-          remarks: '',
-        );
-        final resolution = resolveEditFormState(flight, _aircraft);
-        expect(resolution, isA<EditFormUnsupported>());
-        expect(
-          (resolution as EditFormUnsupported).reason,
-          EditUnsupportedReason.overnightSpanningTimes,
-        );
-      },
-    );
+    test('a flight of 24 hours or more, which one date and two times of day '
+        'cannot tell from a short one', () {
+      final flight = Flight(
+        aircraftRegistration: 'G-ABCD',
+        route: const ['EGKA', 'EGKA'],
+        prePlannedNavigation: false,
+        offBlocks: UtcInstant.utc(2026, 3, 1, 23, 50),
+        onBlocks: UtcInstant.utc(2026, 3, 2, 23, 55),
+        capacity: const PilotCapacity(
+          commandAuthority: true,
+          soleManipulator: true,
+          soleOccupant: true,
+          multiPilotOperation: false,
+          additionalCrewRequiredByRule: false,
+          actingAsInstructor: false,
+          actingAsExaminer: false,
+          picusClaimed: false,
+          picInterventionNotRequired: false,
+        ),
+        carryingPassengers: false,
+        takeoffs: const CircuitCounts(dayFullStop: 1),
+        landings: const CircuitCounts(dayFullStop: 1),
+        ifrFlightPlanFiled: false,
+        actualInstrumentTime: FlightDuration.zero,
+        simulatedInstrumentTime: FlightDuration.zero,
+        approaches: const [],
+        holdingProceduresCount: 0,
+        trackingPerformed: false,
+        remarks: '',
+      );
+      final resolution = resolveEditFormState(flight, _aircraft);
+      expect(resolution, isA<EditFormUnsupported>());
+      expect(
+        (resolution as EditFormUnsupported).reason,
+        EditUnsupportedReason.timesBeyondOneDay,
+      );
+    });
   });
 
   group('preserveWizardBlindSpots', () {
@@ -646,7 +642,11 @@ void main() {
         ),
       );
 
-      final patched = preserveWizardBlindSpots(mapped, original);
+      final patched = preserveWizardBlindSpots(
+        mapped,
+        original,
+        untouched: mapped,
+      );
       expect(patched, original);
     });
   });

@@ -83,8 +83,9 @@ String? correctionsLine(List<int> numbers) => switch (numbers) {
 
 String twoDigits(int value) => value.toString().padLeft(2, '0');
 
-/// `HH:MM`, in UTC.
-String utcTime(UtcInstant instant) {
+/// `HH:MM`, in UTC. Empty for a time nobody recorded.
+String utcTime(UtcInstant? instant) {
+  if (instant == null) return '';
   final utc = instant.asUtcDateTime;
   return '${twoDigits(utc.hour)}:${twoDigits(utc.minute)}';
 }

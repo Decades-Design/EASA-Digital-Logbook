@@ -223,6 +223,45 @@ void main() {
     },
   );
 
+  group('changeFlights', () {
+    test('changes drafts in place and records the reason for exported '
+        'flights', () async {
+      final draft = await flights.createDraft(_draft(), aircraftId: aircraftId);
+      final exported = await committedFlight();
+      await flights.changeFlights([
+        (id: draft, from: _draft(), to: _draft(remarks: 'Calm')),
+        (id: exported, from: _draft(), to: _draft(remarks: 'Windy')),
+      ], reason: 'Answered later');
+
+      final rows = {
+        for (final row in await db.select(db.flightsTable).get())
+          row.id: row.remarks,
+      };
+      expect(rows, {draft: 'Calm', exported: 'Windy'});
+      final revision = (await db.select(db.flightRevisionsTable).get()).single;
+      expect(revision.flightId, exported);
+      expect(revision.reason, 'Answered later');
+    });
+
+    test('changes nothing if one of the flights changed since', () async {
+      final first = await flights.createDraft(_draft(), aircraftId: aircraftId);
+      final second = await flights.createDraft(
+        _draft(),
+        aircraftId: aircraftId,
+      );
+      await flights.updateDraft(second, _draft(remarks: 'Changed'));
+      await expectLater(
+        flights.changeFlights([
+          for (final id in [first, second])
+            (id: id, from: _draft(), to: _draft(remarks: 'Calm')),
+        ]),
+        throwsStateError,
+      );
+      final rows = await db.select(db.flightsTable).get();
+      expect({for (final row in rows) row.remarks}, {'', 'Changed'});
+    });
+  });
+
   test('updateCommitted throws on a draft', () async {
     final id = await flights.createDraft(_draft(), aircraftId: aircraftId);
     expect(() => flights.updateCommitted(id, _draft()), throwsStateError);

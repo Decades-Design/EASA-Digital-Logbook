@@ -1,3 +1,4 @@
+import 'package:drift/drift.dart' show DatabaseConnection;
 import 'package:drift/native.dart';
 import 'package:easa_digital_log/domain/pilot_record/licence.dart';
 import 'package:easa_digital_log/data/repositories/licence_repository.dart';
@@ -18,6 +19,7 @@ import 'package:easa_digital_log/ui/widgets/date_format.dart';
 import 'package:easa_digital_log/data/repositories/holder_address_repository.dart';
 import 'package:easa_digital_log/domain/pilot_record/holder_address.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -31,7 +33,14 @@ void main() {
     tester.view.physicalSize = const Size(390, 1600);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
-    final db = AppDatabase(NativeDatabase.memory());
+    // An asset cached by the test before would never finish loading in this one.
+    rootBundle.clear();
+    final db = AppDatabase(
+      DatabaseConnection(
+        NativeDatabase.memory(),
+        closeStreamsSynchronously: true,
+      ),
+    );
     addTearDown(db.close);
     if (seed != null) await seed(db);
     await tester.pumpWidget(
@@ -74,15 +83,21 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  /// Opens the form for a licence that is held.
+  Future<void> openLicenceForm(WidgetTester tester, String authority) async {
+    await tester.tap(find.text('+ Add a licence'));
+    await tester.pumpAndSettle();
+    await choose(tester, 'Do you hold this licence?', 'Yes');
+    await choose(tester, 'Authority', authority);
+  }
+
   Future<void> addLicence(
     WidgetTester tester,
     String authority, {
     String? number,
     String? basedOn,
   }) async {
-    await tester.tap(find.text('+ Add a licence'));
-    await tester.pumpAndSettle();
-    await choose(tester, 'Authority', authority);
+    await openLicenceForm(tester, authority);
     if (number != null) {
       await tester.enterText(field('Licence number (optional)'), number);
       await tester.pumpAndSettle();
@@ -233,9 +248,7 @@ void main() {
     tester,
   ) async {
     final db = await pumpScreen(tester);
-    await tester.tap(find.text('+ Add a licence'));
-    await tester.pumpAndSettle();
-    await choose(tester, 'Authority', 'FAA Part 61');
+    await openLicenceForm(tester, 'FAA Part 61');
     await choose(tester, 'Type of licence', 'Airline transport (ATP)');
     await tester.tap(find.widgetWithText(FilledButton, 'Add'));
     await tester.pumpAndSettle();
@@ -258,6 +271,56 @@ void main() {
     expect(rating.designator, 'CE-500');
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'a licence in training asks which one it will be, takes a medical '
+    'but no ratings, and becomes a held one without adding it again',
+    (tester) async {
+      final db = await pumpScreen(tester);
+      final add = find.widgetWithText(FilledButton, 'Add');
+      await tester.tap(find.text('+ Add a licence'));
+      await tester.pumpAndSettle();
+      await choose(tester, 'Authority', 'EASA Part-FCL');
+      // Nobody has said whether it is held.
+      expect(tester.widget<FilledButton>(add).onPressed, isNull);
+      await choose(
+        tester,
+        'Do you hold this licence?',
+        'Not yet, in training or planned',
+      );
+      expect(field('Licence number (optional)'), findsNothing);
+      expect(tester.widget<FilledButton>(add).onPressed, isNull);
+      await choose(tester, 'Which licence will it be?', 'Private (PPL)');
+      await tester.tap(add);
+      await tester.pumpAndSettle();
+      const training = Licence(
+        jurisdictionId: 'eu.easa.part-fcl',
+        held: false,
+        level: LicenceLevel.ppl,
+      );
+      expect(await LicenceRepository(db).findAll(), [training]);
+      expect(find.textContaining('in training or planned'), findsOneWidget);
+      expect(find.text('+ Add a rating'), findsNothing);
+      expect(find.text('+ Add a medical'), findsOneWidget);
+
+      // The skill test is passed.
+      await tester.tap(find.byTooltip('Edit EASA Part-FCL'));
+      await tester.pumpAndSettle();
+      await choose(tester, 'Do you hold this licence?', 'Yes');
+      await tester.enterText(
+        field('Licence number (optional)'),
+        'DE.FCL.12345',
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+      await tester.pumpAndSettle();
+      expect(await LicenceRepository(db).findAll(), [
+        training.copyWith(held: true, number: 'DE.FCL.12345'),
+      ]);
+      expect(find.text('+ Add a rating'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('a menu opens from anywhere in its box, not only its text', (
     tester,
@@ -345,9 +408,7 @@ void main() {
 
   testWidgets('saves the type of an EASA licence', (tester) async {
     final db = await pumpScreen(tester);
-    await tester.tap(find.text('+ Add a licence'));
-    await tester.pumpAndSettle();
-    await choose(tester, 'Authority', 'EASA Part-FCL');
+    await openLicenceForm(tester, 'EASA Part-FCL');
     await choose(tester, 'Type of licence', 'Private (PPL)');
     await tester.tap(find.widgetWithText(FilledButton, 'Add'));
     await tester.pumpAndSettle();
@@ -362,9 +423,7 @@ void main() {
   testWidgets('a LAPL needs its issue date, and takes only its own classes, '
       'without an expiry', (tester) async {
     final db = await pumpScreen(tester);
-    await tester.tap(find.text('+ Add a licence'));
-    await tester.pumpAndSettle();
-    await choose(tester, 'Authority', 'EASA Part-FCL');
+    await openLicenceForm(tester, 'EASA Part-FCL');
     expect(field('LAPL issued'), findsNothing);
     await choose(tester, 'Type of licence', 'Light aircraft (LAPL)');
     final add = find.widgetWithText(FilledButton, 'Add');

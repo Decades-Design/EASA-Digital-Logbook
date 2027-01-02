@@ -20,6 +20,7 @@ import 'package:easa_digital_log/domain/model/instructor_presence.dart';
 import 'package:easa_digital_log/domain/model/utc_instant.dart';
 import 'package:easa_digital_log/domain/pilot_record/held_rating.dart';
 import 'package:easa_digital_log/domain/pilot_record/licence.dart';
+import 'package:easa_digital_log/domain/pilot_record/medical_certificate.dart';
 import 'package:easa_digital_log/ui/currency/currency_screen.dart';
 import 'package:easa_digital_log/ui/logbook/flight_detail_screen.dart';
 import 'package:easa_digital_log/ui/providers/currency_providers.dart';
@@ -149,12 +150,20 @@ void main() {
 
         expect(tester.takeException(), isNull);
         expect(
-          find.text(
-            licences ? 'No flights logged yet' : 'No licence on file yet',
+          find.textContaining(
+            licences
+                ? 'checked once you log your first flight'
+                : 'No licence on file yet',
           ),
           findsOneWidget,
         );
         if (licences) {
+          // Nobody has said how much was flown, so nothing may say "not
+          // current" about it, or "current".
+          expect(find.text('Class 2 medical'), findsOneWidget);
+          expect(find.textContaining('Passenger recency'), findsNothing);
+          expect(find.textContaining('revalidation'), findsNothing);
+          expect(find.textContaining('all current'), findsNothing);
           expect(
             find.textContaining('Not counted'),
             incomplete ? findsOneWidget : findsNothing,
@@ -162,6 +171,36 @@ void main() {
         }
       });
     }
+  });
+
+  testWidgets('an expired medical shows before the first flight is logged', (
+    tester,
+  ) async {
+    await pumpScreen(
+      tester,
+      seed: (db) async {
+        await PilotProfileRepository(db).save(samplePilotProfile);
+        await LicenceRepository(
+          db,
+        ).save(const Licence(jurisdictionId: 'eu.easa.part-fcl'));
+        await MedicalCertificateRepository(db).upsert(
+          const MedicalCertificate(
+            certificateClass: MedicalCertificateClass.easaClass2,
+            jurisdictionId: 'eu.easa.part-fcl',
+            issueDate: CalendarDate(2015, 1, 1),
+          ),
+        );
+      },
+    );
+
+    expect(find.text('NOT CURRENT · EASA'), findsOneWidget);
+    expect(find.text('Class 2 medical'), findsNWidgets(2));
+    expect(find.text('Expired'), findsNWidgets(2));
+    // Rules about flying say nothing yet, not even that they are not met.
+    expect(
+      find.textContaining('checked once you log your first flight'),
+      findsOneWidget,
+    );
   });
 
   testWidgets("evaluates the pilot's own draft flights, and only the rules "
@@ -229,8 +268,8 @@ void main() {
             await DriftFlightRepository(db).createDraft(
               flight.copyWith(
                 aircraftRegistration: aircraft.registration,
-                offBlocks: flight.offBlocks.add(Duration(days: 10 - days)),
-                onBlocks: flight.onBlocks.add(Duration(days: 10 - days)),
+                offBlocks: flight.offBlocks!.add(Duration(days: 10 - days)),
+                onBlocks: flight.onBlocks!.add(Duration(days: 10 - days)),
               ),
               aircraftId: id,
             );
@@ -278,8 +317,8 @@ void main() {
         await DriftFlightRepository(db).createDraft(
           flight.copyWith(
             aircraftRegistration: other.registration,
-            offBlocks: flight.offBlocks.add(const Duration(days: -1)),
-            onBlocks: flight.onBlocks.add(const Duration(days: -1)),
+            offBlocks: flight.offBlocks!.add(const Duration(days: -1)),
+            onBlocks: flight.onBlocks!.add(const Duration(days: -1)),
             takeoffs: const CircuitCounts(dayFullStop: 1),
             landings: const CircuitCounts(dayFullStop: 1),
             capacity: flight.capacity.copyWith(multiPilotOperation: true),
@@ -370,6 +409,79 @@ void main() {
     // In both: the pilot needs one and has none.
     expect(find.text('Class 2 medical'), findsNWidgets(2));
     expect(find.text('None on file'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
+  group('a licence in training', () {
+    const training = Licence(
+      jurisdictionId: 'eu.easa.part-fcl',
+      held: false,
+      level: LicenceLevel.ppl,
+    );
+
+    testWidgets('shows the medical needed to fly solo, and says why nothing '
+        'else is checked', (tester) async {
+      await pumpScreen(
+        tester,
+        seed: (db) async {
+          await seedPilot(db);
+          for (final licence in sampleLicences) {
+            await LicenceRepository(db).delete(licence.jurisdictionId);
+          }
+          await LicenceRepository(db).save(training);
+        },
+      );
+      expect(find.text('Class 2 medical'), findsWidgets);
+      expect(find.text('Passenger recency'), findsNothing);
+      expect(find.text('Passengers in SEP(land)'), findsNothing);
+      expect(
+        find.textContaining("You don't hold this licence yet"),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('asks for the date of birth the medical depends on', (
+      tester,
+    ) async {
+      await pumpScreen(
+        tester,
+        seed: (db) => LicenceRepository(db).save(training),
+      );
+      expect(find.text('Add date of birth and medical'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  testWidgets('a licence with nothing entered under it is not "all current"', (
+    tester,
+  ) async {
+    Future<void> seed(AppDatabase db, {required bool withEasa}) async {
+      final today = CalendarDate.fromUtcInstant(
+        UtcInstant.fromDateTime(DateTime.now().toUtc()),
+      );
+      await PilotProfileRepository(db).save(samplePilotProfile);
+      for (final id in [if (withEasa) 'eu.easa.part-fcl', 'us.faa.part61']) {
+        await LicenceRepository(
+          db,
+        ).save(Licence(jurisdictionId: id, level: LicenceLevel.ppl));
+      }
+      final aircraftId = await AircraftRepository(db).upsert(sampleAircraft);
+      for (final record in sampleCurrencyFlights(today)) {
+        await DriftFlightRepository(
+          db,
+        ).createDraft(record.flight, aircraftId: aircraftId);
+      }
+    }
+
+    await pumpScreen(tester, seed: (db) => seed(db, withEasa: false));
+    expect(find.textContaining('Nothing is checked yet'), findsOneWidget);
+    expect(find.text('Add ratings and medical'), findsOneWidget);
+    expect(find.textContaining('Nothing expired'), findsNothing);
+
+    await pumpScreen(tester, seed: (db) => seed(db, withEasa: true));
+    expect(find.text('nothing to check'), findsOneWidget);
+    expect(find.text('all current'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -519,7 +631,7 @@ void main() {
         final flight = sampleCurrencyFlights(today).first.flight;
         await DriftFlightRepository(db).createDraft(
           flight.copyWith(
-            onBlocks: flight.offBlocks.add(const Duration(hours: 2)),
+            onBlocks: flight.offBlocks!.add(const Duration(hours: 2)),
             capacity: flight.capacity.copyWith(
               commandAuthority: false,
               soleOccupant: false,

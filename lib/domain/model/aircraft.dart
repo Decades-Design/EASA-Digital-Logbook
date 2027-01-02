@@ -71,6 +71,11 @@ abstract class Aircraft with _$Aircraft {
     /// qualification.
     required bool requiresMultiCrew,
 
+    /// Whether this aircraft is normally flown with a second pilot whom the
+    /// operator or the rules require, although its certification does not. Only
+    /// fills in the answer on a new flight: what happened is on the flight.
+    @Default(false) bool usuallyTwoPilots,
+
     /// The type rating identifier where one applies, e.g. `A320`. Null means
     /// class-rated.
     ///
@@ -214,3 +219,11 @@ enum AircraftQualification {
   /// Another type of engine, per Article 2(8c).
   easaOtherEngineType,
 }
+
+/// What two ways of writing a registration have in common: `G-ABCD`, `gabcd`
+/// and `G ABCD` are one aircraft, and every source writes it its own way.
+String registrationKey(String registration) =>
+    registration.toUpperCase().replaceAll(_betweenCharacters, '');
+
+/// Spaces, full stops and the dashes a spreadsheet may have put in.
+final _betweenCharacters = RegExp(r'[\s.\-\u2010-\u2015\u2212]');

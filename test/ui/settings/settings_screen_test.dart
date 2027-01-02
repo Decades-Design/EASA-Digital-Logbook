@@ -127,14 +127,17 @@ void main() {
     await tester.ensureVisible(find.text('+ Add a licence'));
     await tester.tap(find.text('+ Add a licence'));
     await tester.pumpAndSettle();
-    await tester.tap(
-      find.byWidgetPredicate(
-        (w) => w is NeuMenuField && w.label == 'Authority',
-      ),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('FAA Part 61').last);
-    await tester.pumpAndSettle();
+    for (final (menu, option) in [
+      ('Do you hold this licence?', 'Yes'),
+      ('Authority', 'FAA Part 61'),
+    ]) {
+      await tester.tap(
+        find.byWidgetPredicate((w) => w is NeuMenuField && w.label == menu),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(option).last);
+      await tester.pumpAndSettle();
+    }
     await tester.tap(find.widgetWithText(FilledButton, 'Add'));
     await tester.pumpAndSettle();
 

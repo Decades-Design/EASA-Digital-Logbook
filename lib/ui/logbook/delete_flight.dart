@@ -10,6 +10,7 @@ import '../widgets/confirm_dialog.dart';
 import '../widgets/date_format.dart';
 import '../widgets/duration_text.dart';
 import 'incomplete_flights.dart';
+import '../../domain/model/flight_logbook_date.dart';
 
 /// Asks, then deletes [record]. One never exported is removed for good; an
 /// exported one is retained and can be restored (CLAUDE.md rule 4). Returns
@@ -32,7 +33,7 @@ Future<bool> deleteFlight(BuildContext context, FlightRecord record) async {
     context: context,
     builder: (_) => _DeleteFlightDialog(
       summary:
-          '${context.dateFormat.formatInstant(flight.offBlocks)} · '
+          '${context.dateFormat.format(flight.logbookDate)} · '
           '${flight.route.join(' → ')} · ${record.aircraft.registration}',
       exported: exported,
     ),

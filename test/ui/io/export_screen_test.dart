@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:drift/native.dart';
 import 'package:easa_digital_log/data/database.dart';
 import 'package:easa_digital_log/data/repositories/export_record_repository_drift.dart';
@@ -20,15 +22,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../support/experience_logbook.dart';
 import '../../support/preferences.dart';
 
-/// A minimal fake — `ExportScreen` only ever calls `watchFlights`, so
-/// everything else is unreachable and just throws if that ever changes
-/// without this fake being noticed.
+/// A minimal fake: what `ExportScreen` never calls just throws, so that a
+/// change there is noticed.
 class _FakeFlightReadRepository implements FlightReadRepository {
-  _FakeFlightReadRepository(this.projectedFlights);
+  _FakeFlightReadRepository(this.projectedFlights, this.drafts);
 
   final List<ProjectedFlight> projectedFlights;
+  final List<FlightRecord> drafts;
 
   @override
   Stream<List<ProjectedFlight>> watchFlights({
@@ -46,7 +49,7 @@ class _FakeFlightReadRepository implements FlightReadRepository {
   Stream<List<FlightRecord>> watchDeleted() => throw UnimplementedError();
 
   @override
-  Stream<List<FlightRecord>> watchDrafts() => throw UnimplementedError();
+  Stream<List<FlightRecord>> watchDrafts() => Stream.value(drafts);
 
   @override
   Stream<List<IncompleteFlightRecord>> watchIncomplete() =>
@@ -65,12 +68,8 @@ class _FakeFlightReadRepository implements FlightReadRepository {
       throw UnimplementedError();
 }
 
-/// A render/flow test — actually driving `file_picker`'s native save dialog
-/// isn't exercised here (a platform channel with no fake to hand a path
-/// back through in a widget test, the same limitation `import_screen_test.dart`
-/// documents), so these tests stop short of tapping Export once a range
-/// with real flights is selected. The "no flights in range" path is
-/// exercised fully, since it returns before ever reaching the save dialog.
+/// A render/flow test. `file_picker`'s native save dialog is a platform channel,
+/// so [ExportScreen.save] stands in for it.
 ///
 /// `faaProjectionProvider`/`flightReadRepositoryProvider` are overridden
 /// directly rather than exercising `jurisdictionProjectionsProvider`'s real
@@ -87,7 +86,10 @@ void main() {
   Future<AppDatabase> pumpScreen(
     WidgetTester tester, {
     List<ProjectedFlight> projectedFlights = const [],
+    List<FlightRecord> drafts = const [],
     LogbookFilter filter = const LogbookFilter(),
+    JurisdictionProjection? projection,
+    void Function(String csv)? onSaved,
   }) async {
     tester.view.physicalSize = const Size(390, 2000);
     tester.view.devicePixelRatio = 1.0;
@@ -101,9 +103,11 @@ void main() {
       overrides: [
         databaseProvider.overrideWithValue(db),
         await preferencesOverride(),
-        faaProjectionProvider.overrideWith((ref) async => fakeFaaProjection),
+        faaProjectionProvider.overrideWith(
+          (ref) async => projection ?? fakeFaaProjection,
+        ),
         flightReadRepositoryProvider.overrideWithValue(
-          _FakeFlightReadRepository(projectedFlights),
+          _FakeFlightReadRepository(projectedFlights, drafts),
         ),
       ],
     );
@@ -113,7 +117,23 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: MaterialApp(theme: AppTheme.light(), home: const ExportScreen()),
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          home: onSaved == null
+              ? const ExportScreen()
+              : ExportScreen(
+                  save:
+                      (
+                        fileName,
+                        bytes, {
+                        required mimeType,
+                        required dialogTitle,
+                      }) async {
+                        onSaved(utf8.decode(bytes));
+                        return true;
+                      },
+                ),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -142,21 +162,18 @@ void main() {
     expect(buttonAfter.onPressed, isNotNull);
   });
 
-  testWidgets(
-    'exporting a range with no committed flights reports that rather than '
-    'opening a save dialog',
-    (tester) async {
-      await pumpScreen(tester);
+  testWidgets('exporting a range with no flights reports that rather than '
+      'opening a save dialog', (tester) async {
+    await pumpScreen(tester);
 
-      await pickDate(tester, 'From');
-      await pickDate(tester, 'To');
+    await pickDate(tester, 'From');
+    await pickDate(tester, 'To');
 
-      await tester.tap(find.widgetWithText(NeuButton, 'Export'));
-      await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(NeuButton, 'Export'));
+    await tester.pumpAndSettle();
 
-      expect(find.textContaining('No exported flights'), findsOneWidget);
-    },
-  );
+    expect(find.textContaining('No flights between'), findsOneWidget);
+  });
 
   testWidgets(
     'a range overlapping a previously recorded export shows a warning',
@@ -174,6 +191,53 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.textContaining('overlaps'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'flights no logbook PDF has included go in with the others, in date order',
+    (tester) async {
+      final projection = projectionOf(faa);
+      FlightRecord on(int day, String registration) => flight(
+        date: CalendarDate(2026, 6, day),
+        aircraft: sep.copyWith(registration: registration),
+      );
+      final exported = on(10, 'I-PDFA');
+      String? csv;
+      final db = await pumpScreen(
+        tester,
+        projection: projection,
+        projectedFlights: [
+          ProjectedFlight(
+            record: exported,
+            projection: projection.project(exported.flight, exported.aircraft),
+          ),
+        ],
+        drafts: [on(20, 'I-NEWA'), on(1, 'I-OLDA'), on(30, 'I-LATE')],
+        filter: const LogbookFilter(
+          from: CalendarDate(2026, 6, 1),
+          to: CalendarDate(2026, 6, 20),
+        ),
+        onSaved: (saved) => csv = saved,
+      );
+
+      await tester.tap(find.widgetWithText(NeuButton, 'Export'));
+      await tester.pumpAndSettle();
+
+      final flights = csv!.split('Flights Table').last;
+      expect(
+        RegExp(r'2026-06-\d\d,I-\w+').allMatches(flights).map((m) => m[0]),
+        ['2026-06-01,I-OLDA', '2026-06-10,I-PDFA', '2026-06-20,I-NEWA'],
+      );
+      expect(find.textContaining('3 flights exported'), findsOneWidget);
+      final records = await tester.runAsync(
+        () => DriftExportRecordRepository(db).findOverlapping(
+          format: 'ForeFlight',
+          from: const CalendarDate(2026, 6, 1),
+          to: const CalendarDate(2026, 6, 20),
+        ),
+      );
+      expect(records, hasLength(1));
     },
   );
 

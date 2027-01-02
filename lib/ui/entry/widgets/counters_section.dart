@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../domain/model/flight_question.dart';
+import '../../widgets/neu.dart';
 import '../entry_form_types.dart';
 import 'counter_stepper.dart';
 import 'entry_section_label.dart';
@@ -32,7 +34,7 @@ class CountersSection extends StatelessWidget {
     required this.asksLandingTypes,
     required this.landingTypesConfirmed,
     required this.onLandingTypesConfirmed,
-    required this.hasFaaLicence,
+    required this.questions,
     required this.nightWindow,
     required this.onNightWindowChanged,
     required this.windowTakeoffs,
@@ -44,6 +46,8 @@ class CountersSection extends StatelessWidget {
     required this.onRouteSectorsChanged,
     required this.holdingProceduresCount,
     required this.onChangeHoldingProcedures,
+    this.asksWhetherFlown = false,
+    this.onAddOneOfEach,
     this.special = const SizedBox.shrink(),
   });
 
@@ -69,7 +73,8 @@ class CountersSection extends StatelessWidget {
   final bool landingTypesConfirmed;
   final ValueChanged<bool> onLandingTypesConfirmed;
 
-  final bool hasFaaLicence;
+  /// What the pilot's licences need answered.
+  final Set<FlightQuestion> questions;
 
   /// Null until answered.
   final NightWindowAnswer? nightWindow;
@@ -83,7 +88,7 @@ class CountersSection extends StatelessWidget {
 
   /// Waits for the full stops to be confirmed, because it asks about them.
   bool get _asksNightWindow =>
-      hasFaaLicence &&
+      questions.contains(FlightQuestion.nightCurrencyWindow) &&
       takeoffsNight + _fullStopsNight > 0 &&
       (landingTypesConfirmed || landingsNight == 0);
 
@@ -97,6 +102,14 @@ class CountersSection extends StatelessWidget {
 
   final int holdingProceduresCount;
   final ValueChanged<int> onChangeHoldingProcedures;
+
+  /// Nothing is counted although this pilot was flying. Passenger currency
+  /// then misses the flight, so a line says so. It never stops the save:
+  /// another pilot may have flown both.
+  final bool asksWhetherFlown;
+
+  /// Counts one take-off and one landing. Null where day or night is unknown.
+  final VoidCallback? onAddOneOfEach;
 
   /// What only some pilots and aircraft are asked, last.
   final Widget special;
@@ -150,19 +163,30 @@ class CountersSection extends StatelessWidget {
                 onChanged: onChangeTouchAndGoNight,
               ),
             ],
-            CounterStepper(
-              title: 'Holds',
-              label: 'holding procedures',
-              value: holdingProceduresCount,
-              onChanged: onChangeHoldingProcedures,
-            ),
+            if (questions.contains(FlightQuestion.instrumentProcedures))
+              CounterStepper(
+                title: 'Holds',
+                label: 'holding procedures',
+                value: holdingProceduresCount,
+                onChanged: onChangeHoldingProcedures,
+              ),
           ],
         ),
         const SizedBox(height: 12),
-        const EntryHint(
-          'Count every landing you flew, then how many of them were '
-          'touch-and-goes.',
-        ),
+        if (asksWhetherFlown) ...[
+          const EntryHint(
+            'No take-offs or landings entered. Leave it like this if someone '
+            'else flew them.',
+          ),
+          if (onAddOneOfEach case final add?) ...[
+            const SizedBox(height: 10),
+            NeuButton(label: 'Add 1 take-off and 1 landing', onPressed: add),
+          ],
+        ] else
+          const EntryHint(
+            'Count every landing you flew, then how many of them were '
+            'touch-and-goes.',
+          ),
         if (asksLandingTypes && landingsDay + landingsNight > 0)
           EntryToggleRow(
             label: 'Touch-and-goes are right',

@@ -26,6 +26,7 @@ class ImportParseResult {
     required this.errors,
     this.incomplete = const [],
     this.sessions = const [],
+    this.aircraftNotes = const {},
   });
 
   final List<CanonicalImportRow> rows;
@@ -34,6 +35,11 @@ class ImportParseResult {
   final List<IncompleteImportRow> incomplete;
   final List<SessionImportRow> sessions;
   final List<ImportRowError> errors;
+
+  /// What to check about an aircraft, by registration: whatever the source
+  /// did not say and the adapter had to fill in. Kept apart from a flight's
+  /// own notes, which would repeat it for every flight.
+  final Map<String, List<String>> aircraftNotes;
 
   bool get hasErrors => errors.isNotEmpty;
 }

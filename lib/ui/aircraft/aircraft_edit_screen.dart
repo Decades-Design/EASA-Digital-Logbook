@@ -20,22 +20,27 @@ import '../entry/widgets/counter_stepper.dart';
 import '../entry/widgets/entry_toggle_row.dart';
 import '../widgets/neu.dart';
 import '../widgets/neu_field.dart';
+import '../widgets/save_once.dart';
 
 /// #61: add or edit one aircraft record. [existing] null means add;
 /// non-null pre-fills every field and offers Archive/Unarchive and Delete — there is
 /// no draft/committed split here (`Aircraft` is a current reference record,
 /// not a historical one, per its own class dartdoc), so unlike the flight
-/// entry form there is exactly one save action.
+/// entry form there is exactly one save action. Closes with the saved aircraft.
 class AircraftEditScreen extends ConsumerStatefulWidget {
-  const AircraftEditScreen({super.key, this.existing});
+  const AircraftEditScreen({super.key, this.existing, this.registration = ''});
 
   final AircraftRecord? existing;
+
+  /// What the pilot already typed for the aircraft being added.
+  final String registration;
 
   @override
   ConsumerState<AircraftEditScreen> createState() => _AircraftEditScreenState();
 }
 
-class _AircraftEditScreenState extends ConsumerState<AircraftEditScreen> {
+class _AircraftEditScreenState extends ConsumerState<AircraftEditScreen>
+    with SaveOnce {
   late final TextEditingController _registrationController;
   late final TextEditingController _manufacturerController;
   late final TextEditingController _modelController;
@@ -48,6 +53,7 @@ class _AircraftEditScreenState extends ConsumerState<AircraftEditScreen> {
   bool? _certificatedSingleEngine;
   late OperatingSurface _operatingSurface;
   late bool _requiresMultiCrew;
+  late bool _usuallyTwoPilots;
   late Map<String, Set<AircraftQualification>> _requiredQualifications;
   AirworthinessBasis? _airworthinessBasis;
   late bool _archived;
@@ -59,7 +65,7 @@ class _AircraftEditScreenState extends ConsumerState<AircraftEditScreen> {
     super.initState();
     final aircraft = widget.existing?.aircraft;
     _registrationController = TextEditingController(
-      text: aircraft?.registration ?? '',
+      text: aircraft?.registration ?? widget.registration.trim(),
     );
     _manufacturerController = TextEditingController(
       text: aircraft?.manufacturer ?? '',
@@ -77,6 +83,7 @@ class _AircraftEditScreenState extends ConsumerState<AircraftEditScreen> {
     _certificatedSingleEngine = aircraft?.certificatedSingleEngine;
     _operatingSurface = aircraft?.operatingSurface ?? OperatingSurface.land;
     _requiresMultiCrew = aircraft?.requiresMultiCrew ?? false;
+    _usuallyTwoPilots = aircraft?.usuallyTwoPilots ?? false;
     _requiredQualifications = {
       for (final entry
           in (aircraft?.requiredQualifications ?? const {}).entries)
@@ -120,10 +127,13 @@ class _AircraftEditScreenState extends ConsumerState<AircraftEditScreen> {
     final existingId = widget.existing?.id;
     final duplicateId = await repository.findIdByRegistration(registration);
     if (duplicateId != null && duplicateId != existingId) {
+      // It may be written another way there.
+      final stored = await repository.find(duplicateId);
+      if (!mounted) return;
       setState(
         () => _error =
-            '$registration is already registered to another '
-            'aircraft in this logbook.',
+            '${stored?.registration ?? registration} is already registered to '
+            'another aircraft in this logbook.',
       );
       return;
     }
@@ -165,7 +175,7 @@ class _AircraftEditScreenState extends ConsumerState<AircraftEditScreen> {
       model: _modelController.text.trim(),
       icaoTypeDesignator: _icaoTypeController.text.trim().isEmpty
           ? null
-          : _icaoTypeController.text.trim(),
+          : _icaoTypeController.text.trim().toUpperCase(),
       category: _category,
       engineType: _engineType,
       engineCount: _engineCount,
@@ -174,16 +184,19 @@ class _AircraftEditScreenState extends ConsumerState<AircraftEditScreen> {
           : null,
       operatingSurface: _operatingSurface,
       requiresMultiCrew: _requiresMultiCrew,
+      usuallyTwoPilots: !_requiresMultiCrew && _usuallyTwoPilots,
       typeRatingDesignator: _typeRatingController.text.trim().isEmpty
           ? null
-          : _typeRatingController.text.trim(),
+          // As the licence stores the rating, or the two never match: a
+          // keyboard with keys does not capitalise by itself.
+          : _typeRatingController.text.trim().toUpperCase(),
       requiredQualifications: requirements,
       airworthinessBasis: _airworthinessBasis,
       archived: _archived,
     );
 
     await repository.upsert(aircraft, id: existingId);
-    if (mounted) Navigator.of(context).pop();
+    if (mounted) Navigator.of(context).pop(aircraft);
   }
 
   /// The authorities whose requirements are asked for: those the pilot holds a
@@ -332,7 +345,7 @@ class _AircraftEditScreenState extends ConsumerState<AircraftEditScreen> {
           children: [
             EntryTopBar(
               title: isEditing ? 'Edit aircraft' : 'New aircraft',
-              onSaveDraft: _save,
+              onSaveDraft: () => saveOnce(_save),
               saveLabel: 'Save',
             ),
             Expanded(
@@ -445,10 +458,21 @@ class _AircraftEditScreenState extends ConsumerState<AircraftEditScreen> {
                         const SizedBox(height: 10),
                         EntryToggleRow(
                           label: 'Multi-pilot certification',
+                          subtitle: 'The aircraft needs two pilots',
                           value: _requiresMultiCrew,
                           onChanged: (v) =>
                               setState(() => _requiresMultiCrew = v),
                         ),
+                        if (!_requiresMultiCrew)
+                          EntryToggleRow(
+                            label: 'Normally flown with two pilots',
+                            subtitle:
+                                'The operator or the rules ask for a second '
+                                'one. Fills in that answer on a new flight',
+                            value: _usuallyTwoPilots,
+                            onChanged: (v) =>
+                                setState(() => _usuallyTwoPilots = v),
+                          ),
                         if (_heldAuthorities(licences.value).contains(_easa) &&
                             _classTurnsOnCertification) ...[
                           const SizedBox(height: 10),

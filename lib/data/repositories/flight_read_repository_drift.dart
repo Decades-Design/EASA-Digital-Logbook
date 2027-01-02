@@ -50,11 +50,19 @@ class DriftFlightReadRepository implements FlightReadRepository {
     }
     if (query.from != null) {
       final fromMs = _startOfDayUtcMs(query.from!);
-      statement.where((t) => t.offBlocks.isBiggerOrEqualValue(fromMs));
+      statement.where(
+        (t) =>
+            t.offBlocks.isBiggerOrEqualValue(fromMs) |
+            t.recordedDate.isBiggerOrEqualValue('${query.from}'),
+      );
     }
     if (query.to != null) {
       final toMs = _endOfDayUtcMs(query.to!);
-      statement.where((t) => t.offBlocks.isSmallerOrEqualValue(toMs));
+      statement.where(
+        (t) =>
+            t.offBlocks.isSmallerOrEqualValue(toMs) |
+            t.recordedDate.isSmallerOrEqualValue('${query.to}'),
+      );
     }
     if (query.aerodromeIdentifier != null) {
       final identifier = query.aerodromeIdentifier!;
@@ -157,13 +165,21 @@ class DriftFlightReadRepository implements FlightReadRepository {
     final statement = _db.select(_db.incompleteFlightsTable)
       ..orderBy([(t) => OrderingTerm.asc(t.id)]);
     return statement.watch().map(
-      (rows) => [
-        for (final row in rows)
-          IncompleteFlightRecord(
-            id: row.id,
-            flight: decodeIncompleteFlight(row.entry),
-          ),
-      ],
+      (rows) =>
+          [
+            for (final row in rows)
+              IncompleteFlightRecord(
+                id: row.id,
+                flight: decodeIncompleteFlight(row.entry),
+              ),
+            // In Dart, because the date is inside the stored entry.
+          ]..sort((a, b) {
+            final (first, second) = (a.flight.date, b.flight.date);
+            if (first == second) return a.id.compareTo(b.id);
+            if (first == null) return -1;
+            if (second == null) return 1;
+            return second.compareTo(first);
+          }),
     );
   }
 

@@ -1,4 +1,5 @@
 import '../domain/model/calendar_date.dart';
+import '../domain/model/flight_logbook_date.dart';
 import '../domain/model/utc_instant.dart';
 import '../domain/projection/projection.dart';
 import '../domain/repository/flight_read_repository.dart';
@@ -66,10 +67,10 @@ Future<({CalendarDate from, CalendarDate to})?> flightDateSpan({
   final days = [
     for (final projected in committed)
       if (!(startingTotals?.covers(projected.record.flight) ?? false))
-        CalendarDate.fromUtcInstant(projected.record.flight.offBlocks),
+        projected.record.flight.logbookDate,
     for (final draft in drafts)
       if (!(startingTotals?.covers(draft.flight) ?? false))
-        CalendarDate.fromUtcInstant(draft.flight.offBlocks),
+        draft.flight.logbookDate,
     for (final record in sessions)
       if (!(startingTotals?.coversDate(record.session.date) ?? false))
         record.session.date,
@@ -94,7 +95,7 @@ typedef _DatedRow<R> = ({
   R row,
   CalendarDate date,
 
-  /// Null on a simulator session.
+  /// Null on a simulator session, and on a flight logged without its times.
   UtcInstant? offBlocks,
 });
 
@@ -148,7 +149,7 @@ Future<LogbookExportPlan<R, T>> buildExportPlan<R, T>(
   for (final projected in allCommitted) {
     final flight = projected.record.flight;
     if (startingTotals?.covers(flight) ?? false) continue;
-    final date = CalendarDate.fromUtcInstant(flight.offBlocks);
+    final date = flight.logbookDate;
     final row = sheet.flightRow(
       flight,
       projected.record.aircraft,
@@ -174,7 +175,7 @@ Future<LogbookExportPlan<R, T>> buildExportPlan<R, T>(
 
   final draftFlightIds = <String>[];
   for (final record in allDrafts) {
-    final date = CalendarDate.fromUtcInstant(record.flight.offBlocks);
+    final date = record.flight.logbookDate;
     if (date < from || date > to) continue;
     if (startingTotals?.covers(record.flight) ?? false) continue;
     final row = sheet.flightRow(record.flight, record.aircraft, projection);

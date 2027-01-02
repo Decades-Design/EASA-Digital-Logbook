@@ -269,6 +269,42 @@ void main() {
     expect(await db.select(db.flightsTable).get(), isEmpty);
   });
 
+  testWidgets('what was assumed about a flight or an aircraft can be read', (
+    tester,
+  ) async {
+    const note = 'Recorded as dual, not SPIC.';
+    await pumpScreen(
+      tester,
+      parseResult: ImportParseResult(
+        rows: [
+          CanonicalImportRow(
+            sourceRowNumber: 2,
+            flight: _flight(),
+            aircraft: _aircraft,
+            reviewNotes: const [note],
+          ),
+        ],
+        errors: const [],
+        aircraftNotes: const {
+          // Stored already, so the import does not touch it.
+          'N100AB': ['Recorded without an engine.'],
+          'N200CD': ['Recorded as an aeroplane.'],
+        },
+      ),
+    );
+
+    expect(find.text(note), findsNothing);
+    await tester.tap(find.text('Show 1 note to check'));
+    await tester.pumpAndSettle();
+    expect(find.text(note), findsOneWidget);
+    // Reading it does not untick the flight.
+    expect(find.text('Import 1 flight(s)'), findsOneWidget);
+
+    expect(find.text('AIRCRAFT TO CHECK'), findsOneWidget);
+    expect(find.text('Recorded as an aeroplane.'), findsOneWidget);
+    expect(find.text('Recorded without an engine.'), findsNothing);
+  });
+
   testWidgets('tapping Undo removes the imported draft and reports the split', (
     tester,
   ) async {

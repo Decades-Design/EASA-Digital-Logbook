@@ -8,6 +8,7 @@ import '../../domain/model/instructor_presence.dart';
 import '../../domain/model/pilot_capacity.dart';
 import '../../domain/model/simulator_session.dart';
 import '../../domain/model/utc_instant.dart';
+import '../csv_values.dart';
 
 /// One mapped row: a complete [flight], or an [incomplete] one when the row
 /// lacks a fact every flight must have.
@@ -35,37 +36,91 @@ class ForeFlightFlightMapping {
 /// offset — worth a one-time check against a known flight before trusting
 /// a full import.
 UtcInstant? _parseDateTime(String date, String time) {
-  if (date.isEmpty || time.isEmpty) return null;
-  final dateParts = date.split('-');
-  final timeParts = time.split(':');
-  if (dateParts.length != 3 || timeParts.length != 2) return null;
-  final year = int.tryParse(dateParts[0]);
-  final month = int.tryParse(dateParts[1]);
-  final day = int.tryParse(dateParts[2]);
-  final hour = int.tryParse(timeParts[0]);
-  final minute = int.tryParse(timeParts[1]);
-  if (year == null ||
-      month == null ||
-      day == null ||
-      hour == null ||
-      minute == null) {
-    return null;
-  }
-  return UtcInstant.utc(year, month, day, hour, minute);
+  final dateParts = [for (final part in date.split('-')) int.tryParse(part)];
+  final clock = readTimeOfDay(time);
+  if (clock == null) return null;
+  return switch (dateParts) {
+    [final year?, final month?, final day?] => utcInstantFromParts(
+      year,
+      month,
+      day,
+      hour: clock.hour,
+      minute: clock.minute,
+    ),
+    _ => null,
+  };
 }
 
-FlightDuration _duration(Map<String, String> row, String column) {
-  final raw = row[column] ?? '';
-  if (raw.isEmpty) return FlightDuration.zero;
-  try {
-    return FlightDuration.parseHoursMinutes(raw);
-  } on FormatException {
-    return FlightDuration.zero;
-  }
-}
+/// Zero for a value that can't be read: see [_unreadableNotes].
+FlightDuration _duration(Map<String, String> row, String column) =>
+    readDuration(row[column] ?? '') ?? FlightDuration.zero;
 
 int _count(Map<String, String> row, String column) =>
     int.tryParse(row[column] ?? '') ?? 0;
+
+const _durationColumns = [
+  'Night',
+  'PIC',
+  'SIC',
+  'Solo',
+  'PICUS',
+  'MultiPilot',
+  'CrossCountry',
+  'IFR',
+  'ActualInstrument',
+  'SimulatedInstrument',
+  'DualGiven',
+  'DualReceived',
+  'Examiner',
+  'SimulatedFlight',
+];
+
+const _countColumns = [
+  'DayTakeoffs',
+  'NightTakeoffs',
+  'DayLandingsFullStop',
+  'NightLandingsFullStop',
+  'AllLandings',
+  'Holds',
+];
+
+/// A note for each figure in [row] that is neither a time nor a count, which
+/// would otherwise be left out without a word.
+List<String> _unreadableNotes(Map<String, String> row) => [
+  for (final column in [..._durationColumns, ..._countColumns])
+    if ((row[column] ?? '') case final raw when raw.isNotEmpty)
+      if ((_countColumns.contains(column)
+              ? int.tryParse(raw)
+              : readDuration(raw)) ==
+          null)
+        '$column in ForeFlight is "$raw", which could not be read, so it was '
+            'not used.',
+];
+
+/// ForeFlight's tick boxes for a flight that was also a review or a check.
+/// None of them says how it ended, so it counts for nothing until the pilot
+/// does (`§61.56(c)(2)`).
+const _complianceColumns = {
+  'Flight Review (FAA)': (
+    AlternativeComplianceEvent.faaFlightReview,
+    'an FAA flight review',
+  ),
+  'IPC (FAA)': (
+    AlternativeComplianceEvent.faaInstrumentProficiencyCheck,
+    'an FAA instrument proficiency check',
+  ),
+  'Checkride (FAA)': (
+    AlternativeComplianceEvent.faaPracticalTest,
+    'an FAA practical test',
+  ),
+  'FAA 61.58 (FAA)': (
+    AlternativeComplianceEvent.faaPicProficiencyCheck,
+    'an FAA PIC check (§61.58)',
+  ),
+};
+
+bool _isTicked(String? raw) =>
+    const {'true', 'yes', 'x', '1'}.contains(raw?.toLowerCase());
 
 /// Splits ForeFlight's `From`/`Route`/`To` columns into [Flight.route].
 /// `Route` holds any intermediate stops as whitespace-separated
@@ -121,9 +176,9 @@ List<String> _route(Map<String, String> row) {
       dayTouchAndGo: dayTouchAndGo,
     ),
     note: dayTouchAndGo > 0
-        ? '$dayTouchAndGo touch-and-go landing(s) counted from AllLandings '
-              "minus the full-stop counts — ForeFlight doesn't say whether "
-              'they were flown by day or night; assigned to day, verify.'
+        ? 'ForeFlight has $dayTouchAndGo touch-and-go landing(s) without '
+              'saying if they were by day or night, so they are recorded as '
+              'day landings.'
         : null,
   );
 }
@@ -207,11 +262,9 @@ PilotCapacity? _classifyCapacity(Map<String, String> row, List<String> notes) {
 
   if (dualReceived.inMinutes > 0) {
     notes.add(
-      'Logged as dual received from ForeFlight (instructor: '
-      '${instructorName.isEmpty ? "not named" : instructorName}) — EASA '
-      "SPIC vs. dual, and countersignature state, aren't recoverable from "
-      'ForeFlight\'s export and default to "not SPIC, no countersignature". '
-      'Verify against the paper/original record.',
+      'Recorded as dual, not SPIC, and not signed: ForeFlight does not say '
+      '${instructorName.isEmpty ? 'who the instructor was, or ' : ''}'
+      'whether it was either.',
     );
     return PilotCapacity(
       commandAuthority: false,
@@ -233,9 +286,8 @@ PilotCapacity? _classifyCapacity(Map<String, String> row, List<String> notes) {
 
   if (dualGiven.inMinutes > 0) {
     notes.add(
-      'Logged as dual given from ForeFlight — this pilot is recorded as '
-      'the instructor. Whether the student was sole manipulator '
-      "isn't recoverable from ForeFlight's export; verify.",
+      'Recorded with you as the instructor and the student flying, because '
+      'ForeFlight does not say who was on the controls.',
     );
     return PilotCapacity(
       commandAuthority: true,
@@ -250,12 +302,30 @@ PilotCapacity? _classifyCapacity(Map<String, String> row, List<String> notes) {
     );
   }
 
+  if (_duration(row, 'Examiner').inMinutes > 0) {
+    notes.add(
+      'Recorded with you as the examiner, because ForeFlight has Examiner '
+      'time for it. Change it if you were the one being tested, and enter '
+      'whether you sat in a pilot seat.',
+    );
+    return PilotCapacity(
+      commandAuthority: pic.inMinutes > 0,
+      soleManipulator: false,
+      soleOccupant: false,
+      multiPilotOperation: multiPilot.inMinutes > 0,
+      additionalCrewRequiredByRule: false,
+      actingAsInstructor: false,
+      actingAsExaminer: true,
+      picusClaimed: false,
+      picInterventionNotRequired: false,
+    );
+  }
+
   if (picus.inMinutes > 0) {
     notes.add(
-      'Logged as PICUS from ForeFlight — the countersignature and '
-      '"PIC intervention not required" state that make it creditable '
-      "under FCL.010 aren't recoverable from ForeFlight's export and "
-      'default to unset. Verify and countersign.',
+      'Recorded as PICUS, which counts only once you enter that the captain '
+      'did not have to step in and has signed for it. ForeFlight does not '
+      'say either.',
     );
     return PilotCapacity(
       commandAuthority: false,
@@ -279,8 +349,8 @@ PilotCapacity? _classifyCapacity(Map<String, String> row, List<String> notes) {
 
   if (sic.inMinutes > 0) {
     notes.add(
-      'Logged as SIC from ForeFlight — recorded as a multi-pilot '
-      'operation with this pilot not holding command authority; verify.',
+      'Recorded as a multi-pilot flight with you as co-pilot, because '
+      'ForeFlight has SIC time for it.',
     );
     return PilotCapacity(
       commandAuthority: false,
@@ -292,10 +362,13 @@ PilotCapacity? _classifyCapacity(Map<String, String> row, List<String> notes) {
       actingAsExaminer: false,
       picusClaimed: false,
       picInterventionNotRequired: false,
+      // EASA co-pilot time needs to know that two pilots were required.
+      otherPilotRole: OtherPilotRole.requiredCrew,
     );
   }
 
-  if (pic.inMinutes > 0) {
+  // Nobody else was aboard, whether or not the time was logged as PIC too.
+  if (pic.inMinutes > 0 || solo.inMinutes > 0) {
     return PilotCapacity(
       commandAuthority: true,
       soleManipulator: true,
@@ -312,17 +385,86 @@ PilotCapacity? _classifyCapacity(Map<String, String> row, List<String> notes) {
   return null;
 }
 
-const _unknownCapacity = PilotCapacity(
-  commandAuthority: false,
-  soleManipulator: false,
-  soleOccupant: false,
-  multiPilotOperation: false,
-  additionalCrewRequiredByRule: false,
-  actingAsInstructor: false,
-  actingAsExaminer: false,
-  picusClaimed: false,
-  picInterventionNotRequired: false,
-);
+typedef _Times = ({
+  UtcInstant? offBlocks,
+  UtcInstant? takeoff,
+  UtcInstant? landing,
+  UtcInstant? onBlocks,
+});
+
+/// The row's four times, adding to [notes] any that was left out because it
+/// can't be right.
+///
+/// ForeFlight's Date column names the departure date only, so a time of day
+/// earlier than the departure's is on the next day.
+_Times _times(Map<String, String> row, List<String> notes) {
+  final date = row['Date'] ?? '';
+  UtcInstant? read(String column) => _parseDateTime(date, row[column] ?? '');
+
+  var offBlocks = read('TimeOut');
+  var takeoff = read('TimeOff');
+  final departed = offBlocks ?? takeoff;
+  UtcInstant? sinceDeparture(UtcInstant? time) =>
+      time != null && departed != null && time < departed
+      ? time.add(const Duration(days: 1))
+      : time;
+  takeoff = sinceDeparture(takeoff);
+  var landing = sinceDeparture(read('TimeOn'));
+  var onBlocks = sinceDeparture(read('TimeIn'));
+
+  if (offBlocks != null && offBlocks == onBlocks) {
+    notes.add(
+      'Off blocks and on blocks are both ${row['TimeOut']} in ForeFlight, so '
+      'neither was used.',
+    );
+    offBlocks = null;
+    onBlocks = null;
+  }
+
+  // Air time is the optional pair, so it gives way to block times.
+  void outside(String column) => notes.add(
+    '$column in ForeFlight is ${row[column]}, which is outside the block '
+    'times, so it was not used.',
+  );
+  if (onBlocks != null) {
+    if (takeoff != null && takeoff > onBlocks) {
+      outside('TimeOff');
+      takeoff = null;
+    }
+    if (landing != null && landing > onBlocks) {
+      outside('TimeOn');
+      landing = null;
+    }
+  }
+  if (takeoff != null && landing != null && landing <= takeoff) {
+    notes.add(
+      'TimeOn (${row['TimeOn']}) is not after TimeOff (${row['TimeOff']}) in '
+      'ForeFlight, so neither was used.',
+    );
+    takeoff = null;
+    landing = null;
+  }
+
+  // A mistyped time reads as a flight of most of a day, and a row covering
+  // several legs as one that never stopped.
+  if (offBlocks != null && onBlocks != null) {
+    final block = onBlocks.minutesSince(offBlocks);
+    final total = _duration(row, 'TotalTime').inMinutes;
+    if (total > 0 && (block - total).abs() > 60) {
+      notes.add(
+        'The block times give ${FlightDuration(block).toHoursMinutes()}, but '
+        'the total in ForeFlight is ${row['TotalTime']}. Check the times.',
+      );
+    }
+  }
+
+  return (
+    offBlocks: offBlocks,
+    takeoff: takeoff,
+    landing: landing,
+    onBlocks: onBlocks,
+  );
+}
 
 /// The `TimeOn` of a row without a `TimeOut` or `TimeOff`, where it is clearly
 /// the off-blocks time typed in the wrong box: counted from there to `TimeIn`,
@@ -342,7 +484,7 @@ bool _landingLooksLikeOffBlocks(
 
 /// Maps one flights-table [row] to a [Flight] against the [aircraft] already
 /// resolved from the aircraft table, or to an [IncompleteFlight] when the row
-/// lacks an aircraft, date, route or block times. [aircraft] is null when that
+/// lacks an aircraft, date, route, block times or the pilot's role. [aircraft] is null when that
 /// table has no make or model for the row's `AircraftID`; [aircraftType] is
 /// then what it does say. Not for a simulator: see [mapForeFlightSession].
 ForeFlightFlightMapping mapForeFlightFlight({
@@ -351,29 +493,11 @@ ForeFlightFlightMapping mapForeFlightFlight({
   String aircraftType = '',
 }) {
   final registration = row['AircraftID'] ?? '';
-  final offBlocks = _parseDateTime(row['Date'] ?? '', row['TimeOut'] ?? '');
-  var onBlocks = _parseDateTime(row['Date'] ?? '', row['TimeIn'] ?? '');
-  final takeoff = _parseDateTime(row['Date'] ?? '', row['TimeOff'] ?? '');
-  var landing = _parseDateTime(row['Date'] ?? '', row['TimeOn'] ?? '');
-  if (takeoff != null && landing != null && landing < takeoff) {
-    landing = landing.add(const Duration(days: 1));
-  }
+  final notes = _unreadableNotes(row);
+  final times = _times(row, notes);
+  final _Times(:offBlocks, :takeoff, :onBlocks) = times;
+  var landing = times.landing;
 
-  // A flight landing after midnight Zulu has an earlier time-of-day than
-  // it departed with; ForeFlight's Date column names the departure date
-  // only, so the day rolls over here rather than misreading the block
-  // time as negative.
-  final departed = offBlocks ?? takeoff;
-  if (departed != null) {
-    if (onBlocks != null && onBlocks < departed) {
-      onBlocks = onBlocks.add(const Duration(days: 1));
-    }
-    if (takeoff == null && landing != null && landing < departed) {
-      landing = landing.add(const Duration(days: 1));
-    }
-  }
-
-  final notes = <String>[];
   if (landing != null &&
       onBlocks != null &&
       _landingLooksLikeOffBlocks(row, landing: landing, onBlocks: onBlocks)) {
@@ -425,8 +549,8 @@ ForeFlightFlightMapping mapForeFlightFlight({
   final ifrFlightPlanFiled = ifrTime.inMinutes > 0;
   if (ifrFlightPlanFiled) {
     notes.add(
-      'ifrFlightPlanFiled inferred from ForeFlight logging IFR time on '
-      'this flight — verify.',
+      'Recorded as flown on an IFR flight plan, because ForeFlight has IFR '
+      'time for it.',
     );
   }
 
@@ -436,7 +560,8 @@ ForeFlightFlightMapping mapForeFlightFlight({
     if (parsed.approach != null) approaches.add(parsed.approach!);
     if (parsed.unparsed != null) {
       notes.add(
-        '$column ("${parsed.unparsed}") could not be parsed — dropped.',
+        '$column in ForeFlight is "${parsed.unparsed}", which could not be '
+        'read, so it was left out.',
       );
     }
   }
@@ -461,7 +586,19 @@ ForeFlightFlightMapping mapForeFlightFlight({
     }
   }
 
+  final compliance = [
+    for (final MapEntry(:key, :value) in _complianceColumns.entries)
+      if (_isTicked(row[key])) value,
+  ];
+  for (final (_, name) in compliance) {
+    notes.add(
+      'ForeFlight marks this flight as $name. It counts as one once you open '
+      'the flight and choose how it ended.',
+    );
+  }
+
   final date = _parseDateTime(row['Date'] ?? '', '00:00');
+  final night = _duration(row, 'Night');
   final entry = IncompleteFlight(
     aircraftRegistration: registration,
     route: viaAreStops || via.isEmpty ? route : [route.first, route.last],
@@ -479,27 +616,24 @@ ForeFlightFlightMapping mapForeFlightFlight({
     // ForeFlight does name full-stop counts, but every import is treated
     // alike: the pilot confirms the split before it can satisfy a rule.
     landingTypesRecorded: false,
+    alternativeComplianceEvents: {for (final (event, _) in compliance) event},
     ifrFlightPlanFiled: ifrFlightPlanFiled,
     ifrTime: ifrFlightPlanFiled ? ifrTime : null,
+    recordedNight: night.inMinutes > 0 ? night : null,
     actualInstrumentTime: _duration(row, 'ActualInstrument'),
     simulatedInstrumentTime: _duration(row, 'SimulatedInstrument'),
     approaches: approaches,
     holdingProceduresCount: _count(row, 'Holds'),
     remarks: (row['PilotComments'] ?? '').trim(),
   );
+  if (entry.nightLongerThanFlight) {
+    notes.add(nightTooLongNote('ForeFlight', row['Night']!));
+  }
+  // Null too while the pilot's role is unknown: a flight with none counts as
+  // flight time that nobody flew.
   final flight = registration.isEmpty || aircraft == null
       ? null
-      : entry
-            .copyWith(
-              capacity:
-                  capacity ??
-                  (otherPilotName == null
-                      ? _unknownCapacity
-                      : _unknownCapacity.copyWith(
-                          otherPilotRole: OtherPilotRole.safetyPilot,
-                        )),
-            )
-            .toFlight();
+      : entry.toFlight();
 
   if (flight == null) {
     String? said(String label, String column, {bool duration = false}) {
@@ -518,7 +652,6 @@ ForeFlightFlightMapping mapForeFlightFlight({
         notes: [
           // Read back by [IncompleteFlight.sourceTotal].
           ?said('Total duration', 'TotalTime', duration: true),
-          ?said('Night duration', 'Night', duration: true),
           if (aircraft == null && aircraftType.isNotEmpty)
             'Aircraft type in ForeFlight: $aircraftType.',
           if (date == null) ?said('Date', 'Date'),
@@ -527,14 +660,6 @@ ForeFlightFlightMapping mapForeFlightFlight({
           ...notes,
         ],
       ),
-    );
-  }
-
-  if (capacity == null) {
-    notes.add(
-      'None of ForeFlight\'s PIC/SIC/PICUS/dual columns were populated for '
-      "this row — pilot capacity couldn't be determined and defaults to "
-      'every flag unset. Verify.',
     );
   }
 
@@ -562,7 +687,7 @@ ForeFlightFlightMapping mapForeFlightFlight({
   }
   if (date == null || total.inMinutes <= 0) return null;
 
-  final notes = <String>[];
+  final notes = _unreadableNotes(row);
   final role = _duration(row, 'DualGiven').inMinutes > 0
       ? SessionRole.instructor
       : _duration(row, 'Examiner').inMinutes > 0
@@ -595,7 +720,8 @@ ForeFlightFlightMapping mapForeFlightFlight({
       if (parsed.approach != null) approaches.add(parsed.approach!);
       if (parsed.unparsed != null) {
         notes.add(
-          '$column ("${parsed.unparsed}") could not be parsed — dropped.',
+          '$column in ForeFlight is "${parsed.unparsed}", which could not be '
+          'read, so it was left out.',
         );
       }
     }

@@ -2,6 +2,7 @@ import '../domain/model/aircraft.dart';
 import '../domain/model/calendar_date.dart';
 import '../domain/model/countersignature.dart';
 import '../domain/model/flight.dart';
+import '../domain/model/flight_logbook_date.dart';
 import '../domain/model/flight_times.dart';
 import '../domain/model/fstd.dart';
 import '../domain/model/pilot_capacity.dart';
@@ -83,8 +84,9 @@ Amc1Fcl050Row buildAmc1Fcl050Row({
   final route = flight.route;
 
   return Amc1Fcl050Row(
-    date: _formatDate(CalendarDate.fromUtcInstant(flight.offBlocks)),
+    date: _formatDate(flight.logbookDate),
     departurePlace: route.isNotEmpty ? route.first : '',
+    // Left empty on a flight logged with a total alone.
     departureTime: utcTime(flight.offBlocks),
     arrivalPlace: route.length > 1 ? route.last : '',
     arrivalTime: utcTime(flight.onBlocks),

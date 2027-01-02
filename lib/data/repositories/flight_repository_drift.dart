@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 
 import '../../domain/model/flight.dart';
+import '../../domain/model/flight_question.dart';
 import '../../domain/model/fstd.dart';
 import '../../domain/model/incomplete_flight.dart';
 import '../../domain/model/simulator_session.dart';
@@ -14,6 +15,7 @@ import '../mappers/incomplete_flight_mapper.dart';
 import '../mappers/simulator_session_mapper.dart';
 import '../ulid.dart';
 import '../unexported_flights.dart';
+import 'aircraft_repository.dart';
 import 'simulator_session_repository_drift.dart';
 
 class DriftFlightRepository implements FlightRepository {
@@ -56,7 +58,11 @@ class DriftFlightRepository implements FlightRepository {
   }
 
   @override
-  Future<void> updateDraft(String flightId, Flight flight) {
+  Future<void> updateDraft(
+    String flightId,
+    Flight flight, {
+    String? aircraftId,
+  }) {
     return _db.transaction(() async {
       final current = await _requireRow(flightId);
       if (current.committedAt != null) {
@@ -66,8 +72,14 @@ class DriftFlightRepository implements FlightRepository {
         );
       }
 
-      await (_db.update(_db.flightsTable)..where((t) => t.id.equals(flightId)))
-          .write(_editedRow(current, flight).toCompanion(false));
+      await (_db.update(
+        _db.flightsTable,
+      )..where((t) => t.id.equals(flightId))).write(
+        _editedRow(
+          current,
+          flight,
+        ).copyWith(aircraftId: aircraftId).toCompanion(false),
+      );
       await _replaceChildren(flightId, flight);
     });
   }
@@ -188,6 +200,23 @@ class DriftFlightRepository implements FlightRepository {
       await _replaceChildren(flightId, flight);
     });
   }
+
+  @override
+  Future<void> changeFlights(
+    List<({String id, Flight from, Flight to})> changes, {
+    String? reason,
+  }) => _db.transaction(() async {
+    for (final (:id, :from, :to) in changes) {
+      final current = await _requireRow(id);
+      if (_diffRows(current, _editedRow(current, from)).isNotEmpty ||
+          (await _diffChildren(id, from)).isNotEmpty) {
+        throw StateError('Flight $id was changed since');
+      }
+      current.committedAt == null
+          ? await updateDraft(id, to)
+          : await updateCommitted(id, to, reason: reason);
+    }
+  });
 
   Future<void> _recordEdit(
     FlightRow current,
@@ -502,19 +531,24 @@ class DriftFlightRepository implements FlightRepository {
 
   @override
   Future<List<AppliedIncompleteUpdate>> updateIncomplete(
-    List<IncompleteUpdate> updates,
-  ) => _db.transaction(() async {
+    List<IncompleteUpdate> updates, {
+    Set<FlightQuestion>? asked,
+  }) => _db.transaction(() async {
     final applied = <AppliedIncompleteUpdate>[];
     for (final update in updates) {
       final row = await _requireIncomplete(update.id);
-      final flight = update.flight.toFlight();
+      final complete = update.flight.toFlight();
       final aircraftId = update.aircraftId;
-      String? draftId;
-      if (flight != null && aircraftId != null) {
-        draftId = await completeIncomplete(
-          update.id,
-          flight,
-          aircraftId: aircraftId,
+      ({String id, Flight flight})? draft;
+      if (complete != null && aircraftId != null) {
+        final flight = asked == null ? complete : markNotAsked(complete, asked);
+        draft = (
+          id: await completeIncomplete(
+            update.id,
+            flight,
+            aircraftId: aircraftId,
+          ),
+          flight: flight,
         );
       } else {
         await _db
@@ -527,7 +561,7 @@ class DriftFlightRepository implements FlightRepository {
         update: update,
         before: decodeIncompleteFlight(row.entry),
         importBatchId: row.importBatchId,
-        draftId: draftId,
+        draft: draft,
       ));
     }
     return applied;
@@ -536,13 +570,13 @@ class DriftFlightRepository implements FlightRepository {
   @override
   Future<void> undoIncompleteUpdates(List<AppliedIncompleteUpdate> applied) =>
       _db.transaction(() async {
-        for (final (:update, :before, :importBatchId, :draftId) in applied) {
+        for (final (:update, :before, :importBatchId, :draft) in applied) {
           final restored = IncompleteFlightRow(
             id: update.id,
             importBatchId: importBatchId,
             entry: encodeIncompleteFlight(before),
           );
-          if (draftId == null) {
+          if (draft == null) {
             final row = await _requireIncomplete(update.id);
             if (decodeIncompleteFlight(row.entry) != update.flight) {
               throw StateError('Entry ${update.id} was changed since');
@@ -551,15 +585,15 @@ class DriftFlightRepository implements FlightRepository {
             continue;
           }
           final asWritten = flightToRow(
-            update.flight.toFlight()!,
-            id: draftId,
+            draft.flight,
+            id: draft.id,
             aircraftId: update.aircraftId!,
             importBatchId: importBatchId,
           );
-          if (await _requireRow(draftId) != asWritten) {
-            throw StateError('Flight $draftId was changed since');
+          if (await _requireRow(draft.id) != asWritten) {
+            throw StateError('Flight ${draft.id} was changed since');
           }
-          await deleteDraft(draftId);
+          await deleteDraft(draft.id);
           await _db.into(_db.incompleteFlightsTable).insert(restored);
         }
       });
@@ -601,6 +635,7 @@ class DriftFlightRepository implements FlightRepository {
     String batchId, {
     String? reason,
     Iterable<String> sessionIds = const [],
+    Iterable<String> aircraftIds = const [],
   }) {
     return _db.transaction(() async {
       final batch = await (_db.select(
@@ -640,6 +675,10 @@ class DriftFlightRepository implements FlightRepository {
         if (stored == null || stored.removedAt != null) continue;
         await sessions.remove(id, reason: why);
         stored.isDraft ? deletedDrafts++ : tombstonedCommitted++;
+      }
+      // Last, once the flights above no longer use them.
+      for (final id in aircraftIds) {
+        await AircraftRepository(_db).deleteIfUnused(id);
       }
 
       await (_db.update(

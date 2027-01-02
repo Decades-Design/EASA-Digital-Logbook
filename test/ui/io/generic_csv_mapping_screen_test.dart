@@ -100,8 +100,8 @@ void main() {
       await pumpScreen(tester);
 
       await selectDropdown(tester, 'Date *', 'Date');
-      await selectDropdown(tester, 'Off-blocks time *', 'Off');
-      await selectDropdown(tester, 'On-blocks time *', 'On');
+      await selectDropdown(tester, 'Off-blocks time', 'Off');
+      await selectDropdown(tester, 'On-blocks time', 'On');
       await selectDropdown(tester, 'Aircraft registration *', 'Reg');
       await selectDropdown(tester, 'Departure *', 'From');
       await selectDropdown(tester, 'Destination *', 'To');

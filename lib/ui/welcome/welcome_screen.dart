@@ -30,7 +30,7 @@ import '../widgets/tab_icon.dart';
 
 const _welcomeText =
     'A few minutes now, and the app can work out your totals and currency '
-    'under each licence you hold.';
+    'under each licence you hold or are training for.';
 
 enum _Step { hello, licence, flights, tour }
 
@@ -87,9 +87,9 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
       builder: (context) => AlertDialog(
         title: const Text('Skip the set-up?'),
         content: const Text(
-          'We recommend you don’t. It only takes a few minutes, and the '
-          'Logbook, Currency and Totals pages need your licence before they '
-          'can show anything.\n\n'
+          'We recommend you don’t. It only takes a few minutes, and Currency '
+          'and most of Totals need to know your licence before they can show '
+          'anything.\n\n'
           'You can come back to it later: Settings, then Welcome guide.',
         ),
         actions: [
@@ -553,6 +553,8 @@ class _YourLicence extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final licences = ref.watch(licencesProvider).value ?? const [];
     final hasProfile = ref.watch(pilotProfileProvider).value != null;
+    // Ratings go on a licence that is held, so a student has none to add.
+    final asksRatings = licences.isEmpty || licences.any((l) => l.held);
     final hasRatings = ref.watch(heldRatingsProvider).value?.isNotEmpty;
     final hasMedical = ref.watch(medicalCertificatesProvider).value?.isNotEmpty;
 
@@ -589,18 +591,20 @@ class _YourLicence extends ConsumerWidget {
                     licences.isNotEmpty,
                     'Licence',
                     licences.isEmpty
-                        ? 'Hold more than one? Add your main one first'
+                        ? 'The one you hold or are training for. With more than '
+                              'one, add your main one first'
                         : [
                             for (final licence in licences)
                               jurisdictionLabels[licence.jurisdictionId] ??
                                   licence.jurisdictionId,
                           ].join(', '),
                   ),
-                  item(
-                    hasRatings,
-                    'Ratings',
-                    'Class, type, night, instrument and others',
-                  ),
+                  if (asksRatings)
+                    item(
+                      hasRatings,
+                      'Ratings',
+                      'Class, type, night, instrument and others',
+                    ),
                   item(hasMedical, 'Medical', 'Class and date of examination'),
                 ],
               ),
@@ -608,7 +612,9 @@ class _YourLicence extends ConsumerWidget {
               NeuButton(
                 label: licences.isEmpty
                     ? 'Add your details'
-                    : hasProfile && hasRatings == true && hasMedical == true
+                    : hasProfile &&
+                          (!asksRatings || hasRatings == true) &&
+                          hasMedical == true
                     ? 'Change your details'
                     : 'Add the rest',
                 style: licences.isEmpty

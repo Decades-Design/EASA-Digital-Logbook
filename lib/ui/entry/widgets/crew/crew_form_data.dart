@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../../../../domain/model/flight_question.dart';
 import '../../../../domain/model/calendar_date.dart';
 import '../../../../domain/model/flight.dart';
-import '../../../../domain/model/pilot_capacity.dart';
+import '../../../../domain/model/second_pilot.dart';
 import '../../entry_form_types.dart';
 import 'crew_selection.dart';
 
@@ -20,9 +21,10 @@ class CrewFormData {
     required this.crew,
     required this.onSelectCrew,
     // §4A — just me.
-    required this.isStudent,
+    required this.asksStudentSolo,
+    required this.asksSoloEndorsement,
     required this.soloEndorsementHeld,
-    required this.onToggleSoloEndorsement,
+    required this.onSoloEndorsementChanged,
     required this.endorsingInstructorController,
     // §4B — with an instructor.
     required this.arrangement,
@@ -30,6 +32,7 @@ class CrewFormData {
     required this.spicOffered,
     required this.instructorNameController,
     required this.instructorLicenceController,
+    required this.questions,
     required this.hasFaaLicence,
     required this.purposes,
     required this.instructorCertExpiry,
@@ -60,13 +63,14 @@ class CrewFormData {
     required this.onFlyingChanged,
     required this.otherPilotNameController,
     required this.otherPilotLicenceController,
-    required this.multiPilotOperation,
-    required this.aircraftRequiresMultiCrew,
-    required this.onToggleMultiPilot,
     required this.otherManipHoursController,
     required this.otherManipMinutesController,
-    required this.otherPilotRole,
-    required this.onOtherPilotRoleChanged,
+    required this.secondPilot,
+    required this.onSecondPilotChanged,
+    required this.secondPilotHalfRecorded,
+    required this.multiPilot,
+    required this.otherWasSafetyPilot,
+    required this.onOtherWasSafetyPilotChanged,
     required this.picusClaimed,
     required this.onTogglePicus,
     required this.picInterventionNotRequired,
@@ -86,9 +90,16 @@ class CrewFormData {
   final CrewSelection? crew;
   final ValueChanged<CrewSelection> onSelectCrew;
 
-  final bool isStudent;
-  final bool soloEndorsementHeld;
-  final VoidCallback onToggleSoloEndorsement;
+  /// Whether a pilot who was alone is asked if they flew as a student: only
+  /// somebody with a licence in training can have.
+  final bool asksStudentSolo;
+
+  /// Whether a student who was alone is asked about the FAA's endorsement.
+  final bool asksSoloEndorsement;
+
+  /// Null until answered.
+  final bool? soloEndorsementHeld;
+  final ValueChanged<bool> onSoloEndorsementChanged;
   final TextEditingController endorsingInstructorController;
 
   final InstructorArrangement arrangement;
@@ -98,6 +109,9 @@ class CrewFormData {
   final bool spicOffered;
   final TextEditingController instructorNameController;
   final TextEditingController instructorLicenceController;
+
+  /// What the pilot's licences need answered.
+  final Set<FlightQuestion> questions;
   final bool hasFaaLicence;
 
   /// What each purpose of flight is called, for those this pilot can need.
@@ -112,7 +126,8 @@ class CrewFormData {
   final TextEditingController ratingAffectedController;
 
   /// Null until answered. Asked when an instructor only observed, because
-  /// `FCL.010` calls that SPIC for a student and plain PIC for anyone else.
+  /// `FCL.010` calls that SPIC for a student and plain PIC for anyone else, and
+  /// under [asksStudentSolo].
   final bool? studentPilot;
   final ValueChanged<bool> onStudentPilotChanged;
 
@@ -135,25 +150,29 @@ class CrewFormData {
   final ValueChanged<FlyingChoice> onFlyingChanged;
   final TextEditingController otherPilotNameController;
   final TextEditingController otherPilotLicenceController;
-  final bool multiPilotOperation;
-
-  /// Pre-fill hint from the resolved aircraft record — display only; the
-  /// toggle itself is [multiPilotOperation], independently overridable
-  /// (docs/entry-form.md §4C: "overridable for ops that require two pilots
-  /// by regulation rather than by type certificate").
-  final bool aircraftRequiresMultiCrew;
-  final VoidCallback onToggleMultiPilot;
   final TextEditingController otherManipHoursController;
   final TextEditingController otherManipMinutesController;
-  final OtherPilotRole? otherPilotRole;
-  final ValueChanged<OtherPilotRole?> onOtherPilotRoleChanged;
+
+  /// Null until answered, by the pilot or by the aircraft.
+  final SecondPilot? secondPilot;
+  final ValueChanged<SecondPilot?> onSecondPilotChanged;
+
+  /// Whether a saved or imported flight holds part of that answer, and keeps it
+  /// while there is none.
+  final bool secondPilotHalfRecorded;
+
+  /// Whether the flight is a multi-pilot operation with the answers so far.
+  /// PICUS exists in those only.
+  final bool multiPilot;
+  final bool otherWasSafetyPilot;
+  final ValueChanged<bool> onOtherWasSafetyPilotChanged;
   final bool picusClaimed;
   final VoidCallback onTogglePicus;
   final bool picInterventionNotRequired;
   final VoidCallback onTogglePicInterventionNotRequired;
 
   /// Whether §6 Conditions' simulated-instrument field is greater than
-  /// zero — gates the safety-pilot toggle (§4C).
+  /// zero — what offers the safety-pilot toggle (§4C).
   final bool simulatedInstrumentPresent;
   final bool otherPilotPassengers;
   final VoidCallback onToggleOtherPilotPassengers;

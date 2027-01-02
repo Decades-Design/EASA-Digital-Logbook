@@ -1,5 +1,6 @@
 import '../model/flight.dart';
 import '../model/flight_duration.dart';
+import '../model/flight_question.dart';
 import '../projection/derived_quantity.dart';
 import 'faa_flight_time.dart';
 
@@ -29,6 +30,17 @@ Map<String, DerivedQuantity> faaInstrumentTime(
       'instrument': nothing,
       'actualInstrument': nothing,
       'simulatedInstrument': nothing,
+    };
+  }
+  if (flight.notAsked.contains(FlightQuestion.instrumentTime)) {
+    final unasked = DerivedQuantity.zero(
+      '§61.51(g)(1): you were not asked about time by sole reference to '
+      'instruments',
+    );
+    return {
+      'instrument': unasked,
+      'actualInstrument': unasked,
+      'simulatedInstrument': unasked,
     };
   }
   final both = flight.actualInstrumentTime + flight.simulatedInstrumentTime;

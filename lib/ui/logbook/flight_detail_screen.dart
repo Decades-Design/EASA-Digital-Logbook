@@ -1,12 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../domain/model/aircraft.dart';
 import '../../domain/model/countersignature.dart';
 import '../../domain/model/flight.dart';
 import '../../domain/model/flight_duration.dart';
+import '../../domain/model/flight_logbook_date.dart';
+import '../../domain/model/flight_question.dart';
 import '../../domain/model/flight_times.dart';
 import '../../domain/model/instructor_presence.dart';
 import '../../domain/model/pilot_capacity.dart';
+import '../../domain/model/second_pilot.dart';
 import '../../domain/model/utc_instant.dart';
 import '../../domain/projection/derived_quantity.dart';
 import '../../domain/projection/licence_comparison.dart';
@@ -16,12 +20,15 @@ import '../entry/duplicate_flight_action.dart';
 import '../entry/entry_form_types.dart';
 import '../entry/flight_edit_state_mapper.dart';
 import '../entry/new_flight_screen.dart';
+import '../entry/widgets/crew/crew_with_other_pilot.dart'
+    show secondPilotLabels;
 import '../entry/widgets/special_operations_fields.dart';
 import '../io/export_choice_sheet.dart';
 import '../jurisdiction_display.dart';
 import '../providers/aerodrome_providers.dart';
 import '../providers/flight_records_providers.dart';
 import '../providers/jurisdiction_projection_providers.dart';
+import '../settings/pilot_record_screen.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
 import '../widgets/brand.dart';
@@ -134,7 +141,7 @@ class FlightDetailScreen extends ConsumerWidget {
                   const SizedBox(height: 16),
                   _FactsCard(flight: flight),
                   const SizedBox(height: 16),
-                  _EverythingRecorded(flight: flight),
+                  _EverythingRecorded(record: liveRecord),
                   figures,
                   _ExportState(flightId: record.id, exported: !isDraft),
                   const SizedBox(height: 16),
@@ -164,7 +171,7 @@ class FlightDetailScreen extends ConsumerWidget {
     final facts = [
       _FactsCard(flight: record.flight),
       const SizedBox(height: 16),
-      _EverythingRecorded(flight: record.flight),
+      _EverythingRecorded(record: record),
     ];
     final logged = [
       figures,
@@ -285,7 +292,10 @@ class _Hero extends ConsumerWidget {
     // moves it. Never stored.
     final number = all == null
         ? null
-        : 1 + all.where((r) => r.flight.offBlocks < flight.offBlocks).length;
+        : 1 +
+              all
+                  .where((r) => r.flight.logbookOrder < flight.logbookOrder)
+                  .length;
     final names = [
       for (final code in flight.route) aerodromes?.byIcao(code)?.name,
     ];
@@ -302,7 +312,7 @@ class _Hero extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            '${context.dateFormat.formatInstant(flight.offBlocks)}'
+            '${context.dateFormat.format(flight.logbookDate)}'
             '${number == null ? '' : ' · FLIGHT $number'}',
             style: AppMonoText.value(
               ink.muted,
@@ -376,6 +386,7 @@ class _FactsCard extends StatelessWidget {
         '${approach.type.name.toUpperCase()} ${approach.runway} '
             '${approach.aerodromeIcao} ×${approach.count}',
     ];
+    final times = flight.blockTimes;
     final oneColumn = columnsThatFit(context, 2) == 1;
     Widget pair(Widget left, Widget right) => oneColumn
         ? Column(
@@ -395,10 +406,15 @@ class _FactsCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (oneColumn) ...[
+          if (times == null)
             pair(
-              _Fact('Off blocks', _formatUtcTime(flight.offBlocks), size: 19),
-              _Fact('On blocks', _formatUtcTime(flight.onBlocks), size: 19),
+              const _Fact('Block times', 'not recorded'),
+              _Fact('Total', flight.blockTime.text, size: 23),
+            )
+          else if (oneColumn) ...[
+            pair(
+              _Fact('Off blocks', _formatUtcTime(times.off), size: 19),
+              _Fact('On blocks', _formatUtcTime(times.on), size: 19),
             ),
             const SizedBox(height: 14),
             _Fact('Block', flight.blockTime.text, size: 23),
@@ -409,16 +425,12 @@ class _FactsCard extends StatelessWidget {
                 Expanded(
                   child: _Fact(
                     'Off blocks',
-                    _formatUtcTime(flight.offBlocks),
+                    _formatUtcTime(times.off),
                     size: 19,
                   ),
                 ),
                 Expanded(
-                  child: _Fact(
-                    'On blocks',
-                    _formatUtcTime(flight.onBlocks),
-                    size: 19,
-                  ),
+                  child: _Fact('On blocks', _formatUtcTime(times.on), size: 19),
                 ),
                 _Fact('Block', flight.blockTime.text, size: 23, alignEnd: true),
               ],
@@ -444,18 +456,22 @@ class _FactsCard extends StatelessWidget {
             _Fact('Your landings', _circuits(flight.landings)),
             _Fact('Your take-offs', _circuits(flight.takeoffs)),
           ),
-          const SizedBox(height: 14),
-          pair(
-            _Fact(
-              'Approaches',
-              approaches.isEmpty ? 'none' : approaches.join('\n'),
+          if (!flight.notAsked.contains(
+            FlightQuestion.instrumentProcedures,
+          )) ...[
+            const SizedBox(height: 14),
+            pair(
+              _Fact(
+                'Approaches',
+                approaches.isEmpty ? 'none' : approaches.join('\n'),
+              ),
+              _Fact(
+                'Holds · tracking',
+                '${flight.holdingProceduresCount} · '
+                    '${flight.trackingPerformed ? 'yes' : 'no'}',
+              ),
             ),
-            _Fact(
-              'Holds · tracking',
-              '${flight.holdingProceduresCount} · '
-                  '${flight.trackingPerformed ? 'yes' : 'no'}',
-            ),
-          ),
+          ],
           if (flight.remarks.isNotEmpty) ...[
             const SizedBox(height: 14),
             _Fact('Remarks', flight.remarks, mono: false),
@@ -526,9 +542,9 @@ class _Fact extends StatelessWidget {
 /// Every raw fact, including the ones the card above leaves out: who held
 /// command, who was flying, and each answer that was no.
 class _EverythingRecorded extends StatefulWidget {
-  const _EverythingRecorded({required this.flight});
+  const _EverythingRecorded({required this.record});
 
-  final Flight flight;
+  final FlightRecord record;
 
   @override
   State<_EverythingRecorded> createState() => _EverythingRecordedState();
@@ -539,7 +555,7 @@ class _EverythingRecordedState extends State<_EverythingRecorded> {
 
   @override
   Widget build(BuildContext context) {
-    final flight = widget.flight;
+    final FlightRecord(:flight, :aircraft) = widget.record;
     return NeuCard(
       padding: EdgeInsets.zero,
       child: Column(
@@ -552,7 +568,7 @@ class _EverythingRecordedState extends State<_EverythingRecorded> {
           ),
           if (_open) ...[
             const Divider(),
-            _CrewCapacitySection(flight: flight),
+            _CrewCapacitySection(flight: flight, aircraft: aircraft),
             _CircuitsSection(flight: flight),
             _InstrumentNavigationSection(flight: flight),
             const SizedBox(height: 6),
@@ -625,15 +641,25 @@ class _CardToggle extends StatelessWidget {
 }
 
 class _CrewCapacitySection extends StatelessWidget {
-  const _CrewCapacitySection({required this.flight});
+  const _CrewCapacitySection({required this.flight, required this.aircraft});
 
   final Flight flight;
+  final Aircraft aircraft;
 
   @override
   Widget build(BuildContext context) {
     final capacity = flight.capacity;
     final instructor = capacity.instructor;
     final countersignature = capacity.countersignature;
+    final role = capacity.otherPilotRole;
+    final anotherPilot =
+        instructor == null &&
+        !capacity.soleOccupant &&
+        !capacity.actingAsInstructor &&
+        !capacity.actingAsExaminer &&
+        (role != null ||
+            capacity.multiPilotOperation ||
+            flight.otherPilotName != null);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -648,10 +674,18 @@ class _CrewCapacitySection extends StatelessWidget {
           value: _yesNo(capacity.soleManipulator),
         ),
         DetailRow(label: 'Sole occupant', value: _yesNo(capacity.soleOccupant)),
-        DetailRow(
-          label: 'Multi-pilot operation',
-          value: _yesNo(capacity.multiPilotOperation),
-        ),
+        if (anotherPilot)
+          DetailRow(
+            label: 'Second pilot required',
+            value:
+                secondPilotLabels[secondPilotOf(capacity, aircraft)] ??
+                'Not recorded',
+          )
+        else
+          DetailRow(
+            label: 'Multi-pilot operation',
+            value: _yesNo(capacity.multiPilotOperation),
+          ),
         if (capacity.manipulationTime != null)
           DetailRow(
             label: 'Manipulation time',
@@ -677,6 +711,11 @@ class _CrewCapacitySection extends StatelessWidget {
             label: 'Flying as a student',
             value: _yesNo(capacity.studentPilot!),
           ),
+        if (capacity.soloEndorsementHeld case final held?) ...[
+          DetailRow(label: 'Solo endorsement (FAA)', value: _yesNo(held)),
+          if (capacity.endorsingInstructorName case final name?)
+            DetailRow(label: 'Endorsed by', value: name, indent: true),
+        ],
         for (final purpose in purposesOfEvents(
           flight.alternativeComplianceEvents,
         ))
@@ -726,11 +765,8 @@ class _CrewCapacitySection extends StatelessWidget {
             indent: true,
           ),
         ],
-        if (capacity.otherPilotRole != null)
-          DetailRow(
-            label: 'Other pilot role',
-            value: _otherPilotRoleLabel(capacity.otherPilotRole!),
-          ),
+        if (role == OtherPilotRole.safetyPilot)
+          DetailRow(label: 'Other pilot was safety pilot', value: _yesNo(true)),
         if (countersignature != null && !_isPendingDual(capacity))
           DetailRow(
             label: 'Countersignature',
@@ -880,6 +916,8 @@ class _InstrumentNavigationSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    String asked(FlightQuestion question, String value) =>
+        flight.notAsked.contains(question) ? 'Not asked' : value;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -891,7 +929,7 @@ class _InstrumentNavigationSection extends StatelessWidget {
           ),
         DetailRow(
           label: 'IFR flight plan filed',
-          value: _yesNo(flight.ifrFlightPlanFiled),
+          value: asked(FlightQuestion.ifr, _yesNo(flight.ifrFlightPlanFiled)),
         ),
         if (flight.ifrFlightPlanFiled || flight.ifrTime != null)
           DetailRow(
@@ -900,11 +938,17 @@ class _InstrumentNavigationSection extends StatelessWidget {
           ),
         DetailRow(
           label: 'Actual instrument',
-          value: flight.actualInstrumentTime.text,
+          value: asked(
+            FlightQuestion.instrumentTime,
+            flight.actualInstrumentTime.text,
+          ),
         ),
         DetailRow(
           label: 'Simulated instrument',
-          value: flight.simulatedInstrumentTime.text,
+          value: asked(
+            FlightQuestion.instrumentTime,
+            flight.simulatedInstrumentTime.text,
+          ),
         ),
         for (final approach in flight.approaches)
           DetailRow(
@@ -920,15 +964,24 @@ class _InstrumentNavigationSection extends StatelessWidget {
           ),
         DetailRow(
           label: 'Holding procedures',
-          value: '${flight.holdingProceduresCount}',
+          value: asked(
+            FlightQuestion.instrumentProcedures,
+            '${flight.holdingProceduresCount}',
+          ),
         ),
         DetailRow(
           label: 'Tracking performed',
-          value: _yesNo(flight.trackingPerformed),
+          value: asked(
+            FlightQuestion.instrumentProcedures,
+            _yesNo(flight.trackingPerformed),
+          ),
         ),
         DetailRow(
           label: 'Pre-planned navigation',
-          value: _yesNo(flight.prePlannedNavigation),
+          value: asked(
+            FlightQuestion.prePlannedRoute,
+            _yesNo(flight.prePlannedNavigation),
+          ),
         ),
         if (flight.overflownPoints.isNotEmpty)
           DetailRow(
@@ -957,7 +1010,12 @@ class _LicenceCards extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (results.isEmpty) return const SizedBox(height: 16);
+    if (results.isEmpty) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 24),
+        child: LicenceNeeded(),
+      );
+    }
     final link = context.surfaces.link;
     return Column(
       children: [
@@ -1213,12 +1271,6 @@ String _yesNo(bool value) => value ? 'Yes' : 'No';
 
 String _yesNoUnknown(bool? value) =>
     value == null ? 'Not recorded' : _yesNo(value);
-
-String _otherPilotRoleLabel(OtherPilotRole role) => switch (role) {
-  OtherPilotRole.requiredCrew => 'Required crew',
-  OtherPilotRole.notRequiredCrew => 'Not required crew',
-  OtherPilotRole.safetyPilot => 'Safety pilot',
-};
 
 /// Dual instruction counts without a signature, so a missing one is no news.
 bool _isPendingDual(PilotCapacity capacity) =>

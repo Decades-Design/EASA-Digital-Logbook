@@ -1,6 +1,8 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
 
+import 'calendar_date.dart';
 import 'flight_duration.dart';
+import 'flight_question.dart';
 import 'pilot_capacity.dart';
 import 'special_operations.dart';
 import 'utc_instant.dart';
@@ -35,6 +37,12 @@ part 'flight.freezed.dart';
 /// why they land here instead.
 @freezed
 abstract class Flight with _$Flight {
+  @Assert(
+    '(offBlocks == null) == (onBlocks == null) && '
+        '(offBlocks == null) == (recordedTotal != null) && '
+        '(recordedDate == null) == (recordedTotal == null)',
+    'A flight holds its two block times, or a date and a total',
+  )
   const factory Flight({
     // ---- Aircraft and route.
     /// The aircraft's registration, e.g. `G-ABCD`. A plain reference by the
@@ -84,12 +92,23 @@ abstract class Flight with _$Flight {
     /// `§1.1`: movement under its own power for the purpose of flight. The
     /// narrow divergence (pushback/tow) is a per-profile primitive, not a
     /// second field — `docs/entry-form.md` §2.
-    required UtcInstant offBlocks,
+    ///
+    /// Null, with [onBlocks], on a flight that was logged with a total time
+    /// instead: see [recordedTotal].
+    UtcInstant? offBlocks,
 
     /// Finally comes to rest. Paired with [offBlocks]; block time itself is
     /// not stored — it is `onBlocks.difference(offBlocks)`, computed on
     /// read, since storing it would duplicate two fields already here.
-    required UtcInstant onBlocks,
+    UtcInstant? onBlocks,
+
+    /// The day and the total time of a flight whose times of departure and
+    /// arrival nobody wrote down. `§61.51(b)(1)` asks for no more than these,
+    /// while `AMC1 FCL.050(a)(2)` wants the times too. Null on a flight with
+    /// [offBlocks] and [onBlocks]: a flight holds one or the other, and no time
+    /// is ever made up to fill the gap.
+    CalendarDate? recordedDate,
+    FlightDuration? recordedTotal,
 
     /// Air time is a first-class *optional* fact, not the legal total for
     /// either jurisdiction — `docs/entry-form.md` §2. Null until entered;
@@ -276,6 +295,12 @@ abstract class Flight with _$Flight {
     AirworthinessBasis? airworthinessBasis,
 
     // ---- Free text.
+    /// The questions the form left out when this flight was entered, because
+    /// no licence of the pilot needed them then. What they ask about holds "no"
+    /// or "none" below and above, which is then not an answer: read this before
+    /// relying on one of those facts.
+    @Default(<FlightQuestion>{}) Set<FlightQuestion> notAsked,
+
     /// `AMC1 FCL.050` column 12. Required content for a skill test,
     /// proficiency check, or SEP/TMG revalidation refresher — see
     /// `docs/entry-form.md` §4B. Empty string, not null, when there is

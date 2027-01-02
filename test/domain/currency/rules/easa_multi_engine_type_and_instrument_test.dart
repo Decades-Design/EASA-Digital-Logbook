@@ -131,7 +131,7 @@ FlightRecord _flight(
   var flight = currencyTestFlight(date: date, capacity: capacity);
   flight = flight.copyWith(
     routeSectors: sectors,
-    onBlocks: flight.offBlocks.add(Duration(minutes: minutes)),
+    onBlocks: flight.offBlocks!.add(Duration(minutes: minutes)),
   );
   return currencyTestRecord(
     '${_nextId++}',

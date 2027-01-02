@@ -79,8 +79,13 @@ Off blocks  [ 09:15 ]      On blocks  [ 10:45 ]        1:30
 - Local entry with a persistent UTC echo beneath, or the inverse — driven by a user preference,
   not by jurisdiction. GA pilots think local; airline pilots think UTC. **UTC is what is
   stored**, always, per AMC1 FCL.050.
-- Total block time computes live and is itself editable. If the pilot overrides it, store the
-  override alongside the raw times; never silently rewrite the times to match.
+- Total block time computes live and cannot be typed over: with both times known, a second figure
+  could only contradict them.
+- **A flight can have a total time instead of its two times.** `§61.51(b)(1)` asks for a date and a
+  total; AMC1 FCL.050 also asks for both times. So the field "Total time" is shown where no licence
+  held asks for the times, and on an imported or older flight that has only a total. It is what the
+  pilot wrote down, never a figure the app worked out, and entering a time replaces it. Such a flight
+  counts everywhere by its date. Its night time can't be worked out, so the pilot enters it.
 - **Air time is a first-class optional field**, expandable inline. It carries take-off and
   landing times. It is not the legal total for either jurisdiction, but it is genuinely useful
   for maintenance reconciliation, rental billing, and Hobbs cross-checks — and some authorities
@@ -100,6 +105,9 @@ A flight can always be saved incomplete.
   times under the wrong heading can say so, during an import or afterwards, and the wheel times
   then move to the block times. The app only offers this, and leaves unticked any flight whose
   imported total does not match its wheel times.
+- An imported flight with a total but no times can be logged by that total, many at once ("Use the
+  total times from your file"). Where no licence held asks for the times, the import does it by
+  itself.
 
 - **Save draft** is a peer of **Save**, not a hidden option.
 - Drafts appear in the flight list with a distinct marker and are excluded from all totals,
@@ -161,11 +169,11 @@ in the base case.
 
 Derives: EASA PIC = block. FAA PIC = block (sole manipulator, rated). FAA solo = block.
 
-**If the pilot's licence profile indicates student status**, add:
+**If the pilot has an FAA licence in training or planned**, add:
 
 | Field | Type | Purpose |
 |---|---|---|
-| Solo endorsement held | toggle, default on | FAA §61.51(e)(4) requires a §61.87 endorsement for a student to log PIC |
+| Solo endorsement held | Yes / No, no default | FAA §61.51(e)(4) requires a §61.87 endorsement for a student to log PIC. Left unanswered rather than guessed |
 | Endorsing instructor | autocomplete | Endorsement provenance |
 
 ---
@@ -242,10 +250,9 @@ Who was flying?          [ Me ]  [ Other pilot ]  [ Both — split ]
 |---|---|---|
 | Other pilot name | autocomplete | Persisted |
 | Other pilot licence number | text | Needed for PICUS countersignature |
-| Multi-pilot operation | toggle | Pre-filled from the aircraft record; overridable for ops that require two pilots by regulation rather than by type certificate |
+| Was a second pilot required? | select | "Yes, by the aircraft", "Yes, by the operator or the rules", "No". The two reasons of AMC1 FCL.050(b)(2) and §61.51(f). Pre-selected by the aircraft: its multi-pilot certification, or its "Normally flown with two pilots" tick. Never checked or blocked: it is the pilot's answer |
 | My manipulation time | duration | Shown when "Both — split" is selected. **This is what makes a mid-flight takeover loggable** |
-| Other pilot's role | select | Required crew / Not required crew / Safety pilot |
-| Claim PICUS | toggle | Only offered when MP is on and command is "Other pilot" |
+| Claim PICUS | toggle | Only offered when a second pilot was required and command is "Other pilot" |
 | PIC intervention was not required | affirmation | Shown when PICUS is claimed — this is the substantive condition |
 | Safety pilot for my simulated instrument | toggle | Shown when simulated instrument time > 0. Records the name per §61.51(b)(1)(v) |
 | Passengers on board | toggle, default off | Required crew are not passengers |
@@ -255,8 +262,12 @@ Who was flying?          [ Me ]  [ Other pilot ]  [ Both — split ]
 **Divergence warning.** When the combination produces materially different results, show it
 inline rather than leaving the pilot to discover it in the totals:
 
-> Single-pilot aircraft, another pilot in command, you not flying — EASA records no time for
-> this flight. Your FAA licence may permit logging it.
+> You were not in command, not flying and not required: EASA records no time for this flight. The
+> FAA counts only time as a safety pilot.
+
+The answer is stored as raw facts (`lib/domain/model/second_pilot.dart`), because a file can carry
+one without the others. A flight that says two pilots flew it but not why stays as it is, and its
+EASA co-pilot time is *not creditable, with reason*, until the pilot answers.
 
 This case is real and counterintuitive: a second pilot in a single-pilot aeroplane logs nothing
 under EASA regardless of what they did.
@@ -343,13 +354,25 @@ licences held.
 |---|---|---|
 | Night time | Always | Blank means worked out from the route and times. A typed figure is saved and used instead, for every licence |
 | IFR time | EASA licence held | Time operated under IFR (FCL.010), regardless of meteorological conditions. Entered by the pilot, never assumed from a filed plan |
-| Navigated a pre-planned route | Always | EASA cross-country needs it (FCL.010). Only the pilot knows. An import says yes where the source logged cross-country time |
-| Actual instrument | FAA licence held | Time solely by reference to instruments, §61.51(g)(1) |
-| Simulated instrument | FAA licence held | Separate condition; reveals the safety pilot field in 4C |
+| Navigated a pre-planned route | EASA licence held | EASA cross-country needs it (FCL.010). Only the pilot knows. An import says yes where the source logged cross-country time |
+| Actual instrument | FAA licence held, or an instrument rating or professional licence, or a flight under IFR | Time solely by reference to instruments, §61.51(g)(1). It counts for life and nobody can say afterwards how much it was |
+| Simulated instrument | As above | Separate condition; reveals the safety pilot field in 4C |
 | Approaches flown | FAA IR held, or FAA IR training in progress | One row per distinct procedure: type (picker — ILS, RNAV, GPS, VOR, LOC, NDB, back course, LDA, SDF, TACAN, PAR, ASR, MLS, roughly most to least common), aerodrome ICAO identifier (pre-filled from the flight's destination, editable), runway (`01`-`36`, plus `L`/`C`/`R` for parallel runways), and a repeat count. §61.51(g)(3) requires type and location per approach for §61.57(c) currency. Not shown to an EASA-only pilot |
 | Holding procedures | FAA IR held, or FAA IR training in progress | Count, not a toggle — holding is repeatable within one flight |
 | On instruments, per approach | With each approach row | Yes / No, no default. §61.57(c)(1) counts only approaches in actual or simulated instrument conditions |
 | Course tracking | FAA IR held, or FAA IR training in progress | A single toggle, independent of the holding count — intercepting and tracking a course via a nav system either happened or didn't |
+
+### Questions only some licences need
+
+"Held" in this document includes a licence the pilot is training for or plans. Each profile in
+`assets/jurisdictions/` lists the `flight_questions` its authority needs answered, and the form shows
+the union of them, or everything while no licence is on file. What a flight already says is never
+hidden.
+
+A question that was not shown is stored as never asked (`Flight.notAsked`), not as a no. Adding a
+licence later opens a list of the flights with open questions, where one answer can cover many of
+them (`past_questions_screen.dart`). The flights count either way, and a figure that rests on a
+question nobody asked says so.
 
 **Approaches, holding and tracking are FAA-only fields**, and belong together as an **IR Currency
 and Proficiency** group within this section rather than three separate rows — they are the raw

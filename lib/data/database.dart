@@ -53,7 +53,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 
   @override
-  int get schemaVersion => 26;
+  int get schemaVersion => 27;
 
   // SQLite does not enforce foreign keys — including this schema's
   // `onDelete: KeyAction.cascade` on the flight/aircraft child tables —
@@ -322,6 +322,30 @@ class AppDatabase extends _$AppDatabase {
         await m.addColumn(
           aircraftsTable,
           aircraftsTable.certificatedSingleEngine,
+        );
+      }
+      // Every licence entered so far is held: the app could not say otherwise.
+      if (from >= 14 && from < 27) {
+        await m.addColumn(licencesTable, licencesTable.held);
+      }
+      if (from < 27) {
+        await m.addColumn(aircraftsTable, aircraftsTable.usuallyTwoPilots);
+        // Block times become optional, which SQLite allows only by building
+        // the table again, and it does so from today's definition. A later
+        // version that adds a column to flights must name it here as well, and
+        // add it by itself only to a database that was at v27 or later.
+        //
+        // No question is marked as not asked on existing rows: the form asked
+        // everything until now.
+        await m.alterTable(
+          TableMigration(
+            flightsTable,
+            newColumns: [
+              flightsTable.notAsked,
+              flightsTable.recordedDate,
+              flightsTable.recordedTotalMinutes,
+            ],
+          ),
         );
       }
       // A device used to be described in each session, so the ones already

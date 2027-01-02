@@ -1,5 +1,7 @@
 import '../data/repositories/aircraft_repository.dart';
 import '../domain/model/aircraft.dart';
+import '../domain/model/flight_question.dart';
+import '../domain/model/incomplete_flight.dart';
 import '../domain/repository/flight_read_repository.dart';
 import '../domain/repository/flight_repository.dart';
 import '../domain/repository/simulator_session_repository.dart';
@@ -46,12 +48,16 @@ class ImportPreview {
     required this.errors,
     this.incomplete = const [],
     this.sessions = const [],
+    this.aircraftNotes = const {},
   });
 
   final List<ImportPreviewRow> rows;
   final List<ImportPreviewIncompleteRow> incomplete;
   final List<ImportPreviewSession> sessions;
   final List<ImportRowError> errors;
+
+  /// See [ImportParseResult.aircraftNotes].
+  final Map<String, List<String>> aircraftNotes;
 
   static bool _switches(ImportPreviewIncompleteRow row) =>
       row.row.flight.wheelTimesAsBlockTimes != null &&
@@ -80,20 +86,35 @@ class ImportPreview {
     return marked.difference(unmarked);
   }
 
+  /// This preview with the file's totals standing in for missing block times,
+  /// for a pilot whose licences do not ask for those.
+  ImportPreview withTotalsForMissingTimes() =>
+      _withEntries((entry) => entry.withSourceTotal);
+
   /// This preview with wheel times moved to the block times, for a pilot who
   /// says that is what they are. Entries whose total says otherwise are left
   /// for the pilot to check one by one after the import.
-  ImportPreview withWheelTimesAsBlockTimes() {
+  ImportPreview withWheelTimesAsBlockTimes() => _withEntries(
+    (entry) =>
+        entry.wheelTimesDisagreeWithTotal ? null : entry.wheelTimesAsBlockTimes,
+  );
+
+  /// This preview with each waiting entry as [change] makes it, or as it was
+  /// where that is null. One that then lacks nothing joins [rows].
+  ImportPreview _withEntries(
+    IncompleteFlight? Function(IncompleteFlight entry) change,
+  ) {
     final rows = [...this.rows];
     final incomplete = <ImportPreviewIncompleteRow>[];
     for (final entry in this.incomplete) {
-      if (!_switches(entry)) {
+      final changed = change(entry.row.flight);
+      if (changed == null) {
         incomplete.add(entry);
         continue;
       }
       final row = IncompleteImportRow(
         sourceRowNumber: entry.row.sourceRowNumber,
-        flight: entry.row.flight.wheelTimesAsBlockTimes!,
+        flight: changed,
         aircraft: entry.row.aircraft,
       );
       if (row.completed case final completed?) {
@@ -110,6 +131,7 @@ class ImportPreview {
       incomplete: incomplete,
       sessions: sessions,
       errors: errors,
+      aircraftNotes: aircraftNotes,
     );
   }
 }
@@ -128,20 +150,21 @@ ImportPreview buildImportPreview({
     incoming: parseResult.rows,
     existingFlights: existingFlights,
   );
+  final incompleteMatches = findIncompleteDuplicates(
+    incoming: [for (final row in parseResult.incomplete) row.flight],
+    existingFlights: existingFlights,
+    existingIncomplete: existingIncomplete,
+  );
   return ImportPreview(
     rows: [
       for (var i = 0; i < parseResult.rows.length; i++)
         ImportPreviewRow(row: parseResult.rows[i], duplicate: matches[i]),
     ],
     incomplete: [
-      for (final row in parseResult.incomplete)
+      for (var i = 0; i < parseResult.incomplete.length; i++)
         ImportPreviewIncompleteRow(
-          row: row,
-          duplicate: findIncompleteDuplicate(
-            candidate: row.flight,
-            existingFlights: existingFlights,
-            existingIncomplete: existingIncomplete,
-          ),
+          row: parseResult.incomplete[i],
+          duplicate: incompleteMatches[i],
         ),
     ],
     sessions: [
@@ -155,6 +178,7 @@ ImportPreview buildImportPreview({
         ),
     ],
     errors: parseResult.errors,
+    aircraftNotes: parseResult.aircraftNotes,
   );
 }
 
@@ -176,29 +200,40 @@ ImportPreview buildImportPreview({
 /// here, the same division of responsibility [buildImportPreview] keeps
 /// pure and this function's own transaction keeps atomic.
 ///
-/// The caller names each of [sessions] with a new id, and gives those ids back
-/// to [FlightRepository.undoImportBatch].
-Future<String> applyImport({
+/// The caller names each of [sessions] with a new id, and gives those ids and
+/// the aircraft added back to [FlightRepository.undoImportBatch].
+///
+/// [asked] is what the pilot's licences need answered. A flight remembers what
+/// else its file left open, for when another licence is added.
+Future<({String batchId, List<String> addedAircraftIds})> applyImport({
   required List<CanonicalImportRow> rows,
   List<IncompleteImportRow> incomplete = const [],
   Map<String, SessionImportRow> sessions = const {},
   required String sourceLabel,
   required AircraftRepository aircraftRepository,
   required FlightRepository flightRepository,
+  Set<FlightQuestion>? asked,
 }) async {
-  final aircraftIdByRegistration = <String, String>{};
+  final aircraftIds = <String, String>{};
+  final addedAircraftIds = <String>[];
   final batchFlights = <ImportBatchFlight>[];
 
-  Future<String> resolve(Aircraft aircraft) async =>
-      aircraftIdByRegistration[aircraft.registration] ??=
-          await aircraftRepository.findIdByRegistration(
-            aircraft.registration,
-          ) ??
-          await aircraftRepository.upsert(aircraft);
+  Future<String> resolve(Aircraft aircraft) async {
+    final key = registrationKey(aircraft.registration);
+    if (aircraftIds[key] case final id?) return id;
+    var id = await aircraftRepository.findIdByRegistration(
+      aircraft.registration,
+    );
+    if (id == null) {
+      id = await aircraftRepository.upsert(aircraft);
+      addedAircraftIds.add(id);
+    }
+    return aircraftIds[key] = id;
+  }
 
   for (final row in rows) {
     batchFlights.add((
-      flight: row.flight,
+      flight: asked == null ? row.flight : markNotAsked(row.flight, asked),
       aircraftId: await resolve(row.aircraft),
     ));
   }
@@ -207,7 +242,7 @@ Future<String> applyImport({
     if (row.aircraft case final aircraft?) await resolve(aircraft);
   }
 
-  return flightRepository.applyImportBatch(
+  final batchId = await flightRepository.applyImportBatch(
     sourceLabel: sourceLabel,
     flights: batchFlights,
     incomplete: [for (final row in incomplete) row.flight],
@@ -216,4 +251,5 @@ Future<String> applyImport({
         id: row.session,
     },
   );
+  return (batchId: batchId, addedAircraftIds: addedAircraftIds);
 }

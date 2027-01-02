@@ -60,6 +60,8 @@ applies_to:
 A lapsed record still counts as held: a pilot whose medical expired needs to see that, not have
 the row disappear. `also_held_records` hides a rule about a privilege the pilot does not have, and
 `unless_held_records` one that another rule replaces.
+A licence the pilot is training for or planning is held as `training.<jurisdiction>.<level>`, and of its
+authority's rules only those that name such a record are shown.
 `for_each_held_record` makes the file a template, filled in once per matching record, for a rule
 that asks the same of each type rating. `{held_record}` stands for the record's full kind, in the
 `requirement`, and `{name}` for the rating's own name, in `title`.

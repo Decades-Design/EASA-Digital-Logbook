@@ -1,5 +1,6 @@
 # MED.A.045: a Class 1 medical certificate must be currently valid to
-# exercise the privileges of a commercial or ATP licence.
+# exercise the privileges of a commercial or ATP licence. MED.A.030(a): a
+# student for one needs the same to fly solo.
 #
 # Validity itself is computed by medical_certificate_validity.dart, not
 # expressed here -- the 6-month periods from age 60, and from 40 for
@@ -18,6 +19,9 @@ applies_to:
     - licence.eu.easa.part-fcl.cpl
     - licence.eu.easa.part-fcl.mpl
     - licence.eu.easa.part-fcl.atpl
+    - training.eu.easa.part-fcl.cpl
+    - training.eu.easa.part-fcl.mpl
+    - training.eu.easa.part-fcl.atpl
   # A LAPL has rules of its own.
   unless_held_records: [licence.eu.easa.part-fcl.lapl]
 requirement:
