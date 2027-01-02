@@ -20,6 +20,7 @@ import '../entry/widgets/counter_stepper.dart';
 import '../entry/widgets/entry_toggle_row.dart';
 import '../widgets/neu.dart';
 import '../widgets/neu_field.dart';
+import '../widgets/save_once.dart';
 
 /// #61: add or edit one aircraft record. [existing] null means add;
 /// non-null pre-fills every field and offers Archive/Unarchive and Delete — there is
@@ -35,7 +36,8 @@ class AircraftEditScreen extends ConsumerStatefulWidget {
   ConsumerState<AircraftEditScreen> createState() => _AircraftEditScreenState();
 }
 
-class _AircraftEditScreenState extends ConsumerState<AircraftEditScreen> {
+class _AircraftEditScreenState extends ConsumerState<AircraftEditScreen>
+    with SaveOnce {
   late final TextEditingController _registrationController;
   late final TextEditingController _manufacturerController;
   late final TextEditingController _modelController;
@@ -165,7 +167,7 @@ class _AircraftEditScreenState extends ConsumerState<AircraftEditScreen> {
       model: _modelController.text.trim(),
       icaoTypeDesignator: _icaoTypeController.text.trim().isEmpty
           ? null
-          : _icaoTypeController.text.trim(),
+          : _icaoTypeController.text.trim().toUpperCase(),
       category: _category,
       engineType: _engineType,
       engineCount: _engineCount,
@@ -176,7 +178,9 @@ class _AircraftEditScreenState extends ConsumerState<AircraftEditScreen> {
       requiresMultiCrew: _requiresMultiCrew,
       typeRatingDesignator: _typeRatingController.text.trim().isEmpty
           ? null
-          : _typeRatingController.text.trim(),
+          // As the licence stores the rating, or the two never match: a
+          // keyboard with keys does not capitalise by itself.
+          : _typeRatingController.text.trim().toUpperCase(),
       requiredQualifications: requirements,
       airworthinessBasis: _airworthinessBasis,
       archived: _archived,
@@ -332,7 +336,7 @@ class _AircraftEditScreenState extends ConsumerState<AircraftEditScreen> {
           children: [
             EntryTopBar(
               title: isEditing ? 'Edit aircraft' : 'New aircraft',
-              onSaveDraft: _save,
+              onSaveDraft: () => saveOnce(_save),
               saveLabel: 'Save',
             ),
             Expanded(

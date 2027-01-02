@@ -36,6 +36,7 @@ import '../simulator/simulator_session_screen.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
 import '../widgets/neu_field.dart';
+import '../widgets/save_once.dart';
 import '../widgets/date_field.dart';
 import '../widgets/date_format.dart';
 import '../widgets/neu.dart';
@@ -144,7 +145,7 @@ class NewFlightScreen extends ConsumerStatefulWidget implements UsesFullWidth {
 }
 
 class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, SaveOnce {
   /// See [_formBody].
   final _flightColumnKey = GlobalKey();
   final _conditionsColumnKey = GlobalKey();
@@ -184,17 +185,8 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
       ).showSnackBar(SnackBar(content: Text(message)));
       return;
     }
-    // A second tap while the first is being written would log the flight twice.
-    if (_saving) return;
-    _saving = true;
-    try {
-      await save();
-    } finally {
-      _saving = false;
-    }
+    await saveOnce(save);
   }
-
-  bool _saving = false;
 
   /// False while the date field does not hold a whole date, as in an entry
   /// imported without one: neither [_date]'s "today" nor the date being
