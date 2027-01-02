@@ -16,6 +16,12 @@
 # replaces it. The regulation sets no window for that one; this reads it as
 # within the same 12 months, being part of (ii).
 #
+# A check in a full flight simulator counts: (b)(1)(i) has it flown "in accordance
+# with Appendix 9", whose section A, points 1c(a) and 1e, allow one for these
+# classes. No other device will do alone. What replaces the refresher can be in
+# "any class or type of aeroplane", so a check can also be on the devices (a)(1)
+# allows for a multi-engine class or a type.
+#
 # Hours count every flight in the class, with or without a landing.
 #
 # Only SEP(land). TMG and SEP(sea) have files of the same shape, each with the
@@ -41,6 +47,7 @@ requirement:
         - kind: flight_event_count
           event: easa_class_rating_proficiency_check
           count: 1
+          simulator: &ffs { devices: [full_flight_simulator] }
           window: &last_3_months
             kind: calendar_months
             months: 3
@@ -95,6 +102,7 @@ requirement:
                     - kind: flight_event_count
                       event: easa_class_rating_proficiency_check
                       count: 1
+                      simulator: { devices: [full_flight_simulator, flight_training_device, flight_navigation_procedures_trainer] }
                       window: *last_12_months
                       conditions:
                         - &any_aeroplane { kind: aircraft_category, values: [aeroplane, touringMotorGlider] }
@@ -102,6 +110,7 @@ requirement:
                     - kind: flight_event_count
                       event: easa_skill_test
                       count: 1
+                      simulator: *ffs
                       window: *last_12_months
                       conditions:
                         - *any_aeroplane
@@ -109,6 +118,7 @@ requirement:
                     - kind: flight_event_count
                       event: easa_assessment_of_competence
                       count: 1
+                      simulator: *ffs
                       window: *last_12_months
                       conditions:
                         - *any_aeroplane
@@ -122,6 +132,7 @@ requirement:
                 - kind: flight_event_count
                   event: easa_class_rating_proficiency_check
                   count: 1
+                  simulator: *ffs
                   window: *last_3_months
                   conditions:
                     - &land_or_tmg { kind: aircraft_class, values: ["SEP(land)", TMG] }

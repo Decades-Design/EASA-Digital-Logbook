@@ -26,6 +26,7 @@ requirement:
         - kind: flight_event_count
           event: easa_class_rating_proficiency_check
           count: 1
+          simulator: &ffs { devices: [full_flight_simulator] }
           window: &last_3_months
             kind: calendar_months
             months: 3
@@ -80,6 +81,7 @@ requirement:
                     - kind: flight_event_count
                       event: easa_class_rating_proficiency_check
                       count: 1
+                      simulator: { devices: [full_flight_simulator, flight_training_device, flight_navigation_procedures_trainer] }
                       window: *last_12_months
                       conditions:
                         - &any_aeroplane { kind: aircraft_category, values: [aeroplane, touringMotorGlider] }
@@ -87,6 +89,7 @@ requirement:
                     - kind: flight_event_count
                       event: easa_skill_test
                       count: 1
+                      simulator: *ffs
                       window: *last_12_months
                       conditions:
                         - *any_aeroplane
@@ -94,6 +97,7 @@ requirement:
                     - kind: flight_event_count
                       event: easa_assessment_of_competence
                       count: 1
+                      simulator: *ffs
                       window: *last_12_months
                       conditions:
                         - *any_aeroplane

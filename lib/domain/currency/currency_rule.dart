@@ -98,15 +98,18 @@ abstract class RuleApplicability with _$RuleApplicability {
     /// Must all be held as well as one of [anyHeldRecord], in the same form.
     @Default(<String>[]) List<String> alsoHeldRecords,
 
+    /// One of these, in the same form, must be held as well. Empty asks nothing.
+    @Default(<String>[]) List<String> alsoAnyHeldRecord,
+
     /// Holding every one of these, in the same form, means the rule does not
     /// concern the pilot: another one takes its place, or they are exempt.
     /// Empty when nothing does.
     @Default(<String>[]) List<String> unlessHeldRecords,
 
     /// For a licence based on another authority's: by that authority's
-    /// jurisdiction id, what the licence it is based on must have. A basis
-    /// not named here, or none at all, asks for nothing.
-    @Default(<String, String>{}) Map<String, String> basisMustHold,
+    /// jurisdiction id, the records of which the licence it is based on must
+    /// have one. A basis not named here, or none at all, asks for nothing.
+    @Default(<String, List<String>>{}) Map<String, List<String>> basisMustHold,
 
     /// Only for an aircraft requiring this qualification under the rule's
     /// own jurisdiction (§61.57(a)(1)(ii)'s tailwheel variant).

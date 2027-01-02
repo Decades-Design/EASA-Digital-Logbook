@@ -2,8 +2,9 @@
 # by a proficiency check passed in the last 3 months before it expires. There
 # is no hours route, unlike SEP.
 #
-# A check in a simulator does not count: (a)(1) names one for the ratings it
-# covers, and (b)(3) does not.
+# The check is "in accordance with Appendix 9", whose section A, point 1c, has it
+# flown in a full flight simulator if one is available and accessible. So one
+# counts, and no other device does alone.
 id: eu.easa.fcl740a.set_revalidation
 jurisdiction: eu.easa.part-fcl
 citation: "FCL.740.A(b)(3)"
@@ -21,6 +22,7 @@ requirement:
     - kind: flight_event_count
       event: easa_class_rating_proficiency_check
       count: 1
+      simulator: { devices: [full_flight_simulator] }
       window:
         kind: calendar_months
         months: 3

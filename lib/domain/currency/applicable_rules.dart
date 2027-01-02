@@ -43,6 +43,8 @@ bool _applies(
       held.any((r) => r.kind == kind || r.kind.startsWith('$kind.'));
   if (!appliesTo.anyHeldRecord.any(holds)) return false;
   if (!appliesTo.alsoHeldRecords.every(holds)) return false;
+  final alsoAny = appliesTo.alsoAnyHeldRecord;
+  if (alsoAny.isNotEmpty && !alsoAny.any(holds)) return false;
   final unless = appliesTo.unlessHeldRecords;
   if (unless.isNotEmpty && unless.every(holds)) return false;
 
@@ -56,7 +58,7 @@ bool _applies(
   }
   for (final licence in own) {
     final needed = appliesTo.basisMustHold[licence.basedOnJurisdictionId];
-    if (needed != null && !holds(needed)) return false;
+    if (needed != null && !needed.any(holds)) return false;
   }
 
   final trait = appliesTo.aircraftIs;

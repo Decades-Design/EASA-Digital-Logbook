@@ -41,10 +41,13 @@ applies_to:
     - rating.us.faa.part61.classRating   # a HeldRecord kind, or a dotted prefix of one
   also_held_records:                     # optional; all must be held too
     - rating.eu.easa.part-fcl.nightRating
+  also_any_held_record:                  # optional; one of these must be held too
+    - rating.eu.easa.part-fcl.nightRating
+    - licence.eu.easa.part-fcl.cpl
   unless_held_records:                   # optional; hidden when all of these are held
     - licence.eu.easa.part-fcl.lapl
   basis_must_hold:                       # optional; for a licence based on another one
-    eu.easa.part-fcl: rating.eu.easa.part-fcl.nightRating
+    eu.easa.part-fcl: [rating.eu.easa.part-fcl.nightRating, licence.eu.easa.part-fcl.cpl]
   licence_basis: eu.easa.part-fcl        # optional; or none, for a licence that stands alone
   aircraft_requires: faaTailwheel        # optional; or aircraft_does_not_require
   aircraft_is: multi_crew                # optional; or faa_multi_crew_or_turbojet (§61.58(a))
@@ -58,12 +61,12 @@ applies_to:
 ```
 
 A lapsed record still counts as held: a pilot whose medical expired needs to see that, not have
-the row disappear. `also_held_records` hides a rule about a privilege the pilot does not have, and
+the row disappear. `also_held_records` and `also_any_held_record` hide a rule about a privilege the pilot does not have, and
 `unless_held_records` one that another rule replaces.
 `for_each_held_record` makes the file a template, filled in once per matching record, for a rule
 that asks the same of each type rating. `{held_record}` stands for the record's full kind, in the
 `requirement`, and `{name}` for the rating's own name, in `title`.
-`basis_must_hold` does the same as `also_held_records` where a licence was issued on the basis of another authority's and
+`basis_must_hold` does the same as `also_any_held_record` where a licence was issued on the basis of another authority's and
 takes on its limitations (§61.75(e)(3)); it asks nothing of a licence that stands on its own.
 `licence_basis` picks a rule for one of the two cases: `none` hides it from every based licence, so
 a new authority that certificates can be based on needs its own versions of the FAA's

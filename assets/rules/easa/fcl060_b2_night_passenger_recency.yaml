@@ -13,9 +13,11 @@
 # "Holds an IR" means the IR designator exactly. A basic instrument rating
 # (BIR) is a separate rating (FCL.835) and (b)(2)(ii) does not name it.
 #
-# Shown only with a night rating on file (FCL.810): without one there is no
-# night flying to be recent for. An IR does not stand in for it, since using
-# one at night needs the FCL.810 privileges too (FCL.610(a)(1)(i)).
+# Shown only to pilots who may fly at night: without that there is nothing to be
+# recent for. On a LAPL or PPL it takes a night rating (FCL.810(a)). An IR does
+# not stand in for it, since using one at night needs the FCL.810 privileges too
+# (FCL.610(a)(1)(i)). A CPL, MPL or ATPL includes night flying and never has the
+# rating on it (GM1 ARA.FCL.200(e)).
 #
 # The id says b3 because ids never change; the paragraph is (b)(2).
 id: eu.easa.fcl060.b3_night_passenger_recency
@@ -27,7 +29,11 @@ applies_to:
   any_held_record:
     - rating.eu.easa.part-fcl.classRating
     - rating.eu.easa.part-fcl.typeRating
-  also_held_records: [rating.eu.easa.part-fcl.nightRating]
+  also_any_held_record:
+    - rating.eu.easa.part-fcl.nightRating
+    - licence.eu.easa.part-fcl.cpl
+    - licence.eu.easa.part-fcl.mpl
+    - licence.eu.easa.part-fcl.atpl
 requirement:
   kind: all_of
   of:

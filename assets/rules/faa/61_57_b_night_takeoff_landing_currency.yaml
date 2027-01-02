@@ -12,7 +12,12 @@
 # The FAA has no night rating, so an ordinary certificate always gets this
 # rule. One issued on the basis of a foreign licence is subject to that
 # licence's limitations as well (Sec.61.75(e)(3)), so with an EASA licence that
-# has no night rating there is no night flying to be current for.
+# doesn't include night flying there is none to be current for. An EASA CPL, MPL
+# or ATPL includes it without a night rating (GM1 ARA.FCL.200(e)).
+#
+# Reading: that is stricter than the FAA's own. Its interpretation to Grossman
+# (6 August 2014) says a rating the foreign licence lacks is not a limitation,
+# only one printed on it is.
 #
 # Sec.61.57(b)(2) counts a full flight simulator too, but not a flight training
 # device, with the visuals set to that period.
@@ -30,7 +35,11 @@ applies_to:
     - rating.us.faa.part61.classRating
     - rating.us.faa.part61.typeRating
   basis_must_hold:
-    eu.easa.part-fcl: rating.eu.easa.part-fcl.nightRating
+    eu.easa.part-fcl:
+      - rating.eu.easa.part-fcl.nightRating
+      - licence.eu.easa.part-fcl.cpl
+      - licence.eu.easa.part-fcl.mpl
+      - licence.eu.easa.part-fcl.atpl
 requirement:
   kind: all_of
   of:

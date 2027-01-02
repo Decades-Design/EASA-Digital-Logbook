@@ -67,7 +67,7 @@ RuleApplicability? _parseAppliesTo(YamlMap yaml, String ruleId) {
       ? _requiredStrings(map, 'any_held_record', ruleId)
       : const <String>[];
 
-  final basisMustHold = <String, String>{};
+  final basisMustHold = <String, List<String>>{};
   if (map.containsKey('basis_must_hold')) {
     final basis = _requiredMap(map, 'basis_must_hold', ruleId);
     for (final key in basis.keys) {
@@ -77,7 +77,7 @@ RuleApplicability? _parseAppliesTo(YamlMap yaml, String ruleId) {
           'jurisdiction ids, got "$key"',
         );
       }
-      basisMustHold[key] = _requiredString(
+      basisMustHold[key] = _requiredStrings(
         basis,
         key,
         ruleId,
@@ -114,6 +114,9 @@ RuleApplicability? _parseAppliesTo(YamlMap yaml, String ruleId) {
         : null,
     alsoHeldRecords: map.containsKey('also_held_records')
         ? _requiredStrings(map, 'also_held_records', ruleId)
+        : const [],
+    alsoAnyHeldRecord: map.containsKey('also_any_held_record')
+        ? _requiredStrings(map, 'also_any_held_record', ruleId)
         : const [],
     unlessHeldRecords: map.containsKey('unless_held_records')
         ? _requiredStrings(map, 'unless_held_records', ruleId)
@@ -642,13 +645,19 @@ String _requiredString(
   return value;
 }
 
-List<String> _requiredStrings(YamlMap yaml, String key, String ruleId) {
+List<String> _requiredStrings(
+  YamlMap yaml,
+  String key,
+  String ruleId, {
+  String? context,
+}) {
   final values = yaml[key];
   if (values is! YamlList ||
       values.isEmpty ||
       values.any((e) => e is! String || e.isEmpty)) {
     throw FormatException(
-      'Currency rule "$ruleId": "$key" must be a non-empty list of strings',
+      'Currency rule "$ruleId": "${context ?? key}" must be a non-empty list '
+      'of strings',
     );
   }
   return values.cast<String>().toList();
