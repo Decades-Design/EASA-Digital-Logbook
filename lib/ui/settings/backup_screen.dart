@@ -11,6 +11,7 @@ import '../io/backup_files.dart';
 import '../preferences/app_preferences.dart';
 import '../providers/database_provider.dart';
 import '../providers/flight_records_providers.dart';
+import '../providers/simulator_session_providers.dart';
 import '../theme/app_colors.dart';
 import '../widgets/confirm_dialog.dart';
 import '../widgets/date_format.dart';
@@ -33,11 +34,21 @@ String lastBackupLabel(BuildContext context, DateTime? saved) => saved == null
     : 'Last saved ${context.dateFormat.format(_localDay(saved))}';
 
 String describeLogbook(BuildContext context, LogbookContents contents) {
+  String count(int n, String one) => n == 1 ? '1 $one' : '$n ${one}s';
   final last = contents.lastFlight;
-  if (last == null) return 'no flights';
-  final count = contents.flightCount;
-  return '${count == 1 ? '1 flight' : '$count flights'}, the latest on '
-      '${context.dateFormat.format(last)}';
+  // Each on its own: an import can leave a logbook with nothing but flights
+  // that need information, and that is not an empty one.
+  return [
+    last == null
+        ? 'no flights'
+        : '${count(contents.flightCount, 'flight')}, the latest on '
+              '${context.dateFormat.format(last)}',
+    if (contents.incompleteCount > 0)
+      '${count(contents.incompleteCount, 'imported flight')} that still '
+          '${contents.incompleteCount == 1 ? 'needs' : 'need'} information',
+    if (contents.sessionCount > 0)
+      count(contents.sessionCount, 'simulator session'),
+  ].join(', ');
 }
 
 /// Saves the whole logbook to one file, and replaces it from one (#37).
@@ -226,17 +237,22 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
   }
 }
 
-/// Asks for a backup when there are flights and none was saved for a month.
+/// Asks for a backup when there is anything logged and none was saved for a
+/// month.
 /// Closing it is good for another month.
 class BackupReminder extends ConsumerWidget {
   const BackupReminder({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final flights = ref.watch(allFlightRecordsProvider).value ?? const [];
+    final entries = [
+      ref.watch(allFlightRecordsProvider),
+      ref.watch(incompleteFlightsProvider),
+      ref.watch(simulatorSessionsProvider),
+    ];
     final (:saved, :dismissed) = ref.watch(backupTimesProvider);
     final now = DateTime.now();
-    if (flights.isEmpty ||
+    if (entries.every((list) => list.value?.isEmpty ?? true) ||
         !isBackupOverdue(saved, now) ||
         !isBackupOverdue(dismissed, now)) {
       return const SizedBox.shrink();

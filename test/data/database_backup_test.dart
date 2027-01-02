@@ -4,6 +4,7 @@ import 'package:drift/native.dart';
 import 'package:easa_digital_log/data/database.dart';
 import 'package:easa_digital_log/data/database_backup.dart';
 import 'package:easa_digital_log/data/database_files.dart';
+import 'package:easa_digital_log/data/repositories/simulator_session_repository_drift.dart';
 import 'package:easa_digital_log/data/repositories/aircraft_repository.dart';
 import 'package:easa_digital_log/data/repositories/flight_repository_drift.dart';
 import 'package:easa_digital_log/domain/model/aircraft.dart';
@@ -16,6 +17,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart';
 
+import '../support/sample_sessions.dart';
 import '../support/export_flight.dart';
 
 const _capacity = PilotCapacity(
@@ -230,10 +232,36 @@ void main() {
       expect(staged.contents, (
         flightCount: 2,
         lastFlight: const CalendarDate(2026, 6, 1),
+        incompleteCount: 0,
+        sessionCount: 0,
       ));
       expect(await backupFile.readAsBytes(), bytes);
       expect(await staged.file.exists(), isTrue);
     });
+
+    test(
+      'counts flights that need information and simulator sessions',
+      () async {
+        final db = AppDatabase(NativeDatabase.memory());
+        addTearDown(db.close);
+        await db
+            .into(db.incompleteFlightsTable)
+            .insert(
+              IncompleteFlightsTableCompanion.insert(
+                id: 'waiting',
+                entry: '{}',
+              ),
+            );
+        await DriftSimulatorSessionRepository(db).create(plainSession);
+
+        expect(await readLogbookContents(db), (
+          flightCount: 0,
+          lastFlight: null,
+          incompleteCount: 1,
+          sessionCount: 1,
+        ));
+      },
+    );
 
     test('refuses a backup from a newer version of the app', () async {
       await writeLogbook(backupFile, flights: 1);
