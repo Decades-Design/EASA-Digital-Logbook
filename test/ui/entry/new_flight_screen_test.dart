@@ -20,6 +20,7 @@ import 'package:easa_digital_log/domain/pilot_record/held_aircraft_qualification
 import 'package:easa_digital_log/domain/pilot_record/held_rating.dart';
 import 'package:easa_digital_log/domain/repository/flight_read_repository.dart';
 import 'package:easa_digital_log/ui/entry/new_flight_screen.dart';
+import 'package:easa_digital_log/ui/entry/widgets/aircraft_section.dart';
 import 'package:easa_digital_log/ui/entry/widgets/approach_row.dart';
 import 'package:easa_digital_log/ui/entry/widgets/conditions_section.dart';
 import 'package:easa_digital_log/ui/entry/widgets/duration_field.dart';
@@ -1198,6 +1199,51 @@ void main() {
       findsNothing,
     );
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the aircraft list says how many it does not show', (
+    tester,
+  ) async {
+    final search = TextEditingController();
+    addTearDown(search.dispose);
+    final fleet = [
+      for (var i = 0; i < 23; i++)
+        sampleFleet.first.copyWith(
+          registration: 'G-AB${String.fromCharCode(65 + i)}X',
+        ),
+    ];
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: ListenableBuilder(
+              listenable: search,
+              builder: (_, _) => AircraftSection(
+                controller: search,
+                dateField: const SizedBox(),
+                fleet: fleet,
+                onAddAircraft: () {},
+                resolved: null,
+                fleetOpen: true,
+                onToggleFleet: () {},
+                onFocusRegistration: () {},
+                onPickAircraft: (_) {},
+                searchController: search,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('G-ABTX'), findsOneWidget);
+    expect(find.text('G-ABUX'), findsNothing);
+    expect(find.textContaining('3 more aircraft'), findsOneWidget);
+
+    search.text = 'ABU';
+    await tester.pump();
+    expect(find.text('G-ABUX'), findsOneWidget);
+    expect(find.textContaining('more aircraft'), findsNothing);
   });
 
   testWidgets(
