@@ -231,4 +231,44 @@ void main() {
     expect(history.entries[0].kind, FlightRevisionKind.restore);
     expect(history.entries[1].kind, FlightRevisionKind.tombstone);
   });
+
+  test('every changed flight comes back with its changes oldest first, deleted '
+      'ones included', () async {
+    Future<String> committed() async {
+      final id = await writes.createDraft(_flight(), aircraftId: aircraftId);
+      await writes.commit(id);
+      return id;
+    }
+
+    await committed(); // Never changed.
+    await writes.createDraft(_flight(), aircraftId: aircraftId);
+    expect(await reads.correctedFlights(), isEmpty);
+
+    final edited = await committed();
+    await writes.updateCommitted(edited, _flight(remarks: 'first'));
+    await writes.updateCommitted(
+      edited,
+      _flight(route: const ['EGKA', 'EGTB', 'EGKB'], remarks: 'second'),
+      reason: 'landed on the way',
+    );
+    final deleted = await committed();
+    await writes.tombstone(deleted);
+
+    final corrected = {
+      for (final flight in await reads.correctedFlights())
+        flight.record.id: flight,
+    };
+    expect(corrected.keys, unorderedEquals([edited, deleted]));
+    final changes = corrected[edited]!.changes;
+    expect(
+      [for (final c in changes) (c.before!.remarks, c.after.remarks, c.reason)],
+      [('', 'first', null), ('first', 'second', 'landed on the way')],
+    );
+    expect(changes.last.before!.route, ['EGKA', 'EGKB']);
+    expect(changes.last.after, corrected[edited]!.record.flight);
+    expect(
+      corrected[deleted]!.changes.single.kind,
+      FlightRevisionKind.tombstone,
+    );
+  });
 }

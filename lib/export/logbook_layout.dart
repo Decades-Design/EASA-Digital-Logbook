@@ -1471,13 +1471,12 @@ pw.Widget _correctionCell(
       [column, shown(before), shown(after)],
   ];
 
-  double heightOf(String text, double width, double fontSize) => pw
-      .Widget.measure(
+  double heightOf(String text, double width, double fontSize) =>
+      pw.Widget.measure(
         _correctionCell(fonts, text, width, fontSize: fontSize),
         context: context,
         constraints: pw.BoxConstraints.tightFor(width: width),
-      )
-      .y;
+      ).y;
 
   // As an entry's own row: smaller type rather than words left out.
   for (var fontSize = _correctionsFontSize; ; fontSize *= 0.9) {
@@ -1583,7 +1582,7 @@ pw.Page _buildCorrectionsPage({
   final widths = _correctionWidths;
   const headings = [
     'NO.',
-    'ENTRY',
+    'ENTRY (UTC)',
     'CHANGED (UTC)',
     'COLUMN',
     'BEFORE',
@@ -1608,9 +1607,9 @@ pw.Page _buildCorrectionsPage({
                 ),
                 pw.Text(
                   'Changes to entries after they were first exported. The '
-                  'entries and totals in this logbook include them. An entry '
-                  'from before its first date is listed too, because it '
-                  'changes the totals brought forward.',
+                  'entries and totals in this logbook include them. Changes '
+                  'to entries dated before its first page are listed too, '
+                  'because they change the totals brought forward.',
                   style: small,
                 ),
               ],
@@ -1629,10 +1628,7 @@ pw.Page _buildCorrectionsPage({
                   ),
                   child: pw.Text(
                     heading,
-                    style: pw.TextStyle(
-                      font: fonts.openSansBold,
-                      fontSize: 7,
-                    ),
+                    style: pw.TextStyle(font: fonts.openSansBold, fontSize: 7),
                   ),
                 ),
             ],
@@ -1642,9 +1638,7 @@ pw.Page _buildCorrectionsPage({
           pw.Row(
             crossAxisAlignment: pw.CrossAxisAlignment.end,
             children: [
-              pw.Expanded(
-                child: pw.Text(closingNote ?? '', style: small),
-              ),
+              pw.Expanded(child: pw.Text(closingNote ?? '', style: small)),
               pw.SizedBox(width: 20),
               pw.Container(
                 width: _certificationWidth,
@@ -1664,6 +1658,18 @@ pw.Page _buildCorrectionsPage({
   );
 }
 
+/// Owns up to the changes the list leaves out. Null when there are none.
+String? correctionsClosingNote(int notPrinted) => switch (notPrinted) {
+  0 => null,
+  1 =>
+    'One more change is not listed, because it was to details this logbook '
+        'does not print. $appName keeps it in the history of its entry.',
+  _ =>
+    '$notPrinted more changes are not listed, because they were to details '
+        'this logbook does not print. $appName keeps them in the history of '
+        'their entries.',
+};
+
 /// Builds the `AMC1 FCL.050` landscape A4 logbook document (#76): a
 /// numbered front-matter page, a numbered address page, then as many
 /// numbered two-page entry spreads as [rows] needs — groups 1–8 on the
@@ -1678,8 +1684,8 @@ pw.Page _buildCorrectionsPage({
 /// says on the front page where that part came from.
 /// The certification block's wording (#78) is rendered now because the
 /// AMC itself requires it on every page regardless of layout concerns;
-/// [signature] goes on that line on every spread, and never on a draft preview,
-/// which certifies nothing.
+/// [signature] goes on that line with its date on every spread, and never on a
+/// draft preview, which certifies nothing.
 ///
 /// [isDraftPreview] (#83) overlays [_draftWatermark] on every page when
 /// true — for previewing layout before a flight is sealed for export;
@@ -1690,6 +1696,9 @@ pw.Page _buildCorrectionsPage({
 ///
 /// [exportedAt] is printed at the foot of every page, except on a preview.
 ///
+/// [corrections] go on pages of their own at the end, each with the same
+/// certification. Without any there is no such page.
+///
 /// Async only to load the fonts.
 Future<pw.Document> buildLogbook<R, T>(
   LogbookSheet<R, T> sheet, {
@@ -1699,7 +1708,8 @@ Future<pw.Document> buildLogbook<R, T>(
   T? openingBalance,
   String? openingBalanceNote,
   List<HolderAddress> addresses = const [],
-  PilotSignature? signature,
+  LogbookCorrections corrections = LogbookCorrections.none,
+  DatedSignature? signature,
   UtcInstant? exportedAt,
   bool isDraftPreview = false,
 }) async => _buildLogbook(
@@ -1711,6 +1721,7 @@ Future<pw.Document> buildLogbook<R, T>(
   openingBalance: openingBalance ?? sheet.zero,
   openingBalanceNote: openingBalanceNote,
   addresses: addresses,
+  corrections: corrections,
   signature: signature,
   exportedAt: exportedAt,
   isDraftPreview: isDraftPreview,
@@ -1727,7 +1738,8 @@ Future<Uint8List> logbookPdf<R, T>(
   T? openingBalance,
   String? openingBalanceNote,
   List<HolderAddress> addresses = const [],
-  PilotSignature? signature,
+  LogbookCorrections corrections = LogbookCorrections.none,
+  DatedSignature? signature,
   UtcInstant? exportedAt,
   bool isDraftPreview = false,
 }) async {
@@ -1744,6 +1756,7 @@ Future<Uint8List> logbookPdf<R, T>(
       openingBalance: openingBalance ?? sheet.zero,
       openingBalanceNote: openingBalanceNote,
       addresses: addresses,
+      corrections: corrections,
       signature: signature,
       exportedAt: exportedAt,
       isDraftPreview: isDraftPreview,
@@ -1761,7 +1774,8 @@ pw.Document _buildLogbook<R, T>(
   required T openingBalance,
   required String? openingBalanceNote,
   required List<HolderAddress> addresses,
-  required PilotSignature? signature,
+  required LogbookCorrections corrections,
+  required DatedSignature? signature,
   required UtcInstant? exportedAt,
   required bool isDraftPreview,
 }) {
@@ -1786,9 +1800,21 @@ pw.Document _buildLogbook<R, T>(
       : addresses.isEmpty
       ? 1
       : (addresses.length / _addressBlocksPerPage).ceil();
-  // Front matter + address, then two pages per spread (#78) — known up
-  // front since every spread is already packed before any page is built.
-  final totalPages = 1 + addressPages + spreads.length * 2;
+  final correctionsPages = _packCorrections(sheet, corrections, fonts);
+  // Front matter + address, two pages per spread (#78), then any corrections —
+  // known up front since all of it is already packed before any page is built.
+  final pagesBeforeCorrections = 1 + addressPages + spreads.length * 2;
+  final totalPages = pagesBeforeCorrections + correctionsPages.length;
+  final signed = isDraftPreview ? null : signature;
+  final certification = _Certification(
+    holder: [
+      if (holderName.isNotEmpty) holderName,
+      if (holderLicenceNumber.isNotEmpty)
+        '${sheet.certificateName} $holderLicenceNumber',
+    ].join(', '),
+    signature: signed?.signature,
+    signedOn: signed == null ? null : sheet.formatDate(signed.on),
+  );
 
   _Footer nextFooter() => _Footer(
     authority: sheet.authority,
@@ -1801,7 +1827,12 @@ pw.Document _buildLogbook<R, T>(
   document.addPage(
     _buildFrontMatterPage(
       fonts: fonts,
-      openingBalanceNote: openingBalanceNote,
+      notes: [
+        ?sheet.frontPageNote,
+        ?openingBalanceNote,
+        if (correctionsPages.isNotEmpty)
+          'Corrections are listed from page ${pagesBeforeCorrections + 1}.',
+      ],
       holderName: holderName,
       holderLicenceNumber: holderLicenceNumber,
       sheet: sheet,
@@ -1831,11 +1862,26 @@ pw.Document _buildLogbook<R, T>(
           spread: spreads[s],
           spreadTotals: spreadTotals[s],
           footer: nextFooter(),
-          signature: isDraftPreview ? null : signature,
+          certification: certification,
           isDraftPreview: isDraftPreview,
         ),
       );
     }
+  }
+
+  for (final (i, rows) in correctionsPages.indexed) {
+    document.addPage(
+      _buildCorrectionsPage(
+        fonts: fonts,
+        rows: rows,
+        closingNote: i == correctionsPages.length - 1
+            ? correctionsClosingNote(corrections.notPrinted)
+            : null,
+        certification: certification,
+        footer: nextFooter(),
+        isDraftPreview: isDraftPreview,
+      ),
+    );
   }
 
   return document;

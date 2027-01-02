@@ -57,6 +57,10 @@ class _FakeFlightReadRepository implements FlightReadRepository {
       throw UnimplementedError();
 
   @override
+  Future<List<CorrectedFlight>> correctedFlights() =>
+      throw UnimplementedError();
+
+  @override
   Future<FlightHistory?> revisionHistory(String flightId) =>
       throw UnimplementedError();
 }

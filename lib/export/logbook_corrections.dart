@@ -95,9 +95,10 @@ LogbookCorrections logbookCorrections<R, T>(
         sheet.flightRow(flight, record.aircraft, projection);
     for (final change in entries) {
       final before = change.before!;
-      if (![before, change.after].any(
-        (f) => isCovered(CalendarDate.fromUtcInstant(f.offBlocks)),
-      )) {
+      if (![
+        before,
+        change.after,
+      ].any((f) => isCovered(CalendarDate.fromUtcInstant(f.offBlocks)))) {
         continue;
       }
       add(
@@ -185,7 +186,7 @@ List<PrintedChange> _deleted<R>(LogbookSheet<R, Object?> sheet, R row) => [
     before: [
       for (final (:column, :value) in sheet.namedCells(row))
         if (value.isNotEmpty) '$column: $value',
-    ].join('; '),
+    ].join('\n'),
     after: 'Deleted',
   ),
 ];

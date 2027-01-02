@@ -165,7 +165,8 @@ class _DeleteFlightDialogState extends State<_DeleteFlightDialog> {
                 ? 'It leaves your logbook and every total. Because it has been '
                       'exported, a record of it is kept, and you can restore '
                       'it from the deleted ones at the bottom of the Logbook. '
-                      'PDFs you have already made still show it.'
+                      'PDFs you have already made still show it, and later '
+                      'ones list it as deleted, with the reason you give.'
                 : 'It has never been exported, so it is removed for good. '
                       'This cannot be undone.',
           ),

@@ -75,3 +75,8 @@ old way that no logbook PDF has included since.
 so when approving the syncing plan (ADR-0015). Without it, a correction made on one device would
 reach the others as a silent rewrite, and a lost phone would take the history with it. Two devices
 correcting the same exported flight get one history with both corrections in it.
+
+**Amended 2027-01-02.** A printed logbook now lists the corrections to what it prints, on its last
+pages (`lib/export/logbook_corrections.dart`). The commit point stays the first export, so changes
+made to a draft are not recorded and not listed. Switzerland exempts only the first 48 hours after an
+entry is made.

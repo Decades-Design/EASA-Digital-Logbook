@@ -90,6 +90,15 @@ Verbatim wording. It must be rendered on every page **even when unsigned** — a
 logbook is accepted on the basis that it can be printed, signed and dated, so an export that
 omits the block where a signature would go is not a compliant printout.
 
+Below those lines the app adds a `DATE` line and the pilot's name and licence number. They are not
+on the published template. The UK CAA wants the date, full name, signature and CAA reference number
+together on a signed copy, and Ireland the printed name and licence number.
+
+Corrections are not on the template either. They go on pages of their own after the last spread, each
+with this certification block, and the remarks of a corrected entry give their numbers. Switzerland
+wants the change log in every printout (FOCA Accepted Logbook Formats, 2.3(7)); nobody prescribes
+where. A logbook without corrections has no such page.
+
 ## 5. What this implies for the data model
 
 - **Group 10 is the projection layer's output surface.** PIC, co-pilot, dual and instructor are

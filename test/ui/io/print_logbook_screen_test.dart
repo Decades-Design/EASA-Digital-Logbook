@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -6,9 +7,11 @@ import 'package:easa_digital_log/data/database.dart';
 import 'package:easa_digital_log/data/repositories/holder_address_repository.dart';
 import 'package:easa_digital_log/data/repositories/licence_repository.dart';
 import 'package:easa_digital_log/domain/model/calendar_date.dart';
+import 'package:easa_digital_log/domain/model/utc_instant.dart';
 import 'package:easa_digital_log/domain/pilot_record/holder_address.dart';
 import 'package:easa_digital_log/domain/pilot_record/licence.dart';
 import 'package:easa_digital_log/domain/jurisdiction/jurisdiction_registry.dart';
+import 'package:easa_digital_log/domain/jurisdiction/jurisdiction_profile.dart';
 import 'package:easa_digital_log/domain/model/aerodrome_directory.dart';
 import 'package:easa_digital_log/domain/primitives/default_primitives.dart';
 import 'package:easa_digital_log/domain/projection/jurisdiction_projection.dart';
@@ -34,6 +37,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../support/experience_logbook.dart' show flight;
 import '../../support/preferences.dart';
 
 /// A minimal fake, same convention as `export_screen_test.dart`'s own
@@ -42,6 +46,10 @@ import '../../support/preferences.dart';
 /// is unreachable and just throws if that ever changes without this fake
 /// being noticed.
 class _FakeFlightReadRepository implements FlightReadRepository {
+  _FakeFlightReadRepository(this.corrected);
+
+  final List<CorrectedFlight> corrected;
+
   @override
   Stream<List<ProjectedFlight>> watchFlights({
     required Projection projection,
@@ -67,6 +75,9 @@ class _FakeFlightReadRepository implements FlightReadRepository {
   @override
   Future<FlightRecord?> findDraft(String flightId) =>
       throw UnimplementedError();
+
+  @override
+  Future<List<CorrectedFlight>> correctedFlights() async => corrected;
 
   @override
   Future<FlightHistory?> revisionHistory(String flightId) =>
@@ -111,7 +122,11 @@ Future<int> exportCount(AppDatabase db) async =>
 
 void main() {
   final fakeProjection = JurisdictionProjection(
-    registry: JurisdictionRegistry(const []),
+    registry: JurisdictionRegistry([
+      parseJurisdictionProfileYaml(
+        File('assets/jurisdictions/eu.easa.part-fcl.yaml').readAsStringSync(),
+      ),
+    ]),
     primitives: defaultPrimitives,
     aerodromes: AerodromeDirectory(const []),
     jurisdictionId: 'eu.easa.part-fcl',
@@ -132,6 +147,7 @@ void main() {
     StartingTotals? starting,
     LogbookFilter filter = const LogbookFilter(),
     PilotSignature? savedSignature,
+    List<CorrectedFlight> corrected = const [],
     PrintLogbookScreen screen = const PrintEasaLogbookScreen(),
   }) async {
     tester.view.physicalSize = const Size(390, 2000);
@@ -160,7 +176,7 @@ void main() {
         ).overrideWith((ref) async => fakeProjection),
         flightDateSpanProvider.overrideWith((ref) async => flown),
         flightReadRepositoryProvider.overrideWithValue(
-          _FakeFlightReadRepository(),
+          _FakeFlightReadRepository(corrected),
         ),
       ],
     );
@@ -367,6 +383,33 @@ void main() {
   const saved = PilotSignature([
     [Point(0, 0), Point(60, 20)],
   ]);
+
+  testWidgets('a pilot is told before exporting that corrections are printed', (
+    tester,
+  ) async {
+    final record = flight(date: const CalendarDate(2026, 3, 14));
+    await pumpScreen(
+      tester,
+      corrected: [
+        CorrectedFlight(
+          record: record,
+          changes: [
+            FlightRevisionEntry(
+              kind: FlightRevisionKind.tombstone,
+              recordedAt: UtcInstant.utc(2026, 4, 1),
+              before: record.flight,
+              after: record.flight,
+            ),
+          ],
+        ),
+      ],
+    );
+    await tap(tester, 'Export & Seal');
+    expect(
+      find.textContaining('One change to entries you had already exported'),
+      findsOneWidget,
+    );
+  });
 
   String? stored() =>
       container.read(sharedPreferencesProvider).getString(savedSignatureKey);
