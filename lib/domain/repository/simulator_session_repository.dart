@@ -39,6 +39,15 @@ class SessionRevision {
   final String? reason;
 }
 
+/// A committed session that was changed, as it is now, with its [changes] oldest
+/// first.
+class CorrectedSession {
+  const CorrectedSession({required this.record, required this.changes});
+
+  final SimulatorSessionRecord record;
+  final List<SessionRevision> changes;
+}
+
 /// The simulator sessions, under the same rule as flights (CLAUDE.md rule 4):
 /// freely changed until an export includes them, and after that every change
 /// keeps what was there before.
@@ -66,6 +75,10 @@ abstract class SimulatorSessionRepository {
 
   /// The changes since [id] was committed, newest first.
   Future<List<SessionRevision>> revisions(String id);
+
+  /// Every session changed since it was committed, removed ones included: what
+  /// a printed logbook has to list as corrections.
+  Future<List<CorrectedSession>> correctedSessions();
 
   /// Commits every draft among [ids] as part of export [exportRecordId], and
   /// leaves the rest alone. All of them or none.

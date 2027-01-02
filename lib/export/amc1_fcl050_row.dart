@@ -34,6 +34,7 @@ class Amc1Fcl050Row {
     required this.pilotFunctionDual,
     required this.pilotFunctionInstructor,
     required this.remarks,
+    this.corrections,
   }) : fstdDate = '',
        fstdType = '',
        fstdTime = FlightDuration.zero;
@@ -46,6 +47,7 @@ class Amc1Fcl050Row {
     required this.fstdTime,
     required this.remarks,
     this.countersignature,
+    this.corrections,
   }) : date = '',
        departurePlace = '',
        departureTime = '',
@@ -140,4 +142,8 @@ class Amc1Fcl050Row {
   /// concern this row does not attempt, only its current status and
   /// signatory.
   final String? countersignature;
+
+  /// Where the last pages list what was changed in this entry since it was
+  /// first exported. Null when nothing was. Shares group 12 with [remarks] too.
+  final String? corrections;
 }

@@ -35,6 +35,12 @@ abstract class LogbookSheet<R, T> {
   /// Before the number on the front page.
   String get holderNumberLabel;
 
+  /// What the pilot's number is the number of, in a sentence.
+  String get certificateName;
+
+  /// A date outside the columns, in the order the authority's readers expect.
+  String formatDate(CalendarDate date);
+
   /// What a reader of the sheet has to know before reading it, if anything.
   String? get frontPageNote => null;
 
@@ -63,11 +69,27 @@ abstract class LogbookSheet<R, T> {
   T sum(List<R> rows);
   T add(T a, T b);
 
-  /// Takes every jurisdiction-dependent figure from [projection].
-  R flightRow(Flight flight, Aircraft aircraft, Projection projection);
+  /// Takes every jurisdiction-dependent figure from [projection]. The remarks
+  /// name the [corrections] to the entry, by number.
+  R flightRow(
+    Flight flight,
+    Aircraft aircraft,
+    Projection projection, {
+    List<int> corrections = const [],
+  });
 
   /// Adds nothing to any flight total.
-  R sessionRow(SimulatorSession session);
+  R sessionRow(SimulatorSession session, {List<int> corrections = const []});
+
+  /// [row]'s cells by the name of their column, with the two halves of a
+  /// duration put together.
+  List<({String column, String value})> namedCells(R row) => [
+    for (final (groups, cells) in [
+      (pageOneGroups, pageOneCells(row)),
+      (pageTwoGroups, pageTwoCells(row)),
+    ])
+      ..._namedCells(groups, cells),
+  ];
 
   T startingTotals(StartingTotals starting);
 
@@ -91,6 +113,7 @@ abstract class LogbookSheet<R, T> {
     required CalendarDate from,
     required CalendarDate to,
     List<SimulatorSessionRecord> sessions = const [],
+    List<CorrectedSession> correctedSessions = const [],
     StartingTotals? startingTotals,
   }) => buildExportPlan<R, T>(
     this,
@@ -99,6 +122,7 @@ abstract class LogbookSheet<R, T> {
     from: from,
     to: to,
     sessions: sessions,
+    correctedSessions: correctedSessions,
     startingTotals: startingTotals,
   );
 
@@ -109,7 +133,7 @@ abstract class LogbookSheet<R, T> {
     required String holderLicenceNumber,
     StartingTotals? startingTotals,
     List<HolderAddress> addresses = const [],
-    PilotSignature? signature,
+    DatedSignature? signature,
     UtcInstant? exportedAt,
     bool isDraftPreview = false,
   }) => logbookPdf<R, T>(
@@ -117,6 +141,7 @@ abstract class LogbookSheet<R, T> {
     holderName: holderName,
     holderLicenceNumber: holderLicenceNumber,
     rows: plan.contentRows,
+    corrections: plan.corrections,
     openingBalance: plan.openingBalance,
     openingBalanceNote: startingTotals == null
         ? null
@@ -127,6 +152,40 @@ abstract class LogbookSheet<R, T> {
     isDraftPreview: isDraftPreview,
   );
 }
+
+List<({String column, String value})> _namedCells(
+  List<ColumnGroup> groups,
+  List<String> cells,
+) {
+  final named = <({String column, String value})>[];
+  var next = 0;
+  for (final group in groups) {
+    for (final cell in group.cells) {
+      final leaves = switch (cell) {
+        Leaf() => [LeafSpec('', cell.weight, isDuration: cell.isDuration)],
+        Split() => cell.subLeaves,
+      };
+      for (final leaf in leaves) {
+        final parts = cells.sublist(next, next += leaf.isDuration ? 2 : 1);
+        named.add((
+          column: [
+            if (group.number != null) '${group.number}.',
+            [
+              _oneLine(cell.heading),
+              if (leaf.label.isNotEmpty) leaf.name ?? _oneLine(leaf.label),
+            ].join(', '),
+          ].join(' '),
+          value: parts.every((part) => part.isEmpty) ? '' : parts.join(':'),
+        ));
+      }
+    }
+  }
+  return named;
+}
+
+/// A heading without the line breaks that fit it into its column.
+String _oneLine(String heading) =>
+    heading.replaceAll('-\n', '-').replaceAll('\n', ' ');
 
 /// One printed column group: a heading, or several side by side under one
 /// [number] on a sheet that numbers them.
@@ -144,9 +203,12 @@ class ColumnGroup {
 /// of its own on either half. The EASA template splits
 /// every duration this way.
 class LeafSpec {
-  const LeafSpec(this.label, this.weight, {this.isDuration = false});
+  const LeafSpec(this.label, this.weight, {this.isDuration = false, this.name});
 
   final String label;
+
+  /// [label] in running text, where a hyphen only breaks the line.
+  final String? name;
   final double weight;
   final bool isDuration;
 }

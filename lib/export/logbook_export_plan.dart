@@ -4,6 +4,7 @@ import '../domain/projection/projection.dart';
 import '../domain/repository/flight_read_repository.dart';
 import '../domain/repository/simulator_session_repository.dart';
 import '../domain/totals/starting_totals.dart';
+import 'logbook_corrections.dart';
 import 'logbook_sheet.dart';
 
 /// Everything a printed logbook needs to read before it can render
@@ -17,6 +18,7 @@ class LogbookExportPlan<R, T> {
     required this.draftFlightIds,
     this.draftSessionIds = const [],
     this.sessionCount = 0,
+    this.corrections = LogbookCorrections.none,
   });
 
   /// Every committed-or-about-to-be-committed flight and simulator session in
@@ -39,6 +41,9 @@ class LogbookExportPlan<R, T> {
 
   /// How many of [contentRows] are simulator sessions.
   final int sessionCount;
+
+  /// What was changed in entries exported before, up to the end of the range.
+  final LogbookCorrections corrections;
 
   int get flightCount => contentRows.length - sessionCount;
 
@@ -104,6 +109,9 @@ typedef _DatedRow<R> = ({
 /// [sessions] are every simulator session in the logbook, treated the same way.
 /// One has a date but no time of day, so it prints after that day's flights.
 ///
+/// [correctedSessions] are the sessions changed since they were committed. The
+/// flights are read here.
+///
 /// A flight [startingTotals] already includes is left out altogether, neither
 /// printed nor sealed: the earlier logbook is its record, and printing it as
 /// well would count it twice in the running totals.
@@ -114,8 +122,21 @@ Future<LogbookExportPlan<R, T>> buildExportPlan<R, T>(
   required CalendarDate from,
   required CalendarDate to,
   List<SimulatorSessionRecord> sessions = const [],
+  List<CorrectedSession> correctedSessions = const [],
   StartingTotals? startingTotals,
 }) async {
+  final corrections = logbookCorrections(
+    sheet,
+    flights: await flightReadRepository.correctedFlights(),
+    sessions: correctedSessions,
+    projection: projection,
+    isCovered: (date) =>
+        date <= to && !(startingTotals?.coversDate(date) ?? false),
+  );
+  final correctionsOf = <String, List<int>>{};
+  for (final (i, change) in corrections.changes.indexed) {
+    (correctionsOf[change.entryId] ??= []).add(i + 1);
+  }
   final allCommitted = await flightReadRepository
       .watchFlights(projection: projection)
       .first;
@@ -128,7 +149,12 @@ Future<LogbookExportPlan<R, T>> buildExportPlan<R, T>(
     final flight = projected.record.flight;
     if (startingTotals?.covers(flight) ?? false) continue;
     final date = CalendarDate.fromUtcInstant(flight.offBlocks);
-    final row = sheet.flightRow(flight, projected.record.aircraft, projection);
+    final row = sheet.flightRow(
+      flight,
+      projected.record.aircraft,
+      projection,
+      corrections: correctionsOf[projected.record.id] ?? const [],
+    );
     if (date < from) {
       beforeRange.add((
         id: projected.record.id,
@@ -170,7 +196,10 @@ Future<LogbookExportPlan<R, T>> buildExportPlan<R, T>(
     if (date < from && record.isDraft) continue;
     final entry = (
       id: record.id,
-      row: sheet.sessionRow(record.session),
+      row: sheet.sessionRow(
+        record.session,
+        corrections: correctionsOf[record.id] ?? const [],
+      ),
       date: date,
       offBlocks: null,
     );
@@ -212,5 +241,6 @@ Future<LogbookExportPlan<R, T>> buildExportPlan<R, T>(
     draftFlightIds: draftFlightIds,
     draftSessionIds: draftSessionIds,
     sessionCount: sessionCount,
+    corrections: corrections,
   );
 }

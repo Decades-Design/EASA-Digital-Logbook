@@ -1,4 +1,5 @@
 import '../domain/model/aircraft.dart';
+import '../domain/model/calendar_date.dart';
 import '../domain/model/flight.dart';
 import '../domain/model/flight_duration.dart';
 import '../domain/model/simulator_session.dart';
@@ -10,6 +11,7 @@ import 'amc1_fcl050_row_mapper.dart';
 import 'amc1_fcl050_totals.dart';
 import 'logbook_layout.dart';
 import 'logbook_sheet.dart';
+import 'row_text.dart';
 
 /// The printed EASA logbook, `AMC1 FCL.050`.
 const amc1Fcl050Sheet = Amc1Fcl050Sheet();
@@ -25,6 +27,10 @@ class Amc1Fcl050Sheet extends LogbookSheet<Amc1Fcl050Row, Amc1Fcl050Totals> {
   String get fileNamePrefix => 'amc1_fcl050';
   @override
   String get holderNumberLabel => "Holder's licence number";
+  @override
+  String get certificateName => 'licence';
+  @override
+  String formatDate(CalendarDate date) => dayFirstDate(date);
   @override
   bool get hasAddressPage => true;
   @override
@@ -64,15 +70,19 @@ class Amc1Fcl050Sheet extends LogbookSheet<Amc1Fcl050Row, Amc1Fcl050Totals> {
   Amc1Fcl050Row flightRow(
     Flight flight,
     Aircraft aircraft,
-    Projection projection,
-  ) => buildAmc1Fcl050Row(
+    Projection projection, {
+    List<int> corrections = const [],
+  }) => buildAmc1Fcl050Row(
     flight: flight,
     aircraft: aircraft,
     easaProjection: projection,
+    corrections: corrections,
   );
   @override
-  Amc1Fcl050Row sessionRow(SimulatorSession session) =>
-      buildAmc1Fcl050SessionRow(session);
+  Amc1Fcl050Row sessionRow(
+    SimulatorSession session, {
+    List<int> corrections = const [],
+  }) => buildAmc1Fcl050SessionRow(session, corrections: corrections);
 
   @override
   Amc1Fcl050Totals startingTotals(StartingTotals starting) =>
@@ -217,17 +227,15 @@ List<String> _durationParts(FlightDuration value) {
 /// rather than a tick.
 String _tick(FlightDuration value) => value.inMinutes == 0 ? '' : 'X';
 
-/// Group 12's printed text: [row]'s own remarks, plus
-/// [Amc1Fcl050Row.countersignature] (#78) on its own line when present —
-/// sharing the one free-text cell rather than a separate structural
-/// space, per `docs/amc1-fcl050-layout.md` §5. No leading blank line when
-/// [Amc1Fcl050Row.remarks] is itself empty.
-String _remarksCellText(Amc1Fcl050Row row) {
-  final countersignature = row.countersignature;
-  if (countersignature == null) return row.remarks;
-  if (row.remarks.isEmpty) return countersignature;
-  return '${row.remarks}\n$countersignature';
-}
+/// Group 12's printed text: [row]'s own remarks, then
+/// [Amc1Fcl050Row.countersignature] (#78) and [Amc1Fcl050Row.corrections], each
+/// on its own line when present — sharing the one free-text cell rather than a
+/// separate structural space, per `docs/amc1-fcl050-layout.md` §5.
+String _remarksCellText(Amc1Fcl050Row row) => [
+  if (row.remarks.isNotEmpty) row.remarks,
+  ?row.countersignature,
+  ?row.corrections,
+].join('\n');
 
 /// Groups 1–8's sixteen physical columns for one flight [row], as plain
 /// strings in print order — public so a test can assert the field-to-

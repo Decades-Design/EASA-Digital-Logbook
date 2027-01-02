@@ -116,6 +116,19 @@ abstract class FlightReadRepository {
   /// history section for ("drafts show no history section rather than an
   /// empty one").
   Future<FlightHistory?> revisionHistory(String flightId);
+
+  /// Every committed flight changed since it was committed, deleted ones
+  /// included: what a printed logbook has to list as corrections.
+  Future<List<CorrectedFlight>> correctedFlights();
+}
+
+/// A committed flight that was changed, as it is now, with its [changes] oldest
+/// first. None of them is the [FlightRevisionKind.commit] entry.
+class CorrectedFlight {
+  const CorrectedFlight({required this.record, required this.changes});
+
+  final FlightRecord record;
+  final List<FlightRevisionEntry> changes;
 }
 
 /// What kind of event one [FlightRevisionEntry] records. [commit] is

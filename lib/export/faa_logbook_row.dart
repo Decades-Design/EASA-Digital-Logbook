@@ -124,8 +124,9 @@ const _eventLabels = {
 FaaLogbookRow faaFlightRow(
   Flight flight,
   Aircraft aircraft,
-  Projection faaProjection,
-) {
+  Projection faaProjection, {
+  List<int> corrections = const [],
+}) {
   final result = faaProjection.project(flight, aircraft);
   int minutes(String name) => creditedTime(result, name).inMinutes;
   final flightTime = minutes('flightTime');
@@ -219,6 +220,7 @@ FaaLogbookRow faaFlightRow(
           ? null
           : capacity.countersignature,
       instructorExpiry: capacity.instructor?.credentialExpiry,
+      corrections: corrections,
     ),
   );
 }
@@ -226,7 +228,10 @@ FaaLogbookRow faaFlightRow(
 /// Maps a simulator session to its printed row. `§61.51(b)` wants the device's
 /// type and identification, and where the lesson was; what was done goes in the
 /// remarks, so that it is never added to the same thing done in an aircraft.
-FaaLogbookRow faaSessionRow(SimulatorSession session) {
+FaaLogbookRow faaSessionRow(
+  SimulatorSession session, {
+  List<int> corrections = const [],
+}) {
   final Fstd(:name, :represents, :qualifications, :operator, :location) =
       session.device;
   final held = qualifications[_jurisdictionId];
@@ -297,6 +302,7 @@ FaaLogbookRow faaSessionRow(SimulatorSession session) {
       remarks: session.remarks,
       countersignature: session.countersignature,
       instructorExpiry: supervisor?.credentialExpiry,
+      corrections: corrections,
     ),
   );
 }
@@ -382,7 +388,8 @@ const _deviceLevels = {
   FstdQualificationLevel.advancedAviationTrainingDevice: 'AATD',
 };
 
-/// The remarks cell: [facts], the pilot's own [remarks], then who signed.
+/// The remarks cell: [facts], the pilot's own [remarks], who signed, then where
+/// the [corrections] are.
 /// `§61.51(h)(2)(ii)` wants when the instructor's certificate or recent
 /// experience ends as well.
 String _remarks(
@@ -390,6 +397,7 @@ String _remarks(
   required String remarks,
   required Countersignature? countersignature,
   required CalendarDate? instructorExpiry,
+  required List<int> corrections,
 }) {
   final expiry =
       countersignature?.signatoryCredentialExpiry ?? instructorExpiry;
@@ -399,5 +407,6 @@ String _remarks(
       countersignature,
       credentialExpiry: expiry == null ? null : 'valid to ${faaDate(expiry)}',
     ),
+    ?correctionsLine(corrections),
   ].where((text) => text.isNotEmpty).join('\n');
 }

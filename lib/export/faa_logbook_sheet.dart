@@ -29,6 +29,10 @@ class FaaLogbookSheet extends LogbookSheet<FaaLogbookRow, FaaFigures> {
   String get fileNamePrefix => 'faa_logbook';
   @override
   String get holderNumberLabel => 'Certificate number';
+  @override
+  String get certificateName => 'certificate';
+  @override
+  String formatDate(CalendarDate date) => faaDate(date);
 
   /// American logbooks usually count in tenths of an hour, and in local dates.
   /// Tenths are not used because they would make the totals drift from the
@@ -62,7 +66,7 @@ class FaaLogbookSheet extends LogbookSheet<FaaLogbookRow, FaaFigures> {
         LeafSpec('AIRPLANE\nMEL', 46),
         LeafSpec('AIRPLANE\nSES', 46),
         LeafSpec('AIRPLANE\nMES', 46),
-        LeafSpec('HELI-\nCOPTER', 46),
+        LeafSpec('HELI-\nCOPTER', 46, name: 'HELICOPTER'),
         LeafSpec('OTHER', 46),
       ]),
     ]),
@@ -175,10 +179,14 @@ class FaaLogbookSheet extends LogbookSheet<FaaLogbookRow, FaaFigures> {
   FaaLogbookRow flightRow(
     Flight flight,
     Aircraft aircraft,
-    Projection projection,
-  ) => faaFlightRow(flight, aircraft, projection);
+    Projection projection, {
+    List<int> corrections = const [],
+  }) => faaFlightRow(flight, aircraft, projection, corrections: corrections);
   @override
-  FaaLogbookRow sessionRow(SimulatorSession session) => faaSessionRow(session);
+  FaaLogbookRow sessionRow(
+    SimulatorSession session, {
+    List<int> corrections = const [],
+  }) => faaSessionRow(session, corrections: corrections);
 
   static int? _startingFigure(StartingTotals starting, FaaFigure figure) =>
       switch (figure) {
