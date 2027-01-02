@@ -17,6 +17,7 @@ import '../../domain/repository/flight_read_repository.dart';
 import '../../domain/repository/simulator_session_repository.dart';
 import '../aircraft/aircraft_qualification_display.dart';
 import '../jurisdiction_display.dart';
+import '../entry/past_questions_screen.dart';
 import '../logbook/incomplete_flights.dart';
 import '../providers/currency_providers.dart';
 import '../providers/flight_records_providers.dart';
@@ -313,6 +314,10 @@ class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
                   if (context.isSitePage) titleRow,
                   const IncompleteFlightsNotice(
                     consequence: 'Not counted.',
+                    dismissKey: 'currency',
+                    margin: EdgeInsets.fromLTRB(16, 6, 16, 8),
+                  ),
+                  const PastQuestionsNotice(
                     dismissKey: 'currency',
                     margin: EdgeInsets.fromLTRB(16, 6, 16, 8),
                   ),

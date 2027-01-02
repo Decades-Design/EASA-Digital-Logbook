@@ -112,6 +112,14 @@ abstract class FlightRepository {
     String? reason,
   });
 
+  /// Replaces every flight's facts or none of them, recording [reason] in the
+  /// history of a committed one (rule 4). Throws [StateError] if one is gone,
+  /// deleted, or no longer as in `from`.
+  Future<void> changeFlights(
+    List<({String id, Flight from, Flight to})> changes, {
+    String? reason,
+  });
+
   /// Soft-deletes a committed flight, recording a `tombstone` revision.
   /// Throws [StateError] if [flightId] is a draft or already tombstoned.
   Future<void> tombstone(String flightId, {String? reason});

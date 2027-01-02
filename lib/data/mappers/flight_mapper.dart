@@ -4,6 +4,7 @@ import '../../domain/model/calendar_date.dart';
 import '../../domain/model/countersignature.dart' as domain;
 import '../../domain/model/flight.dart' as domain;
 import '../../domain/model/flight_duration.dart';
+import '../../domain/model/flight_question.dart';
 import '../../domain/model/instructor_presence.dart' as domain;
 import '../../domain/model/pilot_capacity.dart' as domain;
 import '../../domain/model/special_operations.dart';
@@ -73,6 +74,10 @@ FlightRow flightToRow(
     alternativeComplianceEvents: flight.alternativeComplianceEvents
         .map((event) => event.name)
         .join(','),
+    notAsked: [
+      for (final question in FlightQuestion.values)
+        if (flight.notAsked.contains(question)) question.id,
+    ].join(','),
     assessmentResult: flight.assessmentResult?.name,
     assessedRating: flight.assessedRating,
     capacityCommandAuthority: capacity.commandAuthority,
@@ -291,6 +296,10 @@ domain.Flight flightFromRow(
               .split(',')
               .map(domain.AlternativeComplianceEvent.values.byName)
               .toSet(),
+    notAsked: {
+      if (row.notAsked.isNotEmpty)
+        for (final id in row.notAsked.split(',')) FlightQuestion.byId(id),
+    },
     assessmentResult: row.assessmentResult == null
         ? null
         : domain.AssessmentResult.values.byName(row.assessmentResult!),

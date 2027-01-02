@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../domain/model/flight_question.dart';
 import '../../../../domain/model/calendar_date.dart';
 import '../../../../domain/model/flight.dart';
 import '../../../../domain/model/second_pilot.dart';
@@ -31,6 +32,7 @@ class CrewFormData {
     required this.spicOffered,
     required this.instructorNameController,
     required this.instructorLicenceController,
+    required this.questions,
     required this.hasFaaLicence,
     required this.purposes,
     required this.instructorCertExpiry,
@@ -107,6 +109,9 @@ class CrewFormData {
   final bool spicOffered;
   final TextEditingController instructorNameController;
   final TextEditingController instructorLicenceController;
+
+  /// What the pilot's licences need answered.
+  final Set<FlightQuestion> questions;
   final bool hasFaaLicence;
 
   /// What each purpose of flight is called, for those this pilot can need.

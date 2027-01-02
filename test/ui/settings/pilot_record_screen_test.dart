@@ -1,3 +1,4 @@
+import 'package:drift/drift.dart' show DatabaseConnection;
 import 'package:drift/native.dart';
 import 'package:easa_digital_log/domain/pilot_record/licence.dart';
 import 'package:easa_digital_log/data/repositories/licence_repository.dart';
@@ -18,6 +19,7 @@ import 'package:easa_digital_log/ui/widgets/date_format.dart';
 import 'package:easa_digital_log/data/repositories/holder_address_repository.dart';
 import 'package:easa_digital_log/domain/pilot_record/holder_address.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -31,7 +33,14 @@ void main() {
     tester.view.physicalSize = const Size(390, 1600);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
-    final db = AppDatabase(NativeDatabase.memory());
+    // An asset cached by the test before would never finish loading in this one.
+    rootBundle.clear();
+    final db = AppDatabase(
+      DatabaseConnection(
+        NativeDatabase.memory(),
+        closeStreamsSynchronously: true,
+      ),
+    );
     addTearDown(db.close);
     if (seed != null) await seed(db);
     await tester.pumpWidget(

@@ -57,7 +57,10 @@ import 'package:easa_digital_log/ui/providers/progress_providers.dart';
 import 'package:easa_digital_log/ui/recovery/database_recovery_screen.dart';
 import 'package:easa_digital_log/ui/settings/about_logbook_screen.dart';
 import 'package:easa_digital_log/ui/settings/backup_screen.dart';
+import 'package:easa_digital_log/ui/providers/flight_question_providers.dart';
 import 'package:easa_digital_log/ui/settings/pilot_record_screen.dart';
+import 'package:easa_digital_log/ui/entry/past_questions_screen.dart';
+import 'package:easa_digital_log/domain/model/flight_question.dart';
 import 'package:easa_digital_log/ui/settings/privacy_policy_screen.dart';
 import 'package:easa_digital_log/ui/settings/privacy_screen.dart';
 import 'package:easa_digital_log/ui/settings/settings_screen.dart';
@@ -273,7 +276,19 @@ void main() {
 
       // Tall enough that a whole screen is laid out at once.
       testWidgets('every other screen fits', (tester) async {
-        final container = await open(tester, scale, height: 12000);
+        final container = await open(
+          tester,
+          scale,
+          height: 12000,
+          overrides: [
+            openFlightQuestionsProvider.overrideWith(
+              (ref) => {
+                for (final question in FlightQuestion.values)
+                  question: ?ref.watch(allFlightRecordsProvider).value,
+              },
+            ),
+          ],
+        );
         final record = container
             .read(allFlightRecordsProvider)
             .requireValue
@@ -293,6 +308,15 @@ void main() {
             ),
           ),
           'pilot record': const PilotRecordScreen(),
+          'past questions': const PastQuestionsScreen(),
+          'flights of a question': QuestionFlightsScreen(
+            question: FlightQuestion.ratedForAircraft,
+            only: {
+              for (final record
+                  in container.read(allFlightRecordsProvider).requireValue)
+                record.id,
+            },
+          ),
           'starting totals': const StartingTotalsScreen(),
           'backup': const BackupScreen(),
           'about': const AboutLogbookScreen(),

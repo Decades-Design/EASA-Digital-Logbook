@@ -347,13 +347,25 @@ licences held.
 |---|---|---|
 | Night time | Always | Blank means worked out from the route and times. A typed figure is saved and used instead, for every licence |
 | IFR time | EASA licence held | Time operated under IFR (FCL.010), regardless of meteorological conditions. Entered by the pilot, never assumed from a filed plan |
-| Navigated a pre-planned route | Always | EASA cross-country needs it (FCL.010). Only the pilot knows. An import says yes where the source logged cross-country time |
-| Actual instrument | FAA licence held | Time solely by reference to instruments, §61.51(g)(1) |
-| Simulated instrument | FAA licence held | Separate condition; reveals the safety pilot field in 4C |
+| Navigated a pre-planned route | EASA licence held | EASA cross-country needs it (FCL.010). Only the pilot knows. An import says yes where the source logged cross-country time |
+| Actual instrument | FAA licence held, or an instrument rating or professional licence, or a flight under IFR | Time solely by reference to instruments, §61.51(g)(1). It counts for life and nobody can say afterwards how much it was |
+| Simulated instrument | As above | Separate condition; reveals the safety pilot field in 4C |
 | Approaches flown | FAA IR held, or FAA IR training in progress | One row per distinct procedure: type (picker — ILS, RNAV, GPS, VOR, LOC, NDB, back course, LDA, SDF, TACAN, PAR, ASR, MLS, roughly most to least common), aerodrome ICAO identifier (pre-filled from the flight's destination, editable), runway (`01`-`36`, plus `L`/`C`/`R` for parallel runways), and a repeat count. §61.51(g)(3) requires type and location per approach for §61.57(c) currency. Not shown to an EASA-only pilot |
 | Holding procedures | FAA IR held, or FAA IR training in progress | Count, not a toggle — holding is repeatable within one flight |
 | On instruments, per approach | With each approach row | Yes / No, no default. §61.57(c)(1) counts only approaches in actual or simulated instrument conditions |
 | Course tracking | FAA IR held, or FAA IR training in progress | A single toggle, independent of the holding count — intercepting and tracking a course via a nav system either happened or didn't |
+
+### Questions only some licences need
+
+"Held" in this document includes a licence the pilot is training for or plans. Each profile in
+`assets/jurisdictions/` lists the `flight_questions` its authority needs answered, and the form shows
+the union of them, or everything while no licence is on file. What a flight already says is never
+hidden.
+
+A question that was not shown is stored as never asked (`Flight.notAsked`), not as a no. Adding a
+licence later opens a list of the flights with open questions, where one answer can cover many of
+them (`past_questions_screen.dart`). The flights count either way, and a figure that rests on a
+question nobody asked says so.
 
 **Approaches, holding and tracking are FAA-only fields**, and belong together as an **IR Currency
 and Proficiency** group within this section rather than three separate rows — they are the raw

@@ -330,6 +330,8 @@ class AppDatabase extends _$AppDatabase {
       }
       if (from < 27) {
         await m.addColumn(aircraftsTable, aircraftsTable.usuallyTwoPilots);
+        // Empty on existing rows: the form asked everything until now.
+        await m.addColumn(flightsTable, flightsTable.notAsked);
       }
       // A device used to be described in each session, so the ones already
       // logged give the first saved simulators, each as it last was.

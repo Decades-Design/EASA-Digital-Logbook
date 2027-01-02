@@ -8,6 +8,7 @@ library;
 
 import '../../domain/model/countersignature.dart';
 import '../../domain/model/flight.dart';
+import '../../domain/model/flight_question.dart';
 import '../../domain/model/flight_times.dart';
 import '../../domain/model/pilot_capacity.dart';
 import '../../domain/model/second_pilot.dart';
@@ -16,6 +17,7 @@ import '../../domain/model/utc_instant.dart';
 import '../widgets/date_format.dart';
 import '../widgets/duration_text.dart';
 import 'entry_form_types.dart';
+import 'flight_question_text.dart';
 import 'widgets/crew/crew_with_other_pilot.dart' show secondPilotLabels;
 import 'widgets/special_operations_fields.dart';
 
@@ -44,6 +46,7 @@ List<FlightFieldChange> diffFlightsForDisplay(
     }
   }
 
+  add('Never asked', _neverAsked(before), _neverAsked(after));
   add('Route', before.route.join(' → '), after.route.join(' → '));
   add('Off-blocks', utc(before.offBlocks), utc(after.offBlocks));
   add('On-blocks', utc(before.onBlocks), utc(after.onBlocks));
@@ -278,6 +281,11 @@ String _secondPilot(Flight flight) {
   );
   return secondPilotLabels[answer] ?? '—';
 }
+
+String _neverAsked(Flight flight) => _list([
+  for (final question in FlightQuestion.values)
+    if (flight.notAsked.contains(question)) questionLabels[question]!,
+]);
 
 String _yesNo(bool value) => value ? 'Yes' : 'No';
 

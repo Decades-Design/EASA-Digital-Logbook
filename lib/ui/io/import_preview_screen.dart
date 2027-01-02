@@ -15,6 +15,7 @@ import '../../io/import_pipeline.dart';
 import '../entry/missing_facts_label.dart';
 import '../logbook/incomplete_flights.dart';
 import '../providers/aircraft_providers.dart';
+import '../providers/flight_question_providers.dart';
 import '../providers/flight_records_providers.dart';
 import '../providers/repository_providers.dart';
 import '../providers/simulator_session_providers.dart';
@@ -144,6 +145,7 @@ class _ImportPreviewScreenState extends ConsumerState<ImportPreviewScreen> {
         sourceLabel: widget.sourceLabel,
         aircraftRepository: ref.read(aircraftRepositoryProvider),
         flightRepository: ref.read(flightRepositoryProvider),
+        asked: await ref.read(flightQuestionsProvider.future),
       );
       if (!mounted) return;
       // Captured before popping: ScaffoldMessenger.of resolves to the app's

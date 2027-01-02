@@ -1,5 +1,6 @@
 import '../data/repositories/aircraft_repository.dart';
 import '../domain/model/aircraft.dart';
+import '../domain/model/flight_question.dart';
 import '../domain/repository/flight_read_repository.dart';
 import '../domain/repository/flight_repository.dart';
 import '../domain/repository/simulator_session_repository.dart';
@@ -185,6 +186,9 @@ ImportPreview buildImportPreview({
 ///
 /// The caller names each of [sessions] with a new id, and gives those ids and
 /// the aircraft added back to [FlightRepository.undoImportBatch].
+///
+/// [asked] is what the pilot's licences need answered. A flight remembers what
+/// else its file left open, for when another licence is added.
 Future<({String batchId, List<String> addedAircraftIds})> applyImport({
   required List<CanonicalImportRow> rows,
   List<IncompleteImportRow> incomplete = const [],
@@ -192,6 +196,7 @@ Future<({String batchId, List<String> addedAircraftIds})> applyImport({
   required String sourceLabel,
   required AircraftRepository aircraftRepository,
   required FlightRepository flightRepository,
+  Set<FlightQuestion>? asked,
 }) async {
   final aircraftIds = <String, String>{};
   final addedAircraftIds = <String>[];
@@ -212,7 +217,7 @@ Future<({String batchId, List<String> addedAircraftIds})> applyImport({
 
   for (final row in rows) {
     batchFlights.add((
-      flight: row.flight,
+      flight: asked == null ? row.flight : markNotAsked(row.flight, asked),
       aircraftId: await resolve(row.aircraft),
     ));
   }

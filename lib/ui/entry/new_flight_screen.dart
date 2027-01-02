@@ -13,6 +13,7 @@ import '../../domain/model/aircraft.dart';
 import '../../domain/model/calendar_date.dart';
 import '../../domain/model/flight.dart';
 import '../../domain/model/flight_duration.dart';
+import '../../domain/model/flight_question.dart';
 import '../../domain/model/incomplete_flight.dart';
 import '../../domain/model/pilot_capacity.dart';
 import '../../domain/model/second_pilot.dart';
@@ -31,6 +32,7 @@ import '../aircraft/aircraft_edit_screen.dart';
 import '../preferences/app_preferences.dart';
 import '../providers/aerodrome_providers.dart';
 import '../providers/aircraft_providers.dart';
+import '../providers/flight_question_providers.dart';
 import '../providers/flight_records_providers.dart';
 import '../providers/jurisdiction_projection_providers.dart';
 import '../providers/pilot_profile_providers.dart';
@@ -330,12 +332,24 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
   // ---- §7 Remarks.
   final _remarksController = TextEditingController();
 
-  // ---- Held licences. Stubbed until a real pilot-profile/held-ratings
-  // source is read by this screen — see #56/#61, and the equivalent notes
-  // already on `aircraft_section.dart` and `crew_with_instructor.dart`
-  // before this pass. Both true by default (docs' "EASA and FAA" default).
-  final bool _hasEasaLicence = true;
-  final bool _hasFaaLicence = true;
+  /// What this entry answered before it was opened, whatever the pilot's
+  /// licences ask for: what a flight says is never hidden.
+  late final Set<FlightQuestion> _answeredBefore;
+
+  /// The questions to ask about this flight.
+  Set<FlightQuestion> get _questions => {
+    ...ref.read(flightQuestionsProvider).value ?? FlightQuestion.values,
+    ..._answeredBefore,
+    // Instrument time is likely here, and nobody can say afterwards how much.
+    if (_ifrFlightPlanFiled ||
+        (_ifrTime?.inMinutes ?? 0) > 0 ||
+        purposeIsInstrument(_purpose))
+      FlightQuestion.instrumentTime,
+  };
+
+  /// Whether to explain the FAA's side of things.
+  bool get _flysUnderFaa =>
+      _licences.isEmpty || _licences.any((l) => l.jurisdictionId == _faa);
 
   List<Licence> get _licences =>
       ref.read(licencesProvider).value ?? const <Licence>[];
@@ -434,6 +448,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
       _applyFormState(incompleteFormState(completing.flight));
     }
     _initialCrewSnapshot = _crewSnapshot();
+    _answeredBefore = _answeredNow();
     _loadJurisdictions();
     // Captured last — after prefill, so pre-filled edit/duplicate data is
     // the "starting point" the exit-confirmation diffs against, never
@@ -441,6 +456,68 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     _initialSnapshot = _formSnapshot();
     _initialFlightOnlyFields = _flightOnlyFields();
     if (widget.editingRecord != null) _untouchedFlight = _draftFlight;
+  }
+
+  /// The questions that have an answer other than "no" or "none".
+  Set<FlightQuestion> _answeredNow() => {
+    if (_prePlannedAnswer ?? false) FlightQuestion.prePlannedRoute,
+    if (_ifrFlightPlanFiled || _ifrTime != null) FlightQuestion.ifr,
+    if (_ratedForAircraft != null) FlightQuestion.ratedForAircraft,
+    if (_durationOf(
+          _safetyPilotHoursController,
+          _safetyPilotMinutesController,
+        ).inMinutes >
+        0)
+      FlightQuestion.safetyPilotTime,
+    if (_overflownController.text.isNotEmpty) FlightQuestion.overflownPoints,
+    if (_ownPower != null) FlightQuestion.ownPower,
+    if (_nightWindow != null) FlightQuestion.nightCurrencyWindow,
+    if (_durationOf(
+              _actualInstHoursController,
+              _actualInstMinutesController,
+            ).inMinutes >
+            0 ||
+        _simulatedInstrumentPresent)
+      FlightQuestion.instrumentTime,
+    if (_approaches.isNotEmpty ||
+        _holdingProceduresCount > 0 ||
+        _trackingPerformed)
+      FlightQuestion.instrumentProcedures,
+  };
+
+  /// What to store as never asked: the questions the form does not show.
+  ///
+  /// Of an entry that was there before, only those nobody answered back then
+  /// either. An imported one was asked what its file has a column for.
+  Set<FlightQuestion> _notAsked(CrewSelection crew) {
+    final shown = _questions;
+    final edited = widget.editingRecord?.flight;
+    final imported = widget.completing?.flight;
+    return {
+      for (final question in FlightQuestion.values)
+        if (!shown.contains(question) &&
+            switch (question) {
+              // Worked out instead while no licence is held.
+              FlightQuestion.ratedForAircraft =>
+                _rated == null &&
+                    crew != CrewSelection.justMe &&
+                    crew != CrewSelection.withPassengers,
+              FlightQuestion.safetyPilotTime =>
+                crew == CrewSelection.withOtherPilot &&
+                    _flying != FlyingChoice.me,
+              _ => true,
+            } &&
+            (edited == null || edited.notAsked.contains(question)) &&
+            (imported == null ||
+                switch (question) {
+                  FlightQuestion.prePlannedRoute =>
+                    imported.prePlannedNavigation == null,
+                  FlightQuestion.instrumentTime ||
+                  FlightQuestion.instrumentProcedures => false,
+                  _ => true,
+                }))
+          question,
+    };
   }
 
   /// #59: reconstructs the wizard's own answers from [NewFlightScreen
@@ -1528,7 +1605,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
         ? time.add(const Duration(days: 1))
         : time;
     on = afterOff(on)!;
-    final flight = buildDraftFlight(
+    final built = buildDraftFlight(
       DraftFlightInputs(
         aircraft: _effectiveAircraft,
         route: _route,
@@ -1555,7 +1632,10 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
         studentPilot: _asStudent,
         instructingRole: _instructingRole,
         examinerInPilotSeat: _examinerInPilotSeat,
-        prePlannedNavigation: _prePlannedNavigation,
+        prePlannedNavigation:
+            _questions.contains(FlightQuestion.prePlannedRoute)
+            ? _prePlannedNavigation
+            : _prePlannedAnswer ?? false,
         instructorSoleManipulator: _instructorSoleManipulator,
         instructorManipulationTime: _durationOf(
           _instructorManipHoursController,
@@ -1628,6 +1708,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
         remarks: _remarksController.text,
       ),
     );
+    final flight = built?.copyWith(notAsked: _notAsked(crew));
     if (flight == null || kept == null) return flight;
     final capacity = kept.capacity!;
     return flight.copyWith(
@@ -1979,6 +2060,8 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     ref.watch(aircraftRecordsProvider);
     final ratings = ref.watch(heldRatingsProvider).value ?? const [];
     final licences = ref.watch(licencesProvider).value ?? const [];
+    ref.watch(flightQuestionsProvider);
+    final questions = _questions;
     final crewData = CrewFormData(
       crew: _crew,
       onSelectCrew: _selectCrew,
@@ -1995,7 +2078,8 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
       spicOffered: true,
       instructorNameController: _instructorNameController,
       instructorLicenceController: _instructorLicenceController,
-      hasFaaLicence: _hasFaaLicence,
+      questions: questions,
+      hasFaaLicence: _flysUnderFaa,
       purposes: purposeChoices(
         holdsLapl: licences.any((l) => l.level == LicenceLevel.lapl),
         holdsMountainRating: ratings.any(
@@ -2160,7 +2244,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
               onRemoveStop: _removeStop,
               onPickLeg: _pickAerodromeForLeg,
             ),
-            if (_hasFaaLicence) ...[
+            if (questions.contains(FlightQuestion.overflownPoints)) ...[
               const SizedBox(height: 14),
               NeuTextField(
                 label: 'Flown over without landing',
@@ -2170,13 +2254,15 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
                 hint: 'ICAO codes, for FAA cross-country',
               ),
             ],
-            const SizedBox(height: 6),
-            EntryToggleRow(
-              label: 'Navigated a pre-planned route',
-              subtitle: 'EASA cross-country',
-              value: _prePlannedNavigation,
-              onChanged: (v) => setState(() => _prePlannedAnswer = v),
-            ),
+            if (questions.contains(FlightQuestion.prePlannedRoute)) ...[
+              const SizedBox(height: 6),
+              EntryToggleRow(
+                label: 'Navigated a pre-planned route',
+                subtitle: 'EASA cross-country',
+                value: _prePlannedNavigation,
+                onChanged: (v) => setState(() => _prePlannedAnswer = v),
+              ),
+            ],
             const SizedBox(height: 14),
             TimesSection(
               offBlocks: _offBlocks,
@@ -2211,7 +2297,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
               onClearOwnPower: () => setState(() => _ownPower = null),
               ownPower: _ownPower,
               ownPowerOutsideBlocks: _ownPowerOutsideBlocks,
-              onTapOwnPower: !_hasFaaLicence
+              onTapOwnPower: !questions.contains(FlightQuestion.ownPower)
                   ? null
                   : () => _pickTime(
                       (t) => _ownPower = t,
@@ -2224,7 +2310,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
               'Block time is what you log. Take-off and landing '
               'times are optional.',
             ),
-            if (_hasFaaLicence) ...[
+            if (questions.contains(FlightQuestion.ownPower)) ...[
               const SizedBox(height: 6),
               const EntryHint(
                 'After a pushback or tow, own power is when the '
@@ -2267,7 +2353,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
         landingTypesConfirmed: _landingTypesConfirmed,
         onLandingTypesConfirmed: (v) =>
             setState(() => _landingTypesConfirmed = v),
-        hasFaaLicence: _hasFaaLicence,
+        questions: questions,
         nightWindow: _nightWindow,
         onNightWindowChanged: (v) => setState(() => _nightWindow = v),
         windowTakeoffs: min(_windowTakeoffs, _takeoffsNight),
@@ -2306,13 +2392,12 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
             (_recordedNight?.inMinutes ?? 0) > _blockTime!.inMinutes,
         nightHoursController: _nightHoursController,
         nightMinutesController: _nightMinutesController,
-        hasEasaLicence: _hasEasaLicence,
+        questions: questions,
         ifrFlightPlanFiled: _ifrFlightPlanFiled,
         onToggleIfrFlightPlanFiled: () =>
             setState(() => _ifrFlightPlanFiled = !_ifrFlightPlanFiled),
         ifrHoursController: _ifrHoursController,
         ifrMinutesController: _ifrMinutesController,
-        hasFaaLicence: _hasFaaLicence,
         actualInstHoursController: _actualInstHoursController,
         actualInstMinutesController: _actualInstMinutesController,
         simInstHoursController: _simInstHoursController,

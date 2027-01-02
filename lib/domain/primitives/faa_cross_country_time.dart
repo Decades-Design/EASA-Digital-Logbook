@@ -2,6 +2,7 @@ import '../model/aerodrome_directory.dart';
 import '../model/aircraft.dart';
 import '../model/flight.dart';
 import '../model/flight_duration.dart';
+import '../model/flight_question.dart';
 import '../projection/derived_quantity.dart';
 import 'cross_country_support.dart';
 import 'faa_flight_time.dart';
@@ -42,6 +43,9 @@ Map<String, DerivedQuantity> faaCrossCountryTime(
   final isPoweredParachute =
       aircraft.category == AircraftCategory.poweredParachute;
 
+  final unasked = flight.notAsked.contains(FlightQuestion.overflownPoints)
+      ? ' — you were not asked about places flown over without landing'
+      : '';
   final exclusion = faaAircraftExclusion(flight);
   if (exclusion != null) {
     final nothing = DerivedQuantity.zero(exclusion);
@@ -122,6 +126,7 @@ Map<String, DerivedQuantity> faaCrossCountryTime(
       furthestNm: furthestFlownNm,
       thresholdNm: 50,
       blockTime: blockTime,
+      unasked: unasked,
     ),
     'crossCountryMilitary': _creditTest(
       citation:
@@ -134,6 +139,7 @@ Map<String, DerivedQuantity> faaCrossCountryTime(
       furthestNm: furthestFlownNm,
       thresholdNm: 50,
       blockTime: blockTime,
+      unasked: unasked,
     ),
   };
 }
@@ -172,6 +178,7 @@ DerivedQuantity _creditTest({
   required double? furthestNm,
   required double thresholdNm,
   required FlightDuration blockTime,
+  String unasked = '',
 }) {
   if (!applies) {
     return DerivedQuantity.zero('$citation: does not apply — $exclusionReason');
@@ -199,6 +206,6 @@ DerivedQuantity _creditTest({
   }
   return DerivedQuantity.zero(
     '$citation: $furthest ${furthestNm.toStringAsFixed(1)} NM from '
-    'the point of departure, needs more than $thresholdNm NM',
+    'the point of departure, needs more than $thresholdNm NM$unasked',
   );
 }

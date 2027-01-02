@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../domain/model/flight_question.dart';
 import '../../../../domain/model/second_pilot.dart';
 import '../../../widgets/licence_number_field.dart';
 import '../../../widgets/neu.dart';
@@ -63,7 +64,8 @@ class CrewWithOtherPilot extends StatelessWidget {
             minutesController: data.otherManipMinutesController,
           ),
         ],
-        if (data.hasFaaLicence && data.flying != FlyingChoice.me) ...[
+        if (data.questions.contains(FlightQuestion.safetyPilotTime) &&
+            data.flying != FlyingChoice.me) ...[
           gap,
           DurationField(
             label: 'My time as safety pilot',

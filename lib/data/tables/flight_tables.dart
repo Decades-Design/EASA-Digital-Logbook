@@ -75,6 +75,10 @@ class FlightsTable extends Table {
   TextColumn get airworthinessBasis => text().nullable()();
   TextColumn get remarks => text()();
 
+  /// Comma-joined `FlightQuestion.id`s, empty where everything was asked --
+  /// see [Flight.notAsked].
+  TextColumn get notAsked => text().withDefault(const Constant(''))();
+
   /// #121: comma-joined [AlternativeComplianceEvent] names, e.g.
   /// `'faaFlightReview,faaInstrumentProficiencyCheck'`. Empty string, not
   /// null, when the set is empty — matches [Flight.remarks]'s "empty

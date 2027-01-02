@@ -1,5 +1,6 @@
 import '../model/flight.dart';
 import '../model/flight_duration.dart';
+import '../model/flight_question.dart';
 import '../projection/derived_quantity.dart';
 
 /// `§1.1` "flight time": from when an aircraft "moves under its own power for
@@ -29,7 +30,13 @@ Map<String, DerivedQuantity> faaFlightTimeQuantity(Flight flight) {
   final exclusion = faaAircraftExclusion(flight);
   return {
     'flightTime': exclusion == null
-        ? DerivedQuantity.creditable(flight.faaFlightTime, "§1.1 'flight time'")
+        ? DerivedQuantity.creditable(
+            flight.faaFlightTime,
+            flight.notAsked.contains(FlightQuestion.ownPower)
+                ? "§1.1 'flight time' — you were not asked about a pushback or "
+                      'tow, which does not count'
+                : "§1.1 'flight time'",
+          )
         : DerivedQuantity.zero(exclusion),
   };
 }

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../domain/model/flight_question.dart';
 import '../../widgets/neu.dart';
 import '../entry_form_types.dart';
 import 'counter_stepper.dart';
@@ -33,7 +34,7 @@ class CountersSection extends StatelessWidget {
     required this.asksLandingTypes,
     required this.landingTypesConfirmed,
     required this.onLandingTypesConfirmed,
-    required this.hasFaaLicence,
+    required this.questions,
     required this.nightWindow,
     required this.onNightWindowChanged,
     required this.windowTakeoffs,
@@ -72,7 +73,8 @@ class CountersSection extends StatelessWidget {
   final bool landingTypesConfirmed;
   final ValueChanged<bool> onLandingTypesConfirmed;
 
-  final bool hasFaaLicence;
+  /// What the pilot's licences need answered.
+  final Set<FlightQuestion> questions;
 
   /// Null until answered.
   final NightWindowAnswer? nightWindow;
@@ -86,7 +88,7 @@ class CountersSection extends StatelessWidget {
 
   /// Waits for the full stops to be confirmed, because it asks about them.
   bool get _asksNightWindow =>
-      hasFaaLicence &&
+      questions.contains(FlightQuestion.nightCurrencyWindow) &&
       takeoffsNight + _fullStopsNight > 0 &&
       (landingTypesConfirmed || landingsNight == 0);
 
@@ -161,12 +163,13 @@ class CountersSection extends StatelessWidget {
                 onChanged: onChangeTouchAndGoNight,
               ),
             ],
-            CounterStepper(
-              title: 'Holds',
-              label: 'holding procedures',
-              value: holdingProceduresCount,
-              onChanged: onChangeHoldingProcedures,
-            ),
+            if (questions.contains(FlightQuestion.instrumentProcedures))
+              CounterStepper(
+                title: 'Holds',
+                label: 'holding procedures',
+                value: holdingProceduresCount,
+                onChanged: onChangeHoldingProcedures,
+              ),
           ],
         ),
         const SizedBox(height: 12),

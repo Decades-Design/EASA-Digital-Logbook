@@ -1,5 +1,7 @@
 import 'package:yaml/yaml.dart';
 
+import '../model/flight_question.dart';
+
 /// One authority's declarative profile, as written in
 /// `assets/jurisdictions/*.yaml` — CLAUDE.md: "Authorities are declarative
 /// profiles... resolved through a registry," never a Dart class or an enum
@@ -15,6 +17,7 @@ class JurisdictionProfile {
     required this.id,
     this.extendsId,
     required this.rules,
+    this.questions,
   });
 
   /// e.g. `eu.easa.part-fcl`, `us.faa.part61`, `uk.caa.part-fcl`.
@@ -31,16 +34,25 @@ class JurisdictionProfile {
   /// these are only the deltas — see [JurisdictionRegistry.resolve] for how
   /// the two are merged.
   final Map<String, String> rules;
+
+  /// The `flight_questions` this authority needs answered, or null for a
+  /// profile that leaves them as its parent has them.
+  final Set<FlightQuestion>? questions;
 }
 
 /// A [JurisdictionProfile] with its whole `extends` chain flattened into one
 /// rule set — what [PrimitiveRegistry] lookups actually read. Never
 /// constructed directly; see [JurisdictionRegistry.resolve].
 class ResolvedJurisdictionProfile {
-  const ResolvedJurisdictionProfile({required this.id, required this.rules});
+  const ResolvedJurisdictionProfile({
+    required this.id,
+    required this.rules,
+    this.questions = const {},
+  });
 
   final String id;
   final Map<String, String> rules;
+  final Set<FlightQuestion> questions;
 
   /// The primitive id registered under [ruleName], or `null` if this
   /// profile's chain never set it — e.g. `night_rule` before #21/#22 give
@@ -89,11 +101,16 @@ JurisdictionProfile parseJurisdictionProfileYaml(String yamlContent) {
 
   final Object? rulesSource = extendsId == null ? yaml : yaml['overrides'];
   final rules = <String, String>{};
+  Set<FlightQuestion>? questions;
   if (rulesSource is YamlMap) {
     for (final entry in rulesSource.entries) {
       final key = entry.key;
       final value = entry.value;
       if (key == 'id' || key == 'extends' || key == 'overrides') {
+        continue;
+      }
+      if (key == 'flight_questions') {
+        questions = _parseQuestions(value, id, yamlContent);
         continue;
       }
       if (key is! String || value is! String) {
@@ -116,5 +133,21 @@ JurisdictionProfile parseJurisdictionProfileYaml(String yamlContent) {
     id: id,
     extendsId: extendsId as String?,
     rules: rules,
+    questions: questions,
   );
+}
+
+Set<FlightQuestion> _parseQuestions(Object? value, String id, String source) {
+  try {
+    return {
+      for (final name in value! as YamlList)
+        FlightQuestion.byId(name as String),
+    };
+  } on Error {
+    throw FormatException(
+      'Jurisdiction profile "$id": "flight_questions" must be a list of the '
+      'ids in FlightQuestion',
+      source,
+    );
+  }
 }

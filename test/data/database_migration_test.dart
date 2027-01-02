@@ -669,6 +669,7 @@ Future<void> _dropV27(AppDatabase db, {bool licences = true}) async {
   await db.customStatement(
     'ALTER TABLE aircraft DROP COLUMN usually_two_pilots',
   );
+  await db.customStatement('ALTER TABLE flights DROP COLUMN not_asked');
   if (!licences) return;
   await db.customStatement('ALTER TABLE licences DROP COLUMN held');
 }

@@ -200,6 +200,23 @@ class DriftFlightRepository implements FlightRepository {
     });
   }
 
+  @override
+  Future<void> changeFlights(
+    List<({String id, Flight from, Flight to})> changes, {
+    String? reason,
+  }) => _db.transaction(() async {
+    for (final (:id, :from, :to) in changes) {
+      final current = await _requireRow(id);
+      if (_diffRows(current, _editedRow(current, from)).isNotEmpty ||
+          (await _diffChildren(id, from)).isNotEmpty) {
+        throw StateError('Flight $id was changed since');
+      }
+      current.committedAt == null
+          ? await updateDraft(id, to)
+          : await updateCommitted(id, to, reason: reason);
+    }
+  });
+
   Future<void> _recordEdit(
     FlightRow current,
     Map<String, Object?> changed,

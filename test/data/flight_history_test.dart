@@ -34,6 +34,7 @@ FlightRow _row({String remarks = 'current', int? tombstonedAt}) {
     seriesGroupId: null,
     airworthinessBasis: null,
     remarks: remarks,
+    notAsked: '',
     alternativeComplianceEvents: '',
     capacityCommandAuthority: true,
     capacitySoleManipulator: true,

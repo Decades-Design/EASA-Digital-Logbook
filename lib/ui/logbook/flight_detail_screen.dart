@@ -5,6 +5,7 @@ import '../../domain/model/aircraft.dart';
 import '../../domain/model/countersignature.dart';
 import '../../domain/model/flight.dart';
 import '../../domain/model/flight_duration.dart';
+import '../../domain/model/flight_question.dart';
 import '../../domain/model/flight_times.dart';
 import '../../domain/model/instructor_presence.dart';
 import '../../domain/model/pilot_capacity.dart';
@@ -449,18 +450,22 @@ class _FactsCard extends StatelessWidget {
             _Fact('Your landings', _circuits(flight.landings)),
             _Fact('Your take-offs', _circuits(flight.takeoffs)),
           ),
-          const SizedBox(height: 14),
-          pair(
-            _Fact(
-              'Approaches',
-              approaches.isEmpty ? 'none' : approaches.join('\n'),
+          if (!flight.notAsked.contains(
+            FlightQuestion.instrumentProcedures,
+          )) ...[
+            const SizedBox(height: 14),
+            pair(
+              _Fact(
+                'Approaches',
+                approaches.isEmpty ? 'none' : approaches.join('\n'),
+              ),
+              _Fact(
+                'Holds · tracking',
+                '${flight.holdingProceduresCount} · '
+                    '${flight.trackingPerformed ? 'yes' : 'no'}',
+              ),
             ),
-            _Fact(
-              'Holds · tracking',
-              '${flight.holdingProceduresCount} · '
-                  '${flight.trackingPerformed ? 'yes' : 'no'}',
-            ),
-          ),
+          ],
           if (flight.remarks.isNotEmpty) ...[
             const SizedBox(height: 14),
             _Fact('Remarks', flight.remarks, mono: false),
@@ -905,6 +910,8 @@ class _InstrumentNavigationSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    String asked(FlightQuestion question, String value) =>
+        flight.notAsked.contains(question) ? 'Not asked' : value;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -916,7 +923,7 @@ class _InstrumentNavigationSection extends StatelessWidget {
           ),
         DetailRow(
           label: 'IFR flight plan filed',
-          value: _yesNo(flight.ifrFlightPlanFiled),
+          value: asked(FlightQuestion.ifr, _yesNo(flight.ifrFlightPlanFiled)),
         ),
         if (flight.ifrFlightPlanFiled || flight.ifrTime != null)
           DetailRow(
@@ -925,11 +932,17 @@ class _InstrumentNavigationSection extends StatelessWidget {
           ),
         DetailRow(
           label: 'Actual instrument',
-          value: flight.actualInstrumentTime.text,
+          value: asked(
+            FlightQuestion.instrumentTime,
+            flight.actualInstrumentTime.text,
+          ),
         ),
         DetailRow(
           label: 'Simulated instrument',
-          value: flight.simulatedInstrumentTime.text,
+          value: asked(
+            FlightQuestion.instrumentTime,
+            flight.simulatedInstrumentTime.text,
+          ),
         ),
         for (final approach in flight.approaches)
           DetailRow(
@@ -945,15 +958,24 @@ class _InstrumentNavigationSection extends StatelessWidget {
           ),
         DetailRow(
           label: 'Holding procedures',
-          value: '${flight.holdingProceduresCount}',
+          value: asked(
+            FlightQuestion.instrumentProcedures,
+            '${flight.holdingProceduresCount}',
+          ),
         ),
         DetailRow(
           label: 'Tracking performed',
-          value: _yesNo(flight.trackingPerformed),
+          value: asked(
+            FlightQuestion.instrumentProcedures,
+            _yesNo(flight.trackingPerformed),
+          ),
         ),
         DetailRow(
           label: 'Pre-planned navigation',
-          value: _yesNo(flight.prePlannedNavigation),
+          value: asked(
+            FlightQuestion.prePlannedRoute,
+            _yesNo(flight.prePlannedNavigation),
+          ),
         ),
         if (flight.overflownPoints.isNotEmpty)
           DetailRow(

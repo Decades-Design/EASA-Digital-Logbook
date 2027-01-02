@@ -1,6 +1,7 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
 
 import 'flight_duration.dart';
+import 'flight_question.dart';
 import 'pilot_capacity.dart';
 import 'special_operations.dart';
 import 'utc_instant.dart';
@@ -276,6 +277,12 @@ abstract class Flight with _$Flight {
     AirworthinessBasis? airworthinessBasis,
 
     // ---- Free text.
+    /// The questions the form left out when this flight was entered, because
+    /// no licence of the pilot needed them then. What they ask about holds "no"
+    /// or "none" below and above, which is then not an answer: read this before
+    /// relying on one of those facts.
+    @Default(<FlightQuestion>{}) Set<FlightQuestion> notAsked,
+
     /// `AMC1 FCL.050` column 12. Required content for a skill test,
     /// proficiency check, or SEP/TMG revalidation refresher — see
     /// `docs/entry-form.md` §4B. Empty string, not null, when there is

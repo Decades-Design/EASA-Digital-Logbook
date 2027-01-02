@@ -18,6 +18,7 @@ import '../../domain/totals/totals_summary.dart';
 import '../aerodromes/aerodromes_screen.dart';
 import '../io/export_choice_sheet.dart';
 import '../jurisdiction_display.dart';
+import '../entry/past_questions_screen.dart';
 import '../logbook/incomplete_flights.dart';
 import '../progress/progress_screen.dart';
 import '../providers/aerodrome_providers.dart';
@@ -244,6 +245,10 @@ class _TotalsScreenState extends ConsumerState<TotalsScreen> {
                       if (context.isSitePage) header,
                       const IncompleteFlightsNotice(
                         consequence: 'Not counted.',
+                        dismissKey: 'totals',
+                        margin: EdgeInsets.fromLTRB(16, 8, 16, 6),
+                      ),
+                      const PastQuestionsNotice(
                         dismissKey: 'totals',
                         margin: EdgeInsets.fromLTRB(16, 8, 16, 6),
                       ),

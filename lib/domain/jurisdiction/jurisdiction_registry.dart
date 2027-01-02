@@ -43,6 +43,10 @@ class JurisdictionRegistry {
     for (final profile in chain.reversed) {
       rules.addAll(profile.rules);
     }
-    return ResolvedJurisdictionProfile(id: id, rules: rules);
+    return ResolvedJurisdictionProfile(
+      id: id,
+      rules: rules,
+      questions: chain.map((p) => p.questions).nonNulls.firstOrNull ?? const {},
+    );
   }
 }

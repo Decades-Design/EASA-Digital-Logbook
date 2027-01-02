@@ -9,8 +9,11 @@ import '../../domain/pilot_record/holder_address.dart';
 import '../../domain/pilot_record/licence.dart';
 import '../../domain/pilot_record/medical_certificate.dart';
 import '../../domain/pilot_record/pilot_profile.dart';
+import '../entry/past_questions_screen.dart';
 import '../entry/widgets/entry_toggle_row.dart';
 import '../jurisdiction_display.dart';
+import '../providers/flight_question_providers.dart';
+import '../providers/flight_records_providers.dart';
 import '../providers/pilot_profile_providers.dart';
 import '../providers/repository_providers.dart';
 import '../theme/app_colors.dart';
@@ -202,6 +205,9 @@ class PilotRecordScreen extends ConsumerWidget {
                               licences: licences,
                               dateOfBirthKnown: profileAsync.value != null,
                             ),
+                          const PastQuestionsNotice(
+                            margin: EdgeInsets.only(bottom: 18),
+                          ),
                           AddAnotherLicence(licences: licences),
                           const SectionCaps(
                             'ADDRESSES',
@@ -286,6 +292,13 @@ Future<void> _editLicence(
   if (licence == null) return;
   await ref.read(licenceRepositoryProvider).save(licence);
   _refreshLicences(ref);
+  if (current != null) return;
+  // A new licence can need what the form left out until now.
+  await ref.read(flightQuestionsProvider.future);
+  await ref.read(allFlightRecordsProvider.future);
+  if (context.mounted && ref.read(openFlightQuestionsProvider).isNotEmpty) {
+    await openPastQuestions(context);
+  }
 }
 
 /// One licence with everything held under it.

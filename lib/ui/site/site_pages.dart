@@ -6,6 +6,7 @@ import '../aircraft/aircraft_edit_screen.dart';
 import '../aircraft/aircraft_list_screen.dart';
 import '../currency/currency_screen.dart';
 import '../entry/new_flight_screen.dart';
+import '../entry/past_questions_screen.dart';
 import '../io/print_logbook_screen.dart';
 import '../io/credit_cross_country_screen.dart';
 import '../io/export_screen.dart';
@@ -153,6 +154,8 @@ SitePage sitePageOf(Widget screen) {
       'history',
       'Revision history',
     ),
+    PastQuestionsScreen() => const SitePage.below('questions', 'Past flights'),
+    QuestionFlightsScreen() => const SitePage.below('flights', 'Flights'),
     WheelTimesScreen() => const SitePage.below('wheel-times', 'Wheel times'),
     SimulatorSessionScreen() => const SitePage.below(
       'session',

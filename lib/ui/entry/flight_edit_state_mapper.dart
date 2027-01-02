@@ -22,6 +22,7 @@ import '../../domain/model/calendar_date.dart';
 import '../../domain/model/countersignature.dart';
 import '../../domain/model/flight.dart';
 import '../../domain/model/flight_duration.dart';
+import '../../domain/model/flight_question.dart';
 import '../../domain/model/incomplete_flight.dart';
 import '../../domain/model/instructor_presence.dart';
 import '../../domain/model/pilot_capacity.dart';
@@ -399,7 +400,10 @@ EditFormResolution resolveEditFormState(Flight flight, Aircraft aircraft) {
       endorsingInstructorName: capacity.endorsingInstructorName ?? '',
       instructingRole: _instructingRole(capacity),
       examinerInPilotSeat: capacity.examinerInPilotSeat,
-      prePlannedNavigation: flight.prePlannedNavigation,
+      prePlannedNavigation:
+          flight.notAsked.contains(FlightQuestion.prePlannedRoute)
+          ? null
+          : flight.prePlannedNavigation,
       instructorSoleManipulator: instructorSoleManipulator,
       instructorManipulationTime: instructorManipulationTime,
       instructorPassengers: instructorPassengers,

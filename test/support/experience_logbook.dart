@@ -193,7 +193,8 @@ SimulatorSession session({
       : const Countersignature(status: CountersignatureStatus.pending),
 );
 
-final _registry = JurisdictionRegistry([
+/// The shipped profiles.
+final registry = JurisdictionRegistry([
   for (final id in [easa, faa])
     parseJurisdictionProfileYaml(
       File('assets/jurisdictions/$id.yaml').readAsStringSync(),
@@ -202,7 +203,7 @@ final _registry = JurisdictionRegistry([
 
 JurisdictionProjection projectionOf(String jurisdiction) =>
     JurisdictionProjection(
-      registry: _registry,
+      registry: registry,
       primitives: defaultPrimitives,
       aerodromes: aerodromes,
       jurisdictionId: jurisdiction,
