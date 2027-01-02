@@ -364,6 +364,12 @@ void main() {
       });
 
       testWidgets('choosing and writing feedback fits', (tester) async {
+        // Unanswered here, the question goes to the real engine, which can take
+        // longer than [settle] waits once nothing moves.
+        const channel = MethodChannel('logbook/feedback');
+        final messenger = tester.binding.defaultBinaryMessenger;
+        messenger.setMockMethodCallHandler(channel, (_) async => false);
+        addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
         final container = await open(tester, scale);
         await show(tester, container, const SettingsScreen());
         await tester.tap(find.text('Send feedback'));
