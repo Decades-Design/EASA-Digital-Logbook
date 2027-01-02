@@ -10,6 +10,7 @@ import '../../domain/currency/evaluation_subject.dart';
 import '../../domain/currency/recency_group.dart';
 import '../../domain/model/aircraft.dart';
 import '../../domain/model/calendar_date.dart';
+import '../../domain/model/flight_logbook_date.dart';
 import '../../domain/model/utc_instant.dart';
 import '../../domain/pilot_record/held_qualification_records.dart';
 import '../../domain/pilot_record/medical_certificate_validity.dart';
@@ -103,7 +104,7 @@ class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
     final matching = [
       for (final record in _flights)
         if (flightIds.contains(record.id)) record,
-    ]..sort((a, b) => b.flight.offBlocks.compareTo(a.flight.offBlocks));
+    ]..sort((a, b) => b.flight.logbookOrder.compareTo(a.flight.logbookOrder));
     final sessions = [
       for (final record in _sessions)
         if (flightIds.contains(record.id)) record,
@@ -200,7 +201,7 @@ class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
 
     _sessions = sessionsAsync.requireValue;
     _flights = [...flightsAsync.requireValue]
-      ..sort((a, b) => b.flight.offBlocks.compareTo(a.flight.offBlocks));
+      ..sort((a, b) => b.flight.logbookOrder.compareTo(a.flight.logbookOrder));
 
     final titleRow = TabHeader(
       title: 'Currency',
@@ -855,8 +856,8 @@ class _FlightsSheet extends StatelessWidget {
                 children: [
                   for (final record in flights)
                     _SheetRow(
-                      date: context.dateFormat.formatInstant(
-                        record.flight.offBlocks,
+                      date: context.dateFormat.format(
+                        record.flight.logbookDate,
                       ),
                       title: record.flight.route.join(' → '),
                       registration: record.aircraft.registration,

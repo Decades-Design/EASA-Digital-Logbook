@@ -16,8 +16,15 @@ class FlightsTable extends Table {
   TextColumn get id => text()();
   TextColumn get aircraftId => text().references(AircraftsTable, #id)();
   BoolColumn get prePlannedNavigation => boolean()();
-  IntColumn get offBlocks => integer()();
-  IntColumn get onBlocks => integer()();
+
+  /// Null on a flight logged with [recordedDate] and [recordedTotalMinutes]
+  /// instead.
+  IntColumn get offBlocks => integer().nullable()();
+  IntColumn get onBlocks => integer().nullable()();
+
+  /// ISO 8601 date. See [Flight.recordedTotal].
+  TextColumn get recordedDate => text().nullable()();
+  IntColumn get recordedTotalMinutes => integer().nullable()();
   IntColumn get takeoff => integer().nullable()();
   IntColumn get landing => integer().nullable()();
   TextColumn get otherPilotName => text().nullable()();

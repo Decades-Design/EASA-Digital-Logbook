@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/model/flight_duration.dart';
 import '../../domain/model/incomplete_flight.dart';
+import '../../domain/model/flight_logbook_date.dart';
 import '../../domain/model/flight_times.dart';
 import '../../domain/repository/flight_read_repository.dart';
 import '../../domain/repository/simulator_session_repository.dart';

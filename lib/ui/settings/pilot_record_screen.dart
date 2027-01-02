@@ -871,6 +871,17 @@ class _LicenceDialogState extends State<_LicenceDialog> {
         ),
       },
       children: [
+        // Fixed once added: ratings and medicals hang off the authority.
+        if (current == null)
+          _Choice<String>(
+            label: 'Authority',
+            value: authority,
+            options: {
+              for (final MapEntry(:key, :value) in jurisdictionLabels.entries)
+                if (!held.contains(key)) key: value,
+            },
+            onChanged: (id) => setState(() => _authority = id),
+          ),
         if (canBePlanned) ...[
           _Choice<bool>(
             label: 'Do you hold this licence?',
@@ -887,17 +898,6 @@ class _LicenceDialogState extends State<_LicenceDialog> {
               'Progress counts your hours towards the licence.',
             ),
         ],
-        // Fixed once added: ratings and medicals hang off the authority.
-        if (current == null)
-          _Choice<String>(
-            label: 'Authority',
-            value: authority,
-            options: {
-              for (final MapEntry(:key, :value) in jurisdictionLabels.entries)
-                if (!held.contains(key)) key: value,
-            },
-            onChanged: (id) => setState(() => _authority = id),
-          ),
         if (asksLevel)
           _Choice<LicenceLevel>(
             label: holds ? 'Type of licence' : 'Which licence will it be?',

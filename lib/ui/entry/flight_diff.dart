@@ -8,6 +8,7 @@ library;
 
 import '../../domain/model/countersignature.dart';
 import '../../domain/model/flight.dart';
+import '../../domain/model/flight_logbook_date.dart';
 import '../../domain/model/flight_question.dart';
 import '../../domain/model/flight_times.dart';
 import '../../domain/model/pilot_capacity.dart';
@@ -35,7 +36,8 @@ List<FlightFieldChange> diffFlightsForDisplay(
 }) {
   final changes = <FlightFieldChange>[];
 
-  String utc(UtcInstant instant) {
+  String utc(UtcInstant? instant) {
+    if (instant == null) return '—';
     final time = instant.toIso8601String().substring(11, 16);
     return '${dateFormat.formatInstant(instant)} ${time}Z';
   }
@@ -48,13 +50,20 @@ List<FlightFieldChange> diffFlightsForDisplay(
 
   add('Never asked', _neverAsked(before), _neverAsked(after));
   add('Route', before.route.join(' → '), after.route.join(' → '));
+  if (before.offBlocks == null || after.offBlocks == null) {
+    add(
+      'Date',
+      dateFormat.format(before.logbookDate),
+      dateFormat.format(after.logbookDate),
+    );
+  }
   add('Off-blocks', utc(before.offBlocks), utc(after.offBlocks));
   add('On-blocks', utc(before.onBlocks), utc(after.onBlocks));
   add('Block time', before.blockTime.text, after.blockTime.text);
   add(
     'Own power movement',
-    before.ownPowerMovement == null ? '—' : utc(before.ownPowerMovement!),
-    after.ownPowerMovement == null ? '—' : utc(after.ownPowerMovement!),
+    utc(before.ownPowerMovement),
+    utc(after.ownPowerMovement),
   );
   add(
     'Flown over',

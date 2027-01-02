@@ -2,6 +2,7 @@ import '../../data/sync/conflict_entries.dart';
 import '../../data/sync/logbook_records.dart';
 import '../../data/sync/sync_engine.dart';
 import '../../domain/model/calendar_date.dart';
+import '../../domain/model/flight_logbook_date.dart';
 import '../entry/flight_diff.dart';
 import '../jurisdiction_display.dart';
 import '../simulator/session_display.dart';
@@ -131,7 +132,7 @@ ConflictView describeConflict(
     name: switch (kind) {
       'flights' => () {
         final flight = entries.flight(conflict.key, some, registration: '');
-        return '${dateFormat.formatInstant(flight.offBlocks)}, '
+        return '${dateFormat.format(flight.logbookDate)}, '
             '${flight.route.join(' → ')}';
       }(),
       'simulator_sessions' => () {

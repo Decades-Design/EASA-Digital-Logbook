@@ -44,6 +44,7 @@ import '../widgets/neu_field.dart';
 import '../widgets/save_once.dart';
 import '../widgets/date_field.dart';
 import '../widgets/date_format.dart';
+import '../widgets/duration_text.dart';
 import '../widgets/neu.dart';
 import 'entry_form_types.dart';
 import '../../data/repositories/simulator_repository.dart';
@@ -61,6 +62,7 @@ import 'widgets/counters_section.dart';
 import 'widgets/crew/crew_form_data.dart';
 import 'widgets/crew/crew_section.dart';
 import 'widgets/crew/crew_selection.dart';
+import 'widgets/duration_field.dart';
 import 'widgets/route_fields.dart';
 import 'widgets/entry_footer.dart';
 import 'widgets/entry_section_label.dart';
@@ -226,6 +228,14 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
   TimeOfDay? _takeoff;
   TimeOfDay? _landing;
   TimeOfDay? _ownPower;
+
+  /// For a flight logged without its block times.
+  final _totalHoursController = TextEditingController();
+  final _totalMinutesController = TextEditingController();
+
+  /// Whether the pilot has said that this flight has no times, whatever their
+  /// licences ask for.
+  bool _totalAccepted = false;
 
   // ---- §4 Crew.
   CrewSelection? _crew;
@@ -426,6 +436,8 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
       _otherManipHoursController,
       _otherManipMinutesController,
       _overflownController,
+      _totalHoursController,
+      _totalMinutesController,
       _safetyPilotHoursController,
       _safetyPilotMinutesController,
       _nightHoursController,
@@ -497,6 +509,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
       for (final question in FlightQuestion.values)
         if (!shown.contains(question) &&
             switch (question) {
+              FlightQuestion.blockTimes => _recordedTotal != null,
               // Worked out instead while no licence is held.
               FlightQuestion.ratedForAircraft =>
                 _rated == null &&
@@ -569,6 +582,12 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     _takeoff = _timeOfDay(state.takeoff);
     _landing = _timeOfDay(state.landing);
     _ownPower = _timeOfDay(state.ownPowerMovement);
+    _totalAccepted = state.recordedTotal != null;
+    _fillDuration(
+      state.recordedTotal,
+      _totalHoursController,
+      _totalMinutesController,
+    );
     _overflownController.text = state.overflownPoints.join(' ');
 
     _crew = state.crew;
@@ -931,6 +950,8 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     _takeoff,
     _landing,
     _ownPower,
+    _totalHoursController.text,
+    _totalMinutesController.text,
     _overflownController.text,
     ..._crewSnapshot(),
     _sign,
@@ -1113,6 +1134,8 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
       _takeoff,
       _landing,
       _ownPower,
+      _totalHoursController.text,
+      _totalMinutesController.text,
       _nightHoursController.text,
       _nightMinutesController.text,
       _ifrFlightPlanFiled,
@@ -1380,6 +1403,8 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     _otherManipHoursController.dispose();
     _otherManipMinutesController.dispose();
     _overflownController.dispose();
+    _totalHoursController.dispose();
+    _totalMinutesController.dispose();
     _safetyPilotHoursController.dispose();
     _safetyPilotMinutesController.dispose();
     _nightHoursController.dispose();
@@ -1482,10 +1507,28 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
 
   Aircraft get _effectiveAircraft => _knownAircraft ?? _fallbackAircraft;
 
+  /// Whether this flight can be logged by its total, without block times.
+  bool get _takesTotal => _totalAccepted || !_licencesAskTimes;
+
+  bool get _licencesAskTimes => _questions.contains(FlightQuestion.blockTimes);
+
+  /// Whether the field for that total is shown.
+  bool get _asksTotal => _takesTotal && _offBlocks == null && _onBlocks == null;
+
+  /// Null once a block time is given: the two times then say how long it was.
+  FlightDuration? get _recordedTotal {
+    if (!_asksTotal) return null;
+    final total = _durationOf(_totalHoursController, _totalMinutesController);
+    return total == FlightDuration.zero ? null : total;
+  }
+
   Duration? get _blockTime {
     final off = _offBlocks;
     final on = _onBlocks;
-    if (off == null || on == null) return null;
+    if (off == null || on == null) {
+      final total = _recordedTotal;
+      return total == null ? null : Duration(minutes: total.inMinutes);
+    }
     final offMinutes = off.hour * 60 + off.minute;
     var onMinutes = on.hour * 60 + on.minute;
     if (onMinutes < offMinutes) onMinutes += 24 * 60; // past midnight
@@ -1578,41 +1621,57 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     _landing = null;
   }
 
+  /// The total the imported entry came with, while nothing else says how long
+  /// the flight was.
+  FlightDuration? get _importedTotal =>
+      _offBlocks != null || _onBlocks != null || _recordedTotal != null
+      ? null
+      : widget.completing?.flight.withSourceTotal?.recordedTotal;
+
   /// What still has to be filled in before an imported entry can be saved.
   List<RequiredFact> get _stillMissing => [
     if (_resolvedAircraft == null) RequiredFact.aircraft,
     if (!_dateKnown) RequiredFact.date,
     if (_route.length < 2) RequiredFact.route,
-    if (_offBlocks == null) RequiredFact.offBlocks,
-    if (_onBlocks == null) RequiredFact.onBlocks,
+    if (_recordedTotal == null) ...[
+      if (_offBlocks == null) RequiredFact.offBlocks,
+      if (_onBlocks == null) RequiredFact.onBlocks,
+    ],
     if (_crew == null && _keptImport == null) RequiredFact.crew,
   ];
 
   Flight? get _draftFlight {
     final kept = _keptImport;
     final off = _utcOf(_offBlocks);
-    var on = _utcOf(_onBlocks);
+    final on = _utcOf(_onBlocks);
+    final total = _recordedTotal;
     final crew = _crew ?? (kept == null ? null : CrewSelection.justMe);
-    if (off == null || on == null || crew == null) {
+    if (((off == null || on == null) && total == null) || crew == null) {
       return null;
     }
     // The form has one date, that of departure. On blocks earlier in the day
     // than off blocks means the flight ran past midnight Zulu, which is how
-    // [_blockTime] already reads it.
-    final pastMidnight = on < off;
-    UtcInstant? afterOff(UtcInstant? time) =>
-        pastMidnight && time != null && time < off
+    // [_blockTime] already reads it. Without them, the wheel times say so.
+    final start = off ?? _utcOf(_takeoff);
+    final end = on ?? _utcOf(_landing);
+    final pastMidnight = start != null && end != null && end < start;
+    UtcInstant? afterStart(UtcInstant? time) =>
+        pastMidnight && time != null && time < start
         ? time.add(const Duration(days: 1))
         : time;
-    on = afterOff(on)!;
+    final onBlocks = afterStart(on);
     final built = buildDraftFlight(
       DraftFlightInputs(
         aircraft: _effectiveAircraft,
         route: _route,
         offBlocks: off,
-        onBlocks: on,
-        takeoff: afterOff(_utcOf(_takeoff)),
-        landing: afterOff(_utcOf(_landing)),
+        onBlocks: onBlocks,
+        recordedDate: total == null
+            ? null
+            : CalendarDate(_date.year, _date.month, _date.day),
+        recordedTotal: total,
+        takeoff: afterStart(_utcOf(_takeoff)),
+        landing: afterStart(_utcOf(_landing)),
         crew: crew,
         soloEndorsementHeld: _soloEndorsementHeld,
         endorsingInstructorName: _endorsingInstructorController.text,
@@ -1687,7 +1746,9 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
         nightCurrencyLandings: _nightCurrencyCounts?.$2,
         routeSectors: _routeSectors,
         special: _savedSpecial,
-        ownPowerMovement: _ownPowerWithin(off, on),
+        ownPowerMovement: off == null || onBlocks == null
+            ? null
+            : _ownPowerWithin(off, onBlocks),
         overflownPoints: [
           for (final point in _overflownController.text.split(
             RegExp(r'[\s,]+'),
@@ -1718,6 +1779,10 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
             _effectiveAircraft.requiresMultiCrew,
       ),
       otherPilotName: kept.otherPilotName,
+      alternativeComplianceEvents: {
+        ...flight.alternativeComplianceEvents,
+        ...kept.alternativeComplianceEvents,
+      },
     );
   }
 
@@ -1961,9 +2026,12 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     if (mounted) Navigator.of(context).pop();
   }
 
-  void _showMissing(List<RequiredFact> missing) => ScaffoldMessenger.of(
-    context,
-  ).showSnackBar(SnackBar(content: Text('${missingFactsLabel(missing)}.')));
+  void _showMissing(List<RequiredFact> missing) =>
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('${missingFactsLabel(missing, orTotal: _takesTotal)}.'),
+        ),
+      );
 
   /// True once the pilot has been told that an edit took the route away. An
   /// older entry saved without one can still be changed.
@@ -1995,7 +2063,9 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
   Future<void> _saveEditedDraft() async {
     final flight = _draftFlight;
     final record = widget.editingRecord;
-    if (flight == null || record == null || _routeRemoved(record)) return;
+    if (record == null) return;
+    if (flight == null) return _showMissing(_stillMissing);
+    if (_routeRemoved(record)) return;
     final aircraft = _knownAircraft;
     if (aircraft == null) return _showMissing(const [RequiredFact.aircraft]);
     final finalFlight = preserveWizardBlindSpots(
@@ -2023,7 +2093,9 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
   Future<void> _saveEditedCommitted() async {
     final flight = _draftFlight;
     final record = widget.editingRecord;
-    if (flight == null || record == null || _routeRemoved(record)) return;
+    if (record == null) return;
+    if (flight == null) return _showMissing(_stillMissing);
+    if (_routeRemoved(record)) return;
     final finalFlight = preserveWizardBlindSpots(
       flight,
       record.flight,
@@ -2062,6 +2134,9 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     final licences = ref.watch(licencesProvider).value ?? const [];
     ref.watch(flightQuestionsProvider);
     final questions = _questions;
+    // It means nothing without the block times it lies between.
+    final asksOwnPower =
+        questions.contains(FlightQuestion.ownPower) && _recordedTotal == null;
     final crewData = CrewFormData(
       crew: _crew,
       onSelectCrew: _selectCrew,
@@ -2186,6 +2261,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
       if (completing != null)
         _MissingFactsCard(
           missing: _stillMissing,
+          takesTotal: _takesTotal,
           notes: [
             ?_importedAirTime(completing.flight),
             ...completing.flight.notes,
@@ -2194,6 +2270,15 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
           onUseWheelTimes: _canUseWheelTimes
               ? () => setState(_useWheelTimes)
               : null,
+          importedTotal: _importedTotal,
+          onUseTotal: (total) => setState(() {
+            _totalAccepted = true;
+            _fillDuration(
+              total,
+              _totalHoursController,
+              _totalMinutesController,
+            );
+          }),
         ),
       if (!isEditingCommitted)
         AircraftSection(
@@ -2277,7 +2362,20 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
                 _onBlocks,
                 helpText: '${_endLabel.toUpperCase()} (ZULU)',
               ),
+              onClearOffBlocks: _takesTotal
+                  ? () => setState(() => _offBlocks = null)
+                  : null,
+              onClearOnBlocks: _takesTotal
+                  ? () => setState(() => _onBlocks = null)
+                  : null,
               blockTime: _blockTime,
+              totalField: _asksTotal
+                  ? DurationField(
+                      label: 'Total time',
+                      hoursController: _totalHoursController,
+                      minutesController: _totalMinutesController,
+                    )
+                  : null,
               startLabel: _startLabel,
               endLabel: _endLabel,
               takeoff: _takeoff,
@@ -2297,7 +2395,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
               onClearOwnPower: () => setState(() => _ownPower = null),
               ownPower: _ownPower,
               ownPowerOutsideBlocks: _ownPowerOutsideBlocks,
-              onTapOwnPower: !questions.contains(FlightQuestion.ownPower)
+              onTapOwnPower: !asksOwnPower
                   ? null
                   : () => _pickTime(
                       (t) => _ownPower = t,
@@ -2306,11 +2404,17 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
                     ),
             ),
             const SizedBox(height: 6),
-            const EntryHint(
-              'Block time is what you log. Take-off and landing '
-              'times are optional.',
+            EntryHint(
+              !_asksTotal
+                  ? 'Block time is what you log. Take-off and landing '
+                        'times are optional.'
+                  : _licencesAskTimes
+                  ? 'One of your licences asks for the block times. Add them '
+                        'if you find them.'
+                  : 'If you do not have the block times, enter the total '
+                        'instead.',
             ),
-            if (questions.contains(FlightQuestion.ownPower)) ...[
+            if (asksOwnPower) ...[
               const SizedBox(height: 6),
               const EntryHint(
                 'After a pushback or tow, own power is when the '
@@ -2387,6 +2491,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
       ),
       ConditionsSection(
         blockTime: _blockTime,
+        nightWorkedOut: _recordedTotal == null,
         nightLongerThanFlight:
             _blockTime != null &&
             (_recordedNight?.inMinutes ?? 0) > _blockTime!.inMinutes,
@@ -2580,9 +2685,19 @@ class _MissingFactsCard extends StatelessWidget {
     required this.notes,
     required this.keepsImportedCrew,
     required this.onUseWheelTimes,
+    required this.takesTotal,
+    required this.importedTotal,
+    required this.onUseTotal,
   });
 
   final List<RequiredFact> missing;
+
+  /// Whether the total would do in place of the block times.
+  final bool takesTotal;
+
+  /// Null when the import gave none, or the flight needs none.
+  final FlightDuration? importedTotal;
+  final ValueChanged<FlightDuration> onUseTotal;
   final List<String> notes;
 
   /// The imported crew arrangement is one the crew section has no answer for.
@@ -2611,7 +2726,7 @@ class _MissingFactsCard extends StatelessWidget {
           Text(
             missing.isEmpty
                 ? 'Nothing missing. Check the details, then save.'
-                : missingFactsLabel(missing),
+                : missingFactsLabel(missing, orTotal: takesTotal),
             style: theme.textTheme.labelLarge?.copyWith(
               color: semantic.currencyWarning,
             ),
@@ -2637,6 +2752,15 @@ class _MissingFactsCard extends StatelessWidget {
                 label: 'Use wheel times as block times',
                 compact: true,
                 onPressed: onUseWheelTimes,
+              ),
+            ),
+          if (importedTotal case final total?)
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: NeuButton(
+                label: 'No times, use the total of ${total.text}',
+                compact: true,
+                onPressed: () => onUseTotal(total),
               ),
             ),
         ],

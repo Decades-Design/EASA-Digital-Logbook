@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/model/flight.dart';
+import '../../domain/model/flight_logbook_date.dart';
 import '../../domain/model/flight_question.dart';
 import '../../domain/model/flight_times.dart';
 import '../../domain/repository/flight_read_repository.dart';
@@ -308,7 +309,7 @@ class QuestionFlightsScreen extends ConsumerWidget {
           in ref.watch(openFlightQuestionsProvider)[question] ??
               const <FlightRecord>[])
         if (only.contains(record.id)) record,
-    ]..sort((a, b) => b.flight.offBlocks.compareTo(a.flight.offBlocks));
+    ]..sort((a, b) => b.flight.logbookOrder.compareTo(a.flight.logbookOrder));
     final drafts = {
       for (final record
           in ref.watch(draftFlightRecordsProvider).value ??
@@ -375,7 +376,7 @@ class _FlightCard extends StatelessWidget {
     onTap: onTap,
     child: NeuRowContent(
       title:
-          '${context.dateFormat.formatInstant(flight.offBlocks)} · '
+          '${context.dateFormat.format(flight.logbookDate)} · '
           '${flight.aircraftRegistration}',
       subtitle:
           '${flight.route.join(' → ')} · ${flight.blockTime.toHoursMinutes()}',

@@ -23,6 +23,7 @@ class ConditionsSection extends StatelessWidget {
   const ConditionsSection({
     super.key,
     required this.blockTime,
+    this.nightWorkedOut = true,
     this.nightLongerThanFlight = false,
     required this.nightHoursController,
     required this.nightMinutesController,
@@ -54,6 +55,8 @@ class ConditionsSection extends StatelessWidget {
   /// shortcut everywhere in this section.
   final Duration? blockTime;
 
+  /// False without block times: nothing says then when the flight was.
+  final bool nightWorkedOut;
   final bool nightLongerThanFlight;
   final TextEditingController nightHoursController;
   final TextEditingController nightMinutesController;
@@ -171,9 +174,13 @@ class ConditionsSection extends StatelessWidget {
                   ),
                 )
               else
-                const EntryHint(
-                  'Leave night time blank to have it worked out from the '
-                  'route and times. A figure typed here is used instead.',
+                EntryHint(
+                  nightWorkedOut
+                      ? 'Leave night time blank to have it worked out from '
+                            'the route and times. A figure typed here is used '
+                            'instead.'
+                      : 'Without the block times, night time cannot be worked '
+                            'out. Enter it if any of the flight was at night.',
                 ),
               if (questions.contains(FlightQuestion.ifr)) ...[
                 const SizedBox(height: 6),

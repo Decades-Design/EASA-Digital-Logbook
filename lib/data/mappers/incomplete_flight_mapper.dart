@@ -20,6 +20,7 @@ String encodeIncompleteFlight(IncompleteFlight flight) => jsonEncode({
   'date': flight.date?.toString(),
   'offBlocks': flight.offBlocks?.toIso8601String(),
   'onBlocks': flight.onBlocks?.toIso8601String(),
+  'recordedTotal': ?flight.recordedTotal?.inMinutes,
   'takeoff': flight.takeoff?.toIso8601String(),
   'landing': flight.landing?.toIso8601String(),
   'prePlannedNavigation': flight.prePlannedNavigation,
@@ -28,6 +29,9 @@ String encodeIncompleteFlight(IncompleteFlight flight) => jsonEncode({
   'takeoffs': _encodeCounts(flight.takeoffs),
   'landings': _encodeCounts(flight.landings),
   'landingTypesRecorded': flight.landingTypesRecorded,
+  'alternativeComplianceEvents': [
+    for (final event in flight.alternativeComplianceEvents) event.name,
+  ],
   'ifrFlightPlanFiled': flight.ifrFlightPlanFiled,
   'ifrMinutes': flight.ifrTime?.inMinutes,
   'nightMinutes': flight.recordedNight?.inMinutes,
@@ -67,6 +71,10 @@ IncompleteFlight decodeIncompleteFlight(String entry) {
     date: _date(json['date']),
     offBlocks: _instant(json['offBlocks']),
     onBlocks: _instant(json['onBlocks']),
+    recordedTotal: switch (json['recordedTotal']) {
+      final int minutes => FlightDuration(minutes),
+      _ => null,
+    },
     takeoff: _instant(json['takeoff']),
     landing: _instant(json['landing']),
     prePlannedNavigation:
@@ -78,6 +86,11 @@ IncompleteFlight decodeIncompleteFlight(String entry) {
     landings: _decodeCounts(json['landings']! as _Json),
     // Absent from entries stored before the split was tracked.
     landingTypesRecorded: json['landingTypesRecorded'] as bool? ?? false,
+    alternativeComplianceEvents: {
+      for (final name
+          in json['alternativeComplianceEvents'] as List? ?? const [])
+        AlternativeComplianceEvent.values.byName(name as String),
+    },
     ifrFlightPlanFiled: json['ifrFlightPlanFiled'] as bool? ?? false,
     ifrTime: ifrMinutes == null ? null : FlightDuration(ifrMinutes),
     recordedNight: nightMinutes == null

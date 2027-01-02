@@ -1,4 +1,6 @@
 import 'package:easa_digital_log/data/repositories/custom_goal_repository.dart';
+import 'package:easa_digital_log/data/repositories/flight_read_repository_drift.dart';
+import 'package:easa_digital_log/data/repositories/flight_repository_drift.dart';
 import 'package:easa_digital_log/data/repositories/simulator_repository.dart';
 import 'package:easa_digital_log/domain/experience/custom_goal.dart';
 import 'package:easa_digital_log/data/repositories/simulator_session_repository_drift.dart';
@@ -25,6 +27,8 @@ import 'package:easa_digital_log/domain/pilot_record/pilot_profile.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart' as sqlite3;
+import '../support/experience_logbook.dart' as logbook;
+import '../support/export_flight.dart';
 import '../support/sample_sessions.dart';
 
 import '../domain/currency/currency_test_helpers.dart';
@@ -669,7 +673,13 @@ Future<void> _dropV27(AppDatabase db, {bool licences = true}) async {
   await db.customStatement(
     'ALTER TABLE aircraft DROP COLUMN usually_two_pilots',
   );
-  await db.customStatement('ALTER TABLE flights DROP COLUMN not_asked');
+  for (final column in [
+    'not_asked',
+    'recorded_date',
+    'recorded_total_minutes',
+  ]) {
+    await db.customStatement('ALTER TABLE flights DROP COLUMN $column');
+  }
   if (!licences) return;
   await db.customStatement('ALTER TABLE licences DROP COLUMN held');
 }
@@ -1068,10 +1078,18 @@ void main() {
     expect((await repository.watchAll().first).single.aircraft, hybrid);
   });
 
-  test('v26 to v27 keeps the licences as held, and aircraft as flown by one '
-      'pilot', () async {
+  test('v26 to v27 keeps the licences as held, aircraft as flown by one '
+      'pilot, and a corrected flight with its history', () async {
     final current = AppDatabase(NativeDatabase(dbFile));
-    await AircraftRepository(current).upsert(testAircraft);
+    final aircraftId = await AircraftRepository(current).upsert(testAircraft);
+    final flights = DriftFlightRepository(current);
+    final exported = logbook.flight().flight.copyWith(
+      aircraftRegistration: testAircraft.registration,
+    );
+    final corrected = exported.copyWith(remarks: 'Corrected');
+    final id = await flights.createDraft(exported, aircraftId: aircraftId);
+    await exportFlight(current, id);
+    await flights.updateCommitted(id, corrected);
     await current.customStatement(
       "INSERT INTO licences (jurisdiction_id, position) "
       "VALUES ('eu.easa.part-fcl', 0)",
@@ -1083,6 +1101,11 @@ void main() {
     final db = AppDatabase(NativeDatabase(dbFile));
     addTearDown(db.close);
     expect((await db.select(db.licencesTable).get()).single.held, isTrue);
+    final history = await DriftFlightReadRepository(db).revisionHistory(id);
+    expect(
+      (history!.entries.first.before, history.entries.first.after),
+      (exported, corrected),
+    );
     final repository = AircraftRepository(db);
     final kept = (await repository.watchAll().first).single;
     expect(kept.aircraft, testAircraft);

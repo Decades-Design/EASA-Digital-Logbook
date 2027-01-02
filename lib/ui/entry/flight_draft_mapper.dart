@@ -31,8 +31,10 @@ class DraftFlightInputs {
   const DraftFlightInputs({
     required this.aircraft,
     required this.route,
-    required this.offBlocks,
-    required this.onBlocks,
+    this.offBlocks,
+    this.onBlocks,
+    this.recordedDate,
+    this.recordedTotal,
     this.takeoff,
     this.landing,
     required this.crew,
@@ -89,8 +91,12 @@ class DraftFlightInputs {
 
   final Aircraft aircraft;
   final List<String> route;
-  final UtcInstant offBlocks;
-  final UtcInstant onBlocks;
+  final UtcInstant? offBlocks;
+  final UtcInstant? onBlocks;
+
+  /// Instead of the block times, see [Flight.recordedTotal].
+  final CalendarDate? recordedDate;
+  final FlightDuration? recordedTotal;
   final UtcInstant? takeoff;
   final UtcInstant? landing;
 
@@ -194,6 +200,8 @@ Flight? buildDraftFlight(DraftFlightInputs input) {
     prePlannedNavigation: input.prePlannedNavigation,
     offBlocks: input.offBlocks,
     onBlocks: input.onBlocks,
+    recordedDate: input.recordedDate,
+    recordedTotal: input.recordedTotal,
     takeoff: input.takeoff,
     landing: input.landing,
     capacity: capacity.copyWith(

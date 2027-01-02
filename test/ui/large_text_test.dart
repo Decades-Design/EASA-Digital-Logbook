@@ -14,6 +14,8 @@ import 'package:easa_digital_log/domain/experience/custom_goal.dart';
 import 'package:easa_digital_log/domain/pilot_record/licence.dart';
 import 'package:easa_digital_log/domain/repository/simulator_session_repository.dart';
 import 'package:easa_digital_log/domain/model/calendar_date.dart';
+import 'package:easa_digital_log/domain/model/incomplete_flight.dart';
+import 'package:easa_digital_log/domain/repository/flight_read_repository.dart';
 import 'package:easa_digital_log/domain/model/utc_instant.dart';
 import 'package:easa_digital_log/ui/aerodromes/add_custom_aerodrome_screen.dart';
 import 'package:easa_digital_log/ui/aerodromes/aerodrome_map.dart';
@@ -41,6 +43,8 @@ import 'package:easa_digital_log/ui/jurisdiction_display.dart';
 import 'package:easa_digital_log/ui/logbook/deleted_flights_screen.dart';
 import 'package:easa_digital_log/ui/logbook/flight_detail_screen.dart';
 import 'package:easa_digital_log/ui/logbook/incomplete_flights.dart';
+import 'package:easa_digital_log/ui/logbook/total_times_screen.dart';
+import 'package:easa_digital_log/ui/logbook/wheel_times_screen.dart';
 import 'package:easa_digital_log/ui/logbook/logbook_screen.dart';
 import 'package:easa_digital_log/ui/progress/custom_goal_screen.dart';
 import 'package:easa_digital_log/ui/progress/goal_screen.dart';
@@ -293,9 +297,26 @@ void main() {
             .read(allFlightRecordsProvider)
             .requireValue
             .first;
+        final waiting = [
+          for (final (index, hours) in [1.4, 0.9].indexed)
+            IncompleteFlightRecord(
+              id: 'waiting-$index',
+              flight: IncompleteFlight(
+                aircraftRegistration: record.aircraft.registration,
+                route: record.flight.route,
+                date: const CalendarDate(2026, 6, 1),
+                capacity: record.flight.capacity,
+                takeoff: UtcInstant.utc(2026, 6, 1, 10, 7),
+                landing: index == 0 ? null : UtcInstant.utc(2026, 6, 1, 11, 1),
+                notes: ['Total duration in ForeFlight: $hours h.'],
+              ),
+            ),
+        ];
         final screens = <String, Widget>{
           'flight detail': FlightDetailScreen(record: record, isDraft: false),
           'incomplete flights': const IncompleteFlightsScreen(),
+          'wheel times': WheelTimesScreen(records: waiting),
+          'total times': TotalTimesScreen(records: waiting),
           'deleted flights': const DeletedFlightsScreen(),
           'aircraft': const AircraftListScreen(),
           'edit aircraft': const AircraftEditScreen(),

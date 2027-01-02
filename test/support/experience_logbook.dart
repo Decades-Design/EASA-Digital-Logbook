@@ -12,6 +12,8 @@ import 'package:easa_digital_log/domain/model/calendar_date.dart';
 import 'package:easa_digital_log/domain/model/countersignature.dart';
 import 'package:easa_digital_log/domain/model/flight.dart';
 import 'package:easa_digital_log/domain/model/flight_duration.dart';
+import 'package:easa_digital_log/domain/model/flight_logbook_date.dart';
+import 'package:easa_digital_log/domain/model/flight_times.dart';
 import 'package:easa_digital_log/domain/model/fstd.dart';
 import 'package:easa_digital_log/domain/model/geo_coordinate.dart';
 import 'package:easa_digital_log/domain/model/instructor_presence.dart';
@@ -150,6 +152,18 @@ FlightRecord flight({
     ),
   );
 }
+
+/// [record] as it is when nobody wrote down its times.
+FlightRecord withoutTimes(FlightRecord record) => FlightRecord(
+  id: record.id,
+  aircraft: record.aircraft,
+  flight: record.flight.copyWith(
+    offBlocks: null,
+    onBlocks: null,
+    recordedDate: record.flight.logbookDate,
+    recordedTotal: record.flight.blockTime,
+  ),
+);
 
 /// [hours] made of flights like [one], which is two hours long.
 List<FlightRecord> hoursOf(int hours, FlightRecord Function() one) => [

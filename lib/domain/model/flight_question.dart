@@ -1,10 +1,15 @@
 import 'flight.dart';
+import 'flight_logbook_date.dart';
 import 'utc_instant.dart';
 
 /// A question of the flight form that matters only to some authorities. Each
 /// profile in `assets/jurisdictions/` lists the ones it needs answered, and the
 /// form leaves out what no licence of the pilot needs.
 enum FlightQuestion {
+  /// [Flight.offBlocks] and [Flight.onBlocks]. Where no licence needs them, a
+  /// flight can be logged with [Flight.recordedTotal] instead.
+  blockTimes('block_times'),
+
   /// [Flight.prePlannedNavigation].
   prePlannedRoute('pre_planned_route'),
 
@@ -53,7 +58,8 @@ Set<FlightQuestion> openQuestions(
   required UtcInstant today,
 }) {
   final now = today.asUtcDateTime;
-  bool since(DateTime first) => !flight.offBlocks.asUtcDateTime.isBefore(first);
+  bool since(DateTime first) =>
+      !flight.logbookOrder.asUtcDateTime.isBefore(first);
   return {
     for (final question in flight.notAsked)
       if (asked.contains(question))
@@ -67,6 +73,7 @@ Set<FlightQuestion> openQuestions(
           FlightQuestion.instrumentProcedures => since(
             DateTime.utc(now.year, now.month - 6),
           ),
+          FlightQuestion.blockTimes => flight.offBlocks == null,
           _ => true,
         })
           question,
@@ -83,6 +90,7 @@ Flight markNotAsked(Flight imported, Set<FlightQuestion> asked) {
       for (final question in FlightQuestion.values)
         if (!asked.contains(question) &&
             switch (question) {
+              FlightQuestion.blockTimes => imported.offBlocks == null,
               FlightQuestion.prePlannedRoute => !imported.prePlannedNavigation,
               FlightQuestion.ifr =>
                 !imported.ifrFlightPlanFiled && imported.ifrTime == null,

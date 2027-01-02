@@ -1,6 +1,7 @@
 import '../model/aerodrome.dart';
 import '../model/aerodrome_directory.dart';
 import '../model/calendar_date.dart';
+import '../model/flight_logbook_date.dart';
 import '../model/geo_coordinate.dart';
 import '../model/utc_instant.dart';
 import '../repository/flight_read_repository.dart';
@@ -99,8 +100,9 @@ List<String> rankAerodromesByRecency(
   for (final record in flights) {
     for (final icao in record.flight.route.toSet()) {
       final existing = lastFlown[icao];
-      if (existing == null || record.flight.offBlocks.compareTo(existing) > 0) {
-        lastFlown[icao] = record.flight.offBlocks;
+      if (existing == null ||
+          record.flight.logbookOrder.compareTo(existing) > 0) {
+        lastFlown[icao] = record.flight.logbookOrder;
       }
     }
   }
@@ -153,7 +155,7 @@ List<String> rankAerodromesByRecency(
 int newAerodromesThisYear(List<FlightRecord> flights, CalendarDate asOf) {
   final firstVisitYear = <String, int>{};
   for (final record in flights) {
-    final year = CalendarDate.fromUtcInstant(record.flight.offBlocks).year;
+    final year = record.flight.logbookDate.year;
     for (final icao in record.flight.route.toSet()) {
       final existing = firstVisitYear[icao];
       if (existing == null || year < existing) {

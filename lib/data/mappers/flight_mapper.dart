@@ -30,8 +30,10 @@ FlightRow flightToRow(
     id: id,
     aircraftId: aircraftId,
     prePlannedNavigation: flight.prePlannedNavigation,
-    offBlocks: _epoch(flight.offBlocks),
-    onBlocks: _epoch(flight.onBlocks),
+    offBlocks: flight.offBlocks == null ? null : _epoch(flight.offBlocks!),
+    onBlocks: flight.onBlocks == null ? null : _epoch(flight.onBlocks!),
+    recordedDate: flight.recordedDate?.toString(),
+    recordedTotalMinutes: flight.recordedTotal?.inMinutes,
     takeoff: flight.takeoff == null ? null : _epoch(flight.takeoff!),
     landing: flight.landing == null ? null : _epoch(flight.landing!),
     otherPilotName: flight.otherPilotName,
@@ -229,8 +231,14 @@ domain.Flight flightFromRow(
     aircraftRegistration: aircraftRegistration,
     route: [for (final leg in sortedLegs) leg.identifier],
     prePlannedNavigation: row.prePlannedNavigation,
-    offBlocks: _fromEpoch(row.offBlocks),
-    onBlocks: _fromEpoch(row.onBlocks),
+    offBlocks: row.offBlocks == null ? null : _fromEpoch(row.offBlocks!),
+    onBlocks: row.onBlocks == null ? null : _fromEpoch(row.onBlocks!),
+    recordedDate: row.recordedDate == null
+        ? null
+        : CalendarDate.parse(row.recordedDate!),
+    recordedTotal: row.recordedTotalMinutes == null
+        ? null
+        : FlightDuration(row.recordedTotalMinutes!),
     takeoff: row.takeoff == null ? null : _fromEpoch(row.takeoff!),
     landing: row.landing == null ? null : _fromEpoch(row.landing!),
     capacity: capacity,

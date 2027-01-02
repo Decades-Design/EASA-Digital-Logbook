@@ -1,5 +1,6 @@
 import '../../domain/model/calendar_date.dart';
 import '../../domain/model/flight_duration.dart';
+import '../../domain/model/flight_logbook_date.dart';
 import '../../domain/model/flight_times.dart';
 import '../../domain/model/instructor_presence.dart';
 import '../../domain/model/pilot_capacity.dart';
@@ -196,7 +197,7 @@ FlightRowView _toRowView(
 }) {
   final flight = record.flight;
   final capacity = flight.capacity;
-  final date = CalendarDate.fromUtcInstant(flight.offBlocks);
+  final date = flight.logbookDate;
   final pending = isPendingCountersignature(record);
   final nightCircuits =
       flight.landings.nightFullStop + flight.landings.nightTouchAndGo;
@@ -259,8 +260,8 @@ List<LogbookMonth> buildLogbookMonths(
   final dated = <(CalendarDate, UtcInstant, FlightDuration, LogbookRow)>[];
 
   void addFlight(FlightRecord record, {required bool isDraft}) => dated.add((
-    CalendarDate.fromUtcInstant(record.flight.offBlocks),
-    record.flight.offBlocks,
+    record.flight.logbookDate,
+    record.flight.logbookOrder,
     record.flight.blockTime,
     _toRowView(record, isDraft: isDraft, projections: projections),
   ));

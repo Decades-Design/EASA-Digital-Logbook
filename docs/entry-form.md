@@ -79,9 +79,13 @@ Off blocks  [ 09:15 ]      On blocks  [ 10:45 ]        1:30
 - Local entry with a persistent UTC echo beneath, or the inverse — driven by a user preference,
   not by jurisdiction. GA pilots think local; airline pilots think UTC. **UTC is what is
   stored**, always, per AMC1 FCL.050.
-- Total block time computes live and cannot be typed over: the logbook has nowhere to keep such an
-  override, and a figure that is dropped on saving is worse than none. If one is ever stored, it
-  goes alongside the raw times; never silently rewrite the times to match.
+- Total block time computes live and cannot be typed over: with both times known, a second figure
+  could only contradict them.
+- **A flight can have a total time instead of its two times.** `§61.51(b)(1)` asks for a date and a
+  total; AMC1 FCL.050 also asks for both times. So the field "Total time" is shown where no licence
+  held asks for the times, and on an imported or older flight that has only a total. It is what the
+  pilot wrote down, never a figure the app worked out, and entering a time replaces it. Such a flight
+  counts everywhere by its date. Its night time can't be worked out, so the pilot enters it.
 - **Air time is a first-class optional field**, expandable inline. It carries take-off and
   landing times. It is not the legal total for either jurisdiction, but it is genuinely useful
   for maintenance reconciliation, rental billing, and Hobbs cross-checks — and some authorities
@@ -101,6 +105,9 @@ A flight can always be saved incomplete.
   times under the wrong heading can say so, during an import or afterwards, and the wheel times
   then move to the block times. The app only offers this, and leaves unticked any flight whose
   imported total does not match its wheel times.
+- An imported flight with a total but no times can be logged by that total, many at once ("Use the
+  total times from your file"). Where no licence held asks for the times, the import does it by
+  itself.
 
 - **Save draft** is a peer of **Save**, not a hidden option.
 - Drafts appear in the flight list with a distinct marker and are excluded from all totals,

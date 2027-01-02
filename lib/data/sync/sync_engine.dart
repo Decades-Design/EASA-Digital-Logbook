@@ -158,11 +158,19 @@ class SyncEngine {
       for (final change in download.changes)
         if (change.content != null) change.key: change.content!,
     };
-    Object? minute(String flight) =>
-        (parseContent(flight)['off_blocks']! as int) ~/ 60000;
+    Object departure(String flight) {
+      final row = parseContent(flight);
+      return switch (row['off_blocks']) {
+        final int off => off ~/ 60000,
+        // Logged by its total. Without a time of day, two flights of the same
+        // length on one day look alike, which is fine for a rough count.
+        _ => (row['recorded_date'], row['recorded_total_minutes']),
+      };
+    }
+
     final departures = {
       for (final MapEntry(:key, :value) in mine.entries)
-        if (key.kind == 'flights' && !online.containsKey(key)) minute(value),
+        if (key.kind == 'flights' && !online.containsKey(key)) departure(value),
     };
     return (
       onDevice: count(mine.keys),
@@ -172,7 +180,7 @@ class SyncEngine {
             (e) =>
                 e.key.kind == 'flights' &&
                 !mine.containsKey(e.key) &&
-                departures.contains(minute(e.value)),
+                departures.contains(departure(e.value)),
           )
           .length,
     );

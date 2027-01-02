@@ -3,6 +3,8 @@ import '../model/calendar_date.dart';
 import '../model/countersignature.dart';
 import '../model/flight.dart';
 import '../model/flight_duration.dart';
+import '../model/flight_logbook_date.dart';
+import '../model/flight_times.dart';
 import '../model/instructor_presence.dart';
 import '../model/simulator_session.dart';
 import '../model/special_operations.dart';
@@ -21,7 +23,7 @@ class CountedEntry {
     : id = record.id,
       session = null,
       _record = record,
-      date = CalendarDate.fromUtcInstant(record.flight.offBlocks),
+      date = record.flight.logbookDate,
       aircraft = surface == null
           ? record.aircraft
           : record.aircraft.copyWith(operatingSurface: surface),
@@ -36,9 +38,7 @@ class CountedEntry {
         record.flight.special.waterLandings,
       ),
       special = record.flight.special,
-      blockTime = FlightDuration(
-        record.flight.onBlocks.minutesSince(record.flight.offBlocks),
-      ),
+      blockTime = record.flight.blockTime,
       takeoffs = record.flight.takeoffs,
       landings = record.flight.landings,
       landingTypesRecorded = record.flight.landingTypesRecorded,

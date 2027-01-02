@@ -19,7 +19,8 @@ violating one of them.
 1. **Never store a derived quantity.** A flight row stores *raw facts only*. Quantities like
    "PIC time", "cross-country time", "night time" are **computed per jurisdiction** at read
    time. Do not add a `picTime` column to the flights table. If you think you need one, you
-   need a projection instead.
+   need a projection instead. The one total stored is `recordedTotal`, what the pilot wrote down
+   for a flight whose block times nobody has (`docs/entry-form.md` §2).
 
 2. **Raw facts must be the union of every authority's discriminators, not just EASA's.** This
    is the one mistake that cannot be repaired later: you cannot retroactively recall whether

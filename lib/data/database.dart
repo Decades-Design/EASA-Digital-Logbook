@@ -330,8 +330,23 @@ class AppDatabase extends _$AppDatabase {
       }
       if (from < 27) {
         await m.addColumn(aircraftsTable, aircraftsTable.usuallyTwoPilots);
-        // Empty on existing rows: the form asked everything until now.
-        await m.addColumn(flightsTable, flightsTable.notAsked);
+        // Block times become optional, which SQLite allows only by building
+        // the table again, and it does so from today's definition. A later
+        // version that adds a column to flights must name it here as well, and
+        // add it by itself only to a database that was at v27 or later.
+        //
+        // No question is marked as not asked on existing rows: the form asked
+        // everything until now.
+        await m.alterTable(
+          TableMigration(
+            flightsTable,
+            newColumns: [
+              flightsTable.notAsked,
+              flightsTable.recordedDate,
+              flightsTable.recordedTotalMinutes,
+            ],
+          ),
+        );
       }
       // A device used to be described in each session, so the ones already
       // logged give the first saved simulators, each as it last was.

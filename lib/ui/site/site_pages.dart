@@ -19,6 +19,7 @@ import '../logbook/flight_detail_screen.dart';
 import '../logbook/incomplete_flights.dart';
 import '../logbook/logbook_screen.dart';
 import '../logbook/revision_history_screen.dart';
+import '../logbook/total_times_screen.dart';
 import '../logbook/wheel_times_screen.dart';
 import '../progress/custom_goal_screen.dart';
 import '../progress/goal_screen.dart';
@@ -157,6 +158,7 @@ SitePage sitePageOf(Widget screen) {
     PastQuestionsScreen() => const SitePage.below('questions', 'Past flights'),
     QuestionFlightsScreen() => const SitePage.below('flights', 'Flights'),
     WheelTimesScreen() => const SitePage.below('wheel-times', 'Wheel times'),
+    TotalTimesScreen() => const SitePage.below('total-times', 'Total times'),
     SimulatorSessionScreen() => const SitePage.below(
       'session',
       'Simulator session',

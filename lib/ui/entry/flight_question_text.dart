@@ -2,6 +2,7 @@ import '../../domain/model/flight_question.dart';
 
 /// Each question in a few words, as a line in a flight's history names it.
 const questionLabels = {
+  FlightQuestion.blockTimes: 'departure and arrival times',
   FlightQuestion.prePlannedRoute: 'pre-planned route',
   FlightQuestion.ifr: 'time under IFR',
   FlightQuestion.ratedForAircraft: 'rated for the aircraft',
@@ -17,6 +18,13 @@ const questionLabels = {
 /// is worth giving. Only some can be answered with a yes alone.
 const Map<FlightQuestion, ({String question, String why, bool canSayYes})>
 pastQuestions = {
+  FlightQuestion.blockTimes: (
+    question: 'Do you know when these flights left and arrived?',
+    why:
+        'An EASA logbook has a column for each time (AMC1 FCL.050). Without '
+        'them, those two columns stay empty.',
+    canSayYes: false,
+  ),
   FlightQuestion.prePlannedRoute: (
     question: 'Did these flights follow a pre-planned route?',
     why: 'EASA counts a flight as cross-country only if it did (FCL.010).',

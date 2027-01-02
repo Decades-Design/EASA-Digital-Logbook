@@ -174,9 +174,12 @@ void main() {
     final result = parse(csv);
     final row = result.rows.firstWhere((r) => r.sourceRowNumber == 18);
 
-    expect(row.flight.offBlocks.toIso8601String(), '2026-01-08T23:50:00.000Z');
-    expect(row.flight.onBlocks.toIso8601String(), '2026-01-09T00:20:00.000Z');
-    expect(row.flight.onBlocks.difference(row.flight.offBlocks).inMinutes, 30);
+    expect(row.flight.offBlocks!.toIso8601String(), '2026-01-08T23:50:00.000Z');
+    expect(row.flight.onBlocks!.toIso8601String(), '2026-01-09T00:20:00.000Z');
+    expect(
+      row.flight.onBlocks!.difference(row.flight.offBlocks!).inMinutes,
+      30,
+    );
   });
 
   test('a quoted field containing an embedded comma survives intact — proves '

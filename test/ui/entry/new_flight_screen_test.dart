@@ -1807,7 +1807,7 @@ void main() {
       source.flight,
       aircraftId: await AircraftRepository(db).upsert(source.aircraft),
     );
-    Future<UtcInstant> storedOffBlocks() async =>
+    Future<UtcInstant?> storedOffBlocks() async =>
         (await DriftFlightReadRepository(db).findDraft(id))!.flight.offBlocks;
     await tester.pumpWidget(
       ProviderScope(

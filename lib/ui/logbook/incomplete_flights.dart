@@ -12,6 +12,7 @@ import '../theme/app_colors.dart';
 import '../widgets/date_format.dart';
 import '../widgets/neu.dart';
 import 'delete_flight.dart';
+import 'total_times_screen.dart';
 import 'wheel_times_screen.dart';
 import '../widgets/adaptive.dart';
 
@@ -110,6 +111,9 @@ class IncompleteFlightsScreen extends ConsumerWidget {
                   ),
                   SliverToBoxAdapter(
                     child: WheelTimesOffer(records: records.value ?? const []),
+                  ),
+                  SliverToBoxAdapter(
+                    child: TotalTimesOffer(records: records.value ?? const []),
                   ),
                   records.when(
                     loading: () => const SliverFillRemaining(

@@ -1,5 +1,6 @@
 import '../model/flight_duration.dart';
 import '../model/flight.dart';
+import '../model/flight_logbook_date.dart';
 import '../model/flight_times.dart';
 import '../model/pilot_capacity.dart';
 import '../projection/projection.dart';
@@ -105,7 +106,7 @@ List<FlightShare<int>> approachShares(Iterable<FlightRecord> flights) => [
 List<FlightShare<int>> newAerodromeShares(Iterable<FlightRecord> flights) {
   final seen = <String>{};
   final byDate = [...flights]
-    ..sort((a, b) => a.flight.offBlocks.compareTo(b.flight.offBlocks));
+    ..sort((a, b) => a.flight.logbookOrder.compareTo(b.flight.logbookOrder));
   return [
     for (final record in byDate)
       if (record.flight.route.where(seen.add).length case final added

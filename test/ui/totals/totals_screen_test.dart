@@ -10,6 +10,7 @@ import 'package:easa_digital_log/domain/totals/starting_totals.dart';
 import '../../support/sample_currency_data.dart' show sampleLicences;
 import '../../support/seed_sample_data.dart';
 import 'package:easa_digital_log/ui/providers/database_provider.dart';
+import 'package:easa_digital_log/ui/providers/flight_question_providers.dart';
 import 'package:easa_digital_log/ui/providers/flight_records_providers.dart';
 import 'package:easa_digital_log/ui/providers/jurisdiction_projection_providers.dart';
 import 'package:easa_digital_log/ui/providers/jurisdiction_providers.dart';
@@ -59,6 +60,7 @@ void main() {
       await container.read(jurisdictionProjectionsProvider.future);
       await container.read(allFlightRecordsProvider.future);
       await container.read(primaryJurisdictionIdProvider.future);
+      await container.read(flightQuestionsProvider.future);
     });
 
     await tester.pumpWidget(

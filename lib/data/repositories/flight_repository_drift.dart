@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 
 import '../../domain/model/flight.dart';
+import '../../domain/model/flight_question.dart';
 import '../../domain/model/fstd.dart';
 import '../../domain/model/incomplete_flight.dart';
 import '../../domain/model/simulator_session.dart';
@@ -530,19 +531,24 @@ class DriftFlightRepository implements FlightRepository {
 
   @override
   Future<List<AppliedIncompleteUpdate>> updateIncomplete(
-    List<IncompleteUpdate> updates,
-  ) => _db.transaction(() async {
+    List<IncompleteUpdate> updates, {
+    Set<FlightQuestion>? asked,
+  }) => _db.transaction(() async {
     final applied = <AppliedIncompleteUpdate>[];
     for (final update in updates) {
       final row = await _requireIncomplete(update.id);
-      final flight = update.flight.toFlight();
+      final complete = update.flight.toFlight();
       final aircraftId = update.aircraftId;
-      String? draftId;
-      if (flight != null && aircraftId != null) {
-        draftId = await completeIncomplete(
-          update.id,
-          flight,
-          aircraftId: aircraftId,
+      ({String id, Flight flight})? draft;
+      if (complete != null && aircraftId != null) {
+        final flight = asked == null ? complete : markNotAsked(complete, asked);
+        draft = (
+          id: await completeIncomplete(
+            update.id,
+            flight,
+            aircraftId: aircraftId,
+          ),
+          flight: flight,
         );
       } else {
         await _db
@@ -555,7 +561,7 @@ class DriftFlightRepository implements FlightRepository {
         update: update,
         before: decodeIncompleteFlight(row.entry),
         importBatchId: row.importBatchId,
-        draftId: draftId,
+        draft: draft,
       ));
     }
     return applied;
@@ -564,13 +570,13 @@ class DriftFlightRepository implements FlightRepository {
   @override
   Future<void> undoIncompleteUpdates(List<AppliedIncompleteUpdate> applied) =>
       _db.transaction(() async {
-        for (final (:update, :before, :importBatchId, :draftId) in applied) {
+        for (final (:update, :before, :importBatchId, :draft) in applied) {
           final restored = IncompleteFlightRow(
             id: update.id,
             importBatchId: importBatchId,
             entry: encodeIncompleteFlight(before),
           );
-          if (draftId == null) {
+          if (draft == null) {
             final row = await _requireIncomplete(update.id);
             if (decodeIncompleteFlight(row.entry) != update.flight) {
               throw StateError('Entry ${update.id} was changed since');
@@ -579,15 +585,15 @@ class DriftFlightRepository implements FlightRepository {
             continue;
           }
           final asWritten = flightToRow(
-            update.flight.toFlight()!,
-            id: draftId,
+            draft.flight,
+            id: draft.id,
             aircraftId: update.aircraftId!,
             importBatchId: importBatchId,
           );
-          if (await _requireRow(draftId) != asWritten) {
-            throw StateError('Flight $draftId was changed since');
+          if (await _requireRow(draft.id) != asWritten) {
+            throw StateError('Flight ${draft.id} was changed since');
           }
-          await deleteDraft(draftId);
+          await deleteDraft(draft.id);
           await _db.into(_db.incompleteFlightsTable).insert(restored);
         }
       });

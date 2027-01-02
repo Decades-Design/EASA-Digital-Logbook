@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../domain/model/aircraft.dart';
 import '../../../domain/model/calendar_date.dart';
+import '../../../domain/model/flight_logbook_date.dart';
 import '../../../domain/model/utc_instant.dart';
 import '../../../domain/pilot_record/licence.dart';
 import '../../../domain/pilot_record/qualification_gap.dart';
@@ -45,10 +46,8 @@ class QualificationGapBanner extends ConsumerWidget {
         .watch(allFlightRecordsProvider)
         .value
         ?.map(
-          (record) => (
-            aircraft: record.aircraft,
-            date: CalendarDate.fromUtcInstant(record.flight.offBlocks),
-          ),
+          (record) =>
+              (aircraft: record.aircraft, date: record.flight.logbookDate),
         )
         .toList();
 

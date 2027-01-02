@@ -6,11 +6,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../feedback/last_error.dart';
 import '../../domain/model/calendar_date.dart';
+import '../../domain/model/flight_logbook_date.dart';
+import '../../domain/model/flight_question.dart';
+import '../../domain/model/flight_times.dart';
 import '../../domain/model/utc_instant.dart';
 import '../../domain/pilot_record/holder_address.dart';
 import '../../domain/pilot_record/licence.dart';
 import '../../domain/pilot_record/pilot_profile.dart';
 import '../../domain/repository/export_record_repository.dart';
+import '../../domain/repository/flight_read_repository.dart';
 import '../../domain/totals/starting_totals.dart';
 import '../../export/logbook_export_plan.dart';
 import '../../export/logbook_sheet.dart';
@@ -19,6 +23,8 @@ import '../jurisdiction_display.dart';
 import '../logbook/incomplete_flights.dart';
 import '../logbook/logbook_filter.dart';
 import '../preferences/app_preferences.dart';
+import '../providers/flight_records_providers.dart';
+import '../providers/jurisdiction_providers.dart';
 import '../providers/logbook_export_providers.dart';
 import '../providers/pilot_profile_providers.dart';
 import '../providers/repository_providers.dart';
@@ -423,6 +429,26 @@ class _PrintLogbookScreenState extends ConsumerState<PrintLogbookScreen> {
                   )
                   .value ??
               const [];
+    // Said only where the authority asks for the times, as its sheet does.
+    final asksTimes =
+        ref
+            .watch(jurisdictionRegistryProvider)
+            .value
+            ?.resolve(widget.jurisdictionId)
+            .questions
+            .contains(FlightQuestion.blockTimes) ??
+        false;
+    final withoutTimes = !asksTimes || range == null
+        ? 0
+        : [
+            for (final record
+                in ref.watch(allFlightRecordsProvider).value ??
+                    const <FlightRecord>[])
+              if (record.flight.blockTimes == null &&
+                  record.flight.logbookDate >= range.from &&
+                  record.flight.logbookDate <= range.to)
+                record,
+          ].length;
     if ((ref.watch(pilotProfileProvider), ref.watch(licencesProvider)) case (
       AsyncData(value: final profile),
       AsyncData(value: final licences),
@@ -543,6 +569,18 @@ class _PrintLogbookScreenState extends ConsumerState<PrintLogbookScreen> {
                         ),
                       ),
                   ],
+                  if (withoutTimes > 0)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 16),
+                      child: NeuNote(
+                        withoutTimes == 1
+                            ? '1 flight was logged by its total time. Its '
+                                  'departure and arrival times stay empty.'
+                            : '$withoutTimes flights were logged by their '
+                                  'total time. Their departure and arrival '
+                                  'times stay empty.',
+                      ),
+                    ),
                   if (overlapping.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(top: 16),

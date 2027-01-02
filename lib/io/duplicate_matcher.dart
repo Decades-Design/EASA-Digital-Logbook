@@ -1,6 +1,9 @@
 import '../domain/model/aircraft.dart';
 import '../domain/model/calendar_date.dart';
 import '../domain/model/flight.dart';
+import '../domain/model/flight_duration.dart';
+import '../domain/model/flight_logbook_date.dart';
+import '../domain/model/flight_times.dart';
 import '../domain/model/incomplete_flight.dart';
 import '../domain/model/simulator_session.dart';
 import '../domain/model/utc_instant.dart';
@@ -78,6 +81,10 @@ bool _sameDepartureAndDestination(Flight a, Flight b) {
       _normalize(a.route.last) == _normalize(b.route.last);
 }
 
+/// More than rounding to a tenth of an hour explains.
+bool _totalsDiffer(FlightDuration a, FlightDuration b) =>
+    (a.inMinutes - b.inMinutes).abs() > 3;
+
 Duration _absoluteDifference(UtcInstant a, UtcInstant b) {
   final diff = a.difference(b);
   return diff.isNegative ? -diff : diff;
@@ -118,16 +125,25 @@ DuplicateMatch? findDuplicate({
     final other = existing.flight;
     if (!_sameAircraft(candidate, other)) continue;
 
-    final offBlocksDiff = _absoluteDifference(
-      candidate.offBlocks,
-      other.offBlocks,
-    );
-    final onBlocksDiff = _absoluteDifference(
-      candidate.onBlocks,
-      other.onBlocks,
-    );
-
     DuplicateConfidence? confidence;
+    final times = candidate.blockTimes;
+    final otherTimes = other.blockTimes;
+    if (times == null || otherTimes == null) {
+      // Day and length are all there is to compare with one logged without its
+      // times, so a match by times is the better one.
+      if (bestMatch == null &&
+          candidate.logbookDate == other.logbookDate &&
+          _sameDepartureAndDestination(candidate, other) &&
+          !_totalsDiffer(candidate.blockTime, other.blockTime)) {
+        bestMatch = existing;
+        bestConfidence = DuplicateConfidence.likely;
+        bestDistance = const Duration(days: 1);
+      }
+      continue;
+    }
+    final offBlocksDiff = _absoluteDifference(times.off, otherTimes.off);
+    final onBlocksDiff = _absoluteDifference(times.on, otherTimes.on);
+
     if (_sameFullRoute(candidate, other) &&
         offBlocksDiff == Duration.zero &&
         onBlocksDiff == Duration.zero) {
@@ -154,7 +170,11 @@ DuplicateMatch? findDuplicate({
 
   if (bestMatch == null || bestConfidence == null) return null;
 
-  final reason = bestConfidence == DuplicateConfidence.exact
+  final reason =
+      candidate.blockTimes == null || bestMatch.flight.blockTimes == null
+      ? 'Same aircraft, date, departure/destination and total time as a flight '
+            'already in your logbook. Compare before deciding.'
+      : bestConfidence == DuplicateConfidence.exact
       ? 'Same aircraft, route and block times as a flight already in your '
             'logbook.'
       : 'Same aircraft and departure/destination as a flight already in '
@@ -196,6 +216,8 @@ List<DuplicateMatch?> findIncompleteDuplicates({
       (flight.wheelTimesAsBlockTimes ?? flight).copyWith(
         prePlannedNavigation: null,
         recordedNight: null,
+        recordedTotal: null,
+        alternativeComplianceEvents: const {},
         remarks: '',
         notes: const [],
       );
@@ -224,9 +246,9 @@ List<DuplicateMatch?> findIncompleteDuplicates({
   final flights =
       <(String, String, String, CalendarDate), List<FlightRecord>>{};
   for (final existing in existingFlights) {
-    final Flight(:aircraftRegistration, :route, :offBlocks) = existing.flight;
+    final Flight(:aircraftRegistration, :route) = existing.flight;
     if (route.isEmpty) continue;
-    final date = CalendarDate.fromUtcInstant(offBlocks);
+    final date = existing.flight.logbookDate;
     (flights[keyOf(aircraftRegistration, route, date)] ??= []).add(existing);
   }
 
@@ -253,12 +275,16 @@ List<DuplicateMatch?> findIncompleteDuplicates({
     final sameDay =
         flights[keyOf(candidate.aircraftRegistration, route, date)] ?? const [];
     for (final FlightRecord(:id, flight: other) in sameDay) {
-      final contradicted = [
-        candidate.offBlocks,
-        candidate.takeoff,
-        candidate.landing,
-        candidate.onBlocks,
-      ].nonNulls.any((time) => time < other.offBlocks || time > other.onBlocks);
+      final times = other.blockTimes;
+      final total = candidate.sourceTotal;
+      final contradicted = times == null
+          ? total != null && _totalsDiffer(total, other.blockTime)
+          : [
+              candidate.offBlocks,
+              candidate.takeoff,
+              candidate.landing,
+              candidate.onBlocks,
+            ].nonNulls.any((time) => time < times.off || time > times.on);
       if (contradicted) continue;
       return DuplicateMatch(
         confidence: DuplicateConfidence.likely,
@@ -317,7 +343,7 @@ List<DuplicateMatch?> findDuplicates({
   // from answering for many seconds when a career's file was imported again.
   final byDay = <CalendarDate, List<FlightRecord>>{};
   for (final existing in existingFlights) {
-    final day = CalendarDate.fromUtcInstant(existing.flight.offBlocks);
+    final day = existing.flight.logbookDate;
     (byDay[day] ??= []).add(existing);
   }
   return [
@@ -326,8 +352,11 @@ List<DuplicateMatch?> findDuplicates({
         candidate: flight,
         existingFlights: [
           for (final day in {
-            CalendarDate.fromUtcInstant(flight.offBlocks.subtract(tolerance)),
-            CalendarDate.fromUtcInstant(flight.offBlocks.add(tolerance)),
+            flight.logbookDate,
+            if (flight.offBlocks case final off?) ...[
+              CalendarDate.fromUtcInstant(off.subtract(tolerance)),
+              CalendarDate.fromUtcInstant(off.add(tolerance)),
+            ],
           })
             ...?byDay[day],
         ],

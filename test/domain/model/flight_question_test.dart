@@ -19,7 +19,11 @@ void main() {
     test(
       'is in its profile, and every question has a profile that needs it',
       () {
-        expect(easaAsks, {FlightQuestion.prePlannedRoute, FlightQuestion.ifr});
+        expect(easaAsks, {
+          FlightQuestion.blockTimes,
+          FlightQuestion.prePlannedRoute,
+          FlightQuestion.ifr,
+        });
         expect(faaAsks, everything.difference(easaAsks));
       },
     );
@@ -58,8 +62,12 @@ void main() {
     );
 
     test('holds only what was never asked and a licence needs', () {
-      expect(open(flight(), notAsked: {}), isEmpty);
-      expect(open(flight(), asked: easaAsks), easaAsks);
+      expect(open(withoutTimes(flight()), notAsked: {}), isEmpty);
+      expect(open(withoutTimes(flight()), asked: easaAsks), easaAsks);
+    });
+
+    test('asks for the times only where the flight has none', () {
+      expect(open(flight()), isNot(contains(FlightQuestion.blockTimes)));
     });
 
     test('asks about the FAA night hours for 90 days, where there were night '
@@ -126,7 +134,14 @@ void main() {
           FlightQuestion.nightCurrencyWindow,
         },
       );
-      expect(markNotAsked(flight().flight, faaAsks).notAsked, easaAsks);
+      expect(
+        markNotAsked(withoutTimes(flight()).flight, faaAsks).notAsked,
+        easaAsks,
+      );
+      expect(
+        markNotAsked(flight().flight, faaAsks).notAsked,
+        easaAsks.difference({FlightQuestion.blockTimes}),
+      );
     });
 
     test('was asked what its file answers', () {

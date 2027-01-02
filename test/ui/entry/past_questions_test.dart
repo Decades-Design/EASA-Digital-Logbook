@@ -124,13 +124,18 @@ void main() {
         'an EASA licence',
         const [Licence(jurisdictionId: easa)],
         false,
-        {FlightQuestion.prePlannedRoute, FlightQuestion.ifr},
+        {
+          FlightQuestion.blockTimes,
+          FlightQuestion.prePlannedRoute,
+          FlightQuestion.ifr,
+        },
       ),
       (
         'an EASA licence with an instrument rating',
         const [Licence(jurisdictionId: easa)],
         true,
         {
+          FlightQuestion.blockTimes,
           FlightQuestion.prePlannedRoute,
           FlightQuestion.ifr,
           FlightQuestion.instrumentTime,
@@ -141,6 +146,7 @@ void main() {
         const [Licence(jurisdictionId: easa, level: LicenceLevel.atpl)],
         false,
         {
+          FlightQuestion.blockTimes,
           FlightQuestion.prePlannedRoute,
           FlightQuestion.ifr,
           FlightQuestion.instrumentTime,

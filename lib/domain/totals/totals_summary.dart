@@ -3,6 +3,7 @@ import '../model/aerodrome_directory.dart';
 import '../model/calendar_date.dart';
 import '../model/flight.dart';
 import '../model/flight_duration.dart';
+import '../model/flight_logbook_date.dart';
 import '../model/flight_times.dart';
 import '../primitives/easa_aircraft_class.dart';
 import '../primitives/easa_multi_pilot_time.dart';
@@ -179,8 +180,7 @@ const monthAbbreviations = [
 ];
 
 /// The day a flight belongs to: the UTC date it went off blocks.
-CalendarDate flightDate(FlightRecord record) =>
-    CalendarDate.fromUtcInstant(record.flight.offBlocks);
+CalendarDate flightDate(FlightRecord record) => record.flight.logbookDate;
 
 // ---- Aircraft tab.
 

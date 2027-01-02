@@ -242,8 +242,8 @@ void main() {
     await tester.pumpAndSettle();
 
     final draft = (await drafts()).single.flight;
-    expect(draft.offBlocks.toIso8601String(), '2026-01-11T10:00:00.000Z');
-    expect(draft.onBlocks.toIso8601String(), '2026-01-11T11:03:00.000Z');
+    expect(draft.offBlocks!.toIso8601String(), '2026-01-11T10:00:00.000Z');
+    expect(draft.onBlocks!.toIso8601String(), '2026-01-11T11:03:00.000Z');
     expect(draft.takeoff, record.flight.takeoff);
     expect(draft.landing, record.flight.landing);
     expect(draft.capacity, record.flight.capacity);
@@ -277,7 +277,7 @@ void main() {
         .flight;
     expect(draft.capacity.actingAsInstructor, isTrue);
     expect(draft.capacity.commandAuthority, isTrue);
-    expect(draft.onBlocks.toIso8601String(), '2026-01-13T00:20:00.000Z');
+    expect(draft.onBlocks!.toIso8601String(), '2026-01-13T00:20:00.000Z');
   });
 
   testWidgets('an entry with no date does not borrow today\'s', (tester) async {
@@ -332,8 +332,8 @@ void main() {
       );
 
   void expectSwitched(Flight flight) {
-    expect(flight.offBlocks.toIso8601String(), '2026-01-11T10:07:00.000Z');
-    expect(flight.onBlocks.toIso8601String(), '2026-01-11T10:58:00.000Z');
+    expect(flight.offBlocks!.toIso8601String(), '2026-01-11T10:07:00.000Z');
+    expect(flight.onBlocks!.toIso8601String(), '2026-01-11T10:58:00.000Z');
     expect(flight.takeoff, isNull);
     expect(flight.landing, isNull);
     expect(flight.remarks, 'Wheels times only');

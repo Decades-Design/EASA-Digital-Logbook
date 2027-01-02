@@ -586,6 +586,17 @@ ForeFlightFlightMapping mapForeFlightFlight({
     }
   }
 
+  final compliance = [
+    for (final MapEntry(:key, :value) in _complianceColumns.entries)
+      if (_isTicked(row[key])) value,
+  ];
+  for (final (_, name) in compliance) {
+    notes.add(
+      'ForeFlight marks this flight as $name. It counts as one once you open '
+      'the flight and choose how it ended.',
+    );
+  }
+
   final date = _parseDateTime(row['Date'] ?? '', '00:00');
   final night = _duration(row, 'Night');
   final entry = IncompleteFlight(
@@ -605,6 +616,7 @@ ForeFlightFlightMapping mapForeFlightFlight({
     // ForeFlight does name full-stop counts, but every import is treated
     // alike: the pilot confirms the split before it can satisfy a rule.
     landingTypesRecorded: false,
+    alternativeComplianceEvents: {for (final (event, _) in compliance) event},
     ifrFlightPlanFiled: ifrFlightPlanFiled,
     ifrTime: ifrFlightPlanFiled ? ifrTime : null,
     recordedNight: night.inMinutes > 0 ? night : null,
@@ -617,19 +629,11 @@ ForeFlightFlightMapping mapForeFlightFlight({
   if (entry.nightLongerThanFlight) {
     notes.add(nightTooLongNote('ForeFlight', row['Night']!));
   }
-  final compliance = [
-    for (final MapEntry(:key, :value) in _complianceColumns.entries)
-      if (_isTicked(row[key])) value,
-  ];
   // Null too while the pilot's role is unknown: a flight with none counts as
   // flight time that nobody flew.
   final flight = registration.isEmpty || aircraft == null
       ? null
-      : entry.toFlight()?.copyWith(
-          alternativeComplianceEvents: {
-            for (final (event, _) in compliance) event,
-          },
-        );
+      : entry.toFlight();
 
   if (flight == null) {
     String? said(String label, String column, {bool duration = false}) {
@@ -654,19 +658,11 @@ ForeFlightFlightMapping mapForeFlightFlight({
           if (offBlocks == null) ?said('Off blocks', 'TimeOut'),
           if (onBlocks == null) ?said('On blocks', 'TimeIn'),
           ...notes,
-          for (final (_, name) in compliance)
-            'ForeFlight marks this flight as $name.',
         ],
       ),
     );
   }
 
-  for (final (_, name) in compliance) {
-    notes.add(
-      'ForeFlight marks this flight as $name. It counts as one once you open '
-      'the flight and choose how it ended.',
-    );
-  }
   return ForeFlightFlightMapping.mapped(flight: flight, reviewNotes: notes);
 }
 

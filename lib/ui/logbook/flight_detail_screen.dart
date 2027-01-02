@@ -5,6 +5,7 @@ import '../../domain/model/aircraft.dart';
 import '../../domain/model/countersignature.dart';
 import '../../domain/model/flight.dart';
 import '../../domain/model/flight_duration.dart';
+import '../../domain/model/flight_logbook_date.dart';
 import '../../domain/model/flight_question.dart';
 import '../../domain/model/flight_times.dart';
 import '../../domain/model/instructor_presence.dart';
@@ -291,7 +292,10 @@ class _Hero extends ConsumerWidget {
     // moves it. Never stored.
     final number = all == null
         ? null
-        : 1 + all.where((r) => r.flight.offBlocks < flight.offBlocks).length;
+        : 1 +
+              all
+                  .where((r) => r.flight.logbookOrder < flight.logbookOrder)
+                  .length;
     final names = [
       for (final code in flight.route) aerodromes?.byIcao(code)?.name,
     ];
@@ -308,7 +312,7 @@ class _Hero extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            '${context.dateFormat.formatInstant(flight.offBlocks)}'
+            '${context.dateFormat.format(flight.logbookDate)}'
             '${number == null ? '' : ' · FLIGHT $number'}',
             style: AppMonoText.value(
               ink.muted,
@@ -382,6 +386,7 @@ class _FactsCard extends StatelessWidget {
         '${approach.type.name.toUpperCase()} ${approach.runway} '
             '${approach.aerodromeIcao} ×${approach.count}',
     ];
+    final times = flight.blockTimes;
     final oneColumn = columnsThatFit(context, 2) == 1;
     Widget pair(Widget left, Widget right) => oneColumn
         ? Column(
@@ -401,10 +406,15 @@ class _FactsCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (oneColumn) ...[
+          if (times == null)
             pair(
-              _Fact('Off blocks', _formatUtcTime(flight.offBlocks), size: 19),
-              _Fact('On blocks', _formatUtcTime(flight.onBlocks), size: 19),
+              const _Fact('Block times', 'not recorded'),
+              _Fact('Total', flight.blockTime.text, size: 23),
+            )
+          else if (oneColumn) ...[
+            pair(
+              _Fact('Off blocks', _formatUtcTime(times.off), size: 19),
+              _Fact('On blocks', _formatUtcTime(times.on), size: 19),
             ),
             const SizedBox(height: 14),
             _Fact('Block', flight.blockTime.text, size: 23),
@@ -415,16 +425,12 @@ class _FactsCard extends StatelessWidget {
                 Expanded(
                   child: _Fact(
                     'Off blocks',
-                    _formatUtcTime(flight.offBlocks),
+                    _formatUtcTime(times.off),
                     size: 19,
                   ),
                 ),
                 Expanded(
-                  child: _Fact(
-                    'On blocks',
-                    _formatUtcTime(flight.onBlocks),
-                    size: 19,
-                  ),
+                  child: _Fact('On blocks', _formatUtcTime(times.on), size: 19),
                 ),
                 _Fact('Block', flight.blockTime.text, size: 23, alignEnd: true),
               ],

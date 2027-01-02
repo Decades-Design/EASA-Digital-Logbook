@@ -22,6 +22,7 @@ import '../../domain/model/calendar_date.dart';
 import '../../domain/model/countersignature.dart';
 import '../../domain/model/flight.dart';
 import '../../domain/model/flight_duration.dart';
+import '../../domain/model/flight_logbook_date.dart';
 import '../../domain/model/flight_question.dart';
 import '../../domain/model/incomplete_flight.dart';
 import '../../domain/model/instructor_presence.dart';
@@ -41,6 +42,7 @@ class EditFormState {
     required this.route,
     this.offBlocks,
     this.onBlocks,
+    this.recordedTotal,
     this.takeoff,
     this.landing,
     this.crew,
@@ -103,6 +105,9 @@ class EditFormState {
   final List<String> route;
   final DateTimeComponents? offBlocks;
   final DateTimeComponents? onBlocks;
+
+  /// As [Flight.recordedTotal].
+  final FlightDuration? recordedTotal;
   final DateTimeComponents? takeoff;
   final DateTimeComponents? landing;
 
@@ -349,7 +354,7 @@ EditFormResolution resolveEditFormState(Flight flight, Aircraft aircraft) {
     return EditFormUnsupported(EditUnsupportedReason.countersignatureRefused);
   }
 
-  final offDate = CalendarDate.fromUtcInstant(flight.offBlocks);
+  final offDate = flight.logbookDate;
   if (!_fitsOneDate(flight, offDate)) {
     return EditFormUnsupported(EditUnsupportedReason.timesBeyondOneDay);
   }
@@ -383,10 +388,11 @@ EditFormResolution resolveEditFormState(Flight flight, Aircraft aircraft) {
     EditFormState(
       date: offDate,
       route: flight.route,
-      offBlocks: _components(flight.offBlocks),
-      onBlocks: _components(flight.onBlocks),
-      takeoff: flight.takeoff == null ? null : _components(flight.takeoff!),
-      landing: flight.landing == null ? null : _components(flight.landing!),
+      offBlocks: _componentsOrNull(flight.offBlocks),
+      onBlocks: _componentsOrNull(flight.onBlocks),
+      recordedTotal: flight.recordedTotal,
+      takeoff: _componentsOrNull(flight.takeoff),
+      landing: _componentsOrNull(flight.landing),
       crew: crew,
       arrangement: arrangement,
       instructorName: capacity.instructor?.name ?? '',
@@ -441,9 +447,7 @@ EditFormResolution resolveEditFormState(Flight flight, Aircraft aircraft) {
       nightCurrencyLandings: flight.nightCurrencyLandings,
       routeSectors: flight.routeSectors,
       special: flight.special,
-      ownPowerMovement: flight.ownPowerMovement == null
-          ? null
-          : _components(flight.ownPowerMovement!),
+      ownPowerMovement: _componentsOrNull(flight.ownPowerMovement),
       overflownPoints: flight.overflownPoints,
       givenByFaaExaminer: _givenByExaminer(capacity),
       ratedForAircraft: capacity.ratedForAircraft,
@@ -467,19 +471,17 @@ EditFormState incompleteFormState(IncompleteFlight flight) {
           capacity,
           otherPilotName: flight.otherPilotName,
           carryingPassengers: false,
-          events: const {},
+          events: flight.alternativeComplianceEvents,
         );
-  DateTimeComponents? time(UtcInstant? instant) =>
-      instant == null ? null : _components(instant);
-
   return EditFormState(
     date: flight.date,
     route: flight.route,
     overflownPoints: flight.overflownPoints,
-    offBlocks: time(flight.offBlocks),
-    onBlocks: time(flight.onBlocks),
-    takeoff: time(flight.takeoff),
-    landing: time(flight.landing),
+    offBlocks: _componentsOrNull(flight.offBlocks),
+    onBlocks: _componentsOrNull(flight.onBlocks),
+    recordedTotal: flight.recordedTotal,
+    takeoff: _componentsOrNull(flight.takeoff),
+    landing: _componentsOrNull(flight.landing),
     prePlannedNavigation: flight.prePlannedNavigation,
     crew: crew?.$1,
     arrangement: crew?.$2 ?? InstructorArrangement.receivingInstruction,
@@ -712,8 +714,12 @@ bool _fitsOneDate(Flight flight, CalendarDate offDate) {
     );
   }
 
-  final off = shown(flight.offBlocks);
-  final pastMidnight = shown(flight.onBlocks) < off;
+  // Without block times, the wheel times stand for the start and the end.
+  final start = flight.offBlocks ?? flight.takeoff ?? flight.landing;
+  final end = flight.onBlocks ?? flight.landing ?? flight.takeoff;
+  if (start == null || end == null) return true;
+  final off = shown(start);
+  final pastMidnight = shown(end) < off;
   bool fits(UtcInstant? instant) {
     if (instant == null) return true;
     var read = shown(instant);
@@ -724,6 +730,9 @@ bool _fitsOneDate(Flight flight, CalendarDate offDate) {
 
   return fits(flight.onBlocks) && fits(flight.takeoff) && fits(flight.landing);
 }
+
+DateTimeComponents? _componentsOrNull(UtcInstant? instant) =>
+    instant == null ? null : _components(instant);
 
 DateTimeComponents _components(UtcInstant instant) {
   final dt = instant.asUtcDateTime;
