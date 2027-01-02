@@ -6,8 +6,10 @@ import '../widgets/confirm_dialog.dart';
 import '../widgets/date_format.dart';
 import '../widgets/neu.dart';
 import 'recovery_code_view.dart';
+import 'sync_change_email_screen.dart';
 import 'sync_conflicts_screen.dart';
 import 'sync_controller.dart';
+import 'sync_devices_screen.dart';
 import 'sync_email_screen.dart';
 import 'sync_join_screen.dart';
 import 'sync_sign_in_screen.dart';
@@ -278,6 +280,20 @@ class _SyncScreenState extends ConsumerState<SyncScreen> {
       },
       const SectionCaps('ACCOUNT', padding: EdgeInsets.fromLTRB(8, 30, 8, 10)),
       if (problem != SyncProblem.signIn && problem != SyncProblem.replaced) ...[
+        row(
+          'Your devices',
+          'See which ones sync, add one or remove one',
+          () => Navigator.of(
+            context,
+          ).push<void>(AppPageRoute(builder: (_) => const SyncDevicesScreen())),
+        ),
+        row(
+          'Change the email',
+          'Your other devices have to sign in again',
+          () => Navigator.of(context).push<void>(
+            AppPageRoute(builder: (_) => const SyncChangeEmailScreen()),
+          ),
+        ),
         row(
           'Change the password',
           'Your other devices have to sign in again',

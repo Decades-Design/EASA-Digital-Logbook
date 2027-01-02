@@ -31,7 +31,7 @@ onRecordRequestPasswordResetRequest((e) => {
   throw new ForbiddenError("Use a code by email.");
 }, "pilots");
 onRecordRequestEmailChangeRequest((e) => {
-  throw new ForbiddenError("Not possible yet.");
+  throw new ForbiddenError("Change it in the app.");
 }, "pilots");
 
 // ---- Password
@@ -80,6 +80,73 @@ routerAdd(
   (e) => require(`${__hooks}/logbooks.js`).setCode(e),
   $apis.requireAuth("pilots"),
 );
+
+// Puts another key in place of the one a removed device knows, with every
+// record locked again. Signs out every device.
+routerAdd(
+  "PUT",
+  `${path}/logbooks/{id}/key`,
+  (e) => require(`${__hooks}/logbooks.js`).setKey(e),
+  $apis.requireAuth("pilots"),
+);
+
+// ---- Devices
+
+routerAdd(
+  "GET",
+  `${path}/logbooks/{id}/devices`,
+  (e) => require(`${__hooks}/logbooks.js`).devices(e),
+  $apis.requireAuth("pilots"),
+);
+
+// A device says now and then that it is there. The list is what the app tells
+// of itself: what keeps a removed device out is the new key.
+routerAdd(
+  "PUT",
+  `${path}/logbooks/{id}/devices/{device}`,
+  (e) => require(`${__hooks}/logbooks.js`).setDevice(e),
+  $apis.requireAuth("pilots"),
+);
+
+routerAdd(
+  "DELETE",
+  `${path}/logbooks/{id}/devices/{device}`,
+  (e) => require(`${__hooks}/logbooks.js`).removeDevice(e),
+  $apis.requireAuth("pilots"),
+);
+
+// The key, from a device that has it to one the pilot is adding.
+routerAdd(
+  "PUT",
+  `${path}/logbooks/{id}/handover`,
+  (e) => require(`${__hooks}/logbooks.js`).giveKey(e),
+  $apis.requireAuth("pilots"),
+);
+
+routerAdd(
+  "GET",
+  `${path}/handover`,
+  (e) => require(`${__hooks}/logbooks.js`).takeKey(e),
+  $apis.requireAuth("pilots"),
+);
+
+// ---- Another email
+
+routerAdd(
+  "POST",
+  `${path}/email/code`,
+  (e) => require(`${__hooks}/logbooks.js`).requestEmail(e),
+  $apis.requireAuth("pilots"),
+);
+
+routerAdd(
+  "POST",
+  `${path}/email/confirm`,
+  (e) => require(`${__hooks}/logbooks.js`).confirmEmail(e),
+  $apis.requireAuth("pilots"),
+);
+
+// ---- Records
 
 routerAdd(
   "GET",

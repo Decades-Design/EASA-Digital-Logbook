@@ -85,8 +85,13 @@ class LockedSyncServer implements SyncServer {
     required List<SyncChange> changes,
   }) => _server.upload(
     expectedSequence: expectedSequence,
-    records: [for (final change in changes) _lock(change, expectedSequence)],
+    records: lock(changes, expectedSequence),
   );
+
+  /// Locks [changes] for an upload that expects [expectedSequence].
+  List<LockedRecord> lock(List<SyncChange> changes, int expectedSequence) => [
+    for (final change in changes) _lock(change, expectedSequence),
+  ];
 
   LockedRecord _lock(SyncChange change, int after) {
     final id = _keys.recordId(change.key.kind, change.key.id);

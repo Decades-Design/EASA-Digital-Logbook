@@ -1,6 +1,8 @@
 /// <reference path="../pb_data/types.d.ts" />
 
 const daysKept = 30;
+const minutesValid = 10;
+const maxDevices = 50;
 const pageSize = 1000;
 const maxRecords = 200000;
 const maxBytes = 200 * 1000 * 1000;
@@ -16,6 +18,9 @@ function text(body, name, pattern) {
 }
 
 const secretPattern = /^[A-Za-z0-9+/_=-]{43,44}$/;
+const idPattern = /^[a-z0-9]{15}$/;
+const namePattern = /^[A-Za-z0-9_-]{32}$/;
+const emailPattern = /^[^@\s]+@[^@\s]+$/;
 const base64Pattern = /^[A-Za-z0-9+/_=-]*$/;
 
 /** A key locked by the app: passed on as it is, but nothing else is stored. */
@@ -66,11 +71,11 @@ function openLogbook(app, pilot) {
  * The logbook in the path, for a device that has its key. The same answer
  * whether it doesn't exist, is someone else's or the proof is wrong.
  */
-function proven(app, e) {
+function proven(app, e, id = e.request.pathValue("id")) {
   const proof = $security.sha256(e.request.header.get("Logbook-Proof"));
   let logbook;
   try {
-    logbook = app.findRecordById("logbooks", e.request.pathValue("id"));
+    logbook = app.findRecordById("logbooks", id);
   } catch (_) {}
   if (
     !logbook ||
@@ -80,6 +85,22 @@ function proven(app, e) {
     throw new ForbiddenError("Not your logbook, or not its key.");
   }
   return logbook;
+}
+
+function provenOpen(app, e, id) {
+  const logbook = proven(app, e, id);
+  if (logbook.getString("closed") !== "") {
+    throw new ForbiddenError("This logbook was replaced.");
+  }
+  return logbook;
+}
+
+function inMinutes(minutes) {
+  return new DateTime().add(minutes * 60 * 1e9);
+}
+
+function isPast(time) {
+  return time.isZero() || time.before(new DateTime());
 }
 
 function epoch(app, logbook) {
@@ -105,13 +126,13 @@ function erase(app, logbook) {
 }
 
 /** Tells the pilot of something that a thief of their email could have done. */
-function notify(app, pilot, subject, message) {
+function notify(app, pilot, subject, message, to = pilot.email()) {
   try {
     const meta = app.settings().meta;
     app.newMailClient().send(
       new MailerMessage({
         from: { address: meta.senderAddress, name: meta.senderName },
-        to: [{ address: pilot.email() }],
+        to: [{ address: to }],
         subject: `${meta.appName}: ${subject}`,
         text: message,
       }),
@@ -124,7 +145,7 @@ function notify(app, pilot, subject, message) {
 // ---- Routes. See sync.pb.js.
 
 function salt(e) {
-  const email = text(e.requestInfo().body, "email", /^[^@\s]+@[^@\s]+$/);
+  const email = text(e.requestInfo().body, "email", emailPattern);
   const collection = e.app.findCollectionByNameOrId("pilots");
   // For an email without a password, the same made-up salt every time, so that
   // the answer doesn't tell.
@@ -186,6 +207,7 @@ function list(e) {
       id: logbook.id,
       created: logbook.getString("created"),
       closed: logbook.getString("closed") || null,
+      keyName: logbook.getString("keyName"),
       codeLock: json(logbook, "codeLock"),
     })),
   });
@@ -193,7 +215,8 @@ function list(e) {
 
 function create(e) {
   const body = e.requestInfo().body;
-  const id = text(body, "id", /^[a-z0-9]{15}$/);
+  const id = text(body, "id", idPattern);
+  const keyName = text(body, "keyName", namePattern);
   const proof = text(body, "proof", secretPattern);
   const secret = text(body, "signInSecret", secretPattern);
   const passwordLock = lock(body, "passwordLock");
@@ -214,6 +237,7 @@ function create(e) {
     logbook.set("id", id);
     logbook.set("pilot", pilot.id);
     logbook.set("proof", $security.sha256(proof));
+    logbook.set("keyName", keyName);
     logbook.set("passwordLock", passwordLock);
     logbook.set("codeLock", codeLock);
     logbook.set("epoch", $security.randomString(8));
@@ -253,6 +277,9 @@ function setPassword(e) {
     logbook.set("closed", "");
     logbook.set("passwordLock", passwordLock);
     app.save(logbook);
+    // The others are signed out now, and come back to the list with the new
+    // password.
+    forgetDevices(app, logbook, body.device);
     pilot.setPassword(secret);
     app.save(pilot);
   });
@@ -276,6 +303,245 @@ function setCode(e) {
   });
   return e.noContent(204);
 }
+
+/**
+ * Everything locked with a new key, in one step: the old one is worth nothing
+ * afterwards. Answers 409 like an upload if the app hadn't seen it all.
+ */
+function setKey(e) {
+  const body = e.requestInfo().body;
+  const proof = text(body, "proof", secretPattern);
+  const keyName = text(body, "keyName", namePattern);
+  const secret = text(body, "signInSecret", secretPattern);
+  const passwordLock = lock(body, "passwordLock");
+  const codeLock = lock(body, "codeLock");
+  const expected = whole(body.expected, "expected");
+  const records = readRecords(body);
+  let pilot;
+  let done = false;
+  e.app.runInTransaction((app) => {
+    const logbook = provenOpen(app, e);
+    if (!isCurrent(app, logbook, expected, body.epoch)) return;
+    app
+      .db()
+      .newQuery("DELETE FROM records WHERE logbook = {:logbook}")
+      .bind({ logbook: logbook.id })
+      .execute();
+    logbook.set("proof", $security.sha256(proof));
+    logbook.set("keyName", keyName);
+    logbook.set("passwordLock", passwordLock);
+    logbook.set("codeLock", codeLock);
+    logbook.set("handover", null);
+    store(app, logbook, records, expected);
+    forgetDevices(app, logbook);
+    pilot = app.findRecordById("pilots", e.auth.id);
+    pilot.setPassword(secret);
+    app.save(pilot);
+    done = true;
+  });
+  if (!done) throw new ApiError(409, "There is something newer.", {});
+  notify(
+    e.app,
+    pilot,
+    "a device was removed",
+    "A device was removed from your account, and your logbook has a new key. " +
+      "Your other devices have to sign in again, and your old recovery code " +
+      "no longer works.\n\nIf this wasn't you, someone has one of your " +
+      "devices or your recovery code.",
+  );
+  return $apis.recordAuthResponse(e, pilot, "", null);
+}
+
+// ---- Devices
+
+function devicesOf(app, logbook) {
+  return app.findRecordsByFilter(
+    "devices",
+    "logbook = {:logbook}",
+    "-seen",
+    0,
+    0,
+    { logbook: logbook.id },
+  );
+}
+
+function forgetDevices(app, logbook, except) {
+  for (const device of devicesOf(app, logbook)) {
+    if (device.id !== except) app.delete(device);
+  }
+}
+
+function devices(e) {
+  const list = devicesOf(e.app, proven(e.app, e));
+  return e.json(200, {
+    devices: list.map((device) => ({
+      id: device.id,
+      label: device.getString("label"),
+      created: device.getString("created"),
+      seen: device.getString("seen"),
+    })),
+  });
+}
+
+function setDevice(e) {
+  const id = text({ id: e.request.pathValue("device") }, "id", idPattern);
+  const label = text(e.requestInfo().body, "label", base64Pattern);
+  let another = false;
+  e.app.runInTransaction((app) => {
+    const logbook = provenOpen(app, e);
+    const known = devicesOf(app, logbook);
+    let device = known.find((device) => device.id === id);
+    if (!device) {
+      if (known.length >= maxDevices) app.delete(known[known.length - 1]);
+      another = known.length > 0;
+      device = new Record(app.findCollectionByNameOrId("devices"));
+      device.set("id", id);
+      device.set("logbook", logbook.id);
+      // It has the key now.
+      logbook.set("handover", null);
+      app.save(logbook);
+    }
+    device.set("label", label);
+    device.set("seen", new DateTime());
+    app.save(device);
+  });
+  if (another) {
+    notify(
+      e.app,
+      e.auth,
+      "another device syncs your logbook",
+      "Another device has signed in to your account and now syncs your " +
+        "logbook. You can see all of them in the app: Settings, Syncing, " +
+        "Your devices.\n\nIf this wasn't you, remove it there.",
+    );
+  }
+  return e.noContent(204);
+}
+
+/** For a device that signs out. It still knows the key: see [setKey]. */
+function removeDevice(e) {
+  const device = devicesOf(e.app, proven(e.app, e)).find(
+    (device) => device.id === e.request.pathValue("device"),
+  );
+  if (device) e.app.delete(device);
+  return e.noContent(204);
+}
+
+function giveKey(e) {
+  const handover = lock(e.requestInfo().body, "lock");
+  e.app.runInTransaction((app) => {
+    const logbook = provenOpen(app, e);
+    logbook.set("handover", handover);
+    logbook.set("handoverUntil", inMinutes(minutesValid));
+    app.save(logbook);
+  });
+  return e.noContent(204);
+}
+
+/**
+ * For whoever got in with a code by email, so for a thief of that too. Only the
+ * code on the screen of the pilot's own new device opens it.
+ */
+function takeKey(e) {
+  const logbook = openLogbook(e.app, e.auth);
+  const ready = logbook && !isPast(logbook.getDateTime("handoverUntil"));
+  return e.json(200, {
+    id: logbook?.id ?? null,
+    lock: ready ? json(logbook, "handover") : null,
+  });
+}
+
+// ---- Another email
+
+function emailCode(pilot, code) {
+  return $security.sha256(`${pilot.id} ${code}`);
+}
+
+function requestEmail(e) {
+  const email = text(e.requestInfo().body, "email", emailPattern);
+  const code = $security.randomStringWithAlphabet(8, "0123456789");
+  let pilot;
+  let taken = false;
+  e.app.runInTransaction((app) => {
+    provenOpen(app, e, openLogbook(app, e.auth)?.id ?? "");
+    pilot = app.findRecordById("pilots", e.auth.id);
+    let other;
+    try {
+      other = app.findAuthRecordByEmail("pilots", email);
+    } catch (_) {}
+    if (other && other.id !== pilot.id) {
+      const used = app.countRecords(
+        "logbooks",
+        $dbx.hashExp({ pilot: other.id }),
+      );
+      // One without a logbook only ever asked for a code.
+      if (used > 0) taken = true;
+      else app.delete(other);
+    }
+    pilot.set("newEmail", email);
+    pilot.set("newEmailCode", taken ? "" : emailCode(pilot, code));
+    pilot.set("newEmailUntil", inMinutes(minutesValid));
+    pilot.set("newEmailTries", 0);
+    app.save(pilot);
+  });
+  // The app gets the same answer either way, and never learns who else has an
+  // account.
+  notify(
+    e.app,
+    pilot,
+    taken ? "this email has an account already" : `your code: ${code}`,
+    taken
+      ? "Someone wants to use this email for another account, but it already " +
+          "has one. Nothing has changed. To use it for the other account, " +
+          "delete this one first."
+      : `Type this code in the app to use this email for your account: ` +
+          `${code}\n\nIt works for ${minutesValid} minutes. If you didn't ask ` +
+          "for it, ignore this email.",
+    email,
+  );
+  return e.noContent(204);
+}
+
+function confirmEmail(e) {
+  const code = text(e.requestInfo().body, "code", /^\d{8}$/);
+  let pilot;
+  let before;
+  let right = false;
+  e.app.runInTransaction((app) => {
+    provenOpen(app, e, openLogbook(app, e.auth)?.id ?? "");
+    pilot = app.findRecordById("pilots", e.auth.id);
+    const tries = pilot.getInt("newEmailTries") + 1;
+    right =
+      tries <= 5 &&
+      !isPast(pilot.getDateTime("newEmailUntil")) &&
+      $security.equal(pilot.getString("newEmailCode"), emailCode(pilot, code));
+    if (right) {
+      before = pilot.email();
+      pilot.setEmail(pilot.getString("newEmail"));
+      pilot.set("newEmail", "");
+      pilot.set("newEmailCode", "");
+      pilot.set("newEmailUntil", "");
+      // Signs out the other devices, as a new password does.
+      pilot.refreshTokenKey();
+      forgetDevices(app, openLogbook(app, pilot), e.requestInfo().body.device);
+    }
+    pilot.set("newEmailTries", right ? 0 : tries);
+    app.save(pilot);
+  });
+  if (!right) throw new BadRequestError("Wrong code.");
+  notify(
+    e.app,
+    pilot,
+    "your email was changed",
+    `Your account now uses ${pilot.email()} instead of this email. Your other ` +
+      "devices have to sign in again with it.\n\nIf this wasn't you, someone " +
+      "has one of your devices.",
+    before,
+  );
+  return $apis.recordAuthResponse(e, pilot, "", null);
+}
+
+// ---- Records
 
 /**
  * Up to a page of the records changed after `after`, oldest change first. The
@@ -315,6 +581,23 @@ function download(e) {
   return e.json(200, answer);
 }
 
+function readRecords(body) {
+  if (!Array.isArray(body.records)) throw new BadRequestError("Bad records.");
+  const names = new Set();
+  return body.records.map((record) => {
+    const name = text(record, "name", namePattern);
+    if (names.has(name)) throw new BadRequestError("The same record twice.");
+    names.add(name);
+    return { name, box: text(record, "box", /^[A-Za-z0-9+/=]{1,2000000}$/) };
+  });
+}
+
+function isCurrent(app, logbook, expected, known) {
+  return (
+    logbook.getInt("sequence") === expected && epoch(app, logbook) === known
+  );
+}
+
 /**
  * Stores all the records, or none and answers 409 if there is anything newer
  * than `expected`, or if the server was restored since `epoch`.
@@ -322,65 +605,55 @@ function download(e) {
 function upload(e) {
   const body = e.requestInfo().body;
   const expected = whole(body.expected, "expected");
-  if (!Array.isArray(body.records)) throw new BadRequestError("Bad records.");
-  const names = new Set();
-  const records = body.records.map((record) => {
-    const name = text(record, "name", /^[A-Za-z0-9_-]{32}$/);
-    if (names.has(name)) throw new BadRequestError("The same record twice.");
-    names.add(name);
-    return { name, box: text(record, "box", /^[A-Za-z0-9+/=]{1,2000000}$/) };
-  });
+  const records = readRecords(body);
 
   let sequence = null;
   // PocketBase runs these one after another, so nothing gets in between.
   e.app.runInTransaction((app) => {
-    const logbook = proven(app, e);
-    if (logbook.getString("closed") !== "") {
-      throw new ForbiddenError("This logbook was replaced.");
-    }
-    if (
-      logbook.getInt("sequence") !== expected ||
-      epoch(app, logbook) !== body.epoch
-    ) {
-      return;
-    }
-    const insert = app.db().newQuery(
-      "INSERT INTO records (logbook, name, sequence, after, box) " +
-        "VALUES ({:logbook}, {:name}, {:sequence}, {:after}, {:box}) " +
-        "ON CONFLICT (logbook, name) DO UPDATE SET " +
-        "sequence = excluded.sequence, after = excluded.after, " +
-        "box = excluded.box",
-    );
-    let next = expected;
-    for (const { name, box } of records) {
-      insert
-        .bind({
-          logbook: logbook.id,
-          name,
-          sequence: ++next,
-          after: expected,
-          box,
-        })
-        .execute();
-    }
-    const size = new DynamicModel({ records: 0, bytes: 0 });
-    app
-      .db()
-      .newQuery(
-        "SELECT count(*) records, coalesce(sum(length(box)), 0) bytes " +
-          "FROM records WHERE logbook = {:logbook}",
-      )
-      .bind({ logbook: logbook.id })
-      .one(size);
-    if (size.records > maxRecords || size.bytes > maxBytes) {
-      throw new ApiError(413, "The logbook is too large.", {});
-    }
-    logbook.set("sequence", next);
-    app.save(logbook);
-    sequence = next;
+    const logbook = provenOpen(app, e);
+    if (!isCurrent(app, logbook, expected, body.epoch)) return;
+    sequence = store(app, logbook, records, expected);
   });
   if (sequence === null) throw new ApiError(409, "There is something newer.", {});
   return e.json(200, { sequence });
+}
+
+/** Returns the new sequence. */
+function store(app, logbook, records, expected) {
+  const insert = app.db().newQuery(
+    "INSERT INTO records (logbook, name, sequence, after, box) " +
+      "VALUES ({:logbook}, {:name}, {:sequence}, {:after}, {:box}) " +
+      "ON CONFLICT (logbook, name) DO UPDATE SET " +
+      "sequence = excluded.sequence, after = excluded.after, " +
+      "box = excluded.box",
+  );
+  let next = expected;
+  for (const { name, box } of records) {
+    insert
+      .bind({
+        logbook: logbook.id,
+        name,
+        sequence: ++next,
+        after: expected,
+        box,
+      })
+      .execute();
+  }
+  const size = new DynamicModel({ records: 0, bytes: 0 });
+  app
+    .db()
+    .newQuery(
+      "SELECT count(*) records, coalesce(sum(length(box)), 0) bytes " +
+        "FROM records WHERE logbook = {:logbook}",
+    )
+    .bind({ logbook: logbook.id })
+    .one(size);
+  if (size.records > maxRecords || size.bytes > maxBytes) {
+    throw new ApiError(413, "The logbook is too large.", {});
+  }
+  logbook.set("sequence", next);
+  app.save(logbook);
+  return next;
 }
 
 /**
@@ -452,6 +725,14 @@ module.exports = {
   create,
   setPassword,
   setCode,
+  setKey,
+  devices,
+  setDevice,
+  removeDevice,
+  giveKey,
+  takeKey,
+  requestEmail,
+  confirmEmail,
   download,
   upload,
   leave,

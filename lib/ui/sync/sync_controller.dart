@@ -15,6 +15,7 @@ import '../../data/sync/sync_engine.dart';
 import '../../data/sync/sync_kinds.dart';
 import '../../data/sync/sync_server.dart';
 import '../preferences/app_preferences.dart';
+import '../feedback/phone.dart';
 import '../providers/csv_mapping_profile_providers.dart';
 import '../providers/database_provider.dart';
 import '../providers/logbook_export_providers.dart';
@@ -44,6 +45,9 @@ final syncAccountProvider = FutureProvider<SyncAccount>((ref) async {
     api,
     ref.watch(keyStoreProvider),
     backup: ref.watch(keyBackupProvider),
+    deviceName: () async =>
+        (await describeDevice())['Device']?.replaceFirst('Apple ', '') ??
+        'Device',
   );
   try {
     await account.load();
@@ -78,8 +82,9 @@ enum SyncProblem {
   offline('The server can’t be reached. The app tries again by itself.'),
   tooOften('The server is busy. The app tries again in a few minutes.'),
   signIn(
-    'You have been signed out, because the password was changed on another '
-    'device or this one wasn’t used for a long time. Sign in to go on syncing.',
+    'You have been signed out. On another device the password or email was '
+    'changed or a device was removed, or this one wasn’t used for a long time. '
+    'Sign in to go on syncing.',
     needsPilot: true,
   ),
   replaced(

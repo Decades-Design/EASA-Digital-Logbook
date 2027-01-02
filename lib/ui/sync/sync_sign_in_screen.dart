@@ -58,10 +58,10 @@ class _SyncSignInScreenState extends ConsumerState<SyncSignInScreen> {
     }
   }
 
-  Future<void> _forgotten() async {
+  Future<void> _byEmail(EmailReason reason) async {
     final done = await Navigator.of(context).push<bool>(
       AppPageRoute(
-        builder: (_) => SyncEmailScreen(email: _email.text, forgotten: true),
+        builder: (_) => SyncEmailScreen(email: _email.text, reason: reason),
       ),
     );
     if ((done ?? false) && mounted) Navigator.of(context).pop(true);
@@ -92,7 +92,12 @@ class _SyncSignInScreenState extends ConsumerState<SyncSignInScreen> {
       const SizedBox(height: 14),
       NeuButton(
         label: 'I forgot my password',
-        onPressed: _busy ? null : _forgotten,
+        onPressed: _busy ? null : () => _byEmail(EmailReason.forgotten),
+      ),
+      const SizedBox(height: 14),
+      NeuButton(
+        label: 'Use a device that already syncs',
+        onPressed: _busy ? null : () => _byEmail(EmailReason.otherDevice),
       ),
     ],
   );

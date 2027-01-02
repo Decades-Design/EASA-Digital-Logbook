@@ -137,11 +137,7 @@ class AccountKeys {
   factory AccountKeys.create(SodiumSumo sodium, [String? account]) =>
       AccountKeys._(
         sodium,
-        account ??
-            [
-              for (var i = 0; i < 15; i++)
-                _nameLetters[sodium.randombytes.uniform(_nameLetters.length)],
-            ].join(),
+        account ?? newName(sodium),
         sodium.secureRandom(32),
       );
 
@@ -175,7 +171,11 @@ class AccountKeys {
     }
   }
 
-  /// As the server names its records.
+  /// A random name of the kind the server gives its records.
+  static String newName(Sodium sodium) => [
+    for (var i = 0; i < 15; i++)
+      _nameLetters[sodium.randombytes.uniform(_nameLetters.length)],
+  ].join();
   static const _nameLetters = 'abcdefghijklmnopqrstuvwxyz0123456789';
 
   final SodiumSumo _sodium;
@@ -195,16 +195,44 @@ class AccountKeys {
   /// The key itself, for the phone's own key store and for nothing else.
   Uint8List export() => _key.extractBytes();
 
-  Future<NewKeyLock> lockWithPassword(String password) async {
+  Future<NewKeyLock> lockWithPassword(String password) =>
+      _lockStretched('password', password);
+
+  /// For a device the pilot is adding, which shows [code].
+  Future<KeyLock> lockForDevice(DeviceCode code) async =>
+      (await _lockStretched('device', code.symbols)).lock;
+
+  /// Throws [WrongSecret] if [lock] was made with another code.
+  static Future<AccountKeys> openForDevice(
+    SodiumSumo sodium,
+    String account,
+    KeyLock lock,
+    DeviceCode code,
+  ) async {
+    final stretched = await StretchedPassword.from(
+      sodium,
+      code.symbols,
+      salt: lock.salt,
+      passes: lock.passes,
+      memory: lock.memory,
+    );
+    try {
+      return _open(sodium, account, lock, 'device', stretched._master);
+    } finally {
+      stretched.dispose();
+    }
+  }
+
+  Future<NewKeyLock> _lockStretched(String kind, String secret) async {
     final salt = _sodium.randombytes.buf(_sodium.crypto.pwhash.saltBytes);
     final stretched = await StretchedPassword.from(
       _sodium,
-      password,
+      secret,
       salt: salt,
       passes: newPasses,
       memory: newMemory,
     );
-    final box = _lock('password', stretched._master);
+    final box = _lock(kind, stretched._master);
     stretched.dispose();
     return (
       lock: KeyLock(salt: salt, passes: newPasses, memory: newMemory, box: box),
@@ -228,6 +256,10 @@ class AccountKeys {
     key.dispose();
     return bytes;
   }
+
+  /// Tells this key from another one of the same account, and nothing else.
+  /// Anyone may know it.
+  String get name => recordId('key', '');
 
   /// The name a record has online. A keyed hash, because the app's own ids
   /// tell when an entry was made, and the kind what it is.

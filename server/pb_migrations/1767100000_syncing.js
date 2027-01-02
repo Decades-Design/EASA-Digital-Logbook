@@ -33,6 +33,11 @@ migrate(
         authAlert: { enabled: false },
         authToken: { duration: 90 * 24 * 3600 },
         fields: [
+          // A change of email, until the code sent to the new one is entered.
+          { type: "text", name: "newEmail", hidden: true },
+          { type: "text", name: "newEmailCode", hidden: true },
+          { type: "date", name: "newEmailUntil", hidden: true },
+          { type: "number", name: "newEmailTries", onlyInt: true, hidden: true },
           { type: "autodate", name: "created", onCreate: true },
         ],
       }),
@@ -55,8 +60,14 @@ migrate(
           },
           // SHA-256 of what only a device with the unlocked key can send.
           { type: "text", name: "proof", required: true, hidden: true },
+          // Made from the key, and another one after the key is changed.
+          { type: "text", name: "keyName", required: true },
           { type: "json", name: "passwordLock", maxSize: 2000 },
           { type: "json", name: "codeLock", maxSize: 2000 },
+          // The key for a device that is being added, locked with the code it
+          // shows. Good for a few minutes.
+          { type: "json", name: "handover", maxSize: 2000 },
+          { type: "date", name: "handoverUntil" },
           { type: "text", name: "epoch", required: true },
           { type: "number", name: "sequence", onlyInt: true },
           { type: "date", name: "closed" },
@@ -66,6 +77,29 @@ migrate(
           "CREATE UNIQUE INDEX idx_logbooks_open ON logbooks (pilot) WHERE closed = ''",
           "CREATE INDEX idx_logbooks_pilot ON logbooks (pilot)",
         ],
+      }),
+    );
+
+    // The devices that sync, for the pilot to look through. What each is called
+    // is locked like the logbook.
+    app.save(
+      new Collection({
+        type: "base",
+        name: "devices",
+        fields: [
+          {
+            type: "relation",
+            name: "logbook",
+            required: true,
+            maxSelect: 1,
+            cascadeDelete: true,
+            collectionId: app.findCollectionByNameOrId("logbooks").id,
+          },
+          { type: "text", name: "label", required: true, max: 2000 },
+          { type: "date", name: "seen" },
+          { type: "autodate", name: "created", onCreate: true },
+        ],
+        indexes: ["CREATE INDEX idx_devices_logbook ON devices (logbook)"],
       }),
     );
 
@@ -108,12 +142,13 @@ migrate(
       new Object({ label: "pilots:requestOTP", maxRequests: 5, duration: 600 }),
       new Object({ label: "*:auth", maxRequests: 10, duration: 60 }),
       new Object({ label: "/api/sync/password/", maxRequests: 10, duration: 60 }),
+      new Object({ label: "/api/sync/email/", maxRequests: 10, duration: 600 }),
       new Object({ label: "/api/", maxRequests: 300, duration: 10 }),
     ];
     app.save(settings);
   },
   (app) => {
-    for (const name of ["server", "records", "logbooks", "pilots"]) {
+    for (const name of ["server", "records", "devices", "logbooks", "pilots"]) {
       app.delete(app.findCollectionByNameOrId(name));
     }
   },

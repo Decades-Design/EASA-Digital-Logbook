@@ -115,6 +115,7 @@ class OnlineLogbook implements LockedServer {
   final String proof;
 
   /// What the server's numbers were counted in when last asked.
+  String? get epoch => _epoch;
   String? _epoch;
 
   String get _path => '/api/sync/logbooks/$id/records';
@@ -152,6 +153,11 @@ class OnlineLogbook implements LockedServer {
     }
   }
 
+  static List<Object> encode(List<LockedRecord> records) => [
+    for (final record in records)
+      {'name': record.id, 'box': base64Encode(record.box)},
+  ];
+
   @override
   Future<int?> upload({
     required int expectedSequence,
@@ -164,10 +170,7 @@ class OnlineLogbook implements LockedServer {
         body: {
           'expected': expectedSequence,
           'epoch': _epoch,
-          'records': [
-            for (final record in records)
-              {'name': record.id, 'box': base64Encode(record.box)},
-          ],
+          'records': encode(records),
         },
         token: token,
         proof: proof,

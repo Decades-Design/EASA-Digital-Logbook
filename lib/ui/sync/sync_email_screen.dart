@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,9 +12,18 @@ import '../widgets/confirm_dialog.dart';
 import '../widgets/date_format.dart';
 import '../widgets/neu.dart';
 import '../widgets/neu_field.dart';
+import '../theme/app_typography.dart';
 import 'recovery_code_view.dart';
 import 'sync_controller.dart';
 import 'sync_widgets.dart';
+
+enum EmailReason {
+  newAccount,
+  forgotten,
+
+  /// To get the key from another device instead of typing the password.
+  otherDevice,
+}
 
 enum _Step {
   email,
@@ -28,19 +39,26 @@ enum _Step {
   /// With the key from the pilot's Google or Apple account.
   savedKey,
 
+  /// With the key from a device that syncs.
+  otherDevice,
+
   /// With the recovery code, on any other device.
   unlock,
   noCode,
 }
 
-/// Creates an account, or gets back into one after a forgotten password. Both
+/// Creates an account, or gets into one without the password. Both
 /// start with a code sent by email, and what the pilot has decides how it goes
 /// on. Closes with true once this device is signed in.
 class SyncEmailScreen extends ConsumerStatefulWidget {
-  const SyncEmailScreen({super.key, this.email, this.forgotten = false});
+  const SyncEmailScreen({
+    super.key,
+    this.email,
+    this.reason = EmailReason.newAccount,
+  });
 
   final String? email;
-  final bool forgotten;
+  final EmailReason reason;
 
   @override
   ConsumerState<SyncEmailScreen> createState() => _SyncEmailScreenState();
@@ -60,9 +78,14 @@ class _SyncEmailScreenState extends ConsumerState<SyncEmailScreen> {
   late String _request;
   late EmailSignIn _pilot;
   late RecoveryCode _newCode;
+  late DeviceCode _deviceCode;
+  Timer? _looking;
+
+  bool get _isNew => widget.reason == EmailReason.newAccount;
 
   @override
   void dispose() {
+    _looking?.cancel();
     _email.dispose();
     _code.dispose();
     _password.dispose();
@@ -96,10 +119,43 @@ class _SyncEmailScreenState extends ConsumerState<SyncEmailScreen> {
     }
   }
 
-  void _show(_Step step) => setState(() {
-    _step = step;
-    _error = null;
-  });
+  void _show(_Step step) {
+    _looking?.cancel();
+    setState(() {
+      _step = step;
+      _error = null;
+    });
+  }
+
+  void _askOtherDevice() {
+    _deviceCode = _account.newDeviceCode();
+    _show(_Step.otherDevice);
+    _lookAgain();
+  }
+
+  void _lookAgain() =>
+      _looking = Timer(const Duration(seconds: 3), () => unawaited(_look()));
+
+  /// Asks the server whether the other device has sent the key.
+  Future<void> _look() async {
+    final code = _deviceCode;
+    String? error;
+    try {
+      if (await _account.takeKey(_pilot, code)) return _finish();
+    } on WrongSecret {
+      error =
+          'The code typed on the other device was not this one. Type this one '
+          'there.';
+    } on SyncSignInNeeded {
+      error = 'That took too long. Go back and start again with a new code.';
+    } catch (problem) {
+      // Goes away by itself, or stays on the screen.
+      error = SyncProblem.of(problem).asAnswer;
+    }
+    if (!mounted || _step != _Step.otherDevice || code != _deviceCode) return;
+    setState(() => _error = error ?? _error);
+    _lookAgain();
+  }
 
   Future<void> _sendCode() async {
     if (!looksLikeEmail(_email.text)) {
@@ -118,13 +174,15 @@ class _SyncEmailScreenState extends ConsumerState<SyncEmailScreen> {
       _run(wrong: 'That code is wrong or too old.', () async {
         _pilot = await _account.enterCode(_email.text, _request, _code.text);
         if (!mounted) return;
-        if (_account.hasKeyOf(_pilot)) {
+        if (widget.reason == EmailReason.otherDevice && _pilot.open != null) {
+          _askOtherDevice();
+        } else if (_account.hasKeyOf(_pilot)) {
           _show(_Step.resetHere);
         } else if (await _keyIsSaved()) {
           _show(_Step.savedKey);
         } else if (_pilot.logbooks.isNotEmpty) {
           _show(_Step.unlock);
-        } else if (widget.forgotten) {
+        } else if (!_isNew) {
           _show(_Step.newPassword);
           _error =
               'There is no account with this email yet. You can create one '
@@ -280,13 +338,15 @@ class _SyncEmailScreenState extends ConsumerState<SyncEmailScreen> {
       title: switch (_step) {
         _Step.recoveryCode => 'Your recovery code',
         _Step.noCode => 'Without the recovery code',
-        _ when widget.forgotten => 'Forgotten password',
+        _Step.otherDevice => 'Use another device',
+        _ when widget.reason == EmailReason.otherDevice => 'Use another device',
+        _ when !_isNew => 'Forgotten password',
         _ => 'Create an account',
       },
       children: switch (_step) {
         _Step.email => [
           SyncText(
-            widget.forgotten
+            !_isNew
                 ? 'We send a code to your email, to check that it is yours.'
                 : 'We send a code to your email, to check that it is yours. '
                       'You need it again if you ever forget your password.',
@@ -353,9 +413,37 @@ class _SyncEmailScreenState extends ConsumerState<SyncEmailScreen> {
             () => _show(_Step.unlock),
           ),
         ],
+        _Step.otherDevice => [
+          const SyncText(
+            'On a device that syncs, open Settings, Syncing, Your devices, and '
+            'choose “Add a device”. Type this code there:',
+          ),
+          NeuWell(
+            padding: const EdgeInsets.all(16),
+            child: Text(
+              '$_deviceCode',
+              textAlign: TextAlign.center,
+              style: AppMonoText.value(
+                Theme.of(context).colorScheme.onSurface,
+                size: 20,
+                weight: FontWeight.w600,
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+          const SyncText(
+            'Keep this page open. It goes on by itself once the code is typed. '
+            'Your password stays as it is.',
+          ),
+          ...problem,
+          _otherButton(
+            'Use my recovery code instead',
+            () => _show(_Step.unlock),
+          ),
+        ],
         _Step.unlock => [
           SyncText(
-            '${widget.forgotten ? '' : 'You already have an account. If you '
+            '${!_isNew ? '' : 'You already have an account. If you '
                       'know your password, go back and choose “Sign in”.\n\n'}'
             'Your logbook is locked, and we don’t have the key. Your recovery '
             'code opens it. Then choose a new password.',
@@ -373,6 +461,8 @@ class _SyncEmailScreenState extends ConsumerState<SyncEmailScreen> {
           PasswordField(controller: _password, isNew: true),
           ...problem,
           _button('Open my logbook', _unlock),
+          if (_pilot.open != null)
+            _otherButton('Use a device that still syncs', _askOtherDevice),
           _otherButton(
             'I don’t have the recovery code',
             () => _show(_Step.noCode),
@@ -380,11 +470,10 @@ class _SyncEmailScreenState extends ConsumerState<SyncEmailScreen> {
         ],
         _Step.noCode => [
           const SectionCaps('IF ANOTHER DEVICE STILL SYNCS'),
-          const SyncText(
-            'Open the app there, go to Settings, then Syncing, and choose '
-            '“Change the password”. Then sign in here with the new one. '
-            'Nothing is lost.',
-          ),
+          const SyncText('It can open your logbook here. Nothing is lost.'),
+          if (_pilot.open != null)
+            _otherButton('Use that device', _askOtherDevice),
+          const SizedBox(height: 22),
           const SectionCaps('IF NONE DOES'),
           const SyncText(
             'Then nobody can open the online copy any more, not even we can. '
