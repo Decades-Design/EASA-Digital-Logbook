@@ -35,9 +35,8 @@ class DraftFlightInputs {
     this.takeoff,
     this.landing,
     required this.crew,
-    required this.isStudent,
-    required this.soloEndorsementHeld,
-    required this.endorsingInstructorName,
+    this.soloEndorsementHeld,
+    this.endorsingInstructorName = '',
     required this.arrangement,
     required this.instructorName,
     required this.instructorLicence,
@@ -96,8 +95,9 @@ class DraftFlightInputs {
   final UtcInstant? landing;
 
   final CrewSelection crew;
-  final bool isStudent;
-  final bool soloEndorsementHeld;
+
+  /// Both asked only of a student flying alone. See [studentPilot].
+  final bool? soloEndorsementHeld;
   final String endorsingInstructorName;
 
   final InstructorArrangement arrangement;
@@ -108,7 +108,8 @@ class DraftFlightInputs {
   final AssessmentResult? assessmentResult;
   final String assessedRating;
 
-  /// Asked only when an instructor observed this pilot in command.
+  /// Asked when an instructor observed this pilot in command, and of a pilot
+  /// with a licence in training who was alone.
   final bool? studentPilot;
 
   final InstructingRole instructingRole;
@@ -257,8 +258,11 @@ PilotCapacity? _buildCapacity(DraftFlightInputs input) {
         actingAsExaminer: false,
         picusClaimed: false,
         picInterventionNotRequired: false,
-        soloEndorsementHeld: input.isStudent ? input.soloEndorsementHeld : null,
-        endorsingInstructorName: input.isStudent
+        studentPilot: input.studentPilot,
+        soloEndorsementHeld: input.studentPilot ?? false
+            ? input.soloEndorsementHeld
+            : null,
+        endorsingInstructorName: input.studentPilot ?? false
             ? _orNull(input.endorsingInstructorName)
             : null,
       );

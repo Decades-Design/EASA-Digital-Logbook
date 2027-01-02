@@ -30,6 +30,7 @@ domain.PilotProfile pilotProfileFromRow(PilotProfileRow row) {
 LicenceRow licenceToRow(domain.Licence licence, {required int position}) {
   return LicenceRow(
     jurisdictionId: licence.jurisdictionId,
+    held: licence.held,
     number: licence.number,
     basedOnJurisdictionId: licence.basedOnJurisdictionId,
     level: licence.level?.name,
@@ -42,6 +43,7 @@ LicenceRow licenceToRow(domain.Licence licence, {required int position}) {
 domain.Licence licenceFromRow(LicenceRow row) {
   return domain.Licence(
     jurisdictionId: row.jurisdictionId,
+    held: row.held,
     number: row.number,
     basedOnJurisdictionId: row.basedOnJurisdictionId,
     level: domain.LicenceLevel.values.asNameMap()[row.level],

@@ -150,25 +150,14 @@ class _TotalsScreenState extends ConsumerState<TotalsScreen> {
     }
 
     final projections = projectionsAsync.requireValue;
-    if (projections.isEmpty) {
-      return const Scaffold(
-        body: SafeArea(
-          child: EmptyStateMessage(
-            icon: Icons.query_stats_outlined,
-            headline: 'No licence on file yet',
-            caption: 'Totals appear once you add a rating you hold.',
-            action: AddLicenceButton(),
-          ),
-        ),
-      );
-    }
     final aerodromes = aerodromesAsync.requireValue;
     final primaryId = primaryIdAsync.requireValue;
     final selectedId =
         _selectedJurisdictionId ??
         (projections.containsKey(primaryId) ? primaryId : null) ??
-        projections.keys.first;
-    final projection = projections[selectedId]!;
+        projections.keys.firstOrNull;
+    // Null without a licence: the time flown is still worth showing.
+    final projection = projections[selectedId];
     final starting = startingAsync.requireValue;
 
     final flightsAsync = ref.watch(allFlightRecordsProvider);
@@ -189,15 +178,20 @@ class _TotalsScreenState extends ConsumerState<TotalsScreen> {
           starting: starting,
           period: period,
         );
-        final projected = projectRecords(basis.added, projection);
-        final licence = NeuDropdown<String>(
-          value: selectedId,
-          label: jurisdictionLabels[selectedId] ?? selectedId,
-          options: {
-            for (final id in projections.keys) id: jurisdictionLabels[id] ?? id,
-          },
-          onChanged: (id) => setState(() => _selectedJurisdictionId = id),
-        );
+        final projected = projection == null
+            ? const <ProjectedRecord>[]
+            : projectRecords(basis.added, projection);
+        final licence = selectedId == null
+            ? null
+            : NeuDropdown<String>(
+                value: selectedId,
+                label: jurisdictionLabels[selectedId] ?? selectedId,
+                options: {
+                  for (final id in projections.keys)
+                    id: jurisdictionLabels[id] ?? id,
+                },
+                onChanged: (id) => setState(() => _selectedJurisdictionId = id),
+              );
         final header = TabHeader(
           title: 'Totals',
           trailing: Row(
@@ -556,23 +550,31 @@ class _TotalsScreenState extends ConsumerState<TotalsScreen> {
     shares: shares(projected),
   );
 
+  static const _licenceNeeded = Padding(
+    padding: EdgeInsets.fromLTRB(28, 8, 28, 24),
+    child: LicenceNeeded(),
+  );
+
   List<Widget> _functionPage(
     TotalsBasis basis,
     TotalsPeriod period,
-    JurisdictionProjection projection,
+    JurisdictionProjection? projection,
     List<ProjectedRecord> projected,
-    Widget licence,
+    Widget? licence,
   ) {
     final rows =
-        functionRowsByJurisdiction[projection.jurisdictionId] ?? const [];
+        functionRowsByJurisdiction[projection?.jurisdictionId] ?? const [];
     final unsigned = unsignedShares(basis.added);
     return [
       // No sum of the tiles: an instructor's hour counts in two of them, so it
       // would not match the total above.
-      _PageNote(null, leading: licence),
+      if (projection == null)
+        _licenceNeeded
+      else
+        _PageNote(null, leading: licence),
       _TileGrid([
         for (final (name, label) in rows)
-          if (_hasFigure(name, projected, basis))
+          if (projection != null && _hasFigure(name, projected, basis))
             _quantityTile(
               basis,
               period,
@@ -621,10 +623,11 @@ class _TotalsScreenState extends ConsumerState<TotalsScreen> {
   List<Widget> _conditionsPage(
     TotalsBasis basis,
     TotalsPeriod period,
-    JurisdictionProjection projection,
+    JurisdictionProjection? projection,
     List<ProjectedRecord> projected,
-    Widget licence,
+    Widget? licence,
   ) {
+    if (projection == null) return const [_licenceNeeded];
     final rows =
         conditionRowsByJurisdiction[projection.jurisdictionId] ?? const [];
     final longest = longestFlight(basis.flights);

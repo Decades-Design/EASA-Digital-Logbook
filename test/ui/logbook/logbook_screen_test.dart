@@ -4,7 +4,9 @@ import 'package:drift/native.dart';
 import 'package:easa_digital_log/data/database.dart';
 import '../../support/seed_sample_data.dart';
 import 'package:easa_digital_log/ui/entry/new_flight_screen.dart';
+import 'package:easa_digital_log/ui/logbook/flight_detail_screen.dart';
 import 'package:easa_digital_log/ui/logbook/logbook_screen.dart';
+import 'package:easa_digital_log/ui/providers/logbook_export_providers.dart';
 import 'package:easa_digital_log/ui/providers/database_provider.dart';
 import 'package:easa_digital_log/ui/providers/jurisdiction_projection_providers.dart';
 import 'package:easa_digital_log/ui/theme/app_theme.dart';
@@ -63,9 +65,11 @@ void main() {
     // still in flight, so it settles immediately without ever finishing).
     // `runAsync` gives it real wall-clock time to actually complete,
     // reading through the same container the widget below reuses.
-    await tester.runAsync(
-      () => container.read(jurisdictionProjectionsProvider.future),
-    );
+    await tester.runAsync(() async {
+      await container.read(jurisdictionProjectionsProvider.future);
+      // What the flights are read with while there is no licence.
+      await container.read(easaProjectionProvider.future);
+    });
 
     await tester.pumpWidget(
       UncontrolledProviderScope(
@@ -79,16 +83,35 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets(
-    'shows the no-licence empty state for a fresh install with no pilot '
-    'profile',
-    (tester) async {
-      await pumpScreen(tester);
+  testWidgets('a new logbook without a licence offers to add one', (
+    tester,
+  ) async {
+    await pumpScreen(tester);
 
-      expect(find.text('No licence on file yet'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    },
-  );
+    expect(find.text('No flights logged yet'), findsOneWidget);
+    expect(find.text('Add your licence'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('without a licence the flights still show, and open without a '
+      'figure that depends on one', (tester) async {
+    await pumpScreen(
+      tester,
+      seed: (db) async {
+        await seedSampleData(db);
+        for (final licence in await LicenceRepository(db).findAll()) {
+          await LicenceRepository(db).delete(licence.jurisdictionId);
+        }
+      },
+    );
+    expect(find.text('No flights logged yet'), findsNothing);
+    await tester.tap(find.textContaining('EGKA').first);
+    await tester.pumpAndSettle();
+    expect(find.byType(FlightDetailScreen), findsOneWidget);
+    expect(find.text('Add your licence'), findsOneWidget);
+    expect(find.textContaining('(EASA)'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets(
     'renders a chronological list of real, repository-backed flights once '
@@ -96,7 +119,6 @@ void main() {
     (tester) async {
       await pumpScreen(tester, seed: seedSampleData);
 
-      expect(find.text('No licence on file yet'), findsNothing);
       expect(find.text('No flights logged yet'), findsNothing);
       expect(tester.takeException(), isNull);
     },

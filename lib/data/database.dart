@@ -53,7 +53,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 
   @override
-  int get schemaVersion => 26;
+  int get schemaVersion => 27;
 
   // SQLite does not enforce foreign keys — including this schema's
   // `onDelete: KeyAction.cascade` on the flight/aircraft child tables —
@@ -323,6 +323,10 @@ class AppDatabase extends _$AppDatabase {
           aircraftsTable,
           aircraftsTable.certificatedSingleEngine,
         );
+      }
+      // Every licence entered so far is held: the app could not say otherwise.
+      if (from >= 14 && from < 27) {
+        await m.addColumn(licencesTable, licencesTable.held);
       }
       // A device used to be described in each session, so the ones already
       // logged give the first saved simulators, each as it last was.

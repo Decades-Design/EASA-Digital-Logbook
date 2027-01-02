@@ -115,6 +115,16 @@ List<FlightFieldChange> diffFlightsForDisplay(
     _yesNoUnknown(before.capacity.studentPilot),
     _yesNoUnknown(after.capacity.studentPilot),
   );
+  add(
+    'Solo endorsement (FAA)',
+    _yesNoUnknown(before.capacity.soloEndorsementHeld),
+    _yesNoUnknown(after.capacity.soloEndorsementHeld),
+  );
+  add(
+    'Endorsing instructor',
+    before.capacity.endorsingInstructorName ?? '—',
+    after.capacity.endorsingInstructorName ?? '—',
+  );
   add('Purpose', _purposes(before), _purposes(after));
   add(
     'Result',

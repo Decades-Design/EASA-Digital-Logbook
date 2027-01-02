@@ -50,6 +50,8 @@ class EditFormState {
     this.assessmentResult,
     this.assessedRating = '',
     this.studentPilot,
+    this.soloEndorsementHeld,
+    this.endorsingInstructorName = '',
     this.instructingRole = InstructingRole.instructor,
     this.examinerInPilotSeat,
     this.prePlannedNavigation,
@@ -113,6 +115,8 @@ class EditFormState {
   final AssessmentResult? assessmentResult;
   final String assessedRating;
   final bool? studentPilot;
+  final bool? soloEndorsementHeld;
+  final String endorsingInstructorName;
   final InstructingRole instructingRole;
   final bool? examinerInPilotSeat;
 
@@ -311,8 +315,10 @@ Flight preserveWizardBlindSpots(
                   originalSignature?.signatoryCredentialExpiry,
             )
           : countersignature,
-      soloEndorsementHeld: original.capacity.soloEndorsementHeld,
-      endorsingInstructorName: original.capacity.endorsingInstructorName,
+      soloEndorsementHeld: keepCrew((f) => f.capacity.soloEndorsementHeld),
+      endorsingInstructorName: keepCrew(
+        (f) => f.capacity.endorsingInstructorName,
+      ),
     ),
   );
 }
@@ -393,6 +399,8 @@ EditFormResolution resolveEditFormState(Flight flight, Aircraft aircraft) {
       assessmentResult: flight.assessmentResult,
       assessedRating: flight.assessedRating ?? '',
       studentPilot: capacity.studentPilot,
+      soloEndorsementHeld: capacity.soloEndorsementHeld,
+      endorsingInstructorName: capacity.endorsingInstructorName ?? '',
       instructingRole: _instructingRole(capacity),
       examinerInPilotSeat: capacity.examinerInPilotSeat,
       prePlannedNavigation: flight.prePlannedNavigation,
@@ -492,6 +500,8 @@ EditFormState incompleteFormState(IncompleteFlight flight) {
     instructorPassengers: crew?.$13 ?? false,
     purpose: crew?.$14,
     studentPilot: capacity?.studentPilot,
+    soloEndorsementHeld: capacity?.soloEndorsementHeld,
+    endorsingInstructorName: capacity?.endorsingInstructorName ?? '',
     instructingRole: capacity == null
         ? InstructingRole.instructor
         : _instructingRole(capacity),

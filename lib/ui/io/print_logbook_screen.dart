@@ -133,8 +133,9 @@ class _PrintLogbookScreenState extends ConsumerState<PrintLogbookScreen> {
   /// Remembers what was typed for next time, but only on a record that already
   /// exists. A profile needs a date of birth, and a licence is the pilot's to
   /// add: making up either to hold a name or a number would be a guess that
-  /// medical validity or Totals then reads. The PDF takes the typed text
-  /// either way.
+  /// medical validity or Totals then reads. Nor does a licence still in training
+  /// have a number: a student may have typed another one. The PDF takes the typed
+  /// text either way.
   Future<void> _saveHolderFieldsIfChanged() async {
     final name = _holderNameController.text.trim();
     final profile = await ref.read(pilotProfileProvider.future);
@@ -146,7 +147,7 @@ class _PrintLogbookScreenState extends ConsumerState<PrintLogbookScreen> {
     }
     final number = _licenceNumberController.text.trim();
     final licence = _licence(await ref.read(licencesProvider.future));
-    if (licence != null && (licence.number ?? '') != number) {
+    if (licence != null && licence.held && (licence.number ?? '') != number) {
       await ref
           .read(licenceRepositoryProvider)
           .save(licence.copyWith(number: number.isEmpty ? null : number));

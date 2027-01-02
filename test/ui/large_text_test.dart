@@ -37,6 +37,7 @@ import 'package:easa_digital_log/ui/logbook/logbook_filter.dart';
 import 'package:easa_digital_log/ui/logbook/logbook_filters_screen.dart';
 import 'package:easa_digital_log/ui/io/signature_pad.dart';
 import 'package:easa_digital_log/ui/preferences/app_preferences.dart';
+import 'package:easa_digital_log/ui/jurisdiction_display.dart';
 import 'package:easa_digital_log/ui/logbook/deleted_flights_screen.dart';
 import 'package:easa_digital_log/ui/logbook/flight_detail_screen.dart';
 import 'package:easa_digital_log/ui/logbook/incomplete_flights.dart';
@@ -390,6 +391,45 @@ void main() {
           await check(tester, '$screen without flights $scale');
           expect(find.textContaining(text), findsOneWidget);
         }
+      });
+
+      testWidgets('what a student sees fits', (tester) async {
+        final container = await open(tester, scale, filled: false);
+        await tester.runAsync(() async {
+          final db = container.read(databaseProvider);
+          await PilotProfileRepository(db).save(samplePilotProfile);
+          await AircraftRepository(db).upsert(sampleAircraft);
+          for (final id in jurisdictionLabels.keys) {
+            await LicenceRepository(db).save(
+              Licence(jurisdictionId: id, held: false, level: LicenceLevel.ppl),
+            );
+          }
+          container.invalidate(licencesProvider);
+          container.invalidate(pilotProfileProvider);
+          await container.read(jurisdictionProjectionsProvider.future);
+        });
+        for (final screen in const [
+          CurrencyScreen(),
+          TotalsScreen(),
+          PilotRecordScreen(),
+        ]) {
+          await show(tester, container, screen);
+          await check(tester, '$screen in training $scale');
+        }
+        final edit = find.byTooltip('Edit FAA Part 61');
+        await tester.ensureVisible(edit);
+        await settle(tester);
+        await tester.tap(edit);
+        await check(tester, 'editing a licence in training $scale');
+        expect(find.text('Which licence will it be?'), findsOneWidget);
+        await tester.tap(find.text('Cancel'));
+        await settle(tester);
+
+        tester.view.physicalSize = const Size(360, 20000);
+        await show(tester, container, const NewFlightScreen());
+        await tester.tap(find.text('Just me'));
+        await check(tester, 'entry alone as a student $scale');
+        expect(find.text('Endorsing instructor'), findsOneWidget);
       });
 
       testWidgets('the syncing screens fit', (tester) async {

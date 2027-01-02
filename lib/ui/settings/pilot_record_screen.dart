@@ -85,6 +85,9 @@ const _faaLevelLabels = {
 Map<LicenceLevel, String> licenceLevelLabelsOf(String authority) =>
     authority == _faa ? _faaLevelLabels : _levelLabels;
 
+/// What a licence that is not held yet is called after its level.
+const notHeldYetLabel = 'in training or planned';
+
 /// `FCL.055(a)`: level 4 is the lowest one accepted.
 const _languageLevels = {
   4: 'Level 4, operational',
@@ -270,10 +273,15 @@ Future<void> _editLicence(
   WidgetRef ref, {
   required List<Licence> licences,
   Licence? current,
+  bool hasRatings = false,
 }) async {
   final licence = await showDialog<Licence>(
     context: context,
-    builder: (_) => _LicenceDialog(licences: licences, current: current),
+    builder: (_) => _LicenceDialog(
+      licences: licences,
+      current: current,
+      hasRatings: hasRatings,
+    ),
   );
   if (licence == null) return;
   await ref.read(licenceRepositoryProvider).save(licence);
@@ -291,7 +299,7 @@ class _LicenceCard extends ConsumerWidget {
 
   final Licence licence;
 
-  /// Every licence held, this one included, in the pilot's order.
+  /// Every licence, this one included, in the pilot's order.
   final List<Licence> licences;
   final bool dateOfBirthKnown;
 
@@ -327,7 +335,9 @@ class _LicenceCard extends ConsumerWidget {
             title: label,
             subtitle: [
               ?licenceLevelLabelsOf(licence.jurisdictionId)[licence.level],
-              licence.number ?? 'No number entered',
+              licence.held
+                  ? licence.number ?? 'No number entered'
+                  : notHeldYetLabel,
               if (isPrimary && licences.length > 1) 'primary',
             ].join(' · '),
             trailing: Row(
@@ -341,6 +351,7 @@ class _LicenceCard extends ConsumerWidget {
                     ref,
                     licences: licences,
                     current: licence,
+                    hasRatings: ratings.isNotEmpty,
                   ),
                 ),
                 _RemoveButton(
@@ -365,7 +376,16 @@ class _LicenceCard extends ConsumerWidget {
                   : 'Based on your ${_authorityLabel(basis)} licence',
               style: muted,
             ),
-          const _GroupLabel('Ratings'),
+          if (!licence.held) ...[
+            const SizedBox(height: 4),
+            Text(
+              'Once you have it, tap the pencil and answer "Yes". You can then '
+              'add your ratings.',
+              style: muted,
+            ),
+          ],
+          // Ratings come with the licence, but any that are there can be removed.
+          if (licence.held || ratings.isNotEmpty) const _GroupLabel('Ratings'),
           for (final row in ratings)
             _RecordTile(
               title: row.record.designator,
@@ -382,10 +402,11 @@ class _LicenceCard extends ConsumerWidget {
                 _refreshRatings(ref);
               },
             ),
-          NeuButton(
-            label: '+ Add a rating',
-            onPressed: () => _editRating(context, ref, ratings, null),
-          ),
+          if (licence.held)
+            NeuButton(
+              label: '+ Add a rating',
+              onPressed: () => _editRating(context, ref, ratings, null),
+            ),
           const _GroupLabel('Medicals'),
           for (final row in medicals)
             _RecordTile(
@@ -645,6 +666,28 @@ class AddLicenceButton extends StatelessWidget {
   );
 }
 
+/// In place of the figures no licence has been entered for.
+class LicenceNeeded extends StatelessWidget {
+  const LicenceNeeded({super.key});
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      Text(
+        'PIC, night, cross-country and instrument time depend on the '
+        'authority. Add the licence you hold, or the one you are training '
+        'for, to see them.',
+        textAlign: TextAlign.center,
+        style: Theme.of(
+          context,
+        ).textTheme.bodyMedium?.copyWith(color: context.inkTiers.muted),
+      ),
+      const SizedBox(height: 14),
+      const AddLicenceButton(),
+    ],
+  );
+}
+
 class _ProfileForm extends ConsumerStatefulWidget {
   const _ProfileForm({required this.profile});
 
@@ -728,13 +771,20 @@ class _ProfileFormState extends ConsumerState<_ProfileForm> {
 }
 
 class _LicenceDialog extends StatefulWidget {
-  const _LicenceDialog({required this.licences, this.current});
+  const _LicenceDialog({
+    required this.licences,
+    required this.hasRatings,
+    this.current,
+  });
 
-  /// Every licence already held.
+  /// Every licence already entered.
   final List<Licence> licences;
 
   /// The licence being edited, or null to add one.
   final Licence? current;
+
+  /// Whether ratings are entered under [current], so that it must be held.
+  final bool hasRatings;
 
   @override
   State<_LicenceDialog> createState() => _LicenceDialogState();
@@ -742,6 +792,9 @@ class _LicenceDialog extends StatefulWidget {
 
 class _LicenceDialogState extends State<_LicenceDialog> {
   late final _number = TextEditingController(text: widget.current?.number);
+
+  /// Null until answered.
+  late bool? _holds = widget.current?.held;
   late String? _authority = widget.current?.jurisdictionId;
   late String? _basedOn = widget.current?.basedOnJurisdictionId;
   late LicenceLevel? _level = widget.current?.level;
@@ -758,10 +811,12 @@ class _LicenceDialogState extends State<_LicenceDialog> {
   Widget build(BuildContext context) {
     final current = widget.current;
     final held = {for (final l in widget.licences) l.jurisdictionId};
+    final holds = _holds ?? true;
     // Not one that is itself based on this licence: neither could then stand.
     final bases = [
       for (final l in widget.licences)
-        if (l.jurisdictionId != current?.jurisdictionId &&
+        if (l.held &&
+            l.jurisdictionId != current?.jurisdictionId &&
             (current == null ||
                 l.basedOnJurisdictionId != current.jurisdictionId))
           l.jurisdictionId,
@@ -770,26 +825,55 @@ class _LicenceDialogState extends State<_LicenceDialog> {
     final number = _number.text.trim();
     // An FAA certificate based on another licence is a private one, §61.75(a).
     final asksLevel =
-        authority == _easa || (authority == _faa && _basedOn == null);
-    final lapl = asksLevel && _level == LicenceLevel.lapl;
+        authority == _easa ||
+        (authority == _faa && (_basedOn == null || !holds));
+    final lapl = holds && asksLevel && _level == LicenceLevel.lapl;
     final issued = _issued;
+    final canBePlanned =
+        current == null ||
+        !current.held ||
+        (!widget.hasRatings &&
+            !widget.licences.any(
+              (l) => l.basedOnJurisdictionId == current.jurisdictionId,
+            ));
     return _RecordDialog(
       title: current == null
           ? 'Add a licence'
           : 'Edit ${_authorityLabel(current.jurisdictionId)}',
       confirmLabel: current == null ? 'Add' : 'Save',
-      result:
-          authority == null || (lapl && (issued == null || !_happened(issued)))
-          ? null
-          : Licence(
-              jurisdictionId: authority,
-              number: number.isEmpty ? null : number,
-              basedOnJurisdictionId: _basedOn,
-              level: asksLevel ? _level : null,
-              issueDate: lapl ? issued : null,
-              heldHigherLicence: lapl ? _heldHigher : null,
-            ),
+      result: switch (_holds) {
+        null => null,
+        _ when authority == null => null,
+        // Which medical and which hours it takes depend on it.
+        false when _level == null => null,
+        false => Licence(jurisdictionId: authority, held: false, level: _level),
+        true when lapl && (issued == null || !_happened(issued)) => null,
+        true => Licence(
+          jurisdictionId: authority,
+          number: number.isEmpty ? null : number,
+          basedOnJurisdictionId: _basedOn,
+          level: asksLevel ? _level : null,
+          issueDate: lapl ? issued : null,
+          heldHigherLicence: lapl ? _heldHigher : null,
+        ),
+      },
       children: [
+        if (canBePlanned) ...[
+          _Choice<bool>(
+            label: 'Do you hold this licence?',
+            value: _holds,
+            options: const {
+              true: 'Yes',
+              false: 'Not yet, in training or planned',
+            },
+            onChanged: (value) => setState(() => _holds = value),
+          ),
+          if (!holds)
+            const EntryHint(
+              'Your flights then keep what this authority asks for, and '
+              'Progress counts your hours towards the licence.',
+            ),
+        ],
         // Fixed once added: ratings and medicals hang off the authority.
         if (current == null)
           _Choice<String>(
@@ -803,7 +887,7 @@ class _LicenceDialogState extends State<_LicenceDialog> {
           ),
         if (asksLevel)
           _Choice<LicenceLevel>(
-            label: 'Type of licence',
+            label: holds ? 'Type of licence' : 'Which licence will it be?',
             value: _level,
             options: licenceLevelLabelsOf(authority!),
             onChanged: (level) => setState(() => _level = level),
@@ -824,12 +908,13 @@ class _LicenceDialogState extends State<_LicenceDialog> {
             onChanged: (value) => setState(() => _heldHigher = value),
           ),
         ],
-        LicenceNumberField(
-          controller: _number,
-          label: 'Licence number (optional)',
-          onChanged: (_) => setState(() {}),
-        ),
-        if (bases.isNotEmpty && authority == _faa) ...[
+        if (holds)
+          LicenceNumberField(
+            controller: _number,
+            label: 'Licence number (optional)',
+            onChanged: (_) => setState(() {}),
+          ),
+        if (holds && bases.isNotEmpty && authority == _faa) ...[
           _Choice<String?>(
             label: 'Issued under §61.75?',
             value: _basedOn,
@@ -847,7 +932,7 @@ class _LicenceDialogState extends State<_LicenceDialog> {
             'agreement (BASA) needed an FAA knowledge test and flight review '
             'first, and stands on its own.',
           ),
-        ] else if (bases.isNotEmpty)
+        ] else if (holds && bases.isNotEmpty)
           _Choice<String?>(
             label: 'Based on another licence?',
             value: _basedOn,

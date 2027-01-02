@@ -134,6 +134,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             position: index + 1,
             jurisdictionId: licence.jurisdictionId,
             summary: switch (ratingSummary(ratings, licence.jurisdictionId)) {
+              _ when !licence.held => [
+                ?licenceLevelLabelsOf(licence.jurisdictionId)[licence.level],
+                notHeldYetLabel,
+              ].join(' · '),
               '' => 'No ratings yet',
               final summary => summary,
             },

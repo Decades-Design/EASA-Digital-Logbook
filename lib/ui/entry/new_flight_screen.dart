@@ -75,6 +75,9 @@ import '../site/site_page_body.dart';
 /// `_NewFlightScreenState._confirmExit`.
 enum _ExitAction { cancel, discard, save }
 
+const _easa = 'eu.easa.part-fcl';
+const _faa = 'us.faa.part61';
+
 /// #58/#129, direction 2a from the mockups (Flight Entry Form.dc.html): one
 /// literal scroll, sections in the exact order docs/entry-form.md §1 lists
 /// them, derivation strip pinned above the save controls. Every UI section
@@ -217,7 +220,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
   CrewSelection? _crew;
 
   // 4A.
-  bool _soloEndorsementHeld = true;
+  bool? _soloEndorsementHeld;
   final _endorsingInstructorController = TextEditingController();
 
   // 4B.
@@ -319,7 +322,21 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
   // before this pass. Both true by default (docs' "EASA and FAA" default).
   final bool _hasEasaLicence = true;
   final bool _hasFaaLicence = true;
-  final bool _isStudent = false;
+
+  List<Licence> get _licences =>
+      ref.read(licencesProvider).value ?? const <Licence>[];
+
+  /// Whether the pilot holds no licence yet, only one in training. Never for an
+  /// entry already saved: that was flown before today's answer.
+  bool get _onlyInTraining =>
+      widget.editingRecord == null &&
+      _licences.isNotEmpty &&
+      _licences.every((licence) => !licence.held);
+
+  /// A pilot without a licence flies as a student and is rated for nothing,
+  /// unless they say otherwise.
+  bool? get _asStudent => _studentPilot ?? (_onlyInTraining ? true : null);
+  bool? get _rated => _ratedForAircraft ?? (_onlyInTraining ? false : null);
 
   // ---- Jurisdiction projections, loaded once from assets/jurisdictions/.
   Map<String, JurisdictionProjection> _projections = const {};
@@ -475,6 +492,8 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     _result = state.assessmentResult;
     _ratingAffectedController.text = state.assessedRating;
     _studentPilot = state.studentPilot;
+    _soloEndorsementHeld = state.soloEndorsementHeld;
+    _endorsingInstructorController.text = state.endorsingInstructorName;
     _instructingRole = state.instructingRole;
     _examinerInPilotSeat = state.examinerInPilotSeat;
     _prePlannedAnswer = state.prePlannedNavigation;
@@ -616,6 +635,8 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
           );
     // Not the purpose, result or rating: a test or check happened once.
     _studentPilot = state.studentPilot;
+    // The endorsement has an end date, so each flight is asked about.
+    _endorsingInstructorController.text = state.endorsingInstructorName;
     _instructingRole = state.instructingRole;
     _examinerInPilotSeat = state.examinerInPilotSeat;
     _instructorSoleManipulator = state.instructorSoleManipulator;
@@ -748,7 +769,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
   /// revalidated by them.
   int? _maxRouteSectors(List<String> held) {
     final aircraft = _knownAircraft;
-    if (!held.contains('eu.easa.part-fcl') ||
+    if (!held.contains(_easa) ||
         aircraft == null ||
         !easaCountsRouteSectors(aircraft)) {
       return null;
@@ -1432,7 +1453,6 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
         takeoff: afterOff(_utcOf(_takeoff)),
         landing: afterOff(_utcOf(_landing)),
         crew: crew,
-        isStudent: _isStudent,
         soloEndorsementHeld: _soloEndorsementHeld,
         endorsingInstructorName: _endorsingInstructorController.text,
         arrangement: _arrangement,
@@ -1448,7 +1468,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
         purpose: _purpose,
         assessmentResult: _result,
         assessedRating: _ratingAffectedController.text,
-        studentPilot: _studentPilot,
+        studentPilot: _asStudent,
         instructingRole: _instructingRole,
         examinerInPilotSeat: _examinerInPilotSeat,
         prePlannedNavigation: _prePlannedNavigation,
@@ -1512,7 +1532,11 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
             if (point.isNotEmpty) point.toUpperCase(),
         ],
         givenByFaaExaminer: _givenByFaaExaminer,
-        ratedForAircraft: _ratedForAircraft,
+        ratedForAircraft:
+            crew == CrewSelection.justMe || crew == CrewSelection.withPassengers
+            // Not asked there.
+            ? _ratedForAircraft
+            : _rated,
         safetyPilotTime: _durationOf(
           _safetyPilotHoursController,
           _safetyPilotMinutesController,
@@ -1878,10 +1902,13 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     final crewData = CrewFormData(
       crew: _crew,
       onSelectCrew: _selectCrew,
-      isStudent: _isStudent,
+      asksStudentSolo:
+          _studentPilot != null || licences.any((licence) => !licence.held),
+      asksSoloEndorsement:
+          _soloEndorsementHeld != null ||
+          licences.any((l) => l.jurisdictionId == _faa && !l.held),
       soloEndorsementHeld: _soloEndorsementHeld,
-      onToggleSoloEndorsement: () =>
-          setState(() => _soloEndorsementHeld = !_soloEndorsementHeld),
+      onSoloEndorsementChanged: (v) => setState(() => _soloEndorsementHeld = v),
       endorsingInstructorController: _endorsingInstructorController,
       arrangement: _arrangement,
       onArrangementChanged: (v) => setState(() => _arrangement = v),
@@ -1909,7 +1936,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
       result: _result,
       onResultChanged: (v) => setState(() => _result = v),
       ratingAffectedController: _ratingAffectedController,
-      studentPilot: _studentPilot,
+      studentPilot: _asStudent,
       onStudentPilotChanged: (v) => setState(() => _studentPilot = v),
       instructingRole: _instructingRole,
       onInstructingRoleChanged: (v) => setState(() => _instructingRole = v),
@@ -1949,7 +1976,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
       otherPilotPassengers: _otherPilotPassengers,
       onToggleOtherPilotPassengers: () =>
           setState(() => _otherPilotPassengers = !_otherPilotPassengers),
-      ratedForAircraft: _ratedForAircraft,
+      ratedForAircraft: _rated,
       onRatedForAircraftChanged: (v) => setState(() => _ratedForAircraft = v),
       givenByFaaExaminer: _givenByFaaExaminer,
       onToggleGivenByFaaExaminer: () =>
@@ -1963,7 +1990,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
             // A licensed pilot in command needs nobody's signature.
             !(_arrangement == InstructorArrangement.inCommandObserving &&
                 !purposeHasExaminer(_purpose) &&
-                _studentPilot == false)) ||
+                _asStudent == false)) ||
         (_crew == CrewSelection.withOtherPilot && _picusClaimed);
     final needsRemarks =
         _crew == CrewSelection.withInstructor &&

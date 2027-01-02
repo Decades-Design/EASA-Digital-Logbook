@@ -103,6 +103,14 @@ DerivedQuantity _loggedPic(
         '§61.51(e)(4): student solo without a §61.87 endorsement',
       );
     }
+    if (capacity.soloEndorsementHeld == null &&
+        (capacity.studentPilot ?? false)) {
+      return DerivedQuantity.notCreditable(
+        flightTime,
+        '§61.51(e)(4): student solo, and not recorded whether you held a '
+        '§61.87 endorsement',
+      );
+    }
     return DerivedQuantity.creditable(
       flightTime,
       capacity.soloEndorsementHeld == true

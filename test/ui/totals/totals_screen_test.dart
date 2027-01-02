@@ -71,12 +71,30 @@ void main() {
   }
 
   testWidgets(
-    'shows the no-licence empty state for a fresh install with no pilot '
-    'profile',
+    'without a licence it shows the time flown, and asks for one where '
+    'a figure depends on it',
     (tester) async {
-      await pumpScreen(tester);
-
-      expect(find.text('No licence on file yet'), findsOneWidget);
+      await pumpScreen(
+        tester,
+        seed: (db) async {
+          await seedSampleData(db);
+          for (final licence in await LicenceRepository(db).findAll()) {
+            await LicenceRepository(db).delete(licence.jurisdictionId);
+          }
+        },
+      );
+      expect(find.text('Add your licence'), findsNothing);
+      await tester.tap(find.text('Function'));
+      await tester.pumpAndSettle();
+      expect(find.text('Add your licence'), findsOneWidget);
+      expect(find.text('Solo'), findsOneWidget);
+      for (final figure in ['PIC', 'Dual', 'Night', 'Cross-country']) {
+        expect(find.text(figure), findsNothing, reason: figure);
+      }
+      await tester.tap(find.text('Conditions'));
+      await tester.pumpAndSettle();
+      expect(find.text('Add your licence'), findsOneWidget);
+      expect(find.text('Night'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
@@ -86,7 +104,7 @@ void main() {
   ) async {
     await pumpScreen(tester, seed: seedSampleData);
 
-    expect(find.text('No licence on file yet'), findsNothing);
+    expect(find.text('Add your licence'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

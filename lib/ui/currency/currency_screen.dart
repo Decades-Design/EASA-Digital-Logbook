@@ -188,8 +188,9 @@ class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
             icon: Icons.verified_outlined,
             headline: 'No licence on file yet',
             caption:
-                'Add the licences, ratings and medicals you hold to see which '
-                'currency rules apply to you.',
+                'Add the licences, ratings and medicals you hold, or the '
+                'licence you are training for, to see which currency rules '
+                'apply to you.',
             action: AddLicenceButton(),
           ),
         ),
@@ -220,6 +221,10 @@ class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
     // aircraft to ask the passenger rules about, and hours flown but not
     // entered yet would read as "not current".
     final noFlights = _flights.isEmpty;
+    final training = {
+      for (final licence in licences)
+        if (!licence.held) licence.jurisdictionId,
+    };
 
     final heldRecords = [
       for (final rating in ratings) heldRatingHeldRecord(rating),
@@ -325,7 +330,11 @@ class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
               ),
               tabs: [
                 for (final group in groups)
-                  _LicenceTab(group: group, onlyDocuments: noFlights),
+                  _LicenceTab(
+                    group: group,
+                    onlyDocuments:
+                        noFlights || training.contains(group.jurisdictionId),
+                  ),
               ],
               pages: [
                 for (final group in groups)
@@ -357,7 +366,13 @@ class _CurrencyScreenState extends ConsumerState<CurrencyScreen> {
                         ],
                       ),
                     ),
-                    if (group.rows.isEmpty || noFlights)
+                    if (training.contains(group.jurisdictionId))
+                      _NotChecked(
+                        reason: group.rows.isEmpty
+                            ? _NotCheckedReason.noDateOfBirth
+                            : _NotCheckedReason.inTraining,
+                      )
+                    else if (group.rows.isEmpty || noFlights)
                       _NotChecked(
                         reason:
                             !ratings.any(
@@ -558,15 +573,32 @@ enum _NotCheckedReason {
   nothingHeld(
     'Nothing is checked yet, because no rating or medical is entered under '
     'this licence.',
+    addLabel: 'Add ratings and medical',
+  ),
+
+  /// The licence is not held yet.
+  inTraining(
+    "You don't hold this licence yet, so only the medical you need to fly "
+    'solo is checked.',
+  ),
+
+  /// As [inTraining], where the medical cannot be checked either.
+  noDateOfBirth(
+    'The medical you need to fly solo is checked once your date of birth is '
+    'entered, because how long it lasts depends on your age.',
+    addLabel: 'Add date of birth and medical',
   ),
   noFlights(
     'The rules about recent flying are checked once you log your first flight.',
   ),
   noRule('No currency rule applies to what you hold here.');
 
-  const _NotCheckedReason(this.text);
+  const _NotCheckedReason(this.text, {this.addLabel});
 
   final String text;
+
+  /// On the button to what is missing.
+  final String? addLabel;
 }
 
 /// Why a licence's page has no rules on it, or only some.
@@ -587,9 +619,9 @@ class _NotChecked extends StatelessWidget {
             context,
           ).textTheme.bodyMedium?.copyWith(color: context.inkTiers.muted),
         ),
-        if (reason == _NotCheckedReason.nothingHeld) ...[
+        if (reason.addLabel case final label?) ...[
           const SizedBox(height: 14),
-          const AddLicenceButton(label: 'Add ratings and medical'),
+          AddLicenceButton(label: label),
         ],
       ],
     ),

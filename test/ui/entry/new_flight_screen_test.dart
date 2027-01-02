@@ -726,6 +726,98 @@ void main() {
       });
     });
 
+    group('flown alone', () {
+      Future<void> Function(AppDatabase) licences(List<Licence> licences) =>
+          (db) async {
+            for (final licence in licences) {
+              await LicenceRepository(db).save(licence);
+            }
+          };
+      const easaTraining = Licence(
+        jurisdictionId: 'eu.easa.part-fcl',
+        held: false,
+        level: LicenceLevel.ppl,
+      );
+      const faaTraining = Licence(
+        jurisdictionId: 'us.faa.part61',
+        held: false,
+        level: LicenceLevel.ppl,
+      );
+      const endorsement = 'Did you hold a solo endorsement (§61.87)?';
+
+      Future<PilotCapacity> savedCapacity(
+        WidgetTester tester,
+        AppDatabase db,
+      ) async {
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        return (await currentDrafts(tester, db)).single.flight.capacity;
+      }
+
+      testWidgets('a student is taken to fly as one, and is asked for the solo '
+          'endorsement', (tester) async {
+        final db = await pumpScreen(tester, seed: licences([faaTraining]));
+        await fillEnoughToBuildAFlight(tester);
+        expect(find.text('Flying as a student'), findsOneWidget);
+        final question = find.ancestor(
+          of: find.text(endorsement),
+          matching: find.byType(EntrySegmentedChoice<bool>),
+        );
+        await tester.tap(
+          find.descendant(of: question, matching: find.text('Yes')),
+        );
+        await tester.enterText(
+          find.descendant(
+            of: find.widgetWithText(NeuField, 'Endorsing instructor'),
+            matching: find.byType(TextField),
+          ),
+          'J. Reilly',
+        );
+        await tester.pumpAndSettle();
+        final capacity = await savedCapacity(tester, db);
+        expect(capacity.studentPilot, isTrue);
+        expect(capacity.soloEndorsementHeld, isTrue);
+        expect(capacity.endorsingInstructorName, 'J. Reilly');
+      });
+
+      testWidgets('an unanswered endorsement is saved as unanswered, not as a '
+          'no', (tester) async {
+        final db = await pumpScreen(tester, seed: licences([faaTraining]));
+        await fillEnoughToBuildAFlight(tester);
+        final capacity = await savedCapacity(tester, db);
+        expect(capacity.studentPilot, isTrue);
+        expect(capacity.soloEndorsementHeld, isNull);
+      });
+
+      testWidgets('an EASA student is not asked about the FAA endorsement', (
+        tester,
+      ) async {
+        final db = await pumpScreen(tester, seed: licences([easaTraining]));
+        await fillEnoughToBuildAFlight(tester);
+        expect(find.text('Flying as a student'), findsOneWidget);
+        expect(find.text(endorsement), findsNothing);
+        expect((await savedCapacity(tester, db)).studentPilot, isTrue);
+      });
+
+      testWidgets('a pilot who holds the licence is not asked at all, and '
+          'nothing is saved about it', (tester) async {
+        final db = await pumpScreen(
+          tester,
+          seed: licences([
+            easaTraining.copyWith(held: true),
+            faaTraining.copyWith(held: true),
+          ]),
+        );
+        await fillEnoughToBuildAFlight(tester);
+        expect(find.text('Flying as a student'), findsNothing);
+        expect(find.text(endorsement), findsNothing);
+        final capacity = await savedCapacity(tester, db);
+        expect(capacity.studentPilot, isNull);
+        expect(capacity.soloEndorsementHeld, isNull);
+      });
+    });
+
     testWidgets('an examiner in the cabin is saved as one, with the candidate '
         'flying', (tester) async {
       final db = await pumpScreen(tester);

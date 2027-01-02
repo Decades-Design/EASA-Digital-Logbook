@@ -20,9 +20,10 @@ class CrewFormData {
     required this.crew,
     required this.onSelectCrew,
     // §4A — just me.
-    required this.isStudent,
+    required this.asksStudentSolo,
+    required this.asksSoloEndorsement,
     required this.soloEndorsementHeld,
-    required this.onToggleSoloEndorsement,
+    required this.onSoloEndorsementChanged,
     required this.endorsingInstructorController,
     // §4B — with an instructor.
     required this.arrangement,
@@ -86,9 +87,16 @@ class CrewFormData {
   final CrewSelection? crew;
   final ValueChanged<CrewSelection> onSelectCrew;
 
-  final bool isStudent;
-  final bool soloEndorsementHeld;
-  final VoidCallback onToggleSoloEndorsement;
+  /// Whether a pilot who was alone is asked if they flew as a student: only
+  /// somebody with a licence in training can have.
+  final bool asksStudentSolo;
+
+  /// Whether a student who was alone is asked about the FAA's endorsement.
+  final bool asksSoloEndorsement;
+
+  /// Null until answered.
+  final bool? soloEndorsementHeld;
+  final ValueChanged<bool> onSoloEndorsementChanged;
   final TextEditingController endorsingInstructorController;
 
   final InstructorArrangement arrangement;
@@ -112,7 +120,8 @@ class CrewFormData {
   final TextEditingController ratingAffectedController;
 
   /// Null until answered. Asked when an instructor only observed, because
-  /// `FCL.010` calls that SPIC for a student and plain PIC for anyone else.
+  /// `FCL.010` calls that SPIC for a student and plain PIC for anyone else, and
+  /// under [asksStudentSolo].
   final bool? studentPilot;
   final ValueChanged<bool> onStudentPilotChanged;
 

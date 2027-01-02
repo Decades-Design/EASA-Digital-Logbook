@@ -264,6 +264,7 @@ void main() {
       'us.faa.61_23.first_class_medical_validity',
       'us.faa.61_23.second_class_medical_commercial',
       'us.faa.61_23.second_class_medical_validity',
+      'us.faa.61_23.student_medical',
       'us.faa.61_23.third_class_medical_validity',
       'us.faa.61_3_c.medical_foreign_based',
       'us.faa.61_75.easa_instrument_rating',

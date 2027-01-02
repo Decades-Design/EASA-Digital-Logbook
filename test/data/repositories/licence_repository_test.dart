@@ -39,6 +39,18 @@ void main() {
     expect(await licences.findAll(), [renumbered, _faa]);
   });
 
+  test('a licence in training stays one until the pilot holds it', () async {
+    const training = Licence(
+      jurisdictionId: 'eu.easa.part-fcl',
+      held: false,
+      level: LicenceLevel.ppl,
+    );
+    await licences.save(training);
+    expect(await licences.findAll(), [training]);
+    await licences.save(training.copyWith(held: true));
+    expect((await licences.findAll()).single.held, isTrue);
+  });
+
   test('reorder decides which licence is first', () async {
     await licences.save(_easa);
     await licences.save(_faa);

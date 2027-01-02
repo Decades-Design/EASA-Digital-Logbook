@@ -22,6 +22,7 @@ import '../jurisdiction_display.dart';
 import '../providers/aerodrome_providers.dart';
 import '../providers/flight_records_providers.dart';
 import '../providers/jurisdiction_projection_providers.dart';
+import '../settings/pilot_record_screen.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
 import '../widgets/brand.dart';
@@ -677,6 +678,11 @@ class _CrewCapacitySection extends StatelessWidget {
             label: 'Flying as a student',
             value: _yesNo(capacity.studentPilot!),
           ),
+        if (capacity.soloEndorsementHeld case final held?) ...[
+          DetailRow(label: 'Solo endorsement (FAA)', value: _yesNo(held)),
+          if (capacity.endorsingInstructorName case final name?)
+            DetailRow(label: 'Endorsed by', value: name, indent: true),
+        ],
         for (final purpose in purposesOfEvents(
           flight.alternativeComplianceEvents,
         ))
@@ -957,7 +963,12 @@ class _LicenceCards extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (results.isEmpty) return const SizedBox(height: 16);
+    if (results.isEmpty) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 24),
+        child: LicenceNeeded(),
+      );
+    }
     final link = context.surfaces.link;
     return Column(
       children: [

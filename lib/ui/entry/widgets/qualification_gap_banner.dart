@@ -52,7 +52,12 @@ class QualificationGapBanner extends ConsumerWidget {
         )
         .toList();
 
-    final licences = ref.watch(licencesProvider).value ?? const [];
+    // A student flies under their instructor, without any of these yet.
+    final licences = [
+      for (final licence
+          in ref.watch(licencesProvider).value ?? const <Licence>[])
+        if (licence.held) licence,
+    ];
     if (licences.isEmpty) return const SizedBox.shrink();
 
     final today = CalendarDate.fromUtcInstant(

@@ -209,6 +209,30 @@ void main() {
       );
     });
 
+    test('but not by a licence still in training, whose hours come first', () {
+      const training = Licence(
+        jurisdictionId: easa,
+        held: false,
+        level: LicenceLevel.cpl,
+      );
+      expect(cpl.isHeldWith([training], []), isFalse);
+
+      final goals = [
+        for (final goal in ['ir_a', 'lapl_a', 'ppl_a', 'cpl_a'])
+          shippedGoal('easa/$goal'),
+      ];
+      List<String> order(LicenceLevel? level) => [
+        for (final goal in goalsTowards(level, goals)) goal.id,
+      ];
+      expect(order(null), [for (final goal in goals) goal.id]);
+      // Towards a CPL the PPL and the LAPL are on the way.
+      expect(order(LicenceLevel.cpl), [
+        for (final goal in ['cpl_a', 'ppl_a', 'lapl_a', 'ir_a'])
+          shippedGoal('easa/$goal').id,
+      ]);
+      expect(order(LicenceLevel.lapl).first, shippedGoal('easa/lapl_a').id);
+    });
+
     test('with a rating by kind or by name', () {
       HeldRating rating(HeldRatingKind kind, String name) => HeldRating(
         kind: kind,

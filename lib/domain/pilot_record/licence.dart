@@ -4,7 +4,8 @@ import '../model/calendar_date.dart';
 
 part 'licence.freezed.dart';
 
-/// A pilot licence or certificate, identified by the authority that issued it.
+/// A pilot licence or certificate, identified by the authority that issued it,
+/// or one the pilot is training for or planning, see [held].
 ///
 /// One per authority: ratings, medicals, projections and currency rules are
 /// all keyed on [jurisdictionId], so a second licence from the same authority
@@ -17,6 +18,13 @@ abstract class Licence with _$Licence {
   const factory Licence({
     /// The `JurisdictionProfile.id` of the issuing authority.
     required String jurisdictionId,
+
+    /// False while the pilot is training for it or planning it. Its figures are
+    /// shown and the flight form asks its questions, so that nothing has to be
+    /// remembered later, but it gives no privileges: of the currency rules only
+    /// the medical a student needs to fly solo applies (`MED.A.030(a)`,
+    /// `§61.23(a)(3)(i)`).
+    @Default(true) bool held,
 
     /// As printed on the licence. Null until entered, never guessed: an export
     /// that needs it asks.
@@ -32,7 +40,7 @@ abstract class Licence with _$Licence {
     /// and `RuleApplicability.licenceBasis` read.
     String? basedOnJurisdictionId,
 
-    /// What kind of licence it is, which decides the medical it needs
+    /// What kind of licence it is, or will be, which decides the medical it needs
     /// (`MED.A.030(c)`) and whether it includes instrument privileges
     /// (`§61.3(e)(2)`). Null until entered. Not asked for an FAA certificate
     /// based on another licence, which is always private (`§61.75(a)`).

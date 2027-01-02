@@ -47,14 +47,38 @@ class ExperienceGoal {
       );
 }
 
-/// The licence levels held under [jurisdictionId]. A certificate issued on the
+/// [goals] with the one for the licence in training first, [level], and then the
+/// lesser ones it includes. In their own order without one.
+List<ExperienceGoal> goalsTowards(
+  LicenceLevel? level,
+  List<ExperienceGoal> goals,
+) {
+  final towards =
+      [
+        for (final goal in goals)
+          if (goal.heldWhen.licenceLevels.contains(level)) goal,
+        // A lesser goal is reached by more levels.
+      ]..sort(
+        (a, b) => a.heldWhen.licenceLevels.length.compareTo(
+          b.heldWhen.licenceLevels.length,
+        ),
+      );
+  return [
+    ...towards,
+    for (final goal in goals)
+      if (!towards.contains(goal)) goal,
+  ];
+}
+
+/// The licence levels held under [jurisdictionId], not those in training. A
+/// certificate issued on the
 /// basis of another authority's licence is a private one, `§61.75(a)`.
 Set<LicenceLevel> licenceLevels(
   Iterable<Licence> licences,
   String jurisdictionId,
 ) => {
   for (final licence in licences)
-    if (licence.jurisdictionId == jurisdictionId)
+    if (licence.held && licence.jurisdictionId == jurisdictionId)
       ?licence.level ??
           (licence.basedOnJurisdictionId == null ? null : LicenceLevel.ppl),
 };
