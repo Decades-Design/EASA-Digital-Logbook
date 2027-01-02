@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math';
 
 import 'package:easa_digital_log/domain/jurisdiction/jurisdiction_profile.dart';
 import 'package:easa_digital_log/domain/jurisdiction/jurisdiction_registry.dart';
@@ -12,6 +13,8 @@ import 'package:easa_digital_log/domain/primitives/default_primitives.dart';
 import 'package:easa_digital_log/domain/projection/jurisdiction_projection.dart';
 import 'package:easa_digital_log/domain/repository/flight_read_repository.dart';
 import 'package:easa_digital_log/export/faa_logbook_row.dart';
+import 'package:easa_digital_log/export/logbook_corrections.dart';
+import 'package:easa_digital_log/export/pilot_signature.dart';
 
 import '../support/experience_logbook.dart';
 import '../support/sample_sessions.dart';
@@ -122,6 +125,40 @@ List<FaaLogbookRow> faaGoldenRows() => [
   ),
   faaSessionRow(fullSession),
 ];
+
+/// As [faaGoldenRows] would be after two corrections: one to a flight, and one
+/// deleted entry.
+final faaGoldenCorrections = LogbookCorrections([
+  PrintedCorrection(
+    entryId: 'flight',
+    entry: '04/02/2026 08:00\nHOME-AWAY N5210G',
+    changedAt: UtcInstant.utc(2026, 5, 20, 18, 5),
+    columns: const [
+      (column: 'TOTAL FLIGHT TIME', before: '02:12', after: '02:18'),
+      (column: 'TYPE OF PILOT TIME, SOLO', before: '', after: '02:18'),
+    ],
+    reason: 'Misread the clock',
+  ),
+  PrintedCorrection(
+    entryId: 'deleted',
+    entry: '04/03/2026 08:00\nHOME N5210G',
+    changedAt: UtcInstant.utc(2026, 5, 21, 7, 40),
+    columns: const [
+      (
+        column: 'Whole entry',
+        before: 'DATE (mm/dd/yyyy): 04/03/2026\nTOTAL FLIGHT TIME: 01:00',
+        after: 'Deleted',
+      ),
+    ],
+  ),
+], notPrinted: 2);
+
+const faaGoldenSignature = DatedSignature(
+  PilotSignature([
+    [Point(0, 10), Point(20, 0), Point(40, 12), Point(70, 4)],
+  ]),
+  on: CalendarDate(2026, 7, 1),
+);
 
 /// When the fixture's logbook was exported, as its footer says.
 final faaGoldenExportedAt = UtcInstant.utc(2026, 7, 1, 9, 30);

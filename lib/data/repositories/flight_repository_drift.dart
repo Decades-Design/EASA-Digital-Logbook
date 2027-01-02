@@ -652,6 +652,8 @@ class DriftFlightRepository implements FlightRepository {
         _db.flightsTable,
       )..where((t) => t.importBatchId.equals(batchId))).get();
 
+      // Printed in later logbooks, so in the pilot's own words for it.
+      final why = reason ?? 'Import undone: ${batch.sourceLabel}';
       var deletedDrafts = await (_db.delete(
         _db.incompleteFlightsTable,
       )..where((t) => t.importBatchId.equals(batchId))).go();
@@ -661,10 +663,7 @@ class DriftFlightRepository implements FlightRepository {
           await deleteDraft(flight.id);
           deletedDrafts++;
         } else if (flight.tombstonedAt == null) {
-          await tombstone(
-            flight.id,
-            reason: reason ?? 'Import batch $batchId undone',
-          );
+          await tombstone(flight.id, reason: why);
           tombstonedCommitted++;
         }
         // A flight already tombstoned independently before this undo ran
@@ -674,10 +673,7 @@ class DriftFlightRepository implements FlightRepository {
       for (final id in sessionIds) {
         final stored = await sessions.find(id);
         if (stored == null || stored.removedAt != null) continue;
-        await sessions.remove(
-          id,
-          reason: reason ?? 'Import batch $batchId undone',
-        );
+        await sessions.remove(id, reason: why);
         stored.isDraft ? deletedDrafts++ : tombstonedCommitted++;
       }
       // Last, once the flights above no longer use them.

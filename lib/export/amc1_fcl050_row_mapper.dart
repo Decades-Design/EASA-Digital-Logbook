@@ -7,25 +7,16 @@ import '../domain/model/flight_times.dart';
 import '../domain/model/fstd.dart';
 import '../domain/model/pilot_capacity.dart';
 import '../domain/model/simulator_session.dart';
-import '../domain/model/utc_instant.dart';
 import '../domain/projection/projection.dart';
 import 'amc1_fcl050_row.dart';
 import 'row_text.dart';
-
-String _twoDigits(int value) => value.toString().padLeft(2, '0');
 
 /// `dd/mm/yy` per the sheet's own group 1 sub-heading — not this app's
 /// usual ISO formatting, since that is a display convention the printed
 /// template itself specifies.
 String _formatDate(CalendarDate date) =>
-    '${_twoDigits(date.day)}/${_twoDigits(date.month)}/'
-    '${_twoDigits(date.year % 100)}';
-
-String _formatTime(UtcInstant? instant) {
-  if (instant == null) return '';
-  final utc = instant.asUtcDateTime;
-  return '${_twoDigits(utc.hour)}:${_twoDigits(utc.minute)}';
-}
+    '${twoDigits(date.day)}/${twoDigits(date.month)}/'
+    '${twoDigits(date.year % 100)}';
 
 /// Group 7: `'SELF'` when this pilot held command authority, by the same
 /// convention every paper EASA logbook uses; otherwise whoever else did —
@@ -86,6 +77,7 @@ Amc1Fcl050Row buildAmc1Fcl050Row({
   required Flight flight,
   required Aircraft aircraft,
   required Projection easaProjection,
+  List<int> corrections = const [],
 }) {
   final blockTime = flight.blockTime;
   final result = easaProjection.project(flight, aircraft);
@@ -95,9 +87,9 @@ Amc1Fcl050Row buildAmc1Fcl050Row({
     date: _formatDate(flight.logbookDate),
     departurePlace: route.isNotEmpty ? route.first : '',
     // Left empty on a flight logged with a total alone.
-    departureTime: _formatTime(flight.offBlocks),
+    departureTime: utcTime(flight.offBlocks),
     arrivalPlace: route.length > 1 ? route.last : '',
-    arrivalTime: _formatTime(flight.onBlocks),
+    arrivalTime: utcTime(flight.onBlocks),
     aircraftMakeModelVariant: [
       aircraft.manufacturer,
       aircraft.model,
@@ -132,6 +124,7 @@ Amc1Fcl050Row buildAmc1Fcl050Row({
       assessedRating: flight.assessedRating,
       remarks: flight.remarks,
     ),
+    corrections: correctionsLine(corrections),
   );
 }
 
@@ -148,7 +141,10 @@ const _namedByKind = {
 
 /// Maps a simulator session to its printed row. Group 11's type is the
 /// aircraft and the device's qualification number, `AMC1 FCL.050(i)(9)(i)`.
-Amc1Fcl050Row buildAmc1Fcl050SessionRow(SimulatorSession session) {
+Amc1Fcl050Row buildAmc1Fcl050SessionRow(
+  SimulatorSession session, {
+  List<int> corrections = const [],
+}) {
   final Fstd(:name, :represents, :qualifications) = session.device;
   final held = qualifications['eu.easa.part-fcl'];
   final aircraft = [
@@ -175,5 +171,6 @@ Amc1Fcl050Row buildAmc1Fcl050SessionRow(SimulatorSession session) {
       remarks: session.remarks,
     ),
     countersignature: countersignatureLine(session.countersignature),
+    corrections: correctionsLine(corrections),
   );
 }

@@ -7,6 +7,7 @@ import 'package:easa_digital_log/domain/model/flight_duration.dart';
 import 'package:easa_digital_log/domain/model/utc_instant.dart';
 import 'package:easa_digital_log/domain/pilot_record/holder_address.dart';
 import 'package:easa_digital_log/export/amc1_fcl050_layout.dart';
+import 'package:easa_digital_log/export/logbook_corrections.dart';
 import 'package:easa_digital_log/export/logbook_layout.dart';
 import 'package:easa_digital_log/export/amc1_fcl050_row.dart';
 import 'package:easa_digital_log/export/amc1_fcl050_totals.dart';
@@ -538,10 +539,63 @@ void main() {
     expect(await pages(7), 5);
   });
 
-  test('a signature goes on the certification line of every spread, and never '
-      'on a preview', () async {
+  LogbookCorrections corrections(int count, {String remarks = 'Better'}) =>
+      LogbookCorrections([
+        for (var i = 0; i < count; i++)
+          PrintedCorrection(
+            entryId: '$i',
+            entry: '01/06/2026 09:00\nEGKA G-ABCD',
+            changedAt: UtcInstant.utc(2026, 7, 1, 18, i % 60),
+            columns: [
+              (column: '6. TOTAL TIME OF FLIGHT', before: '', after: '01:30'),
+              (
+                column: '12. REMARKS AND ENDORSEMENTS',
+                before: 'Good',
+                after: remarks,
+              ),
+            ],
+            reason: i.isEven ? 'Misread — Łódź' : null,
+          ),
+      ]);
+
+  test('corrections are listed on pages of their own, and only when there are '
+      'any', () async {
+    Future<(int, String)> print(LogbookCorrections corrections) async {
+      final document = await buildLogbook(
+        amc1Fcl050Sheet,
+        holderName: 'Jane Pilot',
+        holderLicenceNumber: 'UK.FCL.123456',
+        rows: [sampleRow()],
+        corrections: corrections,
+      );
+      final pages = document.document.pdfPageList.pages.length;
+      return (pages, _pageText(await document.save()));
+    }
+
+    expect((await print(LogbookCorrections.none)).$1, 4);
+    // Only changes this sheet does not print: no page to say so on.
+    expect((await print(const LogbookCorrections([], notPrinted: 3))).$1, 4);
+    expect((await print(corrections(1))).$1, 5);
+
+    // The page number is the last thing drawn, so finding it on each page means
+    // that none was too full.
+    final (many, text) = await print(corrections(60));
+    expect(many, greaterThan(6));
+    for (var page = 1; page <= many; page++) {
+      expect(text, contains('Page $page of $many'));
+    }
+    final (long, longText) = await print(
+      corrections(2, remarks: 'word ' * 1500),
+    );
+    expect(long, 6);
+    expect(longText, contains('Page 6 of 6'));
+  });
+
+  test('a signature goes on the certification line of every spread and every '
+      'corrections page, and never on a preview', () async {
     Future<int> signedPages({
-      PilotSignature? signature,
+      DatedSignature? signature,
+      LogbookCorrections corrections = LogbookCorrections.none,
       bool preview = false,
     }) async {
       final document = await buildLogbook(
@@ -549,6 +603,7 @@ void main() {
         holderName: 'Jane Pilot',
         holderLicenceNumber: 'UK.FCL.123456',
         rows: List.generate(60, (_) => sampleRow()),
+        corrections: corrections,
         signature: signature,
         isDraftPreview: preview,
       );
@@ -558,12 +613,19 @@ void main() {
       ).where((content) => RegExp(r'(^|\s)1 J\s').hasMatch(content)).length;
     }
 
-    const signature = PilotSignature([
-      [Point(0, 0), Point(40, 10), Point(80, 0)],
-      [Point(90, 5)],
-    ]);
+    const signature = DatedSignature(
+      PilotSignature([
+        [Point(0, 0), Point(40, 10), Point(80, 0)],
+        [Point(90, 5)],
+      ]),
+      on: CalendarDate(2026, 7, 1),
+    );
     expect(await signedPages(), 0);
     expect(await signedPages(signature: signature), 3);
+    expect(
+      await signedPages(signature: signature, corrections: corrections(1)),
+      4,
+    );
     expect(await signedPages(signature: signature, preview: true), 0);
   });
 

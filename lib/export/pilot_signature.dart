@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:math';
 
+import '../domain/model/calendar_date.dart';
+
 /// A signature as drawn with a finger: the strokes, each a list of points with
 /// y running down, in whatever units they were drawn in.
 ///
@@ -70,4 +72,13 @@ class PilotSignature {
         ],
     ];
   }
+}
+
+/// A signature given for one export, and the day the pilot gave it. The UK CAA
+/// wants the date beside it.
+class DatedSignature {
+  const DatedSignature(this.signature, {required this.on});
+
+  final PilotSignature signature;
+  final CalendarDate on;
 }

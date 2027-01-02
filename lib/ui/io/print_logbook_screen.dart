@@ -84,7 +84,7 @@ class _PrintLogbookScreenState extends ConsumerState<PrintLogbookScreen> {
   CalendarDate? _to;
   _Work? _work;
   bool _fromFilter = false;
-  ({_DateRange range, PilotSignature signature})? _signed;
+  ({_DateRange range, DatedSignature signature})? _signed;
   final _holderNameController = TextEditingController();
   final _licenceNumberController = TextEditingController();
   bool _holderFieldsLoaded = false;
@@ -190,7 +190,7 @@ class _PrintLogbookScreenState extends ConsumerState<PrintLogbookScreen> {
 
   /// The signature given for exactly the dates now chosen. Changing them needs
   /// a new one: it certified other entries.
-  PilotSignature? get _signature {
+  DatedSignature? get _signature {
     final signed = _signed;
     return signed != null && signed.range == _range ? signed.signature : null;
   }
@@ -210,7 +210,12 @@ class _PrintLogbookScreenState extends ConsumerState<PrintLogbookScreen> {
     if (signed.save) {
       ref.read(savedSignatureProvider.notifier).save(signed.signature);
     }
-    setState(() => _signed = (range: range, signature: signed.signature));
+    setState(
+      () => _signed = (
+        range: range,
+        signature: DatedSignature(signed.signature, on: localToday()),
+      ),
+    );
   }
 
   /// Leaves alone an export already signed with it, which has its own Remove.
@@ -243,13 +248,16 @@ class _PrintLogbookScreenState extends ConsumerState<PrintLogbookScreen> {
       from: from,
       to: to,
       sessions: await ref.read(simulatorSessionsProvider.future),
+      correctedSessions: await ref
+          .read(simulatorSessionRepositoryProvider)
+          .correctedSessions(),
       startingTotals: await ref.read(startingTotalsProvider.future),
     );
   }
 
   Future<Uint8List> _buildPdf(
     _Plan plan, {
-    PilotSignature? signature,
+    DatedSignature? signature,
     bool isDraftPreview = false,
   }) async => (await _sheet).pdf(
     plan,
@@ -320,6 +328,10 @@ class _PrintLogbookScreenState extends ConsumerState<PrintLogbookScreen> {
           'The certification lines are left blank for you to sign by hand.'
         else
           'Your signature will be printed on every certification line.',
+        if (plan.corrections.changes.length case final count when count > 0)
+          '${count == 1 ? 'One change' : '$count changes'} to entries you had '
+              'already exported, with the date and your reason, will be '
+              'listed on the last pages.',
         plan.draftCount == 0
             ? 'No unexported ${_entriesName()} in this range. Saving, sharing '
                   'or printing the PDF will still record a new export entry, '
@@ -604,7 +616,8 @@ class _PrintLogbookScreenState extends ConsumerState<PrintLogbookScreen> {
                     padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
                     child: Text(
                       signature != null
-                          ? 'For this export only. Previews are not signed.'
+                          ? 'Dated ${context.dateFormat.format(signature.on)}, '
+                                'for this export only. Previews are not signed.'
                           : savedSignature != null
                           ? 'Optional. Sign with your saved signature to have '
                                 'it printed on every certification line, or '
@@ -621,7 +634,7 @@ class _PrintLogbookScreenState extends ConsumerState<PrintLogbookScreen> {
                     ),
                   ),
                   if (signature != null) ...[
-                    SignatureWell(signature),
+                    SignatureWell(signature.signature),
                     const SizedBox(height: 12),
                   ],
                   NeuButton(

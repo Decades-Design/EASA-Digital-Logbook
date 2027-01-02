@@ -7,7 +7,8 @@ import '../../widgets/neu_field.dart';
 import '../flight_diff.dart';
 
 /// #59: what editing a *committed* entry looks like — a diff of what will
-/// change, a statement that the previous version is retained, and an
+/// change, a statement that the previous version is kept and the change
+/// printed (`logbook_corrections.dart`), and an
 /// optional free-text reason. Never a mandatory prompt or a preset
 /// dropdown — [reason] is exactly the free text the pilot typed, `''` when
 /// they left it blank, so an empty string still means "confirmed, no
@@ -78,7 +79,9 @@ class _CommittedEditDialogState extends State<_CommittedEditDialog> {
               const SizedBox(height: 12),
             ],
             Text(
-              'The previous version is retained.',
+              'The previous version is kept. Later logbook PDFs list any '
+              'change to what they print, with its date and the reason you '
+              'give.',
               style: theme.textTheme.bodySmall?.copyWith(color: ink.muted),
             ),
             const SizedBox(height: 12),

@@ -1,9 +1,11 @@
 /// What the printed logbooks of different authorities word the same way.
 library;
 
+import '../domain/model/calendar_date.dart';
 import '../domain/model/countersignature.dart';
 import '../domain/model/flight.dart';
 import '../domain/model/flight_duration.dart';
+import '../domain/model/utc_instant.dart';
 import '../domain/projection/projection_result.dart';
 
 /// Only what may be logged. A PICUS claim nobody signed, or IFR time nobody
@@ -70,3 +72,24 @@ String? countersignatureLine(
       return 'Countersignature refused';
   }
 }
+
+/// Points an entry's remarks at the corrections listed on the last pages, by
+/// their [numbers]. Null for an entry never corrected, the ordinary case.
+String? correctionsLine(List<int> numbers) => switch (numbers) {
+  [] => null,
+  [final number] => 'See correction $number',
+  _ => 'See corrections ${numbers.join(', ')}',
+};
+
+String twoDigits(int value) => value.toString().padLeft(2, '0');
+
+/// `HH:MM`, in UTC. Empty for a time nobody recorded.
+String utcTime(UtcInstant? instant) {
+  if (instant == null) return '';
+  final utc = instant.asUtcDateTime;
+  return '${twoDigits(utc.hour)}:${twoDigits(utc.minute)}';
+}
+
+/// `dd/mm/yyyy`, the EASA sheet's own order with the year in full.
+String dayFirstDate(CalendarDate date) =>
+    '${twoDigits(date.day)}/${twoDigits(date.month)}/${date.year}';

@@ -17,6 +17,8 @@ void main() {
       holderName: 'Jane Pilot',
       holderLicenceNumber: '1234567',
       rows: faaGoldenRows(),
+      corrections: faaGoldenCorrections,
+      signature: faaGoldenSignature,
       exportedAt: faaGoldenExportedAt,
     );
     File(

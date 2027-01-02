@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show compute, kIsWeb;
@@ -9,8 +10,10 @@ import '../brand.dart';
 import '../domain/model/calendar_date.dart';
 import '../domain/model/utc_instant.dart';
 import '../domain/pilot_record/holder_address.dart';
+import 'logbook_corrections.dart';
 import 'logbook_sheet.dart';
 import 'pilot_signature.dart';
+import 'row_text.dart';
 
 /// Printed leaf count within one cell — 2 for a duration (hours,
 /// minutes), 1 otherwise.
@@ -482,24 +485,27 @@ List<pw.Widget> _dataCells(
     ),
 ];
 
-/// Measures entry rows by laying out their real cells, in a scratch document
-/// that is never saved. Every cell counts: the pages are packed to the last
+/// For laying something out to learn its size, in a scratch document that is
+/// never saved.
+pw.Context _measuringContext() {
+  final document = pw.Document().document;
+  final page = PdfPage(document, pageFormat: _pageFormat.landscape);
+  return pw.Context(
+    document: document,
+    page: page,
+    canvas: page.getGraphics(),
+  ).inheritFromAll([pw.ThemeData.base()]);
+}
+
+/// Measures entry rows by laying out their real cells. Every cell counts: the pages are packed to the last
 /// point, and `pw.Column` drops the table and all that follows it when they
 /// don't fit, so one row a line taller than planned blanks a whole page.
 class _RowMeasurer<R> {
-  _RowMeasurer(this._sheet, this._fonts) {
-    final document = pw.Document().document;
-    final page = PdfPage(document, pageFormat: _pageFormat.landscape);
-    _context = pw.Context(
-      document: document,
-      page: page,
-      canvas: page.getGraphics(),
-    ).inheritFromAll([pw.ThemeData.base()]);
-  }
+  _RowMeasurer(this._sheet, this._fonts);
 
   final LogbookSheet<R, Object?> _sheet;
   final _Fonts _fonts;
-  late final pw.Context _context;
+  final _context = _measuringContext();
 
   late final _pages = [
     for (final (groups, cells) in [
@@ -847,6 +853,22 @@ pw.Widget _totalsGrid(
   return pw.Row(children: [blankBlock, labelBlock, restBlock]);
 }
 
+/// What is printed in every certification block of one document.
+class _Certification {
+  const _Certification({
+    required this.holder,
+    required this.signature,
+    required this.signedOn,
+  });
+
+  /// The holder's full name and licence number, as far as they are known.
+  final String holder;
+
+  /// Null to leave the line blank to sign and date by hand.
+  final PilotSignature? signature;
+  final String? signedOn;
+}
+
 /// The whole `docs/amc1-fcl050-layout.md` §4 certification block, as one
 /// piece: the statement at top, blank room to actually sign, a drawn
 /// signature line, and the `PILOT'S SIGNATURE` label beneath it — matched
@@ -855,12 +877,31 @@ pw.Widget _totalsGrid(
 /// cell spanning [_bottomBandHeight] (every totals row's combined
 /// height), not a separately-sized band of its own. `Ubuntu`, 9pt — the
 /// reference's own explicit choice for this text, distinct from every
-/// other label on the page. A [signature] is drawn on the line; without one the
+/// other label on the page. A signature is drawn on the line; without one the
 /// room stays blank to sign by hand.
-pw.Widget _certificationBlock(_Fonts fonts, PilotSignature? signature) {
+///
+/// The date line and the holder's name and number are not in the template. The
+/// UK CAA wants all three on a signed page of an electronic logbook, and with
+/// them a loose page says whose it is.
+pw.Widget _certificationBlock(_Fonts fonts, _Certification certification) {
   final style = pw.TextStyle(font: fonts.ubuntuRegular, fontSize: 9);
+  final _Certification(:holder, :signature, :signedOn) = certification;
+  pw.Widget line(String label) => pw.Column(
+    crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+    children: [
+      pw.Container(
+        height: 1,
+        decoration: const pw.BoxDecoration(
+          border: pw.Border(bottom: _thinBorderSide),
+        ),
+      ),
+      pw.SizedBox(height: 1),
+      pw.Text(label, style: style),
+    ],
+  );
+  const dateWidth = 56.0;
   return pw.Padding(
-    padding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+    padding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 3),
     child: pw.Column(
       crossAxisAlignment: pw.CrossAxisAlignment.stretch,
       children: [
@@ -869,27 +910,49 @@ pw.Widget _certificationBlock(_Fonts fonts, PilotSignature? signature) {
           style: style,
         ),
         pw.Expanded(
-          child: signature == null
-              ? pw.SizedBox()
-              : pw.CustomPaint(
-                  size: const PdfPoint(double.infinity, double.infinity),
-                  painter: (canvas, size) =>
-                      _drawSignature(canvas, size, signature),
-                ),
-        ),
-        pw.Column(
-          crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-          children: [
-            pw.Container(
-              height: 1,
-              decoration: const pw.BoxDecoration(
-                border: pw.Border(bottom: _thinBorderSide),
+          child: pw.Row(
+            crossAxisAlignment: pw.CrossAxisAlignment.end,
+            children: [
+              pw.Expanded(
+                child: signature == null
+                    ? pw.SizedBox()
+                    : pw.CustomPaint(
+                        size: const PdfPoint(double.infinity, double.infinity),
+                        painter: (canvas, size) =>
+                            _drawSignature(canvas, size, signature),
+                      ),
               ),
-            ),
-            pw.SizedBox(height: 2),
-            pw.Text("PILOT'S SIGNATURE", style: style),
+              pw.SizedBox(width: 8),
+              pw.SizedBox(
+                width: dateWidth,
+                child: pw.Text(signedOn ?? '', style: style),
+              ),
+            ],
+          ),
+        ),
+        pw.Row(
+          children: [
+            pw.Expanded(child: line("PILOT'S SIGNATURE")),
+            pw.SizedBox(width: 8),
+            pw.SizedBox(width: dateWidth, child: line('DATE')),
           ],
         ),
+        if (holder.isNotEmpty) ...[
+          pw.SizedBox(height: 1),
+          pw.FittedBox(
+            fit: pw.BoxFit.scaleDown,
+            alignment: pw.Alignment.centerLeft,
+            child: pw.Text(
+              holder,
+              style: pw.TextStyle(
+                font: fonts.ubuntuRegular,
+                // A name may use letters Ubuntu's file does not have.
+                fontFallback: [fonts.openSansRegular],
+                fontSize: 8,
+              ),
+            ),
+          ),
+        ],
       ],
     ),
   );
@@ -930,7 +993,7 @@ pw.Widget _bottomBand(
   List<List<String>> rowValues, {
   required ({int blank, int label})? labels,
   required bool hasRemarksColumn,
-  PilotSignature? signature,
+  required _Certification certification,
 }) {
   final gridWidths = hasRemarksColumn
       ? widths.sublist(0, widths.length - 1)
@@ -959,7 +1022,7 @@ pw.Widget _bottomBand(
         decoration: const pw.BoxDecoration(
           border: pw.Border.fromBorderSide(_mediumBorderSide),
         ),
-        child: _certificationBlock(fonts, signature),
+        child: _certificationBlock(fonts, certification),
       ),
     ],
   );
@@ -1085,7 +1148,7 @@ String exportedText(UtcInstant exportedAt) =>
 /// page with the entry table.
 pw.Page _buildFrontMatterPage({
   required _Fonts fonts,
-  required String? openingBalanceNote,
+  required List<String> notes,
   required String holderName,
   required String holderLicenceNumber,
   required LogbookSheet<Object?, Object?> sheet,
@@ -1119,11 +1182,8 @@ pw.Page _buildFrontMatterPage({
                   '${sheet.holderNumberLabel}          $holderLicenceNumber',
                   style: const pw.TextStyle(fontSize: 12),
                 ),
-                for (final note in [
-                  ?sheet.frontPageNote,
-                  ?openingBalanceNote,
-                ]) ...[
-                  pw.SizedBox(height: 60),
+                for (final (i, note) in notes.indexed) ...[
+                  pw.SizedBox(height: i == 0 ? 60 : 20),
                   pw.Text(
                     note,
                     textAlign: pw.TextAlign.center,
@@ -1151,14 +1211,11 @@ const _addressBlocksPerPage = 6;
 /// The sheet's own day-first order, with the year in full because an address
 /// can go back decades. Public so a test can read it without parsing a PDF.
 String? addressDates({CalendarDate? from, CalendarDate? to}) {
-  String format(CalendarDate date) =>
-      '${date.day.toString().padLeft(2, '0')}/'
-      '${date.month.toString().padLeft(2, '0')}/${date.year}';
   return switch ((from, to)) {
     (null, null) => null,
-    (final from?, null) => 'From ${format(from)}',
-    (null, final to?) => 'Until ${format(to)}',
-    (final from?, final to?) => '${format(from)} to ${format(to)}',
+    (final from?, null) => 'From ${dayFirstDate(from)}',
+    (null, final to?) => 'Until ${dayFirstDate(to)}',
+    (final from?, final to?) => '${dayFirstDate(from)} to ${dayFirstDate(to)}',
   };
 }
 
@@ -1291,7 +1348,7 @@ pw.Page _buildEntryPage<R, T>({
   required _EntrySpread<R> spread,
   required SpreadTotals<R, T> spreadTotals,
   required _Footer footer,
-  PilotSignature? signature,
+  required _Certification certification,
   required bool isDraftPreview,
 }) {
   final groups = isLeft ? sheet.pageOneGroups : sheet.pageTwoGroups;
@@ -1344,7 +1401,7 @@ pw.Page _buildEntryPage<R, T>({
             ],
             labels: isLeft ? sheet.totalsLabelColumns : null,
             hasRemarksColumn: !isLeft,
-            signature: signature,
+            certification: certification,
           ),
           pw.Expanded(child: pw.SizedBox()),
           footer.build(),
@@ -1354,6 +1411,264 @@ pw.Page _buildEntryPage<R, T>({
     ),
   );
 }
+
+// ---- The corrections, on pages of their own after the entries.
+
+const _correctionsHeadingHeight = 36.0;
+const _correctionsHeaderHeight = 16.0;
+const _correctionsGap = 8.0;
+const _correctionsFontSize = 8.0;
+const _certificationWidth = 250.0;
+
+/// The widths of NO., ENTRY, CHANGED, COLUMN, BEFORE, AFTER and REASON.
+List<double> get _correctionWidths {
+  const fixed = [26.0, 104.0, 62.0, 136.0, 180.0, 180.0];
+  return [...fixed, _contentWidth - fixed.reduce((a, b) => a + b)];
+}
+
+pw.Widget _correctionCell(
+  _Fonts fonts,
+  String text,
+  double width, {
+  double? height,
+  double fontSize = _correctionsFontSize,
+}) => pw.Container(
+  width: width,
+  height: height,
+  padding: const pw.EdgeInsets.symmetric(horizontal: 3, vertical: 2),
+  decoration: const pw.BoxDecoration(
+    border: pw.Border.fromBorderSide(_thinBorderSide),
+  ),
+  child: pw.Text(
+    text,
+    style: pw.TextStyle(font: fonts.openSansRegular, fontSize: fontSize),
+  ),
+);
+
+/// Number [number] of the list, drawn no taller than [budget]. A change to
+/// several columns has a line for each, beside one cell for what they share.
+({pw.Widget widget, double height}) _correctionRow(
+  PrintedCorrection change,
+  int number, {
+  required LogbookSheet<Object?, Object?> sheet,
+  required _Fonts fonts,
+  required pw.Context context,
+  required double budget,
+}) {
+  final widths = _correctionWidths;
+  final changedOn = sheet.formatDate(
+    CalendarDate.fromUtcInstant(change.changedAt),
+  );
+  final shared = {
+    0: '$number',
+    1: change.entry,
+    2: '$changedOn\n${utcTime(change.changedAt)}',
+    6: change.reason ?? '',
+  };
+  String shown(String value) => value.isEmpty ? '(blank)' : value;
+  final lines = [
+    for (final (:column, :before, :after) in change.columns)
+      [column, shown(before), shown(after)],
+  ];
+
+  double heightOf(String text, double width, double fontSize) =>
+      pw.Widget.measure(
+        _correctionCell(fonts, text, width, fontSize: fontSize),
+        context: context,
+        constraints: pw.BoxConstraints.tightFor(width: width),
+      ).y;
+
+  // As an entry's own row: smaller type rather than words left out.
+  for (var fontSize = _correctionsFontSize; ; fontSize *= 0.9) {
+    final lineHeights = [
+      for (final line in lines)
+        [
+          for (final (i, text) in line.indexed)
+            heightOf(text, widths[3 + i], fontSize),
+        ].reduce(max),
+    ];
+    final linesHeight = lineHeights.reduce((a, b) => a + b);
+    final height = [
+      linesHeight,
+      for (final MapEntry(key: i, value: text) in shared.entries)
+        heightOf(text, widths[i], fontSize),
+    ].reduce(max);
+    if (height > budget) continue;
+
+    lineHeights.last += height - linesHeight;
+    pw.Widget cell(int i) => _correctionCell(
+      fonts,
+      shared[i]!,
+      widths[i],
+      height: height,
+      fontSize: fontSize,
+    );
+    return (
+      height: height,
+      widget: pw.Row(
+        children: [
+          for (final i in [0, 1, 2]) cell(i),
+          pw.Column(
+            children: [
+              for (final (l, line) in lines.indexed)
+                pw.Row(
+                  children: [
+                    for (final (i, text) in line.indexed)
+                      _correctionCell(
+                        fonts,
+                        text,
+                        widths[3 + i],
+                        height: lineHeights[l],
+                        fontSize: fontSize,
+                      ),
+                  ],
+                ),
+            ],
+          ),
+          cell(6),
+        ],
+      ),
+    );
+  }
+}
+
+/// The rows of each corrections page. None without [corrections] to list.
+List<List<pw.Widget>> _packCorrections(
+  LogbookSheet<Object?, Object?> sheet,
+  LogbookCorrections corrections,
+  _Fonts fonts,
+) {
+  final budget =
+      _pageFormat.landscape.height -
+      _pageMargin * 2 -
+      _correctionsHeadingHeight -
+      _correctionsHeaderHeight -
+      _correctionsGap -
+      _bottomBandHeight -
+      _footerHeight;
+  final context = _measuringContext();
+  final pages = <List<pw.Widget>>[];
+  var left = 0.0;
+  for (final (i, change) in corrections.changes.indexed) {
+    final (:widget, :height) = _correctionRow(
+      change,
+      i + 1,
+      sheet: sheet,
+      fonts: fonts,
+      context: context,
+      budget: budget,
+    );
+    if (pages.isEmpty || height > left) {
+      pages.add([]);
+      left = budget;
+    }
+    pages.last.add(widget);
+    left -= height;
+  }
+  return pages;
+}
+
+/// One page of the corrections, with a certification of its own: it is as much
+/// a part of the record as the entries are.
+pw.Page _buildCorrectionsPage({
+  required _Fonts fonts,
+  required List<pw.Widget> rows,
+  required String? closingNote,
+  required _Certification certification,
+  required _Footer footer,
+  required bool isDraftPreview,
+}) {
+  final small = pw.TextStyle(font: fonts.openSansRegular, fontSize: 8);
+  final widths = _correctionWidths;
+  const headings = [
+    'NO.',
+    'ENTRY (UTC)',
+    'CHANGED (UTC)',
+    'COLUMN',
+    'BEFORE',
+    'AFTER',
+    'REASON',
+  ];
+  return pw.Page(
+    pageFormat: _pageFormat.landscape,
+    margin: const pw.EdgeInsets.all(_pageMargin),
+    build: (context) => _withDraftWatermark(
+      pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.start,
+        children: [
+          pw.SizedBox(
+            height: _correctionsHeadingHeight,
+            child: pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.Text(
+                  'CORRECTIONS',
+                  style: pw.TextStyle(font: fonts.openSansBold, fontSize: 11),
+                ),
+                pw.Text(
+                  'Changes to entries after they were first exported. The '
+                  'entries and totals in this logbook include them. Changes '
+                  'to entries dated before its first page are listed too, '
+                  'because they change the totals brought forward.',
+                  style: small,
+                ),
+              ],
+            ),
+          ),
+          pw.Row(
+            children: [
+              for (final (i, heading) in headings.indexed)
+                pw.Container(
+                  width: widths[i],
+                  height: _correctionsHeaderHeight,
+                  alignment: pw.Alignment.centerLeft,
+                  padding: const pw.EdgeInsets.symmetric(horizontal: 3),
+                  decoration: const pw.BoxDecoration(
+                    border: pw.Border.fromBorderSide(_mediumBorderSide),
+                  ),
+                  child: pw.Text(
+                    heading,
+                    style: pw.TextStyle(font: fonts.openSansBold, fontSize: 7),
+                  ),
+                ),
+            ],
+          ),
+          ...rows,
+          pw.Expanded(child: pw.SizedBox()),
+          pw.Row(
+            crossAxisAlignment: pw.CrossAxisAlignment.end,
+            children: [
+              pw.Expanded(child: pw.Text(closingNote ?? '', style: small)),
+              pw.SizedBox(width: 20),
+              pw.Container(
+                width: _certificationWidth,
+                height: _bottomBandHeight,
+                decoration: const pw.BoxDecoration(
+                  border: pw.Border.fromBorderSide(_mediumBorderSide),
+                ),
+                child: _certificationBlock(fonts, certification),
+              ),
+            ],
+          ),
+          footer.build(),
+        ],
+      ),
+      isDraftPreview: isDraftPreview,
+    ),
+  );
+}
+
+/// Owns up to the changes the list leaves out. Null when there are none.
+String? correctionsClosingNote(int notPrinted) => switch (notPrinted) {
+  0 => null,
+  1 =>
+    'One more change is not listed, because it was to details this logbook '
+        'does not print. $appName keeps it in the history of its entry.',
+  _ =>
+    '$notPrinted more changes are not listed, because they were to details '
+        'this logbook does not print. $appName keeps them in the history of '
+        'their entries.',
+};
 
 /// Builds the `AMC1 FCL.050` landscape A4 logbook document (#76): a
 /// numbered front-matter page, a numbered address page, then as many
@@ -1369,8 +1684,8 @@ pw.Page _buildEntryPage<R, T>({
 /// says on the front page where that part came from.
 /// The certification block's wording (#78) is rendered now because the
 /// AMC itself requires it on every page regardless of layout concerns;
-/// [signature] goes on that line on every spread, and never on a draft preview,
-/// which certifies nothing.
+/// [signature] goes on that line with its date on every spread, and never on a
+/// draft preview, which certifies nothing.
 ///
 /// [isDraftPreview] (#83) overlays [_draftWatermark] on every page when
 /// true — for previewing layout before a flight is sealed for export;
@@ -1381,6 +1696,9 @@ pw.Page _buildEntryPage<R, T>({
 ///
 /// [exportedAt] is printed at the foot of every page, except on a preview.
 ///
+/// [corrections] go on pages of their own at the end, each with the same
+/// certification. Without any there is no such page.
+///
 /// Async only to load the fonts.
 Future<pw.Document> buildLogbook<R, T>(
   LogbookSheet<R, T> sheet, {
@@ -1390,7 +1708,8 @@ Future<pw.Document> buildLogbook<R, T>(
   T? openingBalance,
   String? openingBalanceNote,
   List<HolderAddress> addresses = const [],
-  PilotSignature? signature,
+  LogbookCorrections corrections = LogbookCorrections.none,
+  DatedSignature? signature,
   UtcInstant? exportedAt,
   bool isDraftPreview = false,
 }) async => _buildLogbook(
@@ -1402,6 +1721,7 @@ Future<pw.Document> buildLogbook<R, T>(
   openingBalance: openingBalance ?? sheet.zero,
   openingBalanceNote: openingBalanceNote,
   addresses: addresses,
+  corrections: corrections,
   signature: signature,
   exportedAt: exportedAt,
   isDraftPreview: isDraftPreview,
@@ -1418,7 +1738,8 @@ Future<Uint8List> logbookPdf<R, T>(
   T? openingBalance,
   String? openingBalanceNote,
   List<HolderAddress> addresses = const [],
-  PilotSignature? signature,
+  LogbookCorrections corrections = LogbookCorrections.none,
+  DatedSignature? signature,
   UtcInstant? exportedAt,
   bool isDraftPreview = false,
 }) async {
@@ -1435,6 +1756,7 @@ Future<Uint8List> logbookPdf<R, T>(
       openingBalance: openingBalance ?? sheet.zero,
       openingBalanceNote: openingBalanceNote,
       addresses: addresses,
+      corrections: corrections,
       signature: signature,
       exportedAt: exportedAt,
       isDraftPreview: isDraftPreview,
@@ -1452,7 +1774,8 @@ pw.Document _buildLogbook<R, T>(
   required T openingBalance,
   required String? openingBalanceNote,
   required List<HolderAddress> addresses,
-  required PilotSignature? signature,
+  required LogbookCorrections corrections,
+  required DatedSignature? signature,
   required UtcInstant? exportedAt,
   required bool isDraftPreview,
 }) {
@@ -1477,9 +1800,21 @@ pw.Document _buildLogbook<R, T>(
       : addresses.isEmpty
       ? 1
       : (addresses.length / _addressBlocksPerPage).ceil();
-  // Front matter + address, then two pages per spread (#78) — known up
-  // front since every spread is already packed before any page is built.
-  final totalPages = 1 + addressPages + spreads.length * 2;
+  final correctionsPages = _packCorrections(sheet, corrections, fonts);
+  // Front matter + address, two pages per spread (#78), then any corrections —
+  // known up front since all of it is already packed before any page is built.
+  final pagesBeforeCorrections = 1 + addressPages + spreads.length * 2;
+  final totalPages = pagesBeforeCorrections + correctionsPages.length;
+  final signed = isDraftPreview ? null : signature;
+  final certification = _Certification(
+    holder: [
+      if (holderName.isNotEmpty) holderName,
+      if (holderLicenceNumber.isNotEmpty)
+        '${sheet.certificateName} $holderLicenceNumber',
+    ].join(', '),
+    signature: signed?.signature,
+    signedOn: signed == null ? null : sheet.formatDate(signed.on),
+  );
 
   _Footer nextFooter() => _Footer(
     authority: sheet.authority,
@@ -1492,7 +1827,12 @@ pw.Document _buildLogbook<R, T>(
   document.addPage(
     _buildFrontMatterPage(
       fonts: fonts,
-      openingBalanceNote: openingBalanceNote,
+      notes: [
+        ?sheet.frontPageNote,
+        ?openingBalanceNote,
+        if (correctionsPages.isNotEmpty)
+          'Corrections are listed from page ${pagesBeforeCorrections + 1}.',
+      ],
       holderName: holderName,
       holderLicenceNumber: holderLicenceNumber,
       sheet: sheet,
@@ -1522,11 +1862,26 @@ pw.Document _buildLogbook<R, T>(
           spread: spreads[s],
           spreadTotals: spreadTotals[s],
           footer: nextFooter(),
-          signature: isDraftPreview ? null : signature,
+          certification: certification,
           isDraftPreview: isDraftPreview,
         ),
       );
     }
+  }
+
+  for (final (i, rows) in correctionsPages.indexed) {
+    document.addPage(
+      _buildCorrectionsPage(
+        fonts: fonts,
+        rows: rows,
+        closingNote: i == correctionsPages.length - 1
+            ? correctionsClosingNote(corrections.notPrinted)
+            : null,
+        certification: certification,
+        footer: nextFooter(),
+        isDraftPreview: isDraftPreview,
+      ),
+    );
   }
 
   return document;

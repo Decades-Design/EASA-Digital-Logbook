@@ -98,14 +98,33 @@ class DriftSimulatorSessionRepository implements SimulatorSessionRepository {
 
   @override
   Future<List<SessionRevision>> revisions(String id) async => [
-    for (final row in await _revisionRows(id))
+    for (final row in await _revisionRows(id)) _revision(row),
+  ];
+
+  static SessionRevision _revision(SimulatorSessionRevisionRow row) =>
       SessionRevision(
         kind: SessionRevisionKind.values.byName(row.kind),
         recordedAt: _instant(row.recordedAt),
         before: decodeSimulatorSession(row.before),
         reason: row.reason,
-      ),
-  ];
+      );
+
+  @override
+  Future<List<CorrectedSession>> correctedSessions() async {
+    final changes = <String, List<SessionRevision>>{};
+    final revisions = await (_db.select(
+      _db.simulatorSessionRevisionsTable,
+    )..orderBy([(t) => OrderingTerm.asc(t.rowId)])).get();
+    for (final row in revisions) {
+      (changes[row.sessionId] ??= []).add(_revision(row));
+    }
+    return [
+      if (changes.isNotEmpty)
+        for (final row in await _db.select(_db.simulatorSessionsTable).get())
+          if (changes[row.id] case final changes?)
+            CorrectedSession(record: _fromRow(row), changes: changes),
+    ];
+  }
 
   @override
   Future<void> sealForExport({

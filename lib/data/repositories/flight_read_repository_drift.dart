@@ -130,10 +130,6 @@ class DriftFlightReadRepository implements FlightReadRepository {
     }
   }
 
-  UtcInstant _fromEpochMs(int ms) => UtcInstant.fromDateTime(
-    DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true),
-  );
-
   int _startOfDayUtcMs(CalendarDate date) =>
       DateTime.utc(date.year, date.month, date.day).millisecondsSinceEpoch;
 
@@ -222,81 +218,23 @@ class DriftFlightReadRepository implements FlightReadRepository {
       );
     }
 
-    final currentLegs = await (_db.select(
-      _db.flightRouteLegsTable,
-    )..where((t) => t.flightId.equals(flightId))).get();
-    currentLegs.sort((a, b) => a.sequence.compareTo(b.sequence));
-    final currentRoute = [for (final leg in currentLegs) leg.identifier];
-
-    final currentApproachRows = await (_db.select(
-      _db.flightApproachesTable,
-    )..where((t) => t.flightId.equals(flightId))).get();
-    final currentApproaches = [
-      for (final a in currentApproachRows)
-        <String, Object?>{
-          'type': a.type,
-          'aerodromeIcao': a.aerodromeIcao,
-          'runway': a.runway,
-          'count': a.count,
-          'flownOnInstruments': a.flownOnInstruments,
-        },
-    ];
-
+    final (:legs, :approaches) = await _childrenOf([flightId]);
     final revisions =
         await (_db.select(_db.flightRevisionsTable)
               ..where((t) => t.flightId.equals(flightId))
               ..orderBy([(t) => OrderingTerm.asc(t.recordedAt)]))
             .get();
-
-    Flight buildFlightAsOf(int asOfEpochMs) {
-      final map = reconstructRowAsOf(
-        row,
-        revisions,
-        asOfEpochMs,
-        currentRoute: currentRoute,
-        currentApproaches: currentApproaches,
-      );
-      final reconstructedRow = FlightRow.fromJson(map);
-      final route = (map['route'] as List).cast<Object?>();
-      final approaches = (map['approaches'] as List).cast<Object?>();
-
-      final legs = [
-        for (var i = 0; i < route.length; i++)
-          FlightRouteLegRow(
-            id: '',
-            flightId: flightId,
-            sequence: i,
-            identifier: route[i] as String,
-          ),
-      ];
-      final approachRows = [
-        for (final entry in approaches)
-          () {
-            final a = Map<String, Object?>.from(entry as Map);
-            return FlightApproachRow(
-              id: '',
-              flightId: flightId,
-              type: a['type'] as String,
-              aerodromeIcao: a['aerodromeIcao'] as String,
-              runway: a['runway'] as String,
-              count: a['count'] as int,
-              // Absent from revisions written before v13.
-              flownOnInstruments: a['flownOnInstruments'] as bool?,
-            );
-          }(),
-      ];
-
-      return flightFromRow(
-        reconstructedRow,
-        legs,
-        approachRows,
-        aircraftRegistration: aircraft.registration,
-      );
-    }
+    final replay = _Replay(
+      row,
+      legs[flightId] ?? const [],
+      approaches[flightId] ?? const [],
+      revisions,
+      aircraft.registration,
+    );
 
     // The state right after commit — undoing every revision, since every
     // real one happens after the commit instant by construction.
-    final committedFlight = buildFlightAsOf(row.committedAt!);
+    final committedFlight = replay.flightAsOf(row.committedAt!);
 
     // #83: a flight committed by sealing (as opposed to #58's manual "log
     // this flight now") names the export that sealed it. The FK guarantees
@@ -328,19 +266,7 @@ class DriftFlightReadRepository implements FlightReadRepository {
       ),
     ];
 
-    for (final revision in revisions) {
-      final after = buildFlightAsOf(revision.recordedAt);
-      final before = buildFlightAsOf(revision.recordedAt - 1);
-      entries.add(
-        FlightRevisionEntry(
-          kind: FlightRevisionKind.values.byName(revision.kind),
-          recordedAt: _fromEpochMs(revision.recordedAt),
-          after: after,
-          before: before,
-          reason: revision.reason,
-        ),
-      );
-    }
+    entries.addAll(replay.changes);
 
     return FlightHistory(
       isTombstoned: row.tombstonedAt != null,
@@ -348,8 +274,77 @@ class DriftFlightReadRepository implements FlightReadRepository {
     );
   }
 
+  @override
+  Future<List<CorrectedFlight>> correctedFlights() async {
+    final revisions = <String, List<FlightRevisionRow>>{};
+    final revisionRows = await (_db.select(
+      _db.flightRevisionsTable,
+    )..orderBy([(t) => OrderingTerm.asc(t.recordedAt)])).get();
+    for (final row in revisionRows) {
+      (revisions[row.flightId] ??= []).add(row);
+    }
+    if (revisions.isEmpty) return const [];
+    // Every committed flight is read, as an export does anyway, rather than one
+    // query per corrected flight.
+    final rows = [
+      for (final row in await (_db.select(
+        _db.flightsTable,
+      )..where((t) => t.committedAt.isNotNull())).get())
+        if (revisions.containsKey(row.id)) row,
+    ];
+    final records = await _recordsFromRows(rows);
+    final (:legs, :approaches) = await _childrenOf([
+      for (final row in rows) row.id,
+    ]);
+    return [
+      for (final (i, row) in rows.indexed)
+        CorrectedFlight(
+          record: records[i],
+          changes: _Replay(
+            row,
+            legs[row.id] ?? const [],
+            approaches[row.id] ?? const [],
+            revisions[row.id]!,
+            records[i].aircraft.registration,
+          ).changes,
+        ),
+    ];
+  }
+
   Future<FlightRecord> _recordFromRow(FlightRow row) async =>
       (await _recordsFromRows([row])).single;
+
+  /// The legs and approaches of [flightIds], by flight.
+  Future<
+    ({
+      Map<String, List<FlightRouteLegRow>> legs,
+      Map<String, List<FlightApproachRow>> approaches,
+    })
+  >
+  _childrenOf(List<String> flightIds) async {
+    final legs = <String, List<FlightRouteLegRow>>{};
+    final approaches = <String, List<FlightApproachRow>>{};
+    for (var start = 0; start < flightIds.length; start += _idsPerQuery) {
+      final ids = flightIds.skip(start).take(_idsPerQuery);
+      final legRows =
+          await (_db.select(_db.flightRouteLegsTable)
+                ..where((t) => t.flightId.isIn(ids))
+                ..orderBy([(t) => OrderingTerm.asc(t.rowId)]))
+              .get();
+      for (final leg in legRows) {
+        (legs[leg.flightId] ??= []).add(leg);
+      }
+      final approachRows =
+          await (_db.select(_db.flightApproachesTable)
+                ..where((t) => t.flightId.isIn(ids))
+                ..orderBy([(t) => OrderingTerm.asc(t.rowId)]))
+              .get();
+      for (final approach in approachRows) {
+        (approaches[approach.flightId] ??= []).add(approach);
+      }
+    }
+    return (legs: legs, approaches: approaches);
+  }
 
   /// What each flight was last built from, by id. A query re-emits every flight
   /// when one changes, so without this one save would rebuild and re-project a
@@ -371,29 +366,9 @@ class DriftFlightReadRepository implements FlightReadRepository {
   /// seconds on a career's logbook (#89).
   Future<List<FlightRecord>> _recordsFromRows(List<FlightRow> rows) async {
     if (rows.isEmpty) return const [];
-    final legs = <String, List<FlightRouteLegRow>>{};
-    final approaches = <String, List<FlightApproachRow>>{};
-    for (var start = 0; start < rows.length; start += _idsPerQuery) {
-      final ids = [
-        for (final row in rows.skip(start).take(_idsPerQuery)) row.id,
-      ];
-      final legRows =
-          await (_db.select(_db.flightRouteLegsTable)
-                ..where((t) => t.flightId.isIn(ids))
-                ..orderBy([(t) => OrderingTerm.asc(t.rowId)]))
-              .get();
-      for (final leg in legRows) {
-        (legs[leg.flightId] ??= []).add(leg);
-      }
-      final approachRows =
-          await (_db.select(_db.flightApproachesTable)
-                ..where((t) => t.flightId.isIn(ids))
-                ..orderBy([(t) => OrderingTerm.asc(t.rowId)]))
-              .get();
-      for (final approach in approachRows) {
-        (approaches[approach.flightId] ??= []).add(approach);
-      }
-    }
+    final (:legs, :approaches) = await _childrenOf([
+      for (final row in rows) row.id,
+    ]);
     final known = _knownAircraft;
     final aircraft = _knownAircraft = {
       for (final MapEntry(key: id, :value)
@@ -450,6 +425,91 @@ class DriftFlightReadRepository implements FlightReadRepository {
     );
     return record;
   }
+}
+
+UtcInstant _fromEpochMs(int ms) => UtcInstant.fromDateTime(
+  DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true),
+);
+
+/// A committed flight as it was at each point of its history, from its rows as
+/// they are now and its [revisions], oldest first.
+class _Replay {
+  _Replay(
+    this.row,
+    List<FlightRouteLegRow> legs,
+    List<FlightApproachRow> approaches,
+    this.revisions,
+    this.registration,
+  ) : _route = [
+        for (final leg
+            in legs.toList()..sort((a, b) => a.sequence.compareTo(b.sequence)))
+          leg.identifier,
+      ],
+      _approaches = [
+        for (final a in approaches)
+          {
+            'type': a.type,
+            'aerodromeIcao': a.aerodromeIcao,
+            'runway': a.runway,
+            'count': a.count,
+            'flownOnInstruments': a.flownOnInstruments,
+          },
+      ];
+
+  final FlightRow row;
+  final List<FlightRevisionRow> revisions;
+  final String registration;
+  final List<String> _route;
+  final List<Map<String, Object?>> _approaches;
+
+  Flight flightAsOf(int epochMs) {
+    final map = reconstructRowAsOf(
+      row,
+      revisions,
+      epochMs,
+      currentRoute: _route,
+      currentApproaches: _approaches,
+    );
+    final route = (map['route'] as List).cast<String>();
+    return flightFromRow(
+      FlightRow.fromJson(map),
+      [
+        for (final (i, identifier) in route.indexed)
+          FlightRouteLegRow(
+            id: '',
+            flightId: row.id,
+            sequence: i,
+            identifier: identifier,
+          ),
+      ],
+      [
+        for (final entry in map['approaches'] as List)
+          if (Map<String, Object?>.from(entry as Map) case final a)
+            FlightApproachRow(
+              id: '',
+              flightId: row.id,
+              type: a['type'] as String,
+              aerodromeIcao: a['aerodromeIcao'] as String,
+              runway: a['runway'] as String,
+              count: a['count'] as int,
+              // Absent from revisions written before v13.
+              flownOnInstruments: a['flownOnInstruments'] as bool?,
+            ),
+      ],
+      aircraftRegistration: registration,
+    );
+  }
+
+  List<FlightRevisionEntry> get changes => [
+    for (final revision in revisions)
+      FlightRevisionEntry(
+        kind: FlightRevisionKind.values.byName(revision.kind),
+        recordedAt: _fromEpochMs(revision.recordedAt),
+        after: flightAsOf(revision.recordedAt),
+        before: flightAsOf(revision.recordedAt - 1),
+        reason: revision.reason,
+      ),
+  ];
 }
 
 /// SQLite allows a limited number of variables in one query.
