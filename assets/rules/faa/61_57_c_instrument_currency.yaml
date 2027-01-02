@@ -21,6 +21,9 @@
 # any mix with flights. The check itself cannot be in an aviation training
 # device (Sec.61.57(d)(2)(ii)).
 #
+# The proficiency check counts once recorded as passed: one that did not show the
+# standard of the areas of operation in Sec.61.57(d)(1) has not been completed.
+#
 # Checked against eCFR as of 22 December 2026; the section was last amended on
 # 21 January 2025. effective_from is when this part 61 took effect, not the date
 # of the current wording: older wordings have not been transcribed.
@@ -82,3 +85,4 @@ requirement:
       conditions:
         - kind: aircraft_match
           level: same_category
+        - kind: assessment_passed

@@ -182,8 +182,8 @@ the entry — the pilot is the authority.
 
 - **Night is a rating under EASA/UK and not a thing at all under the FAA.** An EASA pilot without
   a night rating cannot fly at night; an FAA private pilot can, subject only to §61.57(b)
-  currency. The exception is an FAA certificate issued on the basis of a foreign licence, which is
-  also subject to that licence's limitations (§61.75(e)(3)). This is the single most likely source of a false "you're not qualified" warning for
+  currency. The exception is an FAA certificate issued on the basis of a foreign licence under §61.75,
+  which is also subject to that licence's limitations (§61.75(e)(3)). This is the single most likely source of a false "you're not qualified" warning for
   a dual-licence holder.
 - **Aerobatics require a rating under EASA/UK and nothing under the FAA.**
 - **IR(R) has no analogue anywhere else** and is geographically restricted to UK airspace.
@@ -261,7 +261,8 @@ entry form's information popups draw on.
 | Attribute | Type | Drives |
 |---|---|---|
 | Engine count | int | Class rating (SE/ME) |
-| Engine type | enum: piston / turboprop / turbojet / turbofan / electric / other | EASA SET vs SEP class; FAA type rating trigger |
+| Certificated as single-engine | yes / no / not recorded, asked only for several electric engines or a hybrid | EASA SEP class, Article 2(8c)(b), (c) |
+| Engine type | enum: piston / turboprop / turbojet / turbofan / electric / hybrid | EASA SET vs SEP class; FAA type rating trigger |
 | Land / sea / amphibian | enum | Class rating suffix; FAA complex seaplane variant |
 | Retractable undercarriage | bool | FAA complex; EASA RU |
 | Controllable / variable pitch propeller | bool | FAA complex; EASA VP |

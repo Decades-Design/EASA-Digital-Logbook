@@ -2,6 +2,7 @@ import '../model/aircraft.dart';
 import '../model/flight.dart';
 import '../model/flight_duration.dart';
 import '../projection/derived_quantity.dart';
+import 'easa_aircraft_class.dart';
 
 /// EASA `multi_pilot_rule` primitive: `AMC1 FCL.050` column 5 —
 /// single-pilot time, split single-engine/multi-engine, and multi-pilot
@@ -16,7 +17,7 @@ import '../projection/derived_quantity.dart';
 /// flown in a single-pilot-certified aircraft is multi-pilot time, and a
 /// solo flight in a multi-pilot-certified aircraft is not. The SE/ME split
 /// within single-pilot time is the one part of this column that genuinely
-/// is an aircraft fact — [Aircraft.engineCount] — since it describes the
+/// is an aircraft fact — [easaIsSingleEngine] — since it describes the
 /// machine, not the crew.
 ///
 /// [Aircraft.engineCount] of zero or one (gliders, balloons, and every
@@ -44,7 +45,7 @@ Map<String, DerivedQuantity> easaMultiPilotTime(
     };
   }
 
-  final singleEngine = aircraft.engineCount <= 1;
+  final singleEngine = easaIsSingleEngine(aircraft);
   return {
     'multiPilot': DerivedQuantity.zero(
       'AMC1 FCL.050 column 5: single-pilot operation',

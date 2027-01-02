@@ -289,6 +289,7 @@ void main() {
           alternativeComplianceEvents: const {
             AlternativeComplianceEvent.faaInstrumentProficiencyCheck,
           },
+          assessmentResult: AssessmentResult.passed,
         );
         expect(met(_instrument, session), counts, reason: '$level');
       }

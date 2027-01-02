@@ -23,6 +23,7 @@ import 'package:easa_digital_log/ui/entry/new_flight_screen.dart';
 import 'package:easa_digital_log/ui/entry/widgets/approach_row.dart';
 import 'package:easa_digital_log/ui/entry/widgets/conditions_section.dart';
 import 'package:easa_digital_log/ui/entry/widgets/duration_field.dart';
+import 'package:easa_digital_log/ui/entry/widgets/entry_segmented_choice.dart';
 import 'package:easa_digital_log/ui/entry/widgets/entry_toggle_row.dart';
 import 'package:easa_digital_log/ui/entry/widgets/times_section.dart';
 import 'package:easa_digital_log/ui/providers/database_provider.dart';
@@ -436,6 +437,62 @@ void main() {
       expect(flight.landings, const CircuitCounts(dayTouchAndGo: 1));
       expect(flight.ifrTime, const FlightDuration(40));
       expect(flight.prePlannedNavigation, isTrue);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('asks whether a flight review was endorsed, and does not carry '
+        'the answer to a test', (tester) async {
+      final db = await pumpScreen(tester);
+      await fillEnoughToBuildAFlight(tester);
+      await tester.tap(find.text('With an instructor'));
+      await tester.pumpAndSettle();
+
+      Future<void> choose(String purpose) async {
+        final field = find.widgetWithText(
+          NeuMenuField<String>,
+          'Purpose of flight',
+        );
+        await tester.ensureVisible(field);
+        await tester.tap(field);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(purpose).last);
+        await tester.pumpAndSettle();
+      }
+
+      Future<Flight> saved() async {
+        for (final state in [
+          AppLifecycleState.inactive,
+          AppLifecycleState.hidden,
+          AppLifecycleState.paused,
+          AppLifecycleState.hidden,
+          AppLifecycleState.inactive,
+          AppLifecycleState.resumed,
+        ]) {
+          tester.binding.handleAppLifecycleStateChanged(state);
+          await tester.pumpAndSettle();
+        }
+        return (await currentDrafts(tester, db)).single.flight;
+      }
+
+      await choose('FAA flight review (§61.56)');
+      final question = find.widgetWithText(
+        EntrySegmentedChoice<AssessmentResult>,
+        'Did the instructor endorse your logbook for it?',
+      );
+      await tester.ensureVisible(question);
+      await tester.tap(
+        find.descendant(of: question, matching: find.text('Yes')),
+      );
+      await tester.pumpAndSettle();
+      final review = await saved();
+      expect(review.assessmentResult, AssessmentResult.passed);
+      expect(review.alternativeComplianceEvents, {
+        AlternativeComplianceEvent.faaFlightReview,
+      });
+
+      await choose('FAA IPC (§61.57(d))');
+      expect(find.text('Did you pass the check?'), findsOneWidget);
+      expect((await saved()).assessmentResult, isNull);
       expect(tester.takeException(), isNull);
     });
 

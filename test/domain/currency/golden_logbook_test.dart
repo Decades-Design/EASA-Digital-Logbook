@@ -65,8 +65,8 @@ void main() {
   }
 
   group('every rule file loads and resolves', () {
-    test('all 24 currency rule files are present', () {
-      expect(_ruleIds, hasLength(24));
+    test('all 25 currency rule files are present', () {
+      expect(_ruleIds, hasLength(25));
       for (final id in _ruleIds) {
         expect(
           () => loader.resolve(id, _rulesAsOf),
@@ -363,6 +363,7 @@ const List<String> _ruleIds = [
   'us.faa.61_23.second_class_medical_validity',
   'us.faa.61_23.third_class_medical_validity',
   'us.faa.61_3_c.medical_foreign_based',
+  'us.faa.61_75.easa_instrument_rating',
   'us.faa.61_75.easa_rating',
   'eu.easa.fcl040.ratings_valid',
   'eu.easa.fcl055.language_proficiency',
@@ -562,7 +563,7 @@ final List<Flight> _allFlights = [
     alternativeComplianceEvents: const {
       AlternativeComplianceEvent.faaFlightReview,
     },
-  ),
+  ).copyWith(assessmentResult: AssessmentResult.passed),
 ];
 
 final List<FlightRecord> _flightRecords = [

@@ -1,5 +1,6 @@
 import '../../data/repositories/aircraft_repository.dart';
 import '../../domain/model/aircraft.dart';
+import '../../domain/primitives/easa_aircraft_class.dart';
 import '../aircraft/aircraft_qualification_display.dart';
 
 /// Looks up one of the pilot's stored aircraft by registration,
@@ -37,18 +38,12 @@ List<String> aircraftChips(Aircraft aircraft) => [
 /// turboprops, jets and everything that is not an aeroplane. An amphibian is
 /// left unlabelled, since it belongs to neither (land) nor (sea) alone.
 String? _easaClassLabel(Aircraft aircraft) {
-  if (aircraft.category != AircraftCategory.aeroplane ||
-      aircraft.typeRatingDesignator != null ||
-      aircraft.operatingSurface == OperatingSurface.amphibian) {
-    return null;
-  }
-  final prefix = switch ((aircraft.engineType, aircraft.engineCount)) {
-    (EngineType.piston, 1) => 'SEP',
-    (EngineType.piston, > 1) => 'MEP',
-    (EngineType.turboprop, 1) => 'SET',
-    _ => null,
-  };
-  return prefix == null ? null : '$prefix ${aircraft.operatingSurface.name}';
+  if (aircraft.category != AircraftCategory.aeroplane) return null;
+  final classes = easaClassRatings(aircraft);
+  // `SEP(land)` is how a licence writes it.
+  return classes.length != 1
+      ? null
+      : classes.single.replaceAll('(', ' ').replaceAll(')', '');
 }
 
 /// Whether the aircraft routinely starts with a pushback, which is when the

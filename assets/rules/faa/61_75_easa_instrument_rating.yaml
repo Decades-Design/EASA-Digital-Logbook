@@ -1,0 +1,32 @@
+# Sec.61.75(d): an instrument rating on a certificate issued on the basis of an
+# EASA licence rests on that licence's own instrument rating. It is subject to
+# the limitations on the licence (Sec.61.75(e)(3)), which the FAA reads as those
+# printed on it (legal interpretation to Krausz, March 2012), and the rating's
+# expiry date is printed there. An FAA office puts it plainly: the certificate
+# "will only be valid for the unexpired ratings of your foreign pilot
+# certificate" (Greater Chicago FSDO, Foreign Pilot Informational Letter).
+#
+# Not for a rating earned by the FAA's own practical test, which the pilot
+# record keeps under another designator, nor for a certificate converted under
+# the EU-US agreement (Annex 3, Sec.61.71(c)), which stands on its own.
+#
+# Only an IR counts, since Sec.61.75(d)(1) wants a licence that authorizes
+# instrument privileges and nothing found says that a basic instrument rating
+# (BIR) is enough.
+#
+# Checked against eCFR as of 30 December 2026. effective_from is when this
+# part 61 took effect, not the date of the current wording: older wordings have
+# not been transcribed.
+id: us.faa.61_75.easa_instrument_rating
+jurisdiction: us.faa.part61
+citation: "§61.75(d)(1), (e)(3), §61.19(c)(2)"
+title: "EASA instrument rating it is based on"
+effective_from: 1997-08-04
+applies_to:
+  any_held_record:
+    - rating.us.faa.part61.instrumentRating.IR
+  licence_basis: eu.easa.part-fcl
+requirement:
+  kind: held_records_any_valid
+  held_record_kinds:
+    - rating.eu.easa.part-fcl.instrumentRating.IR

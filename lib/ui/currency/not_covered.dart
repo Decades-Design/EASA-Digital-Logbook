@@ -31,6 +31,9 @@ const notCovered = {
     'BasicMed',
     'Second-in-command on a US domestic flight without a type rating',
     'The night alternative for crewed turbine aeroplanes (§61.57(e)(4))',
+    "Limitations printed on a certificate, such as 'Night Flying Prohibited'",
+    'Class and type ratings added to a §61.75 certificate by an FAA test. '
+        'Currency still asks for the EASA rating',
   ],
 };
 

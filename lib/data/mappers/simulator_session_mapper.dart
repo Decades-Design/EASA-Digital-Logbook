@@ -161,6 +161,7 @@ _Json _encodeDevice(Fstd device) {
       'category': represents.category.name,
       'engineType': represents.engineType.name,
       'engineCount': represents.engineCount,
+      'certificatedSingleEngine': represents.certificatedSingleEngine,
       'operatingSurface': represents.operatingSurface.name,
       'requiresMultiCrew': represents.requiresMultiCrew,
       'name': represents.name,
@@ -193,6 +194,7 @@ Fstd _decodeDevice(_Json json) {
       ),
       engineType: EngineType.values.byName(represents['engineType']! as String),
       engineCount: represents['engineCount']! as int,
+      certificatedSingleEngine: represents['certificatedSingleEngine'] as bool?,
       operatingSurface: OperatingSurface.values.byName(
         represents['operatingSurface']! as String,
       ),

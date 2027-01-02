@@ -201,6 +201,26 @@ It is a private certificate (§61.75(a)) that may be used only while the EASA li
 expiry of its own, so the app checks the EASA rating for the class being flown (FCL.040). Either
 authority's medical will do (§61.75(b)(4), §61.3(c)(2)(xi)).
 
+Its instrument rating rests on the EASA one (§61.75(d)), so the app checks that too, unless the pilot
+earned it by the FAA's own practical test. The limitations that carry over are those printed on the
+EASA licence, which include expiry dates, not the whole of Part-FCL
+([legal interpretation to Krausz, 2012](https://www.faa.gov/sites/faa.gov/files/faa_migrate/interps/2012/Krausz-Beaumont%26Son_2012_Legal_Interpretation.pdf);
+[FAA Chicago office letter](https://www.faa.gov/sites/faa.gov/files/DPE%20Foreign%20Pilot%20Informational%20Letter.pdf)).
+
+### An FAA certificate converted under the EU-US agreement (BASA)
+
+A second route, outside §61.75: Annex 3 of the
+[agreement](https://www.easa.europa.eu/en/downloads/123/en), its
+[licensing procedures (TIP-L)](https://www.easa.europa.eu/en/downloads/120969/en) and
+[AC 61-143](https://www.faa.gov/documentLibrary/media/Advisory_Circular/AC_61-143_CHG_1.pdf), let into
+Part 61 by §61.71(c). It covers private, night and instrument privileges on single-engine and
+multi-engine piston land aeroplanes, after an FAA knowledge test, a flight review and, for the
+instrument rating, a proficiency check. The holder needs an FAA medical, since §61.3(c)(2)(xi) is only
+for certificates issued under §61.75.
+
+The app treats it as a certificate that stands on its own. The circular contrasts it with a §61.75
+one, "limited by the foreign license", but no source says so outright.
+
 ### Currency arithmetic traps
 
 - FAA windows are frequently **calendar months** (flight review, instrument), not rolling days.

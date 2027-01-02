@@ -230,7 +230,9 @@ Flight? buildDraftFlight(DraftFlightInputs input) {
     holdingProceduresCount: input.holdingProceduresCount,
     trackingPerformed: input.trackingPerformed,
     alternativeComplianceEvents: events,
-    assessmentResult: assessed ? input.assessmentResult : null,
+    assessmentResult: purposeAsksResult(purpose)
+        ? input.assessmentResult
+        : null,
     assessedRating: assessed ? _orNull(input.assessedRating.trim()) : null,
     remarks: input.remarks,
   );

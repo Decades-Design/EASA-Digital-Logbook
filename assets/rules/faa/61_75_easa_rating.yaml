@@ -10,7 +10,12 @@
 # FCL.040 also needs a medical. That is not repeated here because Sec.61.75(b)(4)
 # accepts a US one in its place: see 61_3_c_medical_foreign_based.yaml.
 #
-# Not covered: a licence suspended or revoked, which the app does not record.
+# The instrument rating has a rule of its own: 61_75_easa_instrument_rating.yaml.
+# A certificate converted under the EU-US agreement (Annex 3, Sec.61.71(c))
+# stands on its own, so the pilot record gives it no basis and it gets neither.
+#
+# Not covered: a licence suspended or revoked, which the app does not record, and
+# a class or type rating earned by the FAA's own practical test.
 #
 # Checked against eCFR as of 22 December 2026. effective_from is when this
 # part 61 took effect, not the date of the current wording: older wordings have

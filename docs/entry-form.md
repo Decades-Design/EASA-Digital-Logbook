@@ -203,10 +203,11 @@ flight. If the pilot picks it, show that condition as an explicit affirmation, n
   signed (AMC1 FCL.050(b)(1)(ii)); a missing result is reported, never assumed
 - SEP/TMG revalidation refresher → mandatory instructor name and signature in remarks per
   AMC1 FCL.050; also flags the entry to the SEP currency rule
-- FAA flight review (§61.56)
+- FAA flight review (§61.56) → ask whether the instructor endorsed the logbook. The time counts
+  either way, currency only with a yes (§61.56(c)(2))
 - FAA practical test or check, with its result. A pass replaces the flight review (§61.56(d))
 - WINGS phase completed, which also replaces it (§61.56(e))
-- FAA IPC (§61.57(d))
+- FAA IPC (§61.57(d)) → ask whether it was passed, with the same effect
 - Instrument training toward a licence or rating → mandatory remarks entry per AMC1 FCL.050
 
 **Countersignature block** — always present, never required to save:

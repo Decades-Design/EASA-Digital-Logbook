@@ -68,4 +68,6 @@ class SyncChange {
 /// column or table needs no raise: an older app keeps those it doesn't know
 /// and sends them back. A new value in an existing column does, and so does a
 /// new field inside a JSON column, which an older app would drop on editing.
-const int syncFormat = 1;
+///
+/// 2: `EngineType.hybrid`, and `certificatedSingleEngine` in a simulator.
+const int syncFormat = 2;

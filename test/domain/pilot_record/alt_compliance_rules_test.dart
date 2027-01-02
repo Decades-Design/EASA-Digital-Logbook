@@ -37,7 +37,7 @@ void main() {
               alternativeComplianceEvents: const {
                 AlternativeComplianceEvent.faaFlightReview,
               },
-            ),
+            ).copyWith(assessmentResult: AssessmentResult.passed),
           ),
         ],
       );
@@ -65,7 +65,7 @@ void main() {
           alternativeComplianceEvents: const {
             AlternativeComplianceEvent.faaInstrumentProficiencyCheck,
           },
-        );
+        ).copyWith(assessmentResult: AssessmentResult.passed);
         final subject = EvaluationSubject(
           flights: [
             currencyTestRecord(
@@ -149,6 +149,70 @@ void main() {
 
       expect(result.satisfied, isFalse);
     });
+  });
+
+  group('a review or check counts only once endorsed or passed (§61.56(c)(2), '
+      '§61.57(d)(1))', () {
+    const review = AlternativeComplianceEvent.faaFlightReview;
+    const check = AlternativeComplianceEvent.faaInstrumentProficiencyCheck;
+    const practicalTest = AlternativeComplianceEvent.faaPracticalTest;
+
+    RuleResult evaluate(
+      String rule,
+      AlternativeComplianceEvent event,
+      AssessmentResult? result,
+    ) {
+      final flight = currencyTestFlight(
+        date: const CalendarDate(2024, 3, 1),
+        alternativeComplianceEvents: {event},
+      );
+      return evaluator.evaluateRequirement(
+        _loadRule('assets/rules/faa/$rule.yaml').requirement,
+        EvaluationSubject(
+          referenceAircraft: testAircraft,
+          flights: [
+            currencyTestRecord(
+              '1',
+              flight.copyWith(
+                assessmentResult: result,
+                capacity: flight.capacity.copyWith(
+                  instructor: const InstructorPresence(
+                    capacity: InstructorCapacity.flightExaminer,
+                    influencedFlight: false,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+        const CalendarDate(2024, 6, 1),
+      );
+    }
+
+    for (final (rule, event) in [
+      ('61_56_flight_review', review),
+      ('61_56_flight_review', check),
+      ('61_56_flight_review', practicalTest),
+      ('61_57_c_instrument_currency', check),
+      ('61_57_c_instrument_currency_grace_period', check),
+    ]) {
+      test('$rule from ${event.name}', () {
+        expect(
+          evaluate(rule, event, AssessmentResult.passed).satisfied,
+          isTrue,
+        );
+
+        final failed = evaluate(rule, event, AssessmentResult.failed);
+        expect(failed.satisfied, isFalse);
+        expect(failed.unconfirmedFlightIds, isEmpty);
+
+        // As every review logged before the result was asked for.
+        final unrecorded = evaluate(rule, event, null);
+        expect(unrecorded.satisfied, isFalse);
+        expect(unrecorded.unconfirmedFlightIds, ['1']);
+        expect(unrecorded.unconfirmedFact, UnconfirmedFact.assessmentResult);
+      });
+    }
   });
 
   group('us.faa.61_57_c instrument currency + grace period (#50)', () {
@@ -258,7 +322,7 @@ void main() {
               alternativeComplianceEvents: const {
                 AlternativeComplianceEvent.faaInstrumentProficiencyCheck,
               },
-            ),
+            ).copyWith(assessmentResult: AssessmentResult.passed),
           ),
         ],
       );

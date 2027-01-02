@@ -5,8 +5,10 @@ import '../../data/repositories/aircraft_repository.dart';
 import '../../domain/model/aircraft.dart';
 import '../../domain/model/flight.dart';
 import '../../domain/pilot_record/licence.dart';
+import '../../domain/primitives/easa_aircraft_class.dart';
 import '../entry/entry_form_types.dart';
 import '../entry/widgets/entry_section_label.dart';
+import '../entry/widgets/entry_segmented_choice.dart';
 import '../entry/widgets/entry_top_bar.dart';
 import '../providers/pilot_profile_providers.dart';
 import '../providers/repository_providers.dart';
@@ -43,6 +45,7 @@ class _AircraftEditScreenState extends ConsumerState<AircraftEditScreen> {
   late AircraftCategory _category;
   late EngineType _engineType;
   late int _engineCount;
+  bool? _certificatedSingleEngine;
   late OperatingSurface _operatingSurface;
   late bool _requiresMultiCrew;
   late Map<String, Set<AircraftQualification>> _requiredQualifications;
@@ -71,6 +74,7 @@ class _AircraftEditScreenState extends ConsumerState<AircraftEditScreen> {
     _category = aircraft?.category ?? AircraftCategory.aeroplane;
     _engineType = aircraft?.engineType ?? EngineType.piston;
     _engineCount = aircraft?.engineCount ?? 1;
+    _certificatedSingleEngine = aircraft?.certificatedSingleEngine;
     _operatingSurface = aircraft?.operatingSurface ?? OperatingSurface.land;
     _requiresMultiCrew = aircraft?.requiresMultiCrew ?? false;
     _requiredQualifications = {
@@ -91,6 +95,14 @@ class _AircraftEditScreenState extends ConsumerState<AircraftEditScreen> {
     _typeRatingController.dispose();
     super.dispose();
   }
+
+  bool get _classTurnsOnCertification => easaAsksCertificatedSingleEngine(
+    category: _category,
+    engineType: _engineType,
+    engineCount: _engineCount,
+    requiresMultiCrew: _requiresMultiCrew,
+    hasTypeRating: _typeRatingController.text.trim().isNotEmpty,
+  );
 
   Future<void> _save() async {
     final registration = _registrationController.text.trim().toUpperCase();
@@ -157,6 +169,9 @@ class _AircraftEditScreenState extends ConsumerState<AircraftEditScreen> {
       category: _category,
       engineType: _engineType,
       engineCount: _engineCount,
+      certificatedSingleEngine: _classTurnsOnCertification
+          ? _certificatedSingleEngine
+          : null,
       operatingSurface: _operatingSurface,
       requiresMultiCrew: _requiresMultiCrew,
       typeRatingDesignator: _typeRatingController.text.trim().isEmpty
@@ -375,6 +390,8 @@ class _AircraftEditScreenState extends ConsumerState<AircraftEditScreen> {
                           hint: 'A320',
                           mono: true,
                           autocorrect: false,
+                          // Decides whether the certification is asked.
+                          onChanged: (_) => setState(() {}),
                           textCapitalization: TextCapitalization.characters,
                         ),
                       ],
@@ -432,6 +449,19 @@ class _AircraftEditScreenState extends ConsumerState<AircraftEditScreen> {
                           onChanged: (v) =>
                               setState(() => _requiresMultiCrew = v),
                         ),
+                        if (_heldAuthorities(licences.value).contains(_easa) &&
+                            _classTurnsOnCertification) ...[
+                          const SizedBox(height: 10),
+                          EntrySegmentedChoice<bool>(
+                            question: certificatedSingleEngineQuestion,
+                            options: const [(true, 'Yes'), (false, 'No')],
+                            selected: _certificatedSingleEngine,
+                            onChanged: (v) =>
+                                setState(() => _certificatedSingleEngine = v),
+                          ),
+                          const SizedBox(height: 10),
+                          const EntryHint(certificatedSingleEngineHint),
+                        ],
                       ],
                     ),
                   ),
@@ -522,6 +552,7 @@ class _AircraftEditScreenState extends ConsumerState<AircraftEditScreen> {
   }
 }
 
+const _easa = 'eu.easa.part-fcl';
 const _faa = 'us.faa.part61';
 
 class _QualificationSection extends StatelessWidget {

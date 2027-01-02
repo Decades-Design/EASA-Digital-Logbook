@@ -17,6 +17,7 @@ import '../../domain/primitives/easa_aircraft_class.dart';
 import '../../domain/repository/simulator_session_repository.dart';
 import '../entry/entry_form_types.dart';
 import '../entry/widgets/approach_row.dart';
+import '../entry/widgets/assessment_result_choice.dart';
 import '../entry/widgets/committed_edit_dialog.dart';
 import '../entry/widgets/counters_section.dart';
 import '../entry/widgets/duration_field.dart';
@@ -487,7 +488,9 @@ class _SimulatorSessionScreenState
       approvedCourse: _flying && _hasCircuits ? _approvedCourse : null,
       supervisor: supervisor,
       alternativeComplianceEvents: _events,
-      assessmentResult: assessed ? _result : null,
+      assessmentResult: _supervised && purposeAsksResult(_purpose)
+          ? _result
+          : null,
       assessedRating: assessed ? _text(_ratingTested) : null,
       countersignature: _countersignature(supervisor),
       remarks: _remarks.text.trim(),
@@ -803,20 +806,24 @@ class _SimulatorSessionScreenState
                 for (final purpose in flightPurposes.keys)
                   if (_isSessionPurpose(purpose)) purpose: purpose,
               },
-              onChanged: (v) => _set(() => _purpose = v),
+              onChanged: (v) => _set(() {
+                _result = resultAfterPurposeChange(
+                  _result,
+                  from: _purpose,
+                  to: v,
+                );
+                _purpose = v;
+              }),
             ),
-            if (purposeHasExaminer(_purpose)) ...[
+            if (purposeAsksResult(_purpose)) ...[
               _gap,
-              EntrySegmentedChoice<AssessmentResult>(
-                question: 'Result',
-                options: const [
-                  (AssessmentResult.passed, 'Pass'),
-                  (AssessmentResult.partiallyPassed, 'Partial'),
-                  (AssessmentResult.failed, 'Fail'),
-                ],
+              AssessmentResultChoice(
+                purpose: _purpose,
                 selected: _result,
                 onChanged: (v) => _set(() => _result = v),
               ),
+            ],
+            if (purposeHasExaminer(_purpose)) ...[
               _gap,
               NeuTextField(
                 label: 'Rating tested',

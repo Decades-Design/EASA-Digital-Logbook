@@ -11,6 +11,8 @@ import 'package:easa_digital_log/data/repositories/licence_repository.dart';
 
 import 'package:drift/native.dart';
 import 'package:easa_digital_log/data/database.dart';
+import 'package:easa_digital_log/data/repositories/aircraft_repository.dart';
+import 'package:easa_digital_log/domain/model/aircraft.dart';
 import 'package:easa_digital_log/data/open_with_backup.dart';
 import 'package:easa_digital_log/data/repositories/held_rating_repository.dart';
 import 'package:easa_digital_log/data/repositories/medical_certificate_repository.dart';
@@ -24,6 +26,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart' as sqlite3;
 import '../support/sample_sessions.dart';
+
+import '../domain/currency/currency_test_helpers.dart';
 
 /// The `medical_certificates` table's shape from v2, which created it, through
 /// v11. Every seed from v2 on needs it: the v12 step alters it.
@@ -659,8 +663,14 @@ void _seedV9Database(String path) {
   }
 }
 
-/// Undoes v23, for a test that makes an older database from today's schema.
+/// Undoes v26, for a test that makes an older database from today's schema.
+Future<void> _dropV26(AppDatabase db) => db.customStatement(
+  'ALTER TABLE aircraft DROP COLUMN certificated_single_engine',
+);
+
+/// Undoes v23 and what came after it, for a test that makes an older database from today's schema.
 Future<void> _dropV23(AppDatabase db, {bool licences = true}) async {
+  await _dropV26(db);
   for (final column in [
     'sailplane_tows',
     'banner_tows',
@@ -1009,6 +1019,7 @@ void main() {
     );
     await LicenceRepository(current).save(ppl);
     await current.customStatement('DROP TABLE custom_goals');
+    await _dropV26(current);
     await current.customStatement('PRAGMA user_version = 23');
     await current.close();
 
@@ -1019,6 +1030,28 @@ void main() {
     await CustomGoalRepository(db).save(goal);
     final saved = await CustomGoalRepository(db).watchAll().first;
     expect(saved.single.goal, goal);
+  });
+
+  test('v25 to v26 keeps the aircraft, and does not guess how one is '
+      'certificated', () async {
+    final current = AppDatabase(NativeDatabase(dbFile));
+    await AircraftRepository(current).upsert(testAircraft);
+    await _dropV26(current);
+    await current.customStatement('PRAGMA user_version = 25');
+    await current.close();
+
+    final db = AppDatabase(NativeDatabase(dbFile));
+    addTearDown(db.close);
+    final repository = AircraftRepository(db);
+    final kept = (await repository.watchAll().first).single;
+    expect(kept.aircraft, testAircraft);
+
+    final hybrid = testAircraft.copyWith(
+      engineType: EngineType.hybrid,
+      certificatedSingleEngine: true,
+    );
+    await repository.upsert(hybrid, id: kept.id);
+    expect((await repository.watchAll().first).single.aircraft, hybrid);
   });
 
   test('#61: migrating a real v6 database to v7 preserves an existing aircraft '
