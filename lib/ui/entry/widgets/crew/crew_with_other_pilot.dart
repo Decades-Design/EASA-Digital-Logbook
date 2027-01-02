@@ -1,25 +1,29 @@
 import 'package:flutter/material.dart';
 
-import '../../../../domain/model/pilot_capacity.dart';
+import '../../../../domain/model/second_pilot.dart';
 import '../../../widgets/licence_number_field.dart';
 import '../../../widgets/neu.dart';
 import '../../../widgets/neu_field.dart';
 import '../../entry_form_types.dart';
 import '../duration_field.dart';
+import '../entry_section_label.dart';
 import '../entry_segmented_choice.dart';
 import '../entry_toggle_row.dart';
 import 'crew_form_data.dart';
 import 'rated_question.dart';
 
-const _roleLabels = {
-  OtherPilotRole.requiredCrew: 'Required crew',
-  OtherPilotRole.notRequiredCrew: 'Not required crew',
-  OtherPilotRole.safetyPilot: 'Safety pilot',
+const secondPilotLabels = {
+  SecondPilot.byAircraft: 'Yes, by the aircraft',
+  SecondPilot.byRules: 'Yes, by the operator or the rules',
+  SecondPilot.notRequired: 'No',
 };
 
 /// §4C — the richest path, and the one that carries the FAA/EASA
 /// divergence most sharply. "Who was in command" and "who was flying" are
 /// deliberately two separate questions, not one.
+///
+/// The answers are never checked against each other or against the aircraft:
+/// a flight that broke a rule is still a flight flown.
 class CrewWithOtherPilot extends StatelessWidget {
   const CrewWithOtherPilot({super.key, required this.data});
 
@@ -27,10 +31,11 @@ class CrewWithOtherPilot extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final multiPilot =
-        data.multiPilotOperation || data.aircraftRequiresMultiCrew;
+    final onlyAboard =
+        data.command == CommandChoice.otherPilot &&
+        data.flying == FlyingChoice.otherPilot;
     final canClaimPicus =
-        multiPilot && data.command == CommandChoice.otherPilot;
+        data.multiPilot && data.command == CommandChoice.otherPilot;
     final picus = canClaimPicus && data.picusClaimed;
     const gap = SizedBox(height: 14);
 
@@ -50,16 +55,6 @@ class CrewWithOtherPilot extends StatelessWidget {
           selected: data.flying,
           onChanged: data.onFlyingChanged,
         ),
-        if (!multiPilot &&
-            data.command == CommandChoice.otherPilot &&
-            data.flying == FlyingChoice.otherPilot) ...[
-          gap,
-          const NeuNote(
-            'Single-pilot aircraft, another pilot in command, you not '
-            'flying: EASA records no time for this flight. Your FAA licence '
-            'may permit logging it.',
-          ),
-        ],
         if (data.flying == FlyingChoice.bothSplit) ...[
           gap,
           DurationField(
@@ -88,22 +83,51 @@ class CrewWithOtherPilot extends StatelessWidget {
           controller: data.otherPilotLicenceController,
           label: 'Other pilot licence number',
         ),
-        gap,
-        NeuMenuField<OtherPilotRole>(
-          label: "Other pilot's role",
-          value: data.otherPilotRole,
-          options: _roleLabels,
-          onChanged: data.onOtherPilotRoleChanged,
-        ),
+        // The FAA has the rules require a safety pilot; EASA knows none.
+        if (data.multiPilot || !data.otherWasSafetyPilot) ...[
+          gap,
+          NeuMenuField<SecondPilot>(
+            label: 'Was a second pilot required?',
+            value: data.secondPilot,
+            options: secondPilotLabels,
+            onChanged: data.onSecondPilotChanged,
+          ),
+          ...switch (data.secondPilot) {
+            null when data.secondPilotHalfRecorded => const [
+              SizedBox(height: 8),
+              EntryHint(
+                'This flight says that two pilots flew it, but not what required '
+                'the second one. It stays as it is until you answer.',
+              ),
+            ],
+            null when onlyAboard => const [
+              SizedBox(height: 8),
+              NeuNote(
+                'You were not in command and not flying, so the time you can log '
+                'depends on this answer.',
+              ),
+            ],
+            SecondPilot.notRequired when onlyAboard => [
+              const SizedBox(height: 8),
+              NeuNote(
+                'You were not in command, not flying and not required: EASA '
+                'records no time for this flight.'
+                '${data.hasFaaLicence ? ' The FAA counts only time as a safety '
+                          'pilot.' : ''}',
+              ),
+            ],
+            SecondPilot.byRules when data.hasFaaLicence => const [
+              SizedBox(height: 8),
+              EntryHint(
+                'For the FAA it has to be its rules for the flight. An operator '
+                'or insurer asking for a second pilot is not enough '
+                '(§61.51(f)(2)).',
+              ),
+            ],
+            _ => const <Widget>[],
+          },
+        ],
         const SizedBox(height: 8),
-        EntryToggleRow(
-          label: 'Multi-pilot operation',
-          subtitle: data.aircraftRequiresMultiCrew
-              ? 'Pre-filled from the aircraft record'
-              : null,
-          value: multiPilot,
-          onChanged: (_) => data.onToggleMultiPilot(),
-        ),
         if (canClaimPicus)
           EntryToggleRow(
             label: 'Claim PICUS',
@@ -117,14 +141,12 @@ class CrewWithOtherPilot extends StatelessWidget {
             value: data.picInterventionNotRequired,
             onChanged: (_) => data.onTogglePicInterventionNotRequired(),
           ),
-        if (data.simulatedInstrumentPresent)
+        if (data.simulatedInstrumentPresent || data.otherWasSafetyPilot)
           EntryToggleRow(
             label: 'Safety pilot for my simulated instrument',
             subtitle: 'Records the name per §61.51(b)(1)(v)',
-            value: data.otherPilotRole == OtherPilotRole.safetyPilot,
-            onChanged: (v) => data.onOtherPilotRoleChanged(
-              v ? OtherPilotRole.safetyPilot : null,
-            ),
+            value: data.otherWasSafetyPilot,
+            onChanged: data.onOtherWasSafetyPilotChanged,
           ),
         EntryToggleRow(
           label: 'Passengers on board',

@@ -663,14 +663,27 @@ void _seedV9Database(String path) {
   }
 }
 
-/// Undoes v26, for a test that makes an older database from today's schema.
-Future<void> _dropV26(AppDatabase db) => db.customStatement(
-  'ALTER TABLE aircraft DROP COLUMN certificated_single_engine',
-);
+/// Undoes v27, for a test that makes an older database from today's schema.
+/// [licences] is false for one that puts back an older licences table itself.
+Future<void> _dropV27(AppDatabase db, {bool licences = true}) async {
+  await db.customStatement(
+    'ALTER TABLE aircraft DROP COLUMN usually_two_pilots',
+  );
+  if (!licences) return;
+  await db.customStatement('ALTER TABLE licences DROP COLUMN held');
+}
+
+/// Undoes v26 and what came after it.
+Future<void> _dropV26(AppDatabase db, {bool licences = true}) async {
+  await _dropV27(db, licences: licences);
+  await db.customStatement(
+    'ALTER TABLE aircraft DROP COLUMN certificated_single_engine',
+  );
+}
 
 /// Undoes v23 and what came after it, for a test that makes an older database from today's schema.
 Future<void> _dropV23(AppDatabase db, {bool licences = true}) async {
-  await _dropV26(db);
+  await _dropV26(db, licences: licences);
   for (final column in [
     'sailplane_tows',
     'banner_tows',
@@ -1052,6 +1065,30 @@ void main() {
     );
     await repository.upsert(hybrid, id: kept.id);
     expect((await repository.watchAll().first).single.aircraft, hybrid);
+  });
+
+  test('v26 to v27 keeps the licences as held, and aircraft as flown by one '
+      'pilot', () async {
+    final current = AppDatabase(NativeDatabase(dbFile));
+    await AircraftRepository(current).upsert(testAircraft);
+    await current.customStatement(
+      "INSERT INTO licences (jurisdiction_id, position) "
+      "VALUES ('eu.easa.part-fcl', 0)",
+    );
+    await _dropV27(current);
+    await current.customStatement('PRAGMA user_version = 26');
+    await current.close();
+
+    final db = AppDatabase(NativeDatabase(dbFile));
+    addTearDown(db.close);
+    expect((await db.select(db.licencesTable).get()).single.held, isTrue);
+    final repository = AircraftRepository(db);
+    final kept = (await repository.watchAll().first).single;
+    expect(kept.aircraft, testAircraft);
+
+    final twoPilots = testAircraft.copyWith(usuallyTwoPilots: true);
+    await repository.upsert(twoPilots, id: kept.id);
+    expect((await repository.watchAll().first).single.aircraft, twoPilots);
   });
 
   test('#61: migrating a real v6 database to v7 preserves an existing aircraft '

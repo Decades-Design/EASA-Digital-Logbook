@@ -15,6 +15,7 @@ AircraftRow aircraftToRow(domain.Aircraft aircraft, {required String id}) {
     certificatedSingleEngine: aircraft.certificatedSingleEngine,
     operatingSurface: aircraft.operatingSurface.name,
     requiresMultiCrew: aircraft.requiresMultiCrew,
+    usuallyTwoPilots: aircraft.usuallyTwoPilots,
     typeRatingDesignator: aircraft.typeRatingDesignator,
     airworthinessBasis: aircraft.airworthinessBasis?.name,
     archived: aircraft.archived,
@@ -38,6 +39,7 @@ domain.Aircraft aircraftFromRow(
       row.operatingSurface,
     ),
     requiresMultiCrew: row.requiresMultiCrew,
+    usuallyTwoPilots: row.usuallyTwoPilots,
     typeRatingDesignator: row.typeRatingDesignator,
     requiredQualifications: requiredQualifications,
     airworthinessBasis: row.airworthinessBasis == null

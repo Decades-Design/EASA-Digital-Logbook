@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../domain/model/calendar_date.dart';
 import '../../../../domain/model/flight.dart';
-import '../../../../domain/model/pilot_capacity.dart';
+import '../../../../domain/model/second_pilot.dart';
 import '../../entry_form_types.dart';
 import 'crew_selection.dart';
 
@@ -61,13 +61,14 @@ class CrewFormData {
     required this.onFlyingChanged,
     required this.otherPilotNameController,
     required this.otherPilotLicenceController,
-    required this.multiPilotOperation,
-    required this.aircraftRequiresMultiCrew,
-    required this.onToggleMultiPilot,
     required this.otherManipHoursController,
     required this.otherManipMinutesController,
-    required this.otherPilotRole,
-    required this.onOtherPilotRoleChanged,
+    required this.secondPilot,
+    required this.onSecondPilotChanged,
+    required this.secondPilotHalfRecorded,
+    required this.multiPilot,
+    required this.otherWasSafetyPilot,
+    required this.onOtherWasSafetyPilotChanged,
     required this.picusClaimed,
     required this.onTogglePicus,
     required this.picInterventionNotRequired,
@@ -144,25 +145,29 @@ class CrewFormData {
   final ValueChanged<FlyingChoice> onFlyingChanged;
   final TextEditingController otherPilotNameController;
   final TextEditingController otherPilotLicenceController;
-  final bool multiPilotOperation;
-
-  /// Pre-fill hint from the resolved aircraft record — display only; the
-  /// toggle itself is [multiPilotOperation], independently overridable
-  /// (docs/entry-form.md §4C: "overridable for ops that require two pilots
-  /// by regulation rather than by type certificate").
-  final bool aircraftRequiresMultiCrew;
-  final VoidCallback onToggleMultiPilot;
   final TextEditingController otherManipHoursController;
   final TextEditingController otherManipMinutesController;
-  final OtherPilotRole? otherPilotRole;
-  final ValueChanged<OtherPilotRole?> onOtherPilotRoleChanged;
+
+  /// Null until answered, by the pilot or by the aircraft.
+  final SecondPilot? secondPilot;
+  final ValueChanged<SecondPilot?> onSecondPilotChanged;
+
+  /// Whether a saved or imported flight holds part of that answer, and keeps it
+  /// while there is none.
+  final bool secondPilotHalfRecorded;
+
+  /// Whether the flight is a multi-pilot operation with the answers so far.
+  /// PICUS exists in those only.
+  final bool multiPilot;
+  final bool otherWasSafetyPilot;
+  final ValueChanged<bool> onOtherWasSafetyPilotChanged;
   final bool picusClaimed;
   final VoidCallback onTogglePicus;
   final bool picInterventionNotRequired;
   final VoidCallback onTogglePicInterventionNotRequired;
 
   /// Whether §6 Conditions' simulated-instrument field is greater than
-  /// zero — gates the safety-pilot toggle (§4C).
+  /// zero — what offers the safety-pilot toggle (§4C).
   final bool simulatedInstrumentPresent;
   final bool otherPilotPassengers;
   final VoidCallback onToggleOtherPilotPassengers;

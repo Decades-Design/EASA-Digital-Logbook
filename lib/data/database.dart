@@ -328,6 +328,9 @@ class AppDatabase extends _$AppDatabase {
       if (from >= 14 && from < 27) {
         await m.addColumn(licencesTable, licencesTable.held);
       }
+      if (from < 27) {
+        await m.addColumn(aircraftsTable, aircraftsTable.usuallyTwoPilots);
+      }
       // A device used to be described in each session, so the ones already
       // logged give the first saved simulators, each as it last was.
       if (from >= 20 && from < 22) {

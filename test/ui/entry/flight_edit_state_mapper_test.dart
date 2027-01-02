@@ -76,8 +76,7 @@ Flight _rebuild(EditFormState state, Aircraft aircraft) {
       flying: state.flying,
       otherPilotName: state.otherPilotName,
       otherPilotLicence: state.otherPilotLicence,
-      multiPilotOperation: state.multiPilotOperation,
-      otherPilotRole: state.otherPilotRole,
+      secondPilot: state.secondPilot,
       picusClaimed: state.picusClaimed,
       picInterventionNotRequired: state.picInterventionNotRequired,
       otherManipulationTime: state.otherManipulationTime,
@@ -643,7 +642,11 @@ void main() {
         ),
       );
 
-      final patched = preserveWizardBlindSpots(mapped, original);
+      final patched = preserveWizardBlindSpots(
+        mapped,
+        original,
+        untouched: mapped,
+      );
       expect(patched, original);
     });
   });

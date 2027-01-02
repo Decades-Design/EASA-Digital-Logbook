@@ -9,11 +9,14 @@ library;
 import '../../domain/model/countersignature.dart';
 import '../../domain/model/flight.dart';
 import '../../domain/model/flight_times.dart';
+import '../../domain/model/pilot_capacity.dart';
+import '../../domain/model/second_pilot.dart';
 import '../../domain/model/special_operations.dart';
 import '../../domain/model/utc_instant.dart';
 import '../widgets/date_format.dart';
 import '../widgets/duration_text.dart';
 import 'entry_form_types.dart';
+import 'widgets/crew/crew_with_other_pilot.dart' show secondPilotLabels;
 import 'widgets/special_operations_fields.dart';
 
 class FlightFieldChange {
@@ -85,10 +88,20 @@ List<FlightFieldChange> diffFlightsForDisplay(
     _yesNo(before.capacity.soleOccupant),
     _yesNo(after.capacity.soleOccupant),
   );
+  final secondPilot = (_secondPilot(before), _secondPilot(after));
+  add('Second pilot required', secondPilot.$1, secondPilot.$2);
+  // The same answer again, where that one changed.
+  if (secondPilot.$1 == secondPilot.$2) {
+    add(
+      'Multi-pilot operation',
+      _yesNo(before.capacity.multiPilotOperation),
+      _yesNo(after.capacity.multiPilotOperation),
+    );
+  }
   add(
-    'Multi-pilot operation',
-    _yesNo(before.capacity.multiPilotOperation),
-    _yesNo(after.capacity.multiPilotOperation),
+    'Other pilot was safety pilot',
+    _yesNo(before.capacity.otherPilotRole == OtherPilotRole.safetyPilot),
+    _yesNo(after.capacity.otherPilotRole == OtherPilotRole.safetyPilot),
   );
   add(
     'PICUS claimed',
@@ -254,6 +267,16 @@ List<FlightFieldChange> diffFlightsForDisplay(
   );
 
   return changes;
+}
+
+/// What the flight itself says, whatever its aircraft needs.
+String _secondPilot(Flight flight) {
+  final answer = secondPilotIn(
+    secondPilotFactsOf(flight.capacity),
+    otherInCommand: !flight.capacity.commandAuthority,
+    aircraftNeedsTwo: false,
+  );
+  return secondPilotLabels[answer] ?? '—';
 }
 
 String _yesNo(bool value) => value ? 'Yes' : 'No';

@@ -189,6 +189,25 @@ void main() {
     expect(find.byType(AircraftListScreen), findsOneWidget);
   });
 
+  testWidgets('normally flown with two pilots is asked only where the '
+      'certification does not say so already', (tester) async {
+    const normally = 'Normally flown with two pilots';
+    Future<Aircraft> saved() async =>
+        (await AircraftRepository(db).watchAll().first).single.aircraft;
+    await open(tester, licences: []);
+    await toggle(tester, normally);
+    await tap(tester, 'Save');
+    expect((await saved()).usuallyTwoPilots, isTrue);
+
+    await tap(tester, 'D-EABC');
+    await toggle(tester, 'Multi-pilot certification');
+    expect(find.text(normally), findsNothing);
+    await tap(tester, 'Save');
+    expect((await saved()).requiresMultiCrew, isTrue);
+    expect((await saved()).usuallyTwoPilots, isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'type codes are stored in capitals, as a type rating on a licence '
     'is, and a second tap on Save leaves the list open',

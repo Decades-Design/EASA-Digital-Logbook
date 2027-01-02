@@ -4,6 +4,7 @@ import '../model/flight.dart';
 import '../model/flight_duration.dart';
 import '../model/instructor_presence.dart';
 import '../model/pilot_capacity.dart';
+import '../model/second_pilot.dart';
 import '../projection/derived_quantity.dart';
 import 'faa_flight_time.dart';
 
@@ -175,9 +176,15 @@ DerivedQuantity _loggedPic(
 /// `§61.51(e)(1)(iii)`, `(f)`.
 ///
 /// [PilotCapacity.multiPilotOperation] is not enough: two pilots can choose to
-/// share a single-pilot aircraft and neither rule is met.
+/// share a single-pilot aircraft and neither rule is met. A pilot who said that
+/// no second pilot was required is not overruled by the aircraft: some are
+/// certificated for two and flown by one under an exemption.
 bool _needsTwoPilots(PilotCapacity capacity, Aircraft aircraft) =>
-    aircraft.requiresMultiCrew || capacity.additionalCrewRequiredByRule;
+    switch (secondPilotOf(capacity, aircraft)) {
+      SecondPilot.byAircraft || SecondPilot.byRules => true,
+      SecondPilot.notRequired => false,
+      null => capacity.additionalCrewRequiredByRule,
+    };
 
 /// `§61.51(h)`. Gated on [InstructorPresence.capacity] as well as
 /// [InstructorPresence.influencedFlight] — an examiner's checkride is not

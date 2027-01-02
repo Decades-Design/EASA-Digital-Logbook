@@ -162,11 +162,11 @@ in the base case.
 
 Derives: EASA PIC = block. FAA PIC = block (sole manipulator, rated). FAA solo = block.
 
-**If the pilot's licence profile indicates student status**, add:
+**If the pilot has an FAA licence in training or planned**, add:
 
 | Field | Type | Purpose |
 |---|---|---|
-| Solo endorsement held | toggle, default on | FAA §61.51(e)(4) requires a §61.87 endorsement for a student to log PIC |
+| Solo endorsement held | Yes / No, no default | FAA §61.51(e)(4) requires a §61.87 endorsement for a student to log PIC. Left unanswered rather than guessed |
 | Endorsing instructor | autocomplete | Endorsement provenance |
 
 ---
@@ -243,10 +243,9 @@ Who was flying?          [ Me ]  [ Other pilot ]  [ Both — split ]
 |---|---|---|
 | Other pilot name | autocomplete | Persisted |
 | Other pilot licence number | text | Needed for PICUS countersignature |
-| Multi-pilot operation | toggle | Pre-filled from the aircraft record; overridable for ops that require two pilots by regulation rather than by type certificate |
+| Was a second pilot required? | select | "Yes, by the aircraft", "Yes, by the operator or the rules", "No". The two reasons of AMC1 FCL.050(b)(2) and §61.51(f). Pre-selected by the aircraft: its multi-pilot certification, or its "Normally flown with two pilots" tick. Never checked or blocked: it is the pilot's answer |
 | My manipulation time | duration | Shown when "Both — split" is selected. **This is what makes a mid-flight takeover loggable** |
-| Other pilot's role | select | Required crew / Not required crew / Safety pilot |
-| Claim PICUS | toggle | Only offered when MP is on and command is "Other pilot" |
+| Claim PICUS | toggle | Only offered when a second pilot was required and command is "Other pilot" |
 | PIC intervention was not required | affirmation | Shown when PICUS is claimed — this is the substantive condition |
 | Safety pilot for my simulated instrument | toggle | Shown when simulated instrument time > 0. Records the name per §61.51(b)(1)(v) |
 | Passengers on board | toggle, default off | Required crew are not passengers |
@@ -256,8 +255,12 @@ Who was flying?          [ Me ]  [ Other pilot ]  [ Both — split ]
 **Divergence warning.** When the combination produces materially different results, show it
 inline rather than leaving the pilot to discover it in the totals:
 
-> Single-pilot aircraft, another pilot in command, you not flying — EASA records no time for
-> this flight. Your FAA licence may permit logging it.
+> You were not in command, not flying and not required: EASA records no time for this flight. The
+> FAA counts only time as a safety pilot.
+
+The answer is stored as raw facts (`lib/domain/model/second_pilot.dart`), because a file can carry
+one without the others. A flight that says two pilots flew it but not why stays as it is, and its
+EASA co-pilot time is *not creditable, with reason*, until the pilot answers.
 
 This case is real and counterintuitive: a second pilot in a single-pilot aeroplane logs nothing
 under EASA regardless of what they did.

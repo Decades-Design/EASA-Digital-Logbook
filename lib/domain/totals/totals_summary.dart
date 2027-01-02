@@ -5,6 +5,7 @@ import '../model/flight.dart';
 import '../model/flight_duration.dart';
 import '../model/flight_times.dart';
 import '../primitives/easa_aircraft_class.dart';
+import '../primitives/easa_multi_pilot_time.dart';
 import '../repository/flight_read_repository.dart';
 import 'starting_totals.dart';
 import 'totals_period.dart';
@@ -217,7 +218,7 @@ String aircraftTypeLabel(Aircraft aircraft) =>
     '${aircraft.manufacturer} ${aircraft.model}'.trim();
 
 bool isMultiPilot(FlightRecord record) =>
-    record.flight.capacity.multiPilotOperation;
+    easaIsMultiPilot(record.flight, record.aircraft);
 
 class AircraftTypeTotal {
   const AircraftTypeTotal({required this.typeLabel, required this.total});
@@ -253,7 +254,7 @@ class AircraftGroupTotal {
   final List<AircraftClassTotal> classes;
 }
 
-/// Single-pilot/multi-pilot (`PilotCapacity.multiPilotOperation`) → class
+/// Single-pilot/multi-pilot ([isMultiPilot]) → class
 /// (`aircraftClassLabel`) → specific type (`aircraftTypeLabel`), each level
 /// carrying its own summed block time. Single-pilot sorts before
 /// multi-pilot always (there are only ever the two); classes and types

@@ -20,6 +20,8 @@ class AircraftsTable extends Table {
   BoolColumn get certificatedSingleEngine => boolean().nullable()();
   TextColumn get operatingSurface => text()();
   BoolColumn get requiresMultiCrew => boolean()();
+  BoolColumn get usuallyTwoPilots =>
+      boolean().withDefault(const Constant(false))();
   TextColumn get typeRatingDesignator => text().nullable()();
 
   /// `§61.51(j)`, an `AirworthinessBasis` name. Null when not recorded.

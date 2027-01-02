@@ -25,6 +25,7 @@ import '../../domain/model/flight_duration.dart';
 import '../../domain/model/incomplete_flight.dart';
 import '../../domain/model/instructor_presence.dart';
 import '../../domain/model/pilot_capacity.dart';
+import '../../domain/model/second_pilot.dart';
 import '../../domain/model/special_operations.dart';
 import '../../domain/model/utc_instant.dart';
 import 'entry_form_types.dart';
@@ -62,8 +63,7 @@ class EditFormState {
     required this.flying,
     required this.otherPilotName,
     required this.otherPilotLicence,
-    required this.multiPilotOperation,
-    this.otherPilotRole,
+    this.secondPilot = (multiPilot: false, requiredByRule: false, role: null),
     required this.picusClaimed,
     required this.picInterventionNotRequired,
     this.otherManipulationTime,
@@ -130,8 +130,7 @@ class EditFormState {
   final FlyingChoice flying;
   final String otherPilotName;
   final String otherPilotLicence;
-  final bool multiPilotOperation;
-  final OtherPilotRole? otherPilotRole;
+  final SecondPilotFacts secondPilot;
   final bool picusClaimed;
   final bool picInterventionNotRequired;
   final FlightDuration? otherManipulationTime;
@@ -236,6 +235,10 @@ Flight preserveWizardBlindSpots(
   final sameCrew = _sameCrew(mapped.capacity, original.capacity);
   T? keepCrew<T>(T? Function(Flight) fact) =>
       sameCrew ? keep(fact) : fact(mapped);
+  T unchanged<T>(T Function(Flight) fact) =>
+      sameCrew && untouched != null && fact(mapped) == fact(untouched)
+      ? fact(original)
+      : fact(mapped);
   final countersignature = keepCrew((f) => f.capacity.countersignature);
   final originalSignature = original.capacity.countersignature;
 
@@ -291,22 +294,17 @@ Flight preserveWizardBlindSpots(
                   : instructor.influencedFlight,
             )
           : instructor,
-      // Asked with another pilot only, and never with an instructor aboard.
-      multiPilotOperation:
-          mapped.capacity.multiPilotOperation ||
-          (sameCrew &&
-              instructor != null &&
-              original.capacity.multiPilotOperation),
-      // No question asks it, and only some imports say it.
-      additionalCrewRequiredByRule:
-          sameCrew &&
-          original.capacity.additionalCrewRequiredByRule &&
-          mapped.capacity.otherPilotRole != OtherPilotRole.notRequiredCrew,
+      // One answer stands for these two and the role below, and reads files
+      // that say it in other combinations. So they stay until it is changed.
+      multiPilotOperation: unchanged((f) => f.capacity.multiPilotOperation),
+      additionalCrewRequiredByRule: unchanged(
+        (f) => f.capacity.additionalCrewRequiredByRule,
+      ),
       manipulationTime: keepCrew((f) => f.capacity.manipulationTime),
       safetyPilotTime: keepCrew((f) => f.capacity.safetyPilotTime),
       studentPilot: keepCrew((f) => f.capacity.studentPilot),
       examinerInPilotSeat: keepCrew((f) => f.capacity.examinerInPilotSeat),
-      otherPilotRole: keepCrew((f) => f.capacity.otherPilotRole),
+      otherPilotRole: unchanged((f) => f.capacity.otherPilotRole),
       // Never asked for, so it stays for as long as the signatory does.
       countersignature:
           countersignature?.signatoryName == originalSignature?.signatoryName
@@ -370,8 +368,6 @@ EditFormResolution resolveEditFormState(Flight flight, Aircraft aircraft) {
     arrangement,
     command,
     flying,
-    multiPilotOperation,
-    otherPilotRole,
     picusClaimed,
     picInterventionNotRequired,
     otherManipulationTime,
@@ -411,8 +407,7 @@ EditFormResolution resolveEditFormState(Flight flight, Aircraft aircraft) {
       flying: flying,
       otherPilotName: flight.otherPilotName ?? '',
       otherPilotLicence: flight.otherPilotCredentialNumber ?? '',
-      multiPilotOperation: multiPilotOperation,
-      otherPilotRole: otherPilotRole,
+      secondPilot: secondPilotFactsOf(capacity),
       picusClaimed: picusClaimed,
       picInterventionNotRequired: picInterventionNotRequired,
       otherManipulationTime: otherManipulationTime,
@@ -489,16 +484,17 @@ EditFormState incompleteFormState(IncompleteFlight flight) {
     instructorCredentialExpiry: capacity?.instructor?.credentialExpiry,
     command: crew?.$3 ?? CommandChoice.me,
     flying: crew?.$4 ?? FlyingChoice.me,
-    multiPilotOperation: crew?.$5 ?? false,
-    otherPilotRole: crew?.$6,
-    picusClaimed: crew?.$7 ?? false,
-    picInterventionNotRequired: crew?.$8 ?? false,
-    otherManipulationTime: crew?.$9,
-    otherPilotPassengers: crew?.$10 ?? false,
-    instructorSoleManipulator: crew?.$11 ?? true,
-    instructorManipulationTime: crew?.$12,
-    instructorPassengers: crew?.$13 ?? false,
-    purpose: crew?.$14,
+    secondPilot: capacity == null
+        ? (multiPilot: false, requiredByRule: false, role: null)
+        : secondPilotFactsOf(capacity),
+    picusClaimed: crew?.$5 ?? false,
+    picInterventionNotRequired: crew?.$6 ?? false,
+    otherManipulationTime: crew?.$7,
+    otherPilotPassengers: crew?.$8 ?? false,
+    instructorSoleManipulator: crew?.$9 ?? true,
+    instructorManipulationTime: crew?.$10,
+    instructorPassengers: crew?.$11 ?? false,
+    purpose: crew?.$12,
     studentPilot: capacity?.studentPilot,
     soloEndorsementHeld: capacity?.soloEndorsementHeld,
     endorsingInstructorName: capacity?.endorsingInstructorName ?? '',
@@ -541,8 +537,6 @@ typedef _CrewResolution = (
   InstructorArrangement,
   CommandChoice,
   FlyingChoice,
-  bool, // multiPilotOperation
-  OtherPilotRole?,
   bool, // picusClaimed
   bool, // picInterventionNotRequired
   FlightDuration?, // otherManipulationTime
@@ -592,8 +586,6 @@ _CrewResolution? _resolveCrew(
           : (capacity.soleManipulator
                 ? FlyingChoice.me
                 : FlyingChoice.otherPilot),
-      capacity.multiPilotOperation,
-      null,
       false,
       false,
       capacity.manipulationTime,
@@ -620,8 +612,6 @@ _CrewResolution? _resolveCrew(
       defaultCommand,
       defaultFlying,
       false,
-      null,
-      false,
       false,
       null,
       false,
@@ -647,8 +637,6 @@ _CrewResolution? _resolveCrew(
           : (capacity.soleManipulator
                 ? FlyingChoice.me
                 : FlyingChoice.otherPilot),
-      capacity.multiPilotOperation,
-      capacity.otherPilotRole,
       capacity.picusClaimed,
       capacity.picInterventionNotRequired,
       capacity.manipulationTime,
@@ -677,8 +665,6 @@ _CrewResolution? _resolveCrew(
       defaultCommand,
       defaultFlying,
       false,
-      null,
-      false,
       false,
       null,
       false,
@@ -696,8 +682,6 @@ _CrewResolution? _resolveCrew(
     defaultArrangement,
     defaultCommand,
     defaultFlying,
-    false,
-    null,
     false,
     false,
     null,

@@ -1,6 +1,7 @@
 import 'package:easa_digital_log/domain/model/flight.dart';
 import 'package:easa_digital_log/domain/model/flight_duration.dart';
 import 'package:easa_digital_log/domain/model/pilot_capacity.dart';
+import 'package:easa_digital_log/domain/model/second_pilot.dart';
 import 'package:easa_digital_log/domain/model/special_operations.dart';
 import 'package:easa_digital_log/domain/model/utc_instant.dart';
 import 'package:easa_digital_log/ui/entry/flight_diff.dart';
@@ -64,6 +65,26 @@ void main() {
       expect(changes['Glider tows']!.before, isNot('0'));
     },
   );
+
+  test('a corrected answer about the second pilot reads as on the form', () {
+    final before = _flight();
+    final facts = secondPilotFacts(SecondPilot.byRules, otherInCommand: false);
+    final after = before.copyWith(
+      capacity: before.capacity.copyWith(
+        multiPilotOperation: facts.multiPilot,
+        additionalCrewRequiredByRule: facts.requiredByRule,
+        otherPilotRole: facts.role,
+      ),
+    );
+    final change = diffFlightsForDisplay(
+      before,
+      after,
+    ).singleWhere((c) => c.label == 'Second pilot required');
+    expect(
+      (change.before, change.after),
+      ('—', 'Yes, by the operator or the rules'),
+    );
+  });
 
   test('reports only the fields that actually changed', () {
     final before = _flight(remarks: 'Nav exercise');

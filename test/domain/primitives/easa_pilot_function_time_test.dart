@@ -1,5 +1,6 @@
 // flutter_test re-exports test/group/expect from package:test_api, so plain
 // Dart tests need no separate package:test dependency.
+import 'package:easa_digital_log/domain/model/aircraft.dart';
 import 'package:easa_digital_log/domain/model/countersignature.dart';
 import 'package:easa_digital_log/domain/model/flight.dart';
 import 'package:easa_digital_log/domain/model/flight_duration.dart';
@@ -14,6 +15,17 @@ import '../../fixtures/decoders/pilot_capacity_fixture.dart';
 
 const _block = FlightDuration(90); // 1:30, an arbitrary but fixed block time
 const _zero = FlightDuration.zero;
+
+const _singlePilot = Aircraft(
+  registration: 'G-TEST',
+  manufacturer: 'Cessna',
+  model: '172S',
+  category: AircraftCategory.aeroplane,
+  engineType: EngineType.piston,
+  engineCount: 1,
+  operatingSurface: OperatingSurface.land,
+  requiresMultiCrew: false,
+);
 
 Flight _flightWith(PilotCapacity capacity) => Flight(
   aircraftRegistration: 'G-TEST',
@@ -82,7 +94,11 @@ void main() {
 
       test(fixture, () {
         final capacity = pilotCapacityFromFixture(fixture);
-        final result = easaPilotFunctionTime(_flightWith(capacity), _block);
+        final result = easaPilotFunctionTime(
+          _flightWith(capacity),
+          _singlePilot,
+          _block,
+        );
 
         for (final name in _allQuantityNames) {
           final (expectedMinutes, expectedCreditable) =
@@ -143,10 +159,12 @@ void main() {
 
         final spicResult = easaPilotFunctionTime(
           _flightWith(spicCapacity),
+          _singlePilot,
           _block,
         );
         final dualResult = easaPilotFunctionTime(
           _flightWith(dualCapacity),
+          _singlePilot,
           _block,
         );
 
@@ -186,7 +204,11 @@ void main() {
         ),
       );
 
-      final result = easaPilotFunctionTime(_flightWith(capacity), _block);
+      final result = easaPilotFunctionTime(
+        _flightWith(capacity),
+        _singlePilot,
+        _block,
+      );
 
       expect(result['pic']!.value, _block);
       expect(
@@ -204,14 +226,17 @@ void main() {
         'differing only in creditability and reason', () {
       final signed = easaPilotFunctionTime(
         _flightWith(pilotCapacityFromFixture('picus_countersigned')),
+        _singlePilot,
         _block,
       );
       final pending = easaPilotFunctionTime(
         _flightWith(pilotCapacityFromFixture('picus_pending')),
+        _singlePilot,
         _block,
       );
       final refused = easaPilotFunctionTime(
         _flightWith(pilotCapacityFromFixture('picus_refused')),
+        _singlePilot,
         _block,
       );
 
@@ -244,6 +269,7 @@ void main() {
     DerivedQuantity dual(Countersignature? countersignature) =>
         easaPilotFunctionTime(
           _flightWith(signed.copyWith(countersignature: countersignature)),
+          _singlePilot,
           _block,
         )['dual']!;
 
@@ -276,6 +302,7 @@ void main() {
         alternativeComplianceEvents: {event},
         assessmentResult: result,
       ),
+      _singlePilot,
       _block,
     )['pic'];
 
@@ -338,6 +365,7 @@ void main() {
             'examiner',
           ).copyWith(commandAuthority: false, examinerInPilotSeat: inSeat),
         ),
+        _singlePilot,
         _block,
       )['pic'];
       expect(pic?.value, value, reason: 'in seat: $inSeat');
@@ -353,6 +381,7 @@ void main() {
           'spic',
         ).copyWith(studentPilot: false, countersignature: null),
       ),
+      _singlePilot,
       _block,
     );
     expect(result['pic']?.creditable, isTrue);
@@ -367,6 +396,7 @@ void main() {
           'picus_countersigned',
         ).copyWith(picInterventionNotRequired: false),
       ),
+      _singlePilot,
       _block,
     );
     expect(result['picus']?.creditable, isFalse);

@@ -71,6 +71,11 @@ abstract class Aircraft with _$Aircraft {
     /// qualification.
     required bool requiresMultiCrew,
 
+    /// Whether this aircraft is normally flown with a second pilot whom the
+    /// operator or the rules require, although its certification does not. Only
+    /// fills in the answer on a new flight: what happened is on the flight.
+    @Default(false) bool usuallyTwoPilots,
+
     /// The type rating identifier where one applies, e.g. `A320`. Null means
     /// class-rated.
     ///

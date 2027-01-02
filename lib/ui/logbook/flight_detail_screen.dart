@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../domain/model/aircraft.dart';
 import '../../domain/model/countersignature.dart';
 import '../../domain/model/flight.dart';
 import '../../domain/model/flight_duration.dart';
 import '../../domain/model/flight_times.dart';
 import '../../domain/model/instructor_presence.dart';
 import '../../domain/model/pilot_capacity.dart';
+import '../../domain/model/second_pilot.dart';
 import '../../domain/model/utc_instant.dart';
 import '../../domain/projection/derived_quantity.dart';
 import '../../domain/projection/licence_comparison.dart';
@@ -16,6 +18,8 @@ import '../entry/duplicate_flight_action.dart';
 import '../entry/entry_form_types.dart';
 import '../entry/flight_edit_state_mapper.dart';
 import '../entry/new_flight_screen.dart';
+import '../entry/widgets/crew/crew_with_other_pilot.dart'
+    show secondPilotLabels;
 import '../entry/widgets/special_operations_fields.dart';
 import '../io/export_choice_sheet.dart';
 import '../jurisdiction_display.dart';
@@ -135,7 +139,7 @@ class FlightDetailScreen extends ConsumerWidget {
                   const SizedBox(height: 16),
                   _FactsCard(flight: flight),
                   const SizedBox(height: 16),
-                  _EverythingRecorded(flight: flight),
+                  _EverythingRecorded(record: liveRecord),
                   figures,
                   _ExportState(flightId: record.id, exported: !isDraft),
                   const SizedBox(height: 16),
@@ -165,7 +169,7 @@ class FlightDetailScreen extends ConsumerWidget {
     final facts = [
       _FactsCard(flight: record.flight),
       const SizedBox(height: 16),
-      _EverythingRecorded(flight: record.flight),
+      _EverythingRecorded(record: record),
     ];
     final logged = [
       figures,
@@ -527,9 +531,9 @@ class _Fact extends StatelessWidget {
 /// Every raw fact, including the ones the card above leaves out: who held
 /// command, who was flying, and each answer that was no.
 class _EverythingRecorded extends StatefulWidget {
-  const _EverythingRecorded({required this.flight});
+  const _EverythingRecorded({required this.record});
 
-  final Flight flight;
+  final FlightRecord record;
 
   @override
   State<_EverythingRecorded> createState() => _EverythingRecordedState();
@@ -540,7 +544,7 @@ class _EverythingRecordedState extends State<_EverythingRecorded> {
 
   @override
   Widget build(BuildContext context) {
-    final flight = widget.flight;
+    final FlightRecord(:flight, :aircraft) = widget.record;
     return NeuCard(
       padding: EdgeInsets.zero,
       child: Column(
@@ -553,7 +557,7 @@ class _EverythingRecordedState extends State<_EverythingRecorded> {
           ),
           if (_open) ...[
             const Divider(),
-            _CrewCapacitySection(flight: flight),
+            _CrewCapacitySection(flight: flight, aircraft: aircraft),
             _CircuitsSection(flight: flight),
             _InstrumentNavigationSection(flight: flight),
             const SizedBox(height: 6),
@@ -626,15 +630,25 @@ class _CardToggle extends StatelessWidget {
 }
 
 class _CrewCapacitySection extends StatelessWidget {
-  const _CrewCapacitySection({required this.flight});
+  const _CrewCapacitySection({required this.flight, required this.aircraft});
 
   final Flight flight;
+  final Aircraft aircraft;
 
   @override
   Widget build(BuildContext context) {
     final capacity = flight.capacity;
     final instructor = capacity.instructor;
     final countersignature = capacity.countersignature;
+    final role = capacity.otherPilotRole;
+    final anotherPilot =
+        instructor == null &&
+        !capacity.soleOccupant &&
+        !capacity.actingAsInstructor &&
+        !capacity.actingAsExaminer &&
+        (role != null ||
+            capacity.multiPilotOperation ||
+            flight.otherPilotName != null);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -649,10 +663,18 @@ class _CrewCapacitySection extends StatelessWidget {
           value: _yesNo(capacity.soleManipulator),
         ),
         DetailRow(label: 'Sole occupant', value: _yesNo(capacity.soleOccupant)),
-        DetailRow(
-          label: 'Multi-pilot operation',
-          value: _yesNo(capacity.multiPilotOperation),
-        ),
+        if (anotherPilot)
+          DetailRow(
+            label: 'Second pilot required',
+            value:
+                secondPilotLabels[secondPilotOf(capacity, aircraft)] ??
+                'Not recorded',
+          )
+        else
+          DetailRow(
+            label: 'Multi-pilot operation',
+            value: _yesNo(capacity.multiPilotOperation),
+          ),
         if (capacity.manipulationTime != null)
           DetailRow(
             label: 'Manipulation time',
@@ -732,11 +754,8 @@ class _CrewCapacitySection extends StatelessWidget {
             indent: true,
           ),
         ],
-        if (capacity.otherPilotRole != null)
-          DetailRow(
-            label: 'Other pilot role',
-            value: _otherPilotRoleLabel(capacity.otherPilotRole!),
-          ),
+        if (role == OtherPilotRole.safetyPilot)
+          DetailRow(label: 'Other pilot was safety pilot', value: _yesNo(true)),
         if (countersignature != null && !_isPendingDual(capacity))
           DetailRow(
             label: 'Countersignature',
@@ -1224,12 +1243,6 @@ String _yesNo(bool value) => value ? 'Yes' : 'No';
 
 String _yesNoUnknown(bool? value) =>
     value == null ? 'Not recorded' : _yesNo(value);
-
-String _otherPilotRoleLabel(OtherPilotRole role) => switch (role) {
-  OtherPilotRole.requiredCrew => 'Required crew',
-  OtherPilotRole.notRequiredCrew => 'Not required crew',
-  OtherPilotRole.safetyPilot => 'Safety pilot',
-};
 
 /// Dual instruction counts without a signature, so a missing one is no news.
 bool _isPendingDual(PilotCapacity capacity) =>

@@ -15,6 +15,7 @@ import '../../domain/model/flight.dart';
 import '../../domain/model/flight_duration.dart';
 import '../../domain/model/incomplete_flight.dart';
 import '../../domain/model/pilot_capacity.dart';
+import '../../domain/model/second_pilot.dart';
 import '../../domain/model/special_operations.dart';
 import '../../domain/model/utc_instant.dart';
 import '../../domain/pilot_record/held_rating.dart';
@@ -77,6 +78,14 @@ enum _ExitAction { cancel, discard, save }
 
 const _easa = 'eu.easa.part-fcl';
 const _faa = 'us.faa.part61';
+
+/// What a flight that was there before says about its second pilot, and what
+/// that has to be read with. The aircraft is null where it was not a stored one.
+typedef _RecordedSecondPilot = ({
+  SecondPilotFacts facts,
+  bool otherInCommand,
+  bool? aircraftNeedsTwo,
+});
 
 /// #58/#129, direction 2a from the mockups (Flight Entry Form.dc.html): one
 /// literal scroll, sections in the exact order docs/entry-form.md §1 lists
@@ -248,10 +257,15 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
   FlyingChoice _flying = FlyingChoice.me;
   final _otherPilotNameController = TextEditingController();
   final _otherPilotLicenceController = TextEditingController();
-  bool _multiPilotOperation = false;
   final _otherManipHoursController = TextEditingController();
   final _otherManipMinutesController = TextEditingController();
-  OtherPilotRole? _otherPilotRole;
+
+  /// Null until the pilot answers. See [_secondPilotAnswer].
+  SecondPilot? _secondPilot;
+
+  /// See [_recordedSecondPilot].
+  _RecordedSecondPilot? _secondPilotAsRecorded;
+  bool _otherWasSafetyPilot = false;
   bool _picusClaimed = false;
   bool _picInterventionNotRequired = false;
   bool _otherPilotPassengers = false;
@@ -509,8 +523,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     _flying = state.flying;
     _otherPilotNameController.text = state.otherPilotName;
     _otherPilotLicenceController.text = state.otherPilotLicence;
-    _multiPilotOperation = state.multiPilotOperation;
-    _otherPilotRole = state.otherPilotRole;
+    _applySecondPilot(state);
     _picusClaimed = state.picusClaimed;
     _picInterventionNotRequired = state.picInterventionNotRequired;
     _fillDuration(
@@ -646,8 +659,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     _flying = state.flying;
     _otherPilotNameController.text = state.otherPilotName;
     _otherPilotLicenceController.text = state.otherPilotLicence;
-    _multiPilotOperation = state.multiPilotOperation;
-    _otherPilotRole = state.otherPilotRole;
+    _applySecondPilot(state);
     _picusClaimed = state.picusClaimed;
     _picInterventionNotRequired = state.picInterventionNotRequired;
     _otherPilotPassengers = state.otherPilotPassengers;
@@ -900,10 +912,10 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     _flying,
     _otherPilotNameController.text,
     _otherPilotLicenceController.text,
-    _multiPilotOperation,
     _otherManipHoursController.text,
     _otherManipMinutesController.text,
-    _otherPilotRole,
+    _secondPilot,
+    _otherWasSafetyPilot,
     _picusClaimed,
     _picInterventionNotRequired,
     _otherPilotPassengers,
@@ -937,6 +949,77 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
       if (!_snapshotValueEquals(current[i], _initialSnapshot[i])) changed++;
     }
     return changed;
+  }
+
+  /// What the saved, copied or imported flight says, unless it was flown in an
+  /// aircraft that differs from the one chosen now in how many pilots it needs.
+  _RecordedSecondPilot? get _recordedSecondPilot {
+    final recorded = _secondPilotAsRecorded;
+    final needsTwo = recorded?.aircraftNeedsTwo;
+    final chosen = _knownAircraft?.requiresMultiCrew;
+    return needsTwo == null || chosen == null || needsTwo == chosen
+        ? recorded
+        : null;
+  }
+
+  /// The pilot's answer, or the one the aircraft gives. Worked out rather than
+  /// filled in, so that it follows the aircraft however that was chosen.
+  SecondPilot? get _secondPilotAnswer {
+    if (_secondPilot != null) return _secondPilot;
+    final aircraft = _effectiveAircraft;
+    if (_recordedSecondPilot case final recorded?) {
+      // What the aircraft usually is says nothing about a saved flight.
+      return secondPilotIn(
+        recorded.facts,
+        otherInCommand: recorded.otherInCommand,
+        aircraftNeedsTwo: aircraft.requiresMultiCrew,
+      );
+    }
+    return aircraft.requiresMultiCrew
+        ? SecondPilot.byAircraft
+        : aircraft.usuallyTwoPilots
+        ? SecondPilot.byRules
+        : null;
+  }
+
+  SecondPilotFacts get _secondPilotFacts {
+    final recorded =
+        _recordedSecondPilot?.facts ??
+        (multiPilot: false, requiredByRule: false, role: null);
+    // Asked about another pilot only.
+    if (_crew != CrewSelection.withOtherPilot) return recorded;
+    final answer = _secondPilotAnswer;
+    final facts = answer == null
+        ? recorded
+        : secondPilotFacts(
+            answer,
+            otherInCommand: _command == CommandChoice.otherPilot,
+          );
+    return (
+      multiPilot: facts.multiPilot,
+      requiredByRule: facts.requiredByRule,
+      role: _otherWasSafetyPilot ? OtherPilotRole.safetyPilot : facts.role,
+    );
+  }
+
+  void _applySecondPilot(EditFormState state) {
+    final facts = state.secondPilot;
+    _otherWasSafetyPilot = facts.role == OtherPilotRole.safetyPilot;
+    final saysSomething =
+        facts.multiPilot || facts.requiredByRule || facts.role != null;
+    // A flight that says nothing and is not saved yet leaves it to the aircraft.
+    if (!saysSomething && widget.editingRecord == null) return;
+    _secondPilotAsRecorded = (
+      facts: (
+        multiPilot: facts.multiPilot,
+        requiredByRule: facts.requiredByRule,
+        role: _otherWasSafetyPilot ? null : facts.role,
+      ),
+      otherInCommand: state.command == CommandChoice.otherPilot,
+      aircraftNeedsTwo: (widget.editingRecord ?? widget.duplicatingFrom)
+          ?.aircraft
+          .requiresMultiCrew,
+    );
   }
 
   /// What only a flight records, by the name the pilot would give it. Anything
@@ -979,7 +1062,8 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
       _otherPilotLicenceController.text,
       _otherManipHoursController.text,
       _otherManipMinutesController.text,
-      _otherPilotRole,
+      _secondPilot,
+      _otherWasSafetyPilot,
       _picusClaimed,
       _picInterventionNotRequired,
       _otherPilotPassengers,
@@ -1482,8 +1566,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
         flying: _flying,
         otherPilotName: _otherPilotNameController.text,
         otherPilotLicence: _otherPilotLicenceController.text,
-        multiPilotOperation: _multiPilotOperation,
-        otherPilotRole: _otherPilotRole,
+        secondPilot: _secondPilotFacts,
         picusClaimed: _picusClaimed,
         picInterventionNotRequired: _picInterventionNotRequired,
         otherManipulationTime: _durationOf(
@@ -1666,9 +1749,6 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
       _registrationController.text = entry.registration;
       _fleetOpen = false;
       _fleetSearchController.clear();
-      // The multi-pilot toggle pre-fills from the aircraft record and stays
-      // independently overridable — docs/entry-form.md §4C.
-      _multiPilotOperation = entry.requiresMultiCrew;
     });
   }
 
@@ -1958,14 +2038,19 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
       onFlyingChanged: (v) => setState(() => _flying = v),
       otherPilotNameController: _otherPilotNameController,
       otherPilotLicenceController: _otherPilotLicenceController,
-      multiPilotOperation: _multiPilotOperation,
-      aircraftRequiresMultiCrew: _effectiveAircraft.requiresMultiCrew,
-      onToggleMultiPilot: () =>
-          setState(() => _multiPilotOperation = !_multiPilotOperation),
       otherManipHoursController: _otherManipHoursController,
       otherManipMinutesController: _otherManipMinutesController,
-      otherPilotRole: _otherPilotRole,
-      onOtherPilotRoleChanged: (v) => setState(() => _otherPilotRole = v),
+      secondPilot: _secondPilotAnswer,
+      onSecondPilotChanged: (v) => setState(() => _secondPilot = v),
+      secondPilotHalfRecorded: switch (_recordedSecondPilot?.facts) {
+        null => false,
+        final facts =>
+          facts.multiPilot || facts.requiredByRule || facts.role != null,
+      },
+      multiPilot: _secondPilotFacts.multiPilot,
+      otherWasSafetyPilot: _otherWasSafetyPilot,
+      onOtherWasSafetyPilotChanged: (v) =>
+          setState(() => _otherWasSafetyPilot = v),
       picusClaimed: _picusClaimed,
       onTogglePicus: () => setState(() => _picusClaimed = !_picusClaimed),
       picInterventionNotRequired: _picInterventionNotRequired,
@@ -1991,7 +2076,10 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
             !(_arrangement == InstructorArrangement.inCommandObserving &&
                 !purposeHasExaminer(_purpose) &&
                 _asStudent == false)) ||
-        (_crew == CrewSelection.withOtherPilot && _picusClaimed);
+        (_crew == CrewSelection.withOtherPilot &&
+            _command == CommandChoice.otherPilot &&
+            _secondPilotFacts.multiPilot &&
+            _picusClaimed);
     final needsRemarks =
         _crew == CrewSelection.withInstructor &&
         (flightPurposeNotes[_purpose] != null);

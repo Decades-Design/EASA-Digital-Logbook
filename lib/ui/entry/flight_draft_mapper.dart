@@ -17,6 +17,7 @@ import '../../domain/model/flight.dart';
 import '../../domain/model/flight_duration.dart';
 import '../../domain/model/instructor_presence.dart';
 import '../../domain/model/pilot_capacity.dart';
+import '../../domain/model/second_pilot.dart';
 import '../../domain/model/special_operations.dart';
 import '../../domain/model/utc_instant.dart';
 import 'entry_form_types.dart';
@@ -55,8 +56,7 @@ class DraftFlightInputs {
     required this.flying,
     required this.otherPilotName,
     required this.otherPilotLicence,
-    required this.multiPilotOperation,
-    this.otherPilotRole,
+    required this.secondPilot,
     required this.picusClaimed,
     required this.picInterventionNotRequired,
     this.otherManipulationTime,
@@ -124,8 +124,7 @@ class DraftFlightInputs {
   final FlyingChoice flying;
   final String otherPilotName;
   final String otherPilotLicence;
-  final bool multiPilotOperation;
-  final OtherPilotRole? otherPilotRole;
+  final SecondPilotFacts secondPilot;
   final bool picusClaimed;
   final bool picInterventionNotRequired;
   final FlightDuration? otherManipulationTime;
@@ -314,17 +313,14 @@ PilotCapacity? _buildCapacity(DraftFlightInputs input) {
     case CrewSelection.withOtherPilot:
       final commandMe = input.command == CommandChoice.me;
       final flyingMe = input.flying == FlyingChoice.me;
-      final canClaimPicus =
-          (input.multiPilotOperation || input.aircraft.requiresMultiCrew) &&
-          !commandMe;
+      final canClaimPicus = input.secondPilot.multiPilot && !commandMe;
       final picus = canClaimPicus && input.picusClaimed;
       return PilotCapacity(
         commandAuthority: commandMe,
         soleManipulator: flyingMe,
         soleOccupant: false,
-        multiPilotOperation:
-            input.multiPilotOperation || input.aircraft.requiresMultiCrew,
-        additionalCrewRequiredByRule: false,
+        multiPilotOperation: input.secondPilot.multiPilot,
+        additionalCrewRequiredByRule: input.secondPilot.requiredByRule,
         actingAsInstructor: false,
         actingAsExaminer: false,
         picusClaimed: picus,
@@ -332,7 +328,7 @@ PilotCapacity? _buildCapacity(DraftFlightInputs input) {
         manipulationTime: input.flying == FlyingChoice.bothSplit
             ? input.otherManipulationTime
             : null,
-        otherPilotRole: input.otherPilotRole,
+        otherPilotRole: input.secondPilot.role,
         countersignature: picus
             ? _countersignature(
                 input.sign,
@@ -350,7 +346,7 @@ PilotCapacity? _buildCapacity(DraftFlightInputs input) {
         soleManipulator: input.flying == FlyingChoice.me,
         soleOccupant: false,
         multiPilotOperation:
-            input.multiPilotOperation || input.aircraft.requiresMultiCrew,
+            input.secondPilot.multiPilot || input.aircraft.requiresMultiCrew,
         additionalCrewRequiredByRule: false,
         actingAsInstructor: !examining,
         actingAsExaminer: examining,

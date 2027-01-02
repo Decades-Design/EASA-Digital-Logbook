@@ -14,6 +14,7 @@ import 'package:easa_digital_log/domain/model/instructor_presence.dart';
 import 'package:easa_digital_log/domain/model/flight.dart';
 import 'package:easa_digital_log/domain/model/flight_duration.dart';
 import 'package:easa_digital_log/domain/model/pilot_capacity.dart';
+import 'package:easa_digital_log/domain/model/second_pilot.dart';
 import 'package:easa_digital_log/domain/model/special_operations.dart';
 import 'package:easa_digital_log/domain/model/utc_instant.dart';
 import 'package:easa_digital_log/domain/pilot_record/held_aircraft_qualification.dart';
@@ -150,6 +151,18 @@ void main() {
     // `_loadJurisdictions`) settle before assertions run.
     await tester.pumpAndSettle();
     return db;
+  }
+
+  final secondPilotQuestion = find.widgetWithText(
+    NeuMenuField<SecondPilot>,
+    'Was a second pilot required?',
+  );
+
+  Future<void> answerSecondPilot(WidgetTester tester, String answer) async {
+    await tester.tap(secondPilotQuestion);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(answer).last);
+    await tester.pumpAndSettle();
   }
 
   testWidgets('renders every section in docs/entry-form.md §1 order', (
@@ -1011,7 +1024,7 @@ void main() {
   );
 
   testWidgets(
-    'the "with another pilot" PICUS path (multi-pilot toggle, PICUS claim, '
+    'the "with another pilot" PICUS path (second pilot required, PICUS claim, '
     'split manipulation time) does not throw or overflow',
     (tester) async {
       await pumpScreen(tester);
@@ -1021,15 +1034,11 @@ void main() {
       await tester.tap(find.text('Other pilot').first);
       await tester.pump();
 
+      expect(find.text('Claim PICUS'), findsNothing);
+      await answerSecondPilot(tester, 'Yes, by the operator or the rules');
+
       // EntryToggleRow's tap target is the Switch, not the label — tapping
       // the label text alone (as with a ChoiceChip) is a no-op here.
-      await tester.tap(
-        find.descendant(
-          of: find.widgetWithText(Row, 'Multi-pilot operation'),
-          matching: find.byType(Switch),
-        ),
-      );
-      await tester.pump();
       await tester.tap(
         find.descendant(
           of: find.widgetWithText(Row, 'Claim PICUS'),
@@ -1049,6 +1058,45 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('the aircraft answers whether a second pilot was required, until '
+      'the pilot does', (tester) async {
+    await pumpScreen(
+      tester,
+      seed: (db) => AircraftRepository(db).upsert(
+        _duplicateAircraft.copyWith(
+          registration: 'G-PAIR',
+          usuallyTwoPilots: true,
+        ),
+      ),
+    );
+    await tester.tap(find.text('With another pilot'));
+    await tester.pump();
+    SecondPilot? answer() =>
+        tester.widget<NeuMenuField<SecondPilot>>(secondPilotQuestion).value;
+    Future<void> type(String registration) async {
+      await tester.enterText(find.byType(TextField).first, registration);
+      await tester.pumpAndSettle();
+    }
+
+    expect(answer(), isNull);
+    await type('G-VMPS'); // certificated for two
+    expect(answer(), SecondPilot.byAircraft);
+    await type('G-PAIR'); // the tick on the aircraft
+    expect(answer(), SecondPilot.byRules);
+    await type('G-ABCD');
+    expect(answer(), isNull);
+
+    await type('G-VMPS');
+    await answerSecondPilot(tester, 'No');
+    expect(answer(), SecondPilot.notRequired);
+    await tester.tap(find.text('Other pilot').first);
+    await tester.tap(find.text('Other'));
+    await tester.pump();
+    expect(find.textContaining('EASA records no time'), findsOneWidget);
+    await type('G-PAIR');
+    expect(answer(), SecondPilot.notRequired);
+  });
 
   testWidgets('adding and removing an IR approach row does not throw', (
     tester,
@@ -1948,6 +1996,7 @@ void main() {
       WidgetTester tester,
       Flight flight, [
       Future<void> Function()? edit,
+      Aircraft aircraft = _duplicateAircraft,
     ]) async {
       tester.view.physicalSize = const Size(390, 9000);
       tester.view.devicePixelRatio = 1.0;
@@ -1962,7 +2011,7 @@ void main() {
       final reader = DriftFlightReadRepository(db);
       final id = await DriftFlightRepository(db).createDraft(
         flight,
-        aircraftId: await AircraftRepository(db).upsert(_duplicateAircraft),
+        aircraftId: await AircraftRepository(db).upsert(aircraft),
       );
       final record = (await reader.findDraft(id))!;
       expect(record.flight, flight);
@@ -2087,6 +2136,67 @@ void main() {
         expect(await editAndSave(tester, flight), flight);
       });
     }
+
+    // Each as the app or a file could have saved it before the form asked why.
+    group('what an older flight says about its second pilot', () {
+      final right = withPilot.copyWith(
+        commandAuthority: false,
+        soleManipulator: false,
+      );
+      for (final (name, capacity) in [
+        (
+          'only the multi-pilot switch',
+          right.copyWith(multiPilotOperation: true),
+        ),
+        (
+          'the switch and a role',
+          right.copyWith(
+            multiPilotOperation: true,
+            otherPilotRole: OtherPilotRole.requiredCrew,
+          ),
+        ),
+        ('nothing', right),
+        (
+          'a safety pilot in command',
+          right.copyWith(otherPilotRole: OtherPilotRole.safetyPilot),
+        ),
+      ]) {
+        for (final aircraft in [
+          _duplicateAircraft,
+          _duplicateAircraft.copyWith(requiresMultiCrew: true),
+          _duplicateAircraft.copyWith(usuallyTwoPilots: true),
+        ]) {
+          testWidgets(
+            'stays when the form is saved unchanged: $name, aircraft for two: '
+            '${aircraft.requiresMultiCrew}, usually: '
+            '${aircraft.usuallyTwoPilots}',
+            (tester) async {
+              final flight = base.copyWith(capacity: capacity);
+              expect(await editAndSave(tester, flight, null, aircraft), flight);
+            },
+          );
+        }
+      }
+
+      testWidgets('is replaced by an answer', (tester) async {
+        final saved = await editAndSave(
+          tester,
+          base.copyWith(capacity: right.copyWith(multiPilotOperation: true)),
+          () async {
+            expect(find.textContaining('two pilots flew it'), findsOneWidget);
+            await answerSecondPilot(
+              tester,
+              'Yes, by the operator or the rules',
+            );
+            expect(find.textContaining('two pilots flew it'), findsNothing);
+          },
+        );
+        expect(
+          secondPilotOf(saved.capacity, _duplicateAircraft),
+          SecondPilot.byRules,
+        );
+      });
+    });
 
     testWidgets('a cleared take-off time is cleared', (tester) async {
       final saved = await editAndSave(tester, base, () async {
