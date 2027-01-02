@@ -79,8 +79,9 @@ Off blocks  [ 09:15 ]      On blocks  [ 10:45 ]        1:30
 - Local entry with a persistent UTC echo beneath, or the inverse — driven by a user preference,
   not by jurisdiction. GA pilots think local; airline pilots think UTC. **UTC is what is
   stored**, always, per AMC1 FCL.050.
-- Total block time computes live and is itself editable. If the pilot overrides it, store the
-  override alongside the raw times; never silently rewrite the times to match.
+- Total block time computes live and cannot be typed over: the logbook has nowhere to keep such an
+  override, and a figure that is dropped on saving is worse than none. If one is ever stored, it
+  goes alongside the raw times; never silently rewrite the times to match.
 - **Air time is a first-class optional field**, expandable inline. It carries take-off and
   landing times. It is not the legal total for either jurisdiction, but it is genuinely useful
   for maintenance reconciliation, rental billing, and Hobbs cross-checks — and some authorities

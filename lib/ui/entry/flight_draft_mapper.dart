@@ -182,6 +182,12 @@ Flight? buildDraftFlight(DraftFlightInputs input) {
   final events = flightPurposes[purpose] ?? const {};
   final assessed = purposeHasExaminer(purpose);
 
+  // Typed before the pilot chose another crew, a name stays in the form. Kept
+  // on a solo flight, it would bring the other pilot back when it is reopened.
+  final withAnother =
+      input.crew == CrewSelection.withOtherPilot ||
+      input.crew == CrewSelection.asInstructor;
+
   return Flight(
     aircraftRegistration: input.aircraft.registration,
     route: input.route,
@@ -200,10 +206,10 @@ Flight? buildDraftFlight(DraftFlightInputs input) {
           ? input.safetyPilotTime
           : null,
     ),
-    otherPilotName: input.otherPilotName.isEmpty ? null : input.otherPilotName,
-    otherPilotCredentialNumber: input.otherPilotLicence.isEmpty
-        ? null
-        : input.otherPilotLicence,
+    otherPilotName: withAnother ? _orNull(input.otherPilotName) : null,
+    otherPilotCredentialNumber: withAnother
+        ? _orNull(input.otherPilotLicence)
+        : null,
     carryingPassengers: switch (input.crew) {
       CrewSelection.justMe => false,
       CrewSelection.withInstructor => input.instructorPassengers,

@@ -5,8 +5,8 @@
 ///
 /// **This is necessarily partial.** The wizard's crew model doesn't cover
 /// every [PilotCapacity] shape the domain can represent — there is no
-/// "refused" countersignature choice, and no way to enter an overnight flight (one calendar-date field
-/// serves every time on the screen). [resolveEditFormState] returns
+/// "refused" countersignature choice — and its one date, that of off blocks,
+/// cannot place a flight of 24 hours or more. [resolveEditFormState] returns
 /// [EditFormUnsupported] rather than guessing for any of these, since a
 /// wrong guess here would silently rewrite a stored raw fact the next time
 /// the flight is saved — CLAUDE.md's "never guess a missing discriminator"
@@ -134,7 +134,9 @@ class EditFormState {
   final bool otherPilotPassengers;
 
   final SignChoice sign;
-  final DateTimeComponents? signedAt;
+
+  /// With its date, which is rarely that of the flight.
+  final UtcInstant? signedAt;
 
   final bool ifrFlightPlanFiled;
   final FlightDuration? recordedNight;
@@ -181,9 +183,9 @@ enum EditUnsupportedReason {
     'This flight\'s countersignature was refused — the edit form can only '
     'represent pending or signed.',
   ),
-  overnightSpanningTimes(
-    'This flight\'s recorded times cross midnight — the edit form only '
-    'supports a single calendar date.',
+  timesBeyondOneDay(
+    'This flight lasts 24 hours or more, or one of its times falls outside '
+    'the block times, so it can\'t be edited here.',
   ),
   unrecognisedCapacityShape(
     "This flight's crew arrangement doesn't match any of the edit form's "
@@ -224,7 +226,13 @@ Flight preserveWizardBlindSpots(
   T? keep<T>(T? Function(Flight) fact) =>
       fact(mapped) ??
       (untouched != null && fact(untouched) == null ? fact(original) : null);
-  final countersignature = keep((f) => f.capacity.countersignature);
+
+  // Who was aboard goes with the crew it was recorded for: a pilot who changes
+  // the flight to a solo one is not keeping its second pilot.
+  final sameCrew = _sameCrew(mapped.capacity, original.capacity);
+  T? keepCrew<T>(T? Function(Flight) fact) =>
+      sameCrew ? keep(fact) : fact(mapped);
+  final countersignature = keepCrew((f) => f.capacity.countersignature);
   final originalSignature = original.capacity.countersignature;
 
   // The form shows one purpose. Any other event on the flight stays, and so
@@ -238,7 +246,22 @@ Flight preserveWizardBlindSpots(
   final instructor = mapped.capacity.instructor;
   final originalInstructor = original.capacity.instructor;
 
+  // The form shows no seconds, so times the pilot left alone are put back whole.
+  final sameTimes =
+      untouched != null &&
+      mapped.offBlocks == untouched.offBlocks &&
+      mapped.onBlocks == untouched.onBlocks &&
+      mapped.takeoff == untouched.takeoff &&
+      mapped.landing == untouched.landing;
+  final times = sameTimes ? original : mapped;
+
   return mapped.copyWith(
+    offBlocks: times.offBlocks,
+    onBlocks: times.onBlocks,
+    takeoff: times.takeoff,
+    landing: times.landing,
+    otherPilotName: keepCrew((f) => f.otherPilotName),
+    otherPilotCredentialNumber: keepCrew((f) => f.otherPilotCredentialNumber),
     takeoffs: _keepTouchAndGoes(mapped.takeoffs, original.takeoffs),
     seriesGroupId: original.seriesGroupId,
     ownPowerMovement: keep((f) => f.ownPowerMovement),
@@ -264,11 +287,22 @@ Flight preserveWizardBlindSpots(
                   : instructor.influencedFlight,
             )
           : instructor,
-      manipulationTime: keep((f) => f.capacity.manipulationTime),
-      safetyPilotTime: keep((f) => f.capacity.safetyPilotTime),
-      studentPilot: keep((f) => f.capacity.studentPilot),
-      examinerInPilotSeat: keep((f) => f.capacity.examinerInPilotSeat),
-      otherPilotRole: keep((f) => f.capacity.otherPilotRole),
+      // Asked with another pilot only, and never with an instructor aboard.
+      multiPilotOperation:
+          mapped.capacity.multiPilotOperation ||
+          (sameCrew &&
+              instructor != null &&
+              original.capacity.multiPilotOperation),
+      // No question asks it, and only some imports say it.
+      additionalCrewRequiredByRule:
+          sameCrew &&
+          original.capacity.additionalCrewRequiredByRule &&
+          mapped.capacity.otherPilotRole != OtherPilotRole.notRequiredCrew,
+      manipulationTime: keepCrew((f) => f.capacity.manipulationTime),
+      safetyPilotTime: keepCrew((f) => f.capacity.safetyPilotTime),
+      studentPilot: keepCrew((f) => f.capacity.studentPilot),
+      examinerInPilotSeat: keepCrew((f) => f.capacity.examinerInPilotSeat),
+      otherPilotRole: keepCrew((f) => f.capacity.otherPilotRole),
       // Never asked for, so it stays for as long as the signatory does.
       countersignature:
           countersignature?.signatoryName == originalSignature?.signatoryName
@@ -282,6 +316,13 @@ Flight preserveWizardBlindSpots(
     ),
   );
 }
+
+/// Whether the same kinds of people were aboard.
+bool _sameCrew(PilotCapacity a, PilotCapacity b) =>
+    a.soleOccupant == b.soleOccupant &&
+    (a.instructor == null) == (b.instructor == null) &&
+    (a.actingAsInstructor || a.actingAsExaminer) ==
+        (b.actingAsInstructor || b.actingAsExaminer);
 
 /// The form asks for take-offs by day and night only, so [mapped] has them all
 /// as full stops. Keeps as many of [original]'s touch-and-goes as still fit.
@@ -304,14 +345,8 @@ EditFormResolution resolveEditFormState(Flight flight, Aircraft aircraft) {
   }
 
   final offDate = CalendarDate.fromUtcInstant(flight.offBlocks);
-  for (final instant in [
-    flight.onBlocks,
-    if (flight.takeoff != null) flight.takeoff!,
-    if (flight.landing != null) flight.landing!,
-  ]) {
-    if (CalendarDate.fromUtcInstant(instant) != offDate) {
-      return EditFormUnsupported(EditUnsupportedReason.overnightSpanningTimes);
-    }
+  if (!_fitsOneDate(flight, offDate)) {
+    return EditFormUnsupported(EditUnsupportedReason.timesBeyondOneDay);
   }
 
   final resolution = _resolveCrew(
@@ -377,9 +412,7 @@ EditFormResolution resolveEditFormState(Flight flight, Aircraft aircraft) {
       sign: capacity.countersignature?.status == CountersignatureStatus.signed
           ? SignChoice.now
           : SignChoice.defer,
-      signedAt: capacity.countersignature?.signedAt == null
-          ? null
-          : _components(capacity.countersignature!.signedAt!),
+      signedAt: capacity.countersignature?.signedAt,
       ifrFlightPlanFiled: flight.ifrFlightPlanFiled,
       recordedNight: flight.recordedNight,
       ifrTime: flight.ifrTime,
@@ -663,6 +696,34 @@ _CrewResolution? _resolveCrew(
     false,
     null,
   );
+}
+
+/// Whether the form would give every time of [flight] back on the date it has.
+/// It holds one date, that of off blocks, and reads an earlier time of day as
+/// the next day's when on blocks is past midnight.
+bool _fitsOneDate(Flight flight, CalendarDate offDate) {
+  UtcInstant shown(UtcInstant instant) {
+    final (hour, minute) = _components(instant);
+    return UtcInstant.utc(
+      offDate.year,
+      offDate.month,
+      offDate.day,
+      hour,
+      minute,
+    );
+  }
+
+  final off = shown(flight.offBlocks);
+  final pastMidnight = shown(flight.onBlocks) < off;
+  bool fits(UtcInstant? instant) {
+    if (instant == null) return true;
+    var read = shown(instant);
+    if (pastMidnight && read < off) read = read.add(const Duration(days: 1));
+    return CalendarDate.fromUtcInstant(read) ==
+        CalendarDate.fromUtcInstant(instant);
+  }
+
+  return fits(flight.onBlocks) && fits(flight.takeoff) && fits(flight.landing);
 }
 
 DateTimeComponents _components(UtcInstant instant) {

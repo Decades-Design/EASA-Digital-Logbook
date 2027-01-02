@@ -178,11 +178,23 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
         : _instructorCertExpiryUnfinished
         ? 'Finish or clear the certificate expiry date to save.'
         : null;
-    if (message == null) return save();
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
+    if (message != null) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(message)));
+      return;
+    }
+    // A second tap while the first is being written would log the flight twice.
+    if (_saving) return;
+    _saving = true;
+    try {
+      await save();
+    } finally {
+      _saving = false;
+    }
   }
+
+  bool _saving = false;
 
   /// False while the date field does not hold a whole date, as in an entry
   /// imported without one: neither [_date]'s "today" nor the date being
@@ -206,7 +218,6 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
   TimeOfDay? _takeoff;
   TimeOfDay? _landing;
   TimeOfDay? _ownPower;
-  String? _blockOverride;
 
   // ---- §4 Crew.
   CrewSelection? _crew;
@@ -503,15 +514,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     );
 
     _sign = state.sign;
-    _signedAt = state.signedAt == null
-        ? null
-        : DateTime.utc(
-            _date.year,
-            _date.month,
-            _date.day,
-            state.signedAt!.$1,
-            state.signedAt!.$2,
-          );
+    _signedAt = state.signedAt?.asUtcDateTime;
 
     _ifrFlightPlanFiled = state.ifrFlightPlanFiled;
     // Not [_fillDuration], which leaves a recorded zero looking unanswered.
@@ -823,7 +826,6 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     _landing,
     _ownPower,
     _overflownController.text,
-    _blockOverride,
     ..._crewSnapshot(),
     _sign,
     _signedAt,
@@ -934,7 +936,6 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
       _takeoff,
       _landing,
       _ownPower,
-      _blockOverride,
       _nightHoursController.text,
       _nightMinutesController.text,
       _ifrFlightPlanFiled,
@@ -1704,8 +1705,9 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
   /// existing draft stays unremarkable, without this kind of background
   /// side effect. Silent and best-effort: no snackbar, no navigation, and
   /// nothing happens at all until there's a real aircraft and a valid
-  /// [Flight] to save (the same bar [_saveNewFlight] itself uses) — a form
-  /// with only a few characters typed in has nothing worth persisting.
+  /// [Flight] to save — a form with only a few characters typed in has nothing
+  /// worth persisting. Less than [_saveNewFlight] asks for: here a missing
+  /// route would cost the pilot everything else.
   Future<void> _autosaveIfPossible() async {
     if (widget.editingRecord != null || widget.completing != null) return;
     final flight = _draftFlight;
@@ -1722,22 +1724,22 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
   /// derivation-strip preview is never a real aircraft to save against.
   Future<void> _saveNewFlight() async {
     final flight = _draftFlight;
-    if (flight == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Fill in the route, times and crew first.'),
-        ),
-      );
-      return;
-    }
-    if (_resolvedAircraft == null) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Pick an aircraft first.')));
-      return;
-    }
+    final missing = _stillMissing;
+    if (missing.isNotEmpty || flight == null) return _showMissing(missing);
     await _upsertAutosaveDraft(flight);
     if (mounted) Navigator.of(context).pop();
+  }
+
+  void _showMissing(List<RequiredFact> missing) => ScaffoldMessenger.of(
+    context,
+  ).showSnackBar(SnackBar(content: Text('${missingFactsLabel(missing)}.')));
+
+  /// True once the pilot has been told that an edit took the route away. An
+  /// older entry saved without one can still be changed.
+  bool _routeRemoved(FlightRecord record) {
+    if (_route.length >= 2 || record.flight.route.length < 2) return false;
+    _showMissing(const [RequiredFact.route]);
+    return true;
   }
 
   /// Turns the imported entry into a draft, or says what it still lacks.
@@ -1745,12 +1747,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
     final record = widget.completing!;
     final missing = _stillMissing;
     final flight = _draftFlight;
-    if (missing.isNotEmpty || flight == null) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(missingFactsLabel(missing))));
-      return;
-    }
+    if (missing.isNotEmpty || flight == null) return _showMissing(missing);
     await ref
         .read(flightRepositoryProvider)
         .completeIncomplete(
@@ -1767,7 +1764,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
   Future<void> _saveEditedDraft() async {
     final flight = _draftFlight;
     final record = widget.editingRecord;
-    if (flight == null || record == null) return;
+    if (flight == null || record == null || _routeRemoved(record)) return;
     final finalFlight = preserveWizardBlindSpots(
       flight,
       record.flight,
@@ -1787,7 +1784,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
   Future<void> _saveEditedCommitted() async {
     final flight = _draftFlight;
     final record = widget.editingRecord;
-    if (flight == null || record == null) return;
+    if (flight == null || record == null || _routeRemoved(record)) return;
     final finalFlight = preserveWizardBlindSpots(
       flight,
       record.flight,
@@ -2028,8 +2025,6 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
                 helpText: '${_endLabel.toUpperCase()} (ZULU)',
               ),
               blockTime: _blockTime,
-              blockOverrideText: _blockOverride,
-              onBlockOverrideChanged: (v) => setState(() => _blockOverride = v),
               startLabel: _startLabel,
               endLabel: _endLabel,
               takeoff: _takeoff,
@@ -2044,6 +2039,9 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
                 _landing,
                 helpText: 'LANDING (ZULU)',
               ),
+              onClearTakeoff: () => setState(() => _takeoff = null),
+              onClearLanding: () => setState(() => _landing = null),
+              onClearOwnPower: () => setState(() => _ownPower = null),
               ownPower: _ownPower,
               ownPowerOutsideBlocks: _ownPowerOutsideBlocks,
               onTapOwnPower: !_hasFaaLicence
@@ -2178,7 +2176,7 @@ class _NewFlightScreenState extends ConsumerState<NewFlightScreen>
         sign: _sign,
         onSignChanged: (v) => setState(() {
           _sign = v;
-          if (v == SignChoice.now) _signedAt = DateTime.now();
+          if (v == SignChoice.now) _signedAt = DateTime.now().toUtc();
         }),
         signedAt: _signedAt,
       ),
