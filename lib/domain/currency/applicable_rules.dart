@@ -47,6 +47,14 @@ bool _applies(
   if (unless.isNotEmpty && unless.every(holds)) return false;
 
   final own = licences.where((l) => l.jurisdictionId == rule.jurisdictionId);
+  // A licence not held yet gives no privileges to be current for. Only the rules
+  // that name a student apply.
+  if (own.any((l) => !l.held) &&
+      !appliesTo.anyHeldRecord.any(
+        (kind) => kind.startsWith('training.') && holds(kind),
+      )) {
+    return false;
+  }
   final basis = appliesTo.licenceBasis;
   if (basis == RuleApplicability.standaloneLicence) {
     if (own.any((l) => l.basedOnJurisdictionId != null)) return false;

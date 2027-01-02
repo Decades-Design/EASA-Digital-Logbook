@@ -14,6 +14,7 @@ import 'package:easa_digital_log/domain/model/flight.dart';
 import 'package:easa_digital_log/domain/model/flight_duration.dart';
 import 'package:easa_digital_log/domain/model/pilot_capacity.dart';
 import 'package:easa_digital_log/domain/model/utc_instant.dart';
+import 'package:easa_digital_log/domain/pilot_record/held_qualification_records.dart';
 import 'package:easa_digital_log/domain/pilot_record/held_rating.dart';
 import 'package:easa_digital_log/domain/pilot_record/licence.dart';
 import 'package:easa_digital_log/domain/repository/flight_read_repository.dart';
@@ -96,6 +97,77 @@ void main() {
     ))
       rule.id,
   };
+
+  group(
+    'a licence in training or planned brings only the medical for solo',
+    () {
+      for (final (authority, level, rule) in [
+        (
+          'eu.easa.part-fcl',
+          LicenceLevel.lapl,
+          'eu.easa.med_a045.lapl_validity',
+        ),
+        (
+          'eu.easa.part-fcl',
+          LicenceLevel.ppl,
+          'eu.easa.med_a045.class2_validity',
+        ),
+        // MED.A.030(c) asks class 1 only once the licence is used commercially,
+        // and a student pilot needs the class of the licence they train for.
+        (
+          'eu.easa.part-fcl',
+          LicenceLevel.cpl,
+          'eu.easa.med_a045.class1_validity',
+        ),
+        (
+          'eu.easa.part-fcl',
+          LicenceLevel.atpl,
+          'eu.easa.med_a045.class1_validity',
+        ),
+        for (final level in [
+          LicenceLevel.ppl,
+          LicenceLevel.cpl,
+          LicenceLevel.atpl,
+        ])
+          ('us.faa.part61', level, 'us.faa.61_23.student_medical'),
+      ]) {
+        test('$authority ${level.name}', () {
+          final licence = Licence(
+            jurisdictionId: authority,
+            held: false,
+            level: level,
+          );
+          expect(ids(licenceHeldRecords(licence), licences: [licence]), {rule});
+        });
+      }
+
+      test('beside a licence that is held, whose rules stay as they were', () {
+        const held = Licence(
+          jurisdictionId: 'eu.easa.part-fcl',
+          level: LicenceLevel.ppl,
+        );
+        const planned = Licence(
+          jurisdictionId: 'us.faa.part61',
+          held: false,
+          level: LicenceLevel.ppl,
+        );
+        final records = [
+          ...licenceHeldRecords(held),
+          _held('rating.eu.easa.part-fcl.classRating.SEP(land)'),
+        ];
+        expect(
+          ids(
+            [...records, ...licenceHeldRecords(planned)],
+            licences: [held, planned],
+          ),
+          {
+            ...ids(records, licences: [held]),
+            'us.faa.61_23.student_medical',
+          },
+        );
+      });
+    },
+  );
 
   test('every shipped rule file is listed, and says who it applies to', () {
     final onDisk = Directory('assets/rules')

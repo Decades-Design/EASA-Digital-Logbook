@@ -1,6 +1,7 @@
 import '../model/aircraft.dart';
 import '../model/flight.dart';
 import '../model/flight_duration.dart';
+import '../model/second_pilot.dart';
 import '../projection/derived_quantity.dart';
 import 'easa_aircraft_class.dart';
 
@@ -15,7 +16,9 @@ import 'easa_aircraft_class.dart';
 /// independent of what the aircraft's type certificate requires (see its
 /// dartdoc), which is exactly what #26 asks for: a multi-crew operation
 /// flown in a single-pilot-certified aircraft is multi-pilot time, and a
-/// solo flight in a multi-pilot-certified aircraft is not. The SE/ME split
+/// solo flight in a multi-pilot-certified aircraft is not. Somebody who was
+/// co-pilot is counted too where only the aircraft says so: their time cannot
+/// be single-pilot time. The SE/ME split
 /// within single-pilot time is the one part of this column that genuinely
 /// is an aircraft fact — [easaIsSingleEngine] — since it describes the
 /// machine, not the crew.
@@ -30,7 +33,7 @@ Map<String, DerivedQuantity> easaMultiPilotTime(
   Aircraft aircraft,
   FlightDuration blockTime,
 ) {
-  if (flight.capacity.multiPilotOperation) {
+  if (easaIsMultiPilot(flight, aircraft)) {
     return {
       'multiPilot': DerivedQuantity.creditable(
         blockTime,
@@ -68,3 +71,8 @@ Map<String, DerivedQuantity> easaMultiPilotTime(
           ),
   };
 }
+
+/// Whether [flight] goes in the multi-pilot half of column 5.
+bool easaIsMultiPilot(Flight flight, Aircraft aircraft) =>
+    flight.capacity.multiPilotOperation ||
+    flewAsCoPilot(flight.capacity, aircraft);

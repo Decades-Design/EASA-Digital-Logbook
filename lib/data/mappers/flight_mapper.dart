@@ -4,6 +4,7 @@ import '../../domain/model/calendar_date.dart';
 import '../../domain/model/countersignature.dart' as domain;
 import '../../domain/model/flight.dart' as domain;
 import '../../domain/model/flight_duration.dart';
+import '../../domain/model/flight_question.dart';
 import '../../domain/model/instructor_presence.dart' as domain;
 import '../../domain/model/pilot_capacity.dart' as domain;
 import '../../domain/model/special_operations.dart';
@@ -29,8 +30,10 @@ FlightRow flightToRow(
     id: id,
     aircraftId: aircraftId,
     prePlannedNavigation: flight.prePlannedNavigation,
-    offBlocks: _epoch(flight.offBlocks),
-    onBlocks: _epoch(flight.onBlocks),
+    offBlocks: flight.offBlocks == null ? null : _epoch(flight.offBlocks!),
+    onBlocks: flight.onBlocks == null ? null : _epoch(flight.onBlocks!),
+    recordedDate: flight.recordedDate?.toString(),
+    recordedTotalMinutes: flight.recordedTotal?.inMinutes,
     takeoff: flight.takeoff == null ? null : _epoch(flight.takeoff!),
     landing: flight.landing == null ? null : _epoch(flight.landing!),
     otherPilotName: flight.otherPilotName,
@@ -73,6 +76,10 @@ FlightRow flightToRow(
     alternativeComplianceEvents: flight.alternativeComplianceEvents
         .map((event) => event.name)
         .join(','),
+    notAsked: [
+      for (final question in FlightQuestion.values)
+        if (flight.notAsked.contains(question)) question.id,
+    ].join(','),
     assessmentResult: flight.assessmentResult?.name,
     assessedRating: flight.assessedRating,
     capacityCommandAuthority: capacity.commandAuthority,
@@ -224,8 +231,14 @@ domain.Flight flightFromRow(
     aircraftRegistration: aircraftRegistration,
     route: [for (final leg in sortedLegs) leg.identifier],
     prePlannedNavigation: row.prePlannedNavigation,
-    offBlocks: _fromEpoch(row.offBlocks),
-    onBlocks: _fromEpoch(row.onBlocks),
+    offBlocks: row.offBlocks == null ? null : _fromEpoch(row.offBlocks!),
+    onBlocks: row.onBlocks == null ? null : _fromEpoch(row.onBlocks!),
+    recordedDate: row.recordedDate == null
+        ? null
+        : CalendarDate.parse(row.recordedDate!),
+    recordedTotal: row.recordedTotalMinutes == null
+        ? null
+        : FlightDuration(row.recordedTotalMinutes!),
     takeoff: row.takeoff == null ? null : _fromEpoch(row.takeoff!),
     landing: row.landing == null ? null : _fromEpoch(row.landing!),
     capacity: capacity,
@@ -291,6 +304,10 @@ domain.Flight flightFromRow(
               .split(',')
               .map(domain.AlternativeComplianceEvent.values.byName)
               .toSet(),
+    notAsked: {
+      if (row.notAsked.isNotEmpty)
+        for (final id in row.notAsked.split(',')) FlightQuestion.byId(id),
+    },
     assessmentResult: row.assessmentResult == null
         ? null
         : domain.AssessmentResult.values.byName(row.assessmentResult!),

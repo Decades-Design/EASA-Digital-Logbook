@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../domain/aerodromes/aerodrome_summary.dart';
 import '../../domain/model/aerodrome_directory.dart';
 import '../../domain/model/calendar_date.dart';
+import '../../domain/model/flight_logbook_date.dart';
 import '../../domain/model/utc_instant.dart';
 import '../../domain/repository/flight_read_repository.dart';
 import '../../domain/totals/flight_shares.dart';
@@ -372,7 +373,7 @@ class _ChosenAerodrome extends StatelessWidget {
     final ink = context.inkTiers;
     final last = flights
         .where((record) => record.flight.route.contains(visit.icao))
-        .map((record) => record.flight.offBlocks)
+        .map((record) => record.flight.logbookOrder)
         .reduce((a, b) => a > b ? a : b);
     final lastDate = context.dateFormat.format(
       CalendarDate.fromUtcInstant(last),
@@ -447,7 +448,7 @@ class _MapSummary extends StatelessWidget {
         flights.isEmpty
             ? UtcInstant.fromDateTime(DateTime.now().toUtc())
             : flights
-                  .map((r) => r.flight.offBlocks)
+                  .map((r) => r.flight.logbookOrder)
                   .reduce((a, b) => a > b ? a : b),
       ),
     );

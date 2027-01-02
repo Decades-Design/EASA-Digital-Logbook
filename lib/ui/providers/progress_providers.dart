@@ -57,7 +57,8 @@ final experienceEvaluatorProvider = FutureProvider.autoDispose
       );
     });
 
-/// The goals of one jurisdiction that the pilot has not already reached.
+/// The goals of one jurisdiction that the pilot has not already reached, the
+/// licence they are training for first.
 final goalProgressProvider = FutureProvider.autoDispose
     .family<List<GoalProgress>, String>((ref, jurisdictionId) async {
       final evaluator = await ref.watch(
@@ -66,8 +67,14 @@ final goalProgressProvider = FutureProvider.autoDispose
       final goals = await ref.watch(experienceGoalsProvider.future);
       final licences = await ref.watch(licencesProvider.future);
       final ratings = await ref.watch(heldRatingsProvider.future);
+      final training = licences
+          .where((l) => !l.held && l.jurisdictionId == jurisdictionId)
+          .firstOrNull;
       return [
-        for (final goal in goalsInForce(goals, evaluator.today))
+        for (final goal in goalsTowards(
+          training?.level,
+          goalsInForce(goals, evaluator.today),
+        ))
           if (goal.jurisdictionId == jurisdictionId &&
               !goal.isHeldWith(licences, ratings))
             evaluator.evaluate(goal),

@@ -2,6 +2,7 @@ import '../model/aerodrome_directory.dart';
 import '../model/aircraft.dart';
 import '../model/flight.dart';
 import '../model/flight_duration.dart';
+import '../model/flight_question.dart';
 import '../model/flight_times.dart';
 import '../projection/derived_quantity.dart';
 import 'cross_country_support.dart';
@@ -46,6 +47,8 @@ Map<String, DerivedQuantity> easaCrossCountryTime(
   };
 }
 
+const _unasked = 'you were not asked whether it followed a pre-planned route';
+
 DerivedQuantity _generalCrossCountry(Flight flight, FlightDuration blockTime) {
   if (flight.prePlannedNavigation) {
     return DerivedQuantity.creditable(
@@ -54,16 +57,17 @@ DerivedQuantity _generalCrossCountry(Flight flight, FlightDuration blockTime) {
       'navigation procedures',
     );
   }
+  final asked = !flight.notAsked.contains(FlightQuestion.prePlannedRoute);
   if (landedAwayFromDeparture(flight)) {
     return DerivedQuantity.notCreditable(
       blockTime,
-      "FCL.010 'cross-country': landed away from the departure aerodrome, "
-      'but not recorded as following a pre-planned route',
+      "FCL.010 'cross-country': landed away from the departure aerodrome, but "
+      '${asked ? 'not recorded as following a pre-planned route' : _unasked}',
     );
   }
   return DerivedQuantity.zero(
-    "FCL.010 'cross-country': not recorded as following a "
-    'pre-planned route',
+    "FCL.010 'cross-country': "
+    '${asked ? 'not recorded as following a pre-planned route' : _unasked}',
   );
 }
 

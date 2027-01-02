@@ -1,5 +1,6 @@
 # MED.A.030(c)(1): a LAPL needs at least a LAPL medical certificate. A Class 1 or
-# Class 2 includes one (AMC1 MED.A.030).
+# Class 2 includes one (AMC1 MED.A.030). MED.A.030(a): so does a student before
+# flying solo, "as required for the relevant licence".
 #
 # Validity is computed by medical_certificate_validity.dart: MED.A.045(a)(4)'s
 # age bands, not the Class 2 ones.
@@ -13,6 +14,7 @@ applies_to:
     - medical_certificate.easaLapl
     # So that a missing medical shows, not only an expired one.
     - licence.eu.easa.part-fcl.lapl
+    - training.eu.easa.part-fcl.lapl
 requirement:
   kind: held_record_currently_valid
   held_record_kind: medical_privilege.easaLapl

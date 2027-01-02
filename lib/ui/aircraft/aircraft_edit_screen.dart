@@ -53,6 +53,7 @@ class _AircraftEditScreenState extends ConsumerState<AircraftEditScreen>
   bool? _certificatedSingleEngine;
   late OperatingSurface _operatingSurface;
   late bool _requiresMultiCrew;
+  late bool _usuallyTwoPilots;
   late Map<String, Set<AircraftQualification>> _requiredQualifications;
   AirworthinessBasis? _airworthinessBasis;
   late bool _archived;
@@ -82,6 +83,7 @@ class _AircraftEditScreenState extends ConsumerState<AircraftEditScreen>
     _certificatedSingleEngine = aircraft?.certificatedSingleEngine;
     _operatingSurface = aircraft?.operatingSurface ?? OperatingSurface.land;
     _requiresMultiCrew = aircraft?.requiresMultiCrew ?? false;
+    _usuallyTwoPilots = aircraft?.usuallyTwoPilots ?? false;
     _requiredQualifications = {
       for (final entry
           in (aircraft?.requiredQualifications ?? const {}).entries)
@@ -182,6 +184,7 @@ class _AircraftEditScreenState extends ConsumerState<AircraftEditScreen>
           : null,
       operatingSurface: _operatingSurface,
       requiresMultiCrew: _requiresMultiCrew,
+      usuallyTwoPilots: !_requiresMultiCrew && _usuallyTwoPilots,
       typeRatingDesignator: _typeRatingController.text.trim().isEmpty
           ? null
           // As the licence stores the rating, or the two never match: a
@@ -455,10 +458,21 @@ class _AircraftEditScreenState extends ConsumerState<AircraftEditScreen>
                         const SizedBox(height: 10),
                         EntryToggleRow(
                           label: 'Multi-pilot certification',
+                          subtitle: 'The aircraft needs two pilots',
                           value: _requiresMultiCrew,
                           onChanged: (v) =>
                               setState(() => _requiresMultiCrew = v),
                         ),
+                        if (!_requiresMultiCrew)
+                          EntryToggleRow(
+                            label: 'Normally flown with two pilots',
+                            subtitle:
+                                'The operator or the rules ask for a second '
+                                'one. Fills in that answer on a new flight',
+                            value: _usuallyTwoPilots,
+                            onChanged: (v) =>
+                                setState(() => _usuallyTwoPilots = v),
+                          ),
                         if (_heldAuthorities(licences.value).contains(_easa) &&
                             _classTurnsOnCertification) ...[
                           const SizedBox(height: 10),

@@ -1,4 +1,5 @@
 import '../model/flight.dart';
+import '../model/flight_question.dart';
 import '../model/incomplete_flight.dart';
 import '../model/simulator_session.dart';
 import '../model/utc_instant.dart';
@@ -57,13 +58,13 @@ typedef IncompleteUpdate = ({
   String? aircraftId,
 });
 
-/// One update that was made, and the entry as it was [before]. [draftId] is
-/// null when it is still waiting.
+/// One update that was made, and the entry as it was [before]. [draft] is the
+/// flight that it became, null when it is still waiting.
 typedef AppliedIncompleteUpdate = ({
   IncompleteUpdate update,
   IncompleteFlight before,
   String? importBatchId,
-  String? draftId,
+  ({String id, Flight flight})? draft,
 });
 
 /// Write access to flights, enforcing the draft/committed/tombstoned state
@@ -112,6 +113,14 @@ abstract class FlightRepository {
     String? reason,
   });
 
+  /// Replaces every flight's facts or none of them, recording [reason] in the
+  /// history of a committed one (rule 4). Throws [StateError] if one is gone,
+  /// deleted, or no longer as in `from`.
+  Future<void> changeFlights(
+    List<({String id, Flight from, Flight to})> changes, {
+    String? reason,
+  });
+
   /// Soft-deletes a committed flight, recording a `tombstone` revision.
   /// Throws [StateError] if [flightId] is a draft or already tombstoned.
   Future<void> tombstone(String flightId, {String? reason});
@@ -140,10 +149,12 @@ abstract class FlightRepository {
 
   /// Replaces each waiting entry by its [IncompleteUpdate.flight], turning it
   /// into a draft where that is now complete and the aircraft is known. All of
-  /// them or none. Returns what [undoIncompleteUpdates] needs.
+  /// them or none. A flight is marked with the questions outside [asked] that
+  /// it leaves open. Returns what [undoIncompleteUpdates] needs.
   Future<List<AppliedIncompleteUpdate>> updateIncomplete(
-    List<IncompleteUpdate> updates,
-  );
+    List<IncompleteUpdate> updates, {
+    Set<FlightQuestion>? asked,
+  });
 
   /// Puts back the entries as they were before [updateIncomplete]. Throws
   /// [StateError], changing nothing, if one was edited, exported or removed

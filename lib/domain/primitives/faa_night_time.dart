@@ -51,9 +51,7 @@ Map<String, DerivedQuantity> faaNightTime(
     return {
       'nightFlightTime': DerivedQuantity.notCreditable(
         FlightDuration.zero,
-        "§1.1 'night': neither the departure nor the destination in this "
-        "flight's route could be resolved to a position, so night flight "
-        'time cannot be computed',
+        "§1.1 'night': ${whyNightIsUnknown(flight)}",
       ),
     };
   }

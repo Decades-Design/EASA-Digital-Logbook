@@ -8,6 +8,7 @@ import '../../domain/model/calendar_date.dart';
 import '../../domain/model/countersignature.dart';
 import '../../domain/model/flight.dart';
 import '../../domain/model/flight_duration.dart';
+import '../../domain/model/flight_question.dart';
 import '../../domain/model/fstd.dart';
 import '../../domain/model/instructor_presence.dart';
 import '../../domain/model/simulator_session.dart';
@@ -879,7 +880,11 @@ class _SimulatorSessionScreenState
     asksLandingTypes: false,
     landingTypesConfirmed: true,
     onLandingTypesConfirmed: (_) {},
-    hasFaaLicence: _held.contains(_faa),
+    // A session has nowhere to remember what it was not asked, so holds stay.
+    questions: {
+      FlightQuestion.instrumentProcedures,
+      if (_held.contains(_faa)) FlightQuestion.nightCurrencyWindow,
+    },
     nightWindow: _nightWindow,
     onNightWindowChanged: (v) => _set(() => _nightWindow = v),
     windowTakeoffs: _windowTakeoffs,

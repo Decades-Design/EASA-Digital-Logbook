@@ -1,5 +1,6 @@
 # MED.A.045: a Class 2 medical certificate must be currently valid to
 # exercise PPL privileges. A Class 1 also counts as one (AMC1 MED.A.030(a)).
+# MED.A.030(a): a student needs the same one to fly solo.
 #
 # Validity itself is computed by medical_certificate_validity.dart --
 # 60/24/12-month age bands, each of the first two additionally capped at a
@@ -15,6 +16,7 @@ applies_to:
     - medical_certificate.easaClass2
     # So that a missing medical shows, not only an expired one.
     - licence.eu.easa.part-fcl.ppl
+    - training.eu.easa.part-fcl.ppl
   # A LAPL has rules of its own.
   unless_held_records: [licence.eu.easa.part-fcl.lapl]
 requirement:

@@ -50,9 +50,8 @@ Flight _rebuild(EditFormState state, Aircraft aircraft) {
       takeoff: _instant(state, state.takeoff),
       landing: _instant(state, state.landing),
       crew: state.crew!,
-      isStudent: false,
-      soloEndorsementHeld: true,
-      endorsingInstructorName: '',
+      soloEndorsementHeld: state.soloEndorsementHeld,
+      endorsingInstructorName: state.endorsingInstructorName,
       arrangement: state.arrangement,
       instructorName: state.instructorName,
       instructorLicence: state.instructorLicence,
@@ -77,8 +76,7 @@ Flight _rebuild(EditFormState state, Aircraft aircraft) {
       flying: state.flying,
       otherPilotName: state.otherPilotName,
       otherPilotLicence: state.otherPilotLicence,
-      multiPilotOperation: state.multiPilotOperation,
-      otherPilotRole: state.otherPilotRole,
+      secondPilot: state.secondPilot,
       picusClaimed: state.picusClaimed,
       picInterventionNotRequired: state.picInterventionNotRequired,
       otherManipulationTime: state.otherManipulationTime,
@@ -644,7 +642,11 @@ void main() {
         ),
       );
 
-      final patched = preserveWizardBlindSpots(mapped, original);
+      final patched = preserveWizardBlindSpots(
+        mapped,
+        original,
+        untouched: mapped,
+      );
       expect(patched, original);
     });
   });

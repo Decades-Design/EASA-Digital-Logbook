@@ -1,8 +1,9 @@
+import '../model/aircraft.dart';
 import '../model/countersignature.dart';
 import '../model/flight.dart';
 import '../model/flight_duration.dart';
 import '../model/instructor_presence.dart';
-import '../model/pilot_capacity.dart';
+import '../model/second_pilot.dart';
 import '../projection/derived_quantity.dart';
 
 const String _pic = 'pic';
@@ -45,6 +46,7 @@ const Set<AlternativeComplianceEvent> _assessments = {
 /// but the first matching branch below always wins.
 Map<String, DerivedQuantity> easaPilotFunctionTime(
   Flight flight,
+  Aircraft aircraft,
   FlightDuration blockTime,
 ) {
   final capacity = flight.capacity;
@@ -201,21 +203,34 @@ Map<String, DerivedQuantity> easaPilotFunctionTime(
     );
   }
 
-  // 7. Co-pilot / multi-pilot time. co_pilot_sic.yaml. Gated on
-  // multiPilotOperation, not merely on another required pilot being aboard —
-  // second_pilot_single_pilot_aircraft.yaml is the counterintuitive case
-  // this excludes: EASA co-pilot time exists only in multi-pilot
-  // operations, so a spare qualified pilot in a single-pilot aeroplane logs
-  // nothing at all, however competent.
-  if (capacity.multiPilotOperation &&
-      capacity.otherPilotRole == OtherPilotRole.requiredCrew) {
+  // 7. Co-pilot time, AMC1 FCL.050(b)(2): on an aircraft or under rules that
+  // require a second pilot. co_pilot_sic.yaml. Another required pilot being
+  // aboard is not enough — second_pilot_single_pilot_aircraft.yaml is the
+  // counterintuitive case this excludes: a spare qualified pilot in a
+  // single-pilot aeroplane logs nothing at all, however competent.
+  if (flewAsCoPilot(capacity, aircraft)) {
     return _result(
       blockTime,
       reason: 'co-pilot time instead',
       overrides: {
         _copilot: DerivedQuantity.creditable(
           blockTime,
-          'AMC1 FCL.050 column 5/10: multi-pilot co-pilot time',
+          'AMC1 FCL.050(b)(2): co-pilot where more than one pilot is required',
+        ),
+      },
+    );
+  }
+  if (instructor == null &&
+      capacity.multiPilotOperation &&
+      secondPilotOf(capacity, aircraft) == null) {
+    return _result(
+      blockTime,
+      reason: 'another pilot was in command',
+      overrides: {
+        _copilot: DerivedQuantity.notCreditable(
+          blockTime,
+          'AMC1 FCL.050(b)(2): co-pilot time needs a second pilot to have been '
+          'required, and that was not recorded',
         ),
       },
     );

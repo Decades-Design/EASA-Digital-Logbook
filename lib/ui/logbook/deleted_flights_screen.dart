@@ -14,6 +14,7 @@ import '../widgets/neu.dart';
 import 'delete_flight.dart';
 import 'revision_history_screen.dart';
 import '../widgets/adaptive.dart';
+import '../../domain/model/flight_logbook_date.dart';
 
 /// Deleted flights and simulator sessions that had been exported, which is why
 /// they are still here.
@@ -42,7 +43,7 @@ class DeletedFlightsScreen extends ConsumerWidget {
           _DeletedCard(
             title: record.flight.route.join(' → '),
             details:
-                '${format.formatInstant(record.flight.offBlocks)} · '
+                '${format.format(record.flight.logbookDate)} · '
                 '${record.aircraft.registration} · '
                 '${record.flight.blockTime.text}',
             onTap: () => open(RevisionHistoryScreen(flightId: record.id)),

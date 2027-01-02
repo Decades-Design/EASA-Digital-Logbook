@@ -3,8 +3,10 @@ import '../model/aerodrome_directory.dart';
 import '../model/calendar_date.dart';
 import '../model/flight.dart';
 import '../model/flight_duration.dart';
+import '../model/flight_logbook_date.dart';
 import '../model/flight_times.dart';
 import '../primitives/easa_aircraft_class.dart';
+import '../primitives/easa_multi_pilot_time.dart';
 import '../repository/flight_read_repository.dart';
 import 'starting_totals.dart';
 import 'totals_period.dart';
@@ -178,8 +180,7 @@ const monthAbbreviations = [
 ];
 
 /// The day a flight belongs to: the UTC date it went off blocks.
-CalendarDate flightDate(FlightRecord record) =>
-    CalendarDate.fromUtcInstant(record.flight.offBlocks);
+CalendarDate flightDate(FlightRecord record) => record.flight.logbookDate;
 
 // ---- Aircraft tab.
 
@@ -217,7 +218,7 @@ String aircraftTypeLabel(Aircraft aircraft) =>
     '${aircraft.manufacturer} ${aircraft.model}'.trim();
 
 bool isMultiPilot(FlightRecord record) =>
-    record.flight.capacity.multiPilotOperation;
+    easaIsMultiPilot(record.flight, record.aircraft);
 
 class AircraftTypeTotal {
   const AircraftTypeTotal({required this.typeLabel, required this.total});
@@ -253,7 +254,7 @@ class AircraftGroupTotal {
   final List<AircraftClassTotal> classes;
 }
 
-/// Single-pilot/multi-pilot (`PilotCapacity.multiPilotOperation`) → class
+/// Single-pilot/multi-pilot ([isMultiPilot]) → class
 /// (`aircraftClassLabel`) → specific type (`aircraftTypeLabel`), each level
 /// carrying its own summed block time. Single-pilot sorts before
 /// multi-pilot always (there are only ever the two); classes and types

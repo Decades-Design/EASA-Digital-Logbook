@@ -8,6 +8,7 @@ import '../providers/repository_providers.dart';
 import '../theme/app_colors.dart';
 import '../widgets/date_format.dart';
 import '../widgets/neu.dart';
+import '../../domain/model/flight_logbook_date.dart';
 
 /// A flight already in the logbook that a file being imported marks as
 /// cross-country, though it is stored as not having followed a pre-planned
@@ -211,7 +212,7 @@ class _CandidateTile extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '${context.dateFormat.formatInstant(flight.offBlocks)} · '
+                  '${context.dateFormat.format(flight.logbookDate)} · '
                   '${flight.aircraftRegistration} · '
                   '${flight.route.join(' → ')}',
                 ),

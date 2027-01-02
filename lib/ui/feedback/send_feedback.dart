@@ -10,7 +10,8 @@ import '../jurisdiction_display.dart';
 import '../preferences/app_preferences.dart';
 import '../providers/database_provider.dart';
 import '../providers/pilot_profile_providers.dart';
-import '../settings/pilot_record_screen.dart' show licenceLevelLabelsOf;
+import '../settings/pilot_record_screen.dart'
+    show licenceLevelLabelsOf, notHeldYetLabel;
 import '../widgets/adaptive.dart';
 import '../widgets/app_sheet.dart';
 import '../widgets/neu.dart';
@@ -114,10 +115,11 @@ Future<List<String>> _licences(WidgetRef ref) async {
         '${jurisdictionLabels[licence.jurisdictionId] ?? licence.jurisdictionId}:',
         [
           ?licenceLevelLabelsOf(licence.jurisdictionId)[licence.level],
+          if (!licence.held) notHeldYetLabel,
           if (licence.basedOnJurisdictionId case final basis?)
             'based on ${jurisdictionLabels[basis] ?? basis}',
-          switch (ratingSummary(ratings, licence.jurisdictionId)) {
-            '' => 'no ratings yet',
+          ?switch (ratingSummary(ratings, licence.jurisdictionId)) {
+            '' => licence.held ? 'no ratings yet' : null,
             final summary => summary,
           },
         ].join(', '),

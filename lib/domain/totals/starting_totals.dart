@@ -3,6 +3,7 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 import '../model/calendar_date.dart';
 import '../model/flight.dart';
 import '../model/flight_duration.dart';
+import '../model/flight_logbook_date.dart';
 
 part 'starting_totals.freezed.dart';
 
@@ -49,8 +50,7 @@ abstract class StartingTotals with _$StartingTotals {
 
   /// Whether [flight] is one of those already added up here. Counting it again
   /// is what importing older flights later would otherwise do.
-  bool covers(Flight flight) =>
-      coversDate(CalendarDate.fromUtcInstant(flight.offBlocks));
+  bool covers(Flight flight) => coversDate(flight.logbookDate);
 
   /// As [covers], for a simulator session, which has a date and no times.
   bool coversDate(CalendarDate date) => date <= upTo;

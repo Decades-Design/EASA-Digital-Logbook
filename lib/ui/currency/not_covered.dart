@@ -13,6 +13,7 @@ const notCovered = {
     'Helicopters, gyroplanes, gliders, balloons, airships and powered-lift. '
         'Motor gliders are covered on an aeroplane licence, not on a sailplane '
         'licence (SPL)',
+    'Student pilots, apart from the medical for flying solo',
     'Instructor and examiner certificates',
     'Flight test ratings',
     'Airline and commercial operations, including operator checks, evidence-'
@@ -23,7 +24,8 @@ const notCovered = {
     'Gliders, gyroplanes, weight-shift aircraft, powered parachutes, balloons '
         'and airships',
     'Rules only for helicopters',
-    'Sport, recreational and student pilots',
+    'Student pilots, apart from the medical for flying solo',
+    'Sport and recreational pilots',
     'Flight instructors',
     'Airline and charter operations',
     'The 100 hours in class needed before towing gliders (§61.69(a)(2))',

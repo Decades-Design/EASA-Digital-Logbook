@@ -1,5 +1,7 @@
 import '../data/repositories/aircraft_repository.dart';
 import '../domain/model/aircraft.dart';
+import '../domain/model/flight_question.dart';
+import '../domain/model/incomplete_flight.dart';
 import '../domain/repository/flight_read_repository.dart';
 import '../domain/repository/flight_repository.dart';
 import '../domain/repository/simulator_session_repository.dart';
@@ -84,20 +86,35 @@ class ImportPreview {
     return marked.difference(unmarked);
   }
 
+  /// This preview with the file's totals standing in for missing block times,
+  /// for a pilot whose licences do not ask for those.
+  ImportPreview withTotalsForMissingTimes() =>
+      _withEntries((entry) => entry.withSourceTotal);
+
   /// This preview with wheel times moved to the block times, for a pilot who
   /// says that is what they are. Entries whose total says otherwise are left
   /// for the pilot to check one by one after the import.
-  ImportPreview withWheelTimesAsBlockTimes() {
+  ImportPreview withWheelTimesAsBlockTimes() => _withEntries(
+    (entry) =>
+        entry.wheelTimesDisagreeWithTotal ? null : entry.wheelTimesAsBlockTimes,
+  );
+
+  /// This preview with each waiting entry as [change] makes it, or as it was
+  /// where that is null. One that then lacks nothing joins [rows].
+  ImportPreview _withEntries(
+    IncompleteFlight? Function(IncompleteFlight entry) change,
+  ) {
     final rows = [...this.rows];
     final incomplete = <ImportPreviewIncompleteRow>[];
     for (final entry in this.incomplete) {
-      if (!_switches(entry)) {
+      final changed = change(entry.row.flight);
+      if (changed == null) {
         incomplete.add(entry);
         continue;
       }
       final row = IncompleteImportRow(
         sourceRowNumber: entry.row.sourceRowNumber,
-        flight: entry.row.flight.wheelTimesAsBlockTimes!,
+        flight: changed,
         aircraft: entry.row.aircraft,
       );
       if (row.completed case final completed?) {
@@ -185,6 +202,9 @@ ImportPreview buildImportPreview({
 ///
 /// The caller names each of [sessions] with a new id, and gives those ids and
 /// the aircraft added back to [FlightRepository.undoImportBatch].
+///
+/// [asked] is what the pilot's licences need answered. A flight remembers what
+/// else its file left open, for when another licence is added.
 Future<({String batchId, List<String> addedAircraftIds})> applyImport({
   required List<CanonicalImportRow> rows,
   List<IncompleteImportRow> incomplete = const [],
@@ -192,6 +212,7 @@ Future<({String batchId, List<String> addedAircraftIds})> applyImport({
   required String sourceLabel,
   required AircraftRepository aircraftRepository,
   required FlightRepository flightRepository,
+  Set<FlightQuestion>? asked,
 }) async {
   final aircraftIds = <String, String>{};
   final addedAircraftIds = <String>[];
@@ -212,7 +233,7 @@ Future<({String batchId, List<String> addedAircraftIds})> applyImport({
 
   for (final row in rows) {
     batchFlights.add((
-      flight: row.flight,
+      flight: asked == null ? row.flight : markNotAsked(row.flight, asked),
       aircraftId: await resolve(row.aircraft),
     ));
   }

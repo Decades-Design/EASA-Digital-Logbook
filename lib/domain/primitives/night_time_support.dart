@@ -27,10 +27,9 @@ import '../projection/derived_quantity.dart';
 /// [start] replaces off-blocks where an authority's flight time begins later:
 /// `§1.1` excludes a pushback that `FCL.010` includes.
 ///
-/// Returns `null` if neither the departure nor the destination in
-/// [flight]'s route resolved to a position — the caller decides how to
-/// report that in its own jurisdiction's vocabulary, rather than this
-/// shared helper guessing at a shape that fits both.
+/// Returns `null` if the flight has no block times, or if neither the
+/// departure nor the destination in its route resolved to a position: see
+/// [whyNightIsUnknown].
 FlightDuration? civilTwilightNightPortion(
   Flight flight,
   AerodromeDirectory aerodromes, {
@@ -39,7 +38,8 @@ FlightDuration? civilTwilightNightPortion(
   final departure = _resolvePosition(_firstOrNull(flight.route), aerodromes);
   final destination = _resolvePosition(_lastOrNull(flight.route), aerodromes);
 
-  if (departure == null && destination == null) {
+  final times = flight.blockTimes;
+  if (times == null || departure == null && destination == null) {
     return null;
   }
 
@@ -47,17 +47,24 @@ FlightDuration? civilTwilightNightPortion(
   final to = destination ?? departure!;
 
   return _nightPortion(
-    start: start ?? flight.offBlocks,
-    end: flight.onBlocks,
+    start: start ?? times.off,
+    end: times.on,
     positionAtFraction: (fraction) =>
         interpolateGreatCircle(from, to, fraction),
   );
 }
 
+/// Why [civilTwilightNightPortion] has no answer for [flight].
+String whyNightIsUnknown(Flight flight) => flight.blockTimes == null
+    ? 'the flight was logged without its times, so night time cannot be '
+          'computed. You can type it in the flight'
+    : "neither the departure nor the destination in this flight's route could "
+          'be resolved to a position, so night time cannot be computed';
+
 /// Whether the take-off and the landing of [flight] were at night, or null when
-/// that cannot be told: an aerodrome the app does not know, or a flight without
-/// wheel times whose first or last minutes on blocks run into night or out of
-/// it, where it depends on how long the taxi took.
+/// that cannot be told: an aerodrome the app does not know, a flight without any
+/// times, or one without wheel times whose first or last minutes on blocks run
+/// into night or out of it, where it depends on how long the taxi took.
 ({bool takeoff, bool landing})? nightAtTakeoffAndLanding(
   Flight flight,
   AerodromeDirectory aerodromes,
@@ -65,18 +72,21 @@ FlightDuration? civilTwilightNightPortion(
   const longTaxi = Duration(minutes: 20);
   final departure = _resolvePosition(_firstOrNull(flight.route), aerodromes);
   final destination = _resolvePosition(_lastOrNull(flight.route), aerodromes);
-  if (departure == null || destination == null) return null;
+  final takeoff = flight.takeoff ?? flight.offBlocks;
+  final landing = flight.landing ?? flight.onBlocks;
+  if (departure == null ||
+      destination == null ||
+      takeoff == null ||
+      landing == null) {
+    return null;
+  }
 
-  final takeoff = flight.takeoff;
-  final landing = flight.landing;
-  final takeoffAtNight = isNight(takeoff ?? flight.offBlocks, departure);
-  final landingAtNight = isNight(landing ?? flight.onBlocks, destination);
-  if (takeoff == null &&
-          isNight(flight.offBlocks.add(longTaxi), departure) !=
-              takeoffAtNight ||
-      landing == null &&
-          isNight(flight.onBlocks.add(-longTaxi), destination) !=
-              landingAtNight) {
+  final takeoffAtNight = isNight(takeoff, departure);
+  final landingAtNight = isNight(landing, destination);
+  if (flight.takeoff == null &&
+          isNight(takeoff.add(longTaxi), departure) != takeoffAtNight ||
+      flight.landing == null &&
+          isNight(landing.add(-longTaxi), destination) != landingAtNight) {
     return null;
   }
   return (takeoff: takeoffAtNight, landing: landingAtNight);

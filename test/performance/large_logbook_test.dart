@@ -219,7 +219,7 @@ void main() {
             flight: IncompleteFlight(
               aircraftRegistration: row.flight.aircraftRegistration,
               route: row.flight.route,
-              date: CalendarDate.fromUtcInstant(row.flight.offBlocks),
+              date: CalendarDate.fromUtcInstant(row.flight.offBlocks!),
               remarks: '${row.sourceRowNumber}',
             ),
           ),

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../domain/model/aircraft.dart';
 import '../../../domain/model/calendar_date.dart';
+import '../../../domain/model/flight_logbook_date.dart';
 import '../../../domain/model/utc_instant.dart';
 import '../../../domain/pilot_record/licence.dart';
 import '../../../domain/pilot_record/qualification_gap.dart';
@@ -45,14 +46,17 @@ class QualificationGapBanner extends ConsumerWidget {
         .watch(allFlightRecordsProvider)
         .value
         ?.map(
-          (record) => (
-            aircraft: record.aircraft,
-            date: CalendarDate.fromUtcInstant(record.flight.offBlocks),
-          ),
+          (record) =>
+              (aircraft: record.aircraft, date: record.flight.logbookDate),
         )
         .toList();
 
-    final licences = ref.watch(licencesProvider).value ?? const [];
+    // A student flies under their instructor, without any of these yet.
+    final licences = [
+      for (final licence
+          in ref.watch(licencesProvider).value ?? const <Licence>[])
+        if (licence.held) licence,
+    ];
     if (licences.isEmpty) return const SizedBox.shrink();
 
     final today = CalendarDate.fromUtcInstant(

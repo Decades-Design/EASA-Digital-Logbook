@@ -24,11 +24,22 @@ HeldRecord heldAircraftQualificationHeldRecord(HeldAircraftQualification held) {
 /// not expire, and its issue date is asked only where a rule needs it, so
 /// without one it covers any date.
 ///
+/// One not held yet is `training.<jurisdiction>.<level>` instead, which only
+/// the rules for a student name.
+///
 /// `previous_licence.<jurisdiction>` is added for a pilot who held a higher
 /// licence before, see [Licence.heldHigherLicence].
 List<HeldRecord> licenceHeldRecords(Licence licence) {
   const always = CalendarDate(1900, 1, 1);
   final level = licence.level;
+  if (!licence.held) {
+    return [
+      HeldRecord(
+        kind: ['training', licence.jurisdictionId, ?level?.name].join('.'),
+        validFrom: always,
+      ),
+    ];
+  }
   return [
     if (level != null)
       HeldRecord(

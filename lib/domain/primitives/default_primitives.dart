@@ -20,8 +20,7 @@ import 'primitive_registry.dart';
 /// [PrimitiveRegistry] interface.
 final PrimitiveRegistry defaultPrimitives = PrimitiveRegistry(
   pilotFunctionTimeRules: {
-    'easa.pilot_function_time': (flight, _, blockTime) =>
-        easaPilotFunctionTime(flight, blockTime),
+    'easa.pilot_function_time': easaPilotFunctionTime,
     'faa.pilot_function_time': faaPilotFunctionTime,
   },
   nightTimeRules: {

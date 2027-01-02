@@ -6,6 +6,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/repositories/aircraft_repository.dart';
 import '../../data/ulid.dart';
 import '../../domain/model/aircraft.dart';
+import '../../domain/model/flight_logbook_date.dart';
+import '../../domain/model/flight_question.dart';
+import '../../domain/model/flight_times.dart';
 import '../../domain/model/utc_instant.dart';
 import '../../domain/repository/flight_read_repository.dart';
 import '../../domain/repository/simulator_session_repository.dart';
@@ -15,6 +18,7 @@ import '../../io/import_pipeline.dart';
 import '../entry/missing_facts_label.dart';
 import '../logbook/incomplete_flights.dart';
 import '../providers/aircraft_providers.dart';
+import '../providers/flight_question_providers.dart';
 import '../providers/flight_records_providers.dart';
 import '../providers/repository_providers.dart';
 import '../providers/simulator_session_providers.dart';
@@ -144,6 +148,7 @@ class _ImportPreviewScreenState extends ConsumerState<ImportPreviewScreen> {
         sourceLabel: widget.sourceLabel,
         aircraftRepository: ref.read(aircraftRepositoryProvider),
         flightRepository: ref.read(flightRepositoryProvider),
+        asked: await ref.read(flightQuestionsProvider.future),
       );
       if (!mounted) return;
       // Captured before popping: ScaffoldMessenger.of resolves to the app's
@@ -223,6 +228,12 @@ class _ImportPreviewScreenState extends ConsumerState<ImportPreviewScreen> {
     final existingAsync = ref.watch(allFlightRecordsProvider);
     final incompleteAsync = ref.watch(incompleteFlightsProvider);
     final sessionsAsync = ref.watch(simulatorSessionsProvider);
+    final needsTimes =
+        ref
+            .watch(flightQuestionsProvider)
+            .value
+            ?.contains(FlightQuestion.blockTimes) ??
+        true;
     final storedRegistrations = {
       for (final record
           in ref.watch(aircraftRecordsProvider).value ??
@@ -259,9 +270,13 @@ class _ImportPreviewScreenState extends ConsumerState<ImportPreviewScreen> {
                     unawaited(_findCrossCountry());
                   }
                   final parsed = _preview!;
-                  final preview = _wheelTimesAreBlockTimes
+                  final switched = _wheelTimesAreBlockTimes
                       ? parsed.withWheelTimesAsBlockTimes()
                       : parsed;
+                  // Waits for the times only where a licence asks for them.
+                  final preview = needsTimes
+                      ? switched
+                      : switched.withTotalsForMissingTimes();
                   return _PreviewBody(
                     preview: preview,
                     // One already stored is used as the pilot has it.
@@ -579,12 +594,14 @@ class _PreviewRowTile extends StatelessWidget {
     final flight = row.row.flight;
     return _SelectableTile(
       title:
-          '${context.dateFormat.formatInstant(flight.offBlocks)} · '
+          '${context.dateFormat.format(flight.logbookDate)} · '
           '${row.row.aircraft.registration} · '
           '${flight.route.join(" → ")}',
-      subtitle:
-          '${_formatUtcTime(flight.offBlocks)}–'
-          '${_formatUtcTime(flight.onBlocks)}',
+      subtitle: switch (flight.blockTimes) {
+        null => 'Total ${flight.blockTime.text}, no block times',
+        (:final off, :final on) =>
+          '${_formatUtcTime(off)}–${_formatUtcTime(on)}',
+      },
       notes: row.row.reviewNotes,
       duplicate: row.duplicate,
       selected: selected,

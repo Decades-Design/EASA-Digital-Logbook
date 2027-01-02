@@ -14,6 +14,8 @@ import 'package:easa_digital_log/domain/experience/custom_goal.dart';
 import 'package:easa_digital_log/domain/pilot_record/licence.dart';
 import 'package:easa_digital_log/domain/repository/simulator_session_repository.dart';
 import 'package:easa_digital_log/domain/model/calendar_date.dart';
+import 'package:easa_digital_log/domain/model/incomplete_flight.dart';
+import 'package:easa_digital_log/domain/repository/flight_read_repository.dart';
 import 'package:easa_digital_log/domain/model/utc_instant.dart';
 import 'package:easa_digital_log/ui/aerodromes/add_custom_aerodrome_screen.dart';
 import 'package:easa_digital_log/ui/aerodromes/aerodrome_map.dart';
@@ -37,9 +39,12 @@ import 'package:easa_digital_log/ui/logbook/logbook_filter.dart';
 import 'package:easa_digital_log/ui/logbook/logbook_filters_screen.dart';
 import 'package:easa_digital_log/ui/io/signature_pad.dart';
 import 'package:easa_digital_log/ui/preferences/app_preferences.dart';
+import 'package:easa_digital_log/ui/jurisdiction_display.dart';
 import 'package:easa_digital_log/ui/logbook/deleted_flights_screen.dart';
 import 'package:easa_digital_log/ui/logbook/flight_detail_screen.dart';
 import 'package:easa_digital_log/ui/logbook/incomplete_flights.dart';
+import 'package:easa_digital_log/ui/logbook/total_times_screen.dart';
+import 'package:easa_digital_log/ui/logbook/wheel_times_screen.dart';
 import 'package:easa_digital_log/ui/logbook/logbook_screen.dart';
 import 'package:easa_digital_log/ui/progress/custom_goal_screen.dart';
 import 'package:easa_digital_log/ui/progress/goal_screen.dart';
@@ -56,7 +61,10 @@ import 'package:easa_digital_log/ui/providers/progress_providers.dart';
 import 'package:easa_digital_log/ui/recovery/database_recovery_screen.dart';
 import 'package:easa_digital_log/ui/settings/about_logbook_screen.dart';
 import 'package:easa_digital_log/ui/settings/backup_screen.dart';
+import 'package:easa_digital_log/ui/providers/flight_question_providers.dart';
 import 'package:easa_digital_log/ui/settings/pilot_record_screen.dart';
+import 'package:easa_digital_log/ui/entry/past_questions_screen.dart';
+import 'package:easa_digital_log/domain/model/flight_question.dart';
 import 'package:easa_digital_log/ui/settings/privacy_policy_screen.dart';
 import 'package:easa_digital_log/ui/settings/privacy_screen.dart';
 import 'package:easa_digital_log/ui/settings/settings_screen.dart';
@@ -272,14 +280,43 @@ void main() {
 
       // Tall enough that a whole screen is laid out at once.
       testWidgets('every other screen fits', (tester) async {
-        final container = await open(tester, scale, height: 12000);
+        final container = await open(
+          tester,
+          scale,
+          height: 12000,
+          overrides: [
+            openFlightQuestionsProvider.overrideWith(
+              (ref) => {
+                for (final question in FlightQuestion.values)
+                  question: ?ref.watch(allFlightRecordsProvider).value,
+              },
+            ),
+          ],
+        );
         final record = container
             .read(allFlightRecordsProvider)
             .requireValue
             .first;
+        final waiting = [
+          for (final (index, hours) in [1.4, 0.9].indexed)
+            IncompleteFlightRecord(
+              id: 'waiting-$index',
+              flight: IncompleteFlight(
+                aircraftRegistration: record.aircraft.registration,
+                route: record.flight.route,
+                date: const CalendarDate(2026, 6, 1),
+                capacity: record.flight.capacity,
+                takeoff: UtcInstant.utc(2026, 6, 1, 10, 7),
+                landing: index == 0 ? null : UtcInstant.utc(2026, 6, 1, 11, 1),
+                notes: ['Total duration in ForeFlight: $hours h.'],
+              ),
+            ),
+        ];
         final screens = <String, Widget>{
           'flight detail': FlightDetailScreen(record: record, isDraft: false),
           'incomplete flights': const IncompleteFlightsScreen(),
+          'wheel times': WheelTimesScreen(records: waiting),
+          'total times': TotalTimesScreen(records: waiting),
           'deleted flights': const DeletedFlightsScreen(),
           'aircraft': const AircraftListScreen(),
           'edit aircraft': const AircraftEditScreen(),
@@ -292,6 +329,15 @@ void main() {
             ),
           ),
           'pilot record': const PilotRecordScreen(),
+          'past questions': const PastQuestionsScreen(),
+          'flights of a question': QuestionFlightsScreen(
+            question: FlightQuestion.ratedForAircraft,
+            only: {
+              for (final record
+                  in container.read(allFlightRecordsProvider).requireValue)
+                record.id,
+            },
+          ),
           'starting totals': const StartingTotalsScreen(),
           'backup': const BackupScreen(),
           'about': const AboutLogbookScreen(),
@@ -390,6 +436,45 @@ void main() {
           await check(tester, '$screen without flights $scale');
           expect(find.textContaining(text), findsOneWidget);
         }
+      });
+
+      testWidgets('what a student sees fits', (tester) async {
+        final container = await open(tester, scale, filled: false);
+        await tester.runAsync(() async {
+          final db = container.read(databaseProvider);
+          await PilotProfileRepository(db).save(samplePilotProfile);
+          await AircraftRepository(db).upsert(sampleAircraft);
+          for (final id in jurisdictionLabels.keys) {
+            await LicenceRepository(db).save(
+              Licence(jurisdictionId: id, held: false, level: LicenceLevel.ppl),
+            );
+          }
+          container.invalidate(licencesProvider);
+          container.invalidate(pilotProfileProvider);
+          await container.read(jurisdictionProjectionsProvider.future);
+        });
+        for (final screen in const [
+          CurrencyScreen(),
+          TotalsScreen(),
+          PilotRecordScreen(),
+        ]) {
+          await show(tester, container, screen);
+          await check(tester, '$screen in training $scale');
+        }
+        final edit = find.byTooltip('Edit FAA Part 61');
+        await tester.ensureVisible(edit);
+        await settle(tester);
+        await tester.tap(edit);
+        await check(tester, 'editing a licence in training $scale');
+        expect(find.text('Which licence will it be?'), findsOneWidget);
+        await tester.tap(find.text('Cancel'));
+        await settle(tester);
+
+        tester.view.physicalSize = const Size(360, 20000);
+        await show(tester, container, const NewFlightScreen());
+        await tester.tap(find.text('Just me'));
+        await check(tester, 'entry alone as a student $scale');
+        expect(find.text('Endorsing instructor'), findsOneWidget);
       });
 
       testWidgets('the syncing screens fit', (tester) async {

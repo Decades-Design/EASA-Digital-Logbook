@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/model/calendar_date.dart';
 import '../../domain/model/flight_duration.dart';
+import '../../domain/model/flight_logbook_date.dart';
 import '../../domain/model/flight_times.dart';
 import '../../domain/repository/flight_read_repository.dart';
 import '../../domain/repository/simulator_session_repository.dart';
@@ -65,8 +66,9 @@ class FigureFlightsScreen<T> extends ConsumerWidget {
         const [];
     final shares = figure.shares(behind)
       ..sort(
-        (a, b) =>
-            b.record.flight.offBlocks.compareTo(a.record.flight.offBlocks),
+        (a, b) => b.record.flight.logbookOrder.compareTo(
+          a.record.flight.logbookOrder,
+        ),
       );
     final inApp = [
       for (final extra in extras) extra.value,

@@ -4,7 +4,6 @@ import 'dart:typed_data';
 import 'package:drift/drift.dart' show QueryExecutor, driftRuntimeOptions;
 
 import '../domain/model/calendar_date.dart';
-import '../domain/model/utc_instant.dart';
 import 'database.dart';
 
 /// #37: user-facing backup/restore of the whole logbook. Distinct from
@@ -38,23 +37,18 @@ typedef LogbookContents = ({
 Future<LogbookContents> readLogbookContents(AppDatabase db) async {
   final row = await db
       .customSelect(
-        'SELECT COUNT(*) AS flights, MAX(off_blocks) AS latest, '
+        'SELECT COUNT(*) AS flights, MAX(COALESCE(recorded_date, '
+        "strftime('%Y-%m-%d', off_blocks / 1000, 'unixepoch'))) AS latest, "
         '(SELECT COUNT(*) FROM incomplete_flights) AS incomplete, '
         '(SELECT COUNT(*) FROM simulator_sessions '
         'WHERE tombstoned_at IS NULL) AS sessions '
         'FROM flights WHERE tombstoned_at IS NULL',
       )
       .getSingle();
-  final latest = row.read<int?>('latest');
+  final latest = row.read<String?>('latest');
   return (
     flightCount: row.read<int>('flights'),
-    lastFlight: latest == null
-        ? null
-        : CalendarDate.fromUtcInstant(
-            UtcInstant.fromDateTime(
-              DateTime.fromMillisecondsSinceEpoch(latest, isUtc: true),
-            ),
-          ),
+    lastFlight: latest == null ? null : CalendarDate.parse(latest),
     incompleteCount: row.read<int>('incomplete'),
     sessionCount: row.read<int>('sessions'),
   );

@@ -102,8 +102,9 @@ abstract class FlightReadRepository {
   /// Draft flights, raw facts only — no jurisdiction, nothing to project.
   Stream<List<FlightRecord>> watchDrafts();
 
-  /// Imported entries still missing a required fact, in import order. Never
-  /// part of [watchDrafts] or [watchFlights]: they are not flights yet.
+  /// Imported entries still missing a required fact: those without a date, then
+  /// newest first. Never part of [watchDrafts] or [watchFlights]: they are not
+  /// flights yet.
   Stream<List<IncompleteFlightRecord>> watchIncomplete();
 
   /// A single draft by id. Null if [flightId] names a committed flight or

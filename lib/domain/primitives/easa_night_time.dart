@@ -31,9 +31,7 @@ Map<String, DerivedQuantity> easaNightTime(
     return {
       'night': DerivedQuantity.notCreditable(
         FlightDuration.zero,
-        "FCL.010 'night': neither the departure nor the destination in "
-        "this flight's route could be resolved to a position, so night "
-        'time cannot be computed',
+        "FCL.010 'night': ${whyNightIsUnknown(flight)}",
       ),
     };
   }

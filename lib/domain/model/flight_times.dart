@@ -1,5 +1,6 @@
 import 'flight.dart';
 import 'flight_duration.dart';
+import 'utc_instant.dart';
 
 /// Block time and airborne time — #27's two distinct total-time readings.
 ///
@@ -10,11 +11,20 @@ import 'flight_duration.dart';
 /// computations happen, so every caller reads the same arithmetic rather
 /// than re-deriving it.
 extension FlightTimes on Flight {
+  /// The two block times, or null on a flight logged with a total alone.
+  ({UtcInstant off, UtcInstant on})? get blockTimes =>
+      switch ((offBlocks, onBlocks)) {
+        (final off?, final on?) => (off: off, on: on),
+        _ => null,
+      };
+
   /// `AMC1 FCL.050(g)(1)`; `§1.1`. First movement for the purpose of
-  /// departure to finally coming to rest. Always available —
-  /// [Flight.offBlocks] and [Flight.onBlocks] are both required fields.
-  FlightDuration get blockTime =>
-      FlightDuration(onBlocks.minutesSince(offBlocks));
+  /// departure to finally coming to rest, or the total the pilot recorded where
+  /// those times are not known.
+  FlightDuration get blockTime => switch (blockTimes) {
+    (:final off, :final on) => FlightDuration(on.minutesSince(off)),
+    null => recordedTotal!,
+  };
 
   /// Time actually airborne, from [Flight.takeoff] to [Flight.landing].
   ///

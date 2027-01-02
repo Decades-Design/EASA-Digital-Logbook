@@ -216,9 +216,12 @@ void main() {
     final result = parse();
     final row = result.rows.firstWhere((r) => r.sourceRowNumber == 11);
 
-    expect(row.flight.offBlocks.toIso8601String(), '2026-01-09T23:50:00.000Z');
-    expect(row.flight.onBlocks.toIso8601String(), '2026-01-10T00:20:00.000Z');
-    expect(row.flight.onBlocks.difference(row.flight.offBlocks).inMinutes, 30);
+    expect(row.flight.offBlocks!.toIso8601String(), '2026-01-09T23:50:00.000Z');
+    expect(row.flight.onBlocks!.toIso8601String(), '2026-01-10T00:20:00.000Z');
+    expect(
+      row.flight.onBlocks!.difference(row.flight.offBlocks!).inMinutes,
+      30,
+    );
     expect(row.flight.landings.nightFullStop, 1);
   });
 

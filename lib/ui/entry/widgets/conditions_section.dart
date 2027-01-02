@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../domain/model/flight.dart';
+import '../../../domain/model/flight_question.dart';
 import '../../theme/app_colors.dart';
 import '../../widgets/neu.dart';
 import 'approach_row.dart';
@@ -22,15 +23,15 @@ class ConditionsSection extends StatelessWidget {
   const ConditionsSection({
     super.key,
     required this.blockTime,
+    this.nightWorkedOut = true,
     this.nightLongerThanFlight = false,
     required this.nightHoursController,
     required this.nightMinutesController,
-    required this.hasEasaLicence,
+    required this.questions,
     required this.ifrFlightPlanFiled,
     required this.onToggleIfrFlightPlanFiled,
     required this.ifrHoursController,
     required this.ifrMinutesController,
-    required this.hasFaaLicence,
     required this.actualInstHoursController,
     required this.actualInstMinutesController,
     required this.simInstHoursController,
@@ -54,17 +55,19 @@ class ConditionsSection extends StatelessWidget {
   /// shortcut everywhere in this section.
   final Duration? blockTime;
 
+  /// False without block times: nothing says then when the flight was.
+  final bool nightWorkedOut;
   final bool nightLongerThanFlight;
   final TextEditingController nightHoursController;
   final TextEditingController nightMinutesController;
 
-  final bool hasEasaLicence;
+  /// What the pilot's licences need answered.
+  final Set<FlightQuestion> questions;
   final bool ifrFlightPlanFiled;
   final VoidCallback onToggleIfrFlightPlanFiled;
   final TextEditingController ifrHoursController;
   final TextEditingController ifrMinutesController;
 
-  final bool hasFaaLicence;
   final TextEditingController actualInstHoursController;
   final TextEditingController actualInstMinutesController;
   final TextEditingController simInstHoursController;
@@ -141,13 +144,13 @@ class ConditionsSection extends StatelessWidget {
                     nightHoursController,
                     nightMinutesController,
                   ),
-                  if (hasEasaLicence)
+                  if (questions.contains(FlightQuestion.ifr))
                     _duration(
                       'IFR time',
                       ifrHoursController,
                       ifrMinutesController,
                     ),
-                  if (hasFaaLicence) ...[
+                  if (questions.contains(FlightQuestion.instrumentTime)) ...[
                     _duration(
                       'Actual instrument',
                       actualInstHoursController,
@@ -171,11 +174,15 @@ class ConditionsSection extends StatelessWidget {
                   ),
                 )
               else
-                const EntryHint(
-                  'Leave night time blank to have it worked out from the '
-                  'route and times. A figure typed here is used instead.',
+                EntryHint(
+                  nightWorkedOut
+                      ? 'Leave night time blank to have it worked out from '
+                            'the route and times. A figure typed here is used '
+                            'instead.'
+                      : 'Without the block times, night time cannot be worked '
+                            'out. Enter it if any of the flight was at night.',
                 ),
-              if (hasEasaLicence) ...[
+              if (questions.contains(FlightQuestion.ifr)) ...[
                 const SizedBox(height: 6),
                 const EntryHint(
                   'IFR time is the part you operated under IFR. Leave it '
@@ -192,7 +199,7 @@ class ConditionsSection extends StatelessWidget {
             ],
           ),
         ),
-        if (hasFaaLicence)
+        if (questions.contains(FlightQuestion.instrumentProcedures))
           EntrySection(
             label: 'Instrument (FAA)',
             child: Column(

@@ -1,6 +1,7 @@
 import '../../domain/model/aircraft.dart';
 import '../../domain/model/flight.dart';
 import '../../domain/model/flight_duration.dart';
+import '../../domain/model/flight_logbook_date.dart';
 import '../../domain/model/flight_times.dart';
 import '../../domain/model/pilot_capacity.dart';
 import '../../domain/model/utc_instant.dart';
@@ -9,13 +10,9 @@ import '../../domain/projection/projection_result.dart';
 
 String _twoDigits(int value) => value.toString().padLeft(2, '0');
 
-String _formatDate(UtcInstant instant) {
-  final utc = instant.asUtcDateTime;
-  return '${utc.year.toString().padLeft(4, '0')}-'
-      '${_twoDigits(utc.month)}-${_twoDigits(utc.day)}';
-}
-
-String _formatTime(UtcInstant instant) {
+/// Empty for a time nobody recorded, as ForeFlight leaves it.
+String _formatTime(UtcInstant? instant) {
+  if (instant == null) return '';
   final utc = instant.asUtcDateTime;
   return '${_twoDigits(utc.hour)}:${_twoDigits(utc.minute)}';
 }
@@ -120,14 +117,14 @@ Map<String, String> exportForeFlightFlightRow({
       flight.landings.nightTouchAndGo;
 
   final row = <String, String>{
-    'Date': _formatDate(flight.offBlocks),
+    'Date': '${flight.logbookDate}',
     'AircraftID': flight.aircraftRegistration,
     'From': route.isNotEmpty ? route.first : '',
     'To': route.length > 1 ? route.last : '',
     'Route': intermediateStops,
     'TimeOut': _formatTime(flight.offBlocks),
-    'TimeOff': flight.takeoff != null ? _formatTime(flight.takeoff!) : '',
-    'TimeOn': flight.landing != null ? _formatTime(flight.landing!) : '',
+    'TimeOff': _formatTime(flight.takeoff),
+    'TimeOn': _formatTime(flight.landing),
     'TimeIn': _formatTime(flight.onBlocks),
     'OnDuty': '',
     'OffDuty': '',

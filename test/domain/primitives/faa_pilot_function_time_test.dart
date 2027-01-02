@@ -169,6 +169,24 @@ void main() {
     });
   });
 
+  test(
+    'student solo counts as PIC with the endorsement only, and says so while '
+    'nobody has said',
+    () {
+      final solo = pilotCapacityFromFixture(
+        'student_solo',
+      ).copyWith(studentPilot: true);
+      expect(solo.soloEndorsementHeld, isTrue);
+      DerivedQuantity pic(bool? endorsed) => _evaluate(
+        _flightWith(solo.copyWith(soloEndorsementHeld: endorsed)),
+      )['loggedPic']!;
+      expect(pic(true).creditable, isTrue);
+      expect(pic(false).value, FlightDuration.zero);
+      expect(pic(null).creditable, isFalse);
+      expect(pic(null).explanation, contains('not recorded whether'));
+    },
+  );
+
   group('the safety pilot case, both seats', () {
     test('the flying pilot logs PIC, acts as PIC, and is not solo', () {
       final result = _evaluate(

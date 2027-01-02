@@ -18,6 +18,7 @@ import 'package:easa_digital_log/ui/aircraft/aircraft_list_screen.dart';
 import 'package:easa_digital_log/ui/entry/new_flight_screen.dart';
 import 'package:easa_digital_log/ui/logbook/logbook_screen.dart';
 import 'package:easa_digital_log/ui/providers/database_provider.dart';
+import 'package:easa_digital_log/ui/providers/flight_question_providers.dart';
 import 'package:easa_digital_log/ui/providers/flight_records_providers.dart';
 import 'package:easa_digital_log/ui/providers/jurisdiction_projection_providers.dart';
 import 'package:easa_digital_log/ui/providers/jurisdiction_providers.dart';
@@ -64,6 +65,7 @@ void main() {
       await container.read(jurisdictionProjectionsProvider.future);
       await container.read(allFlightRecordsProvider.future);
       await container.read(primaryJurisdictionIdProvider.future);
+      await container.read(flightQuestionsProvider.future);
     });
     await tester.pumpWidget(
       UncontrolledProviderScope(

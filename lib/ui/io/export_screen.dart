@@ -119,7 +119,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
           if (record.flight.logbookDate >= from &&
               record.flight.logbookDate <= to)
             record,
-      ]..sort((a, b) => a.flight.offBlocks.compareTo(b.flight.offBlocks));
+      ]..sort((a, b) => a.flight.logbookOrder.compareTo(b.flight.logbookOrder));
 
       if (flights.isEmpty) {
         _showMessage(

@@ -268,8 +268,8 @@ void main() {
             await DriftFlightRepository(db).createDraft(
               flight.copyWith(
                 aircraftRegistration: aircraft.registration,
-                offBlocks: flight.offBlocks.add(Duration(days: 10 - days)),
-                onBlocks: flight.onBlocks.add(Duration(days: 10 - days)),
+                offBlocks: flight.offBlocks!.add(Duration(days: 10 - days)),
+                onBlocks: flight.onBlocks!.add(Duration(days: 10 - days)),
               ),
               aircraftId: id,
             );
@@ -317,8 +317,8 @@ void main() {
         await DriftFlightRepository(db).createDraft(
           flight.copyWith(
             aircraftRegistration: other.registration,
-            offBlocks: flight.offBlocks.add(const Duration(days: -1)),
-            onBlocks: flight.onBlocks.add(const Duration(days: -1)),
+            offBlocks: flight.offBlocks!.add(const Duration(days: -1)),
+            onBlocks: flight.onBlocks!.add(const Duration(days: -1)),
             takeoffs: const CircuitCounts(dayFullStop: 1),
             landings: const CircuitCounts(dayFullStop: 1),
             capacity: flight.capacity.copyWith(multiPilotOperation: true),
@@ -410,6 +410,47 @@ void main() {
     expect(find.text('Class 2 medical'), findsNWidgets(2));
     expect(find.text('None on file'), findsWidgets);
     expect(tester.takeException(), isNull);
+  });
+
+  group('a licence in training', () {
+    const training = Licence(
+      jurisdictionId: 'eu.easa.part-fcl',
+      held: false,
+      level: LicenceLevel.ppl,
+    );
+
+    testWidgets('shows the medical needed to fly solo, and says why nothing '
+        'else is checked', (tester) async {
+      await pumpScreen(
+        tester,
+        seed: (db) async {
+          await seedPilot(db);
+          for (final licence in sampleLicences) {
+            await LicenceRepository(db).delete(licence.jurisdictionId);
+          }
+          await LicenceRepository(db).save(training);
+        },
+      );
+      expect(find.text('Class 2 medical'), findsWidgets);
+      expect(find.text('Passenger recency'), findsNothing);
+      expect(find.text('Passengers in SEP(land)'), findsNothing);
+      expect(
+        find.textContaining("You don't hold this licence yet"),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('asks for the date of birth the medical depends on', (
+      tester,
+    ) async {
+      await pumpScreen(
+        tester,
+        seed: (db) => LicenceRepository(db).save(training),
+      );
+      expect(find.text('Add date of birth and medical'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
   });
 
   testWidgets('a licence with nothing entered under it is not "all current"', (
@@ -590,7 +631,7 @@ void main() {
         final flight = sampleCurrencyFlights(today).first.flight;
         await DriftFlightRepository(db).createDraft(
           flight.copyWith(
-            onBlocks: flight.offBlocks.add(const Duration(hours: 2)),
+            onBlocks: flight.offBlocks!.add(const Duration(hours: 2)),
             capacity: flight.capacity.copyWith(
               commandAuthority: false,
               soleOccupant: false,

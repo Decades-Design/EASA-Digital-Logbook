@@ -22,8 +22,8 @@ import '../../widgets/duration_text.dart';
 /// OpenFlights' `airports.dat`, neither of which is in this repo yet. Land
 /// that as its own pass rather than half-wiring it here.
 ///
-/// The block figure is worked out, never typed: `Flight` stores the two times
-/// and nothing else, so a figure typed here would be lost on saving.
+/// The block figure is worked out from the two times, which are what `Flight`
+/// stores. Only a flight without them has a total of its own, see [totalField].
 class TimesSection extends StatelessWidget {
   const TimesSection({
     super.key,
@@ -41,6 +41,9 @@ class TimesSection extends StatelessWidget {
     required this.onClearTakeoff,
     required this.onClearLanding,
     required this.onClearOwnPower,
+    this.onClearOffBlocks,
+    this.onClearOnBlocks,
+    this.totalField,
     this.ownPower,
     this.ownPowerOutsideBlocks = false,
     this.onTapOwnPower,
@@ -62,8 +65,14 @@ class TimesSection extends StatelessWidget {
   final VoidCallback onTapTakeoff;
   final VoidCallback onTapLanding;
 
-  /// The times that are not required can be taken out again, unlike the block
-  /// times.
+  /// Only a time that is not required can be taken out again. The block times
+  /// are not where a total will do.
+  final VoidCallback? onClearOffBlocks;
+  final VoidCallback? onClearOnBlocks;
+
+  /// Takes the place of the block figure where a total will do and neither
+  /// block time is given.
+  final Widget? totalField;
   final VoidCallback onClearTakeoff;
   final VoidCallback onClearLanding;
   final VoidCallback onClearOwnPower;
@@ -155,12 +164,13 @@ class TimesSection extends StatelessWidget {
     return EntryGrid(
       columns: 3,
       children: [
-        time(startLabel, offBlocks, onTapOffBlocks),
-        time(endLabel, onBlocks, onTapOnBlocks),
-        workedOut(
-          'Block',
-          blockTime == null ? null : formatHoursMinutes(blockTime!),
-        ),
+        time(startLabel, offBlocks, onTapOffBlocks, onClear: onClearOffBlocks),
+        time(endLabel, onBlocks, onTapOnBlocks, onClear: onClearOnBlocks),
+        totalField ??
+            workedOut(
+              'Block',
+              blockTime == null ? null : formatHoursMinutes(blockTime!),
+            ),
         time('Take-off', takeoff, onTapTakeoff, onClear: onClearTakeoff),
         time('Landing', landing, onTapLanding, onClear: onClearLanding),
         workedOut('Air time', _airTimeText),

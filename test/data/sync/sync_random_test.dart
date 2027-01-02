@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:easa_digital_log/data/sync/crypto/account_keys.dart';
 import 'package:easa_digital_log/domain/model/aircraft.dart';
+import 'package:easa_digital_log/domain/model/calendar_date.dart';
 import 'package:easa_digital_log/domain/model/flight.dart';
 import 'package:easa_digital_log/domain/model/flight_duration.dart';
 import 'package:easa_digital_log/domain/model/pilot_capacity.dart';
@@ -13,7 +14,20 @@ import 'package:sodium/sodium_sumo.dart';
 import '../../support/export_flight.dart';
 import '../../support/sync_devices.dart';
 
-Flight _flight(Random random) => Flight(
+/// Some of them logged without their times.
+Flight _flight(Random random) {
+  final flight = _timedFlight(random);
+  return random.nextInt(4) > 0
+      ? flight
+      : flight.copyWith(
+          offBlocks: null,
+          onBlocks: null,
+          recordedDate: CalendarDate(2026, 6, 1 + random.nextInt(28)),
+          recordedTotal: const FlightDuration(90),
+        );
+}
+
+Flight _timedFlight(Random random) => Flight(
   aircraftRegistration: 'any',
   route: ['EPWA', if (random.nextBool()) 'EPGD', 'EPKK'],
   prePlannedNavigation: false,

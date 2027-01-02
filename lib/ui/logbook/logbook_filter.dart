@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/model/calendar_date.dart';
 import '../../domain/model/flight.dart';
+import '../../domain/model/flight_logbook_date.dart';
 import '../../domain/model/incomplete_flight.dart';
 import '../../domain/model/pilot_capacity.dart';
 import '../../domain/model/simulator_session.dart';
@@ -145,7 +146,7 @@ class LogbookFilter {
       // rather than by [aircraftId], which only means something to
       // `toFlightQuery`'s SQL-level `aircraft_id` column filter.
       registration: record.aircraft.registration,
-      date: CalendarDate.fromUtcInstant(flight.offBlocks),
+      date: flight.logbookDate,
       route: flight.route,
       approaches: flight.approaches,
       flightCapacity: flight.capacity,

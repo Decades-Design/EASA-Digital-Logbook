@@ -10,5 +10,15 @@ night_rule: faa.night_time
 cross_country_rule: faa.cross_country_time
 instrument_rule: faa.instrument_time
 
+# What the flight form asks for this authority alone: see FlightQuestion.
+flight_questions:
+  - rated_for_aircraft # 61.51(e)(1)(i)
+  - safety_pilot_time # 61.51(e)(1)(iii), (f)
+  - overflown_points # 61.1(b) "Cross-country time" (vi), (vii)
+  - own_power # 1.1 "flight time"
+  - night_currency_window # 61.57(b)
+  - instrument_time # 61.51(g)
+  - instrument_procedures # 61.57(c)
+
 # The printed logbook: one of `logbookSheets` in lib/export/logbook_sheets.dart.
 logbook_layout: faa.section_61_51

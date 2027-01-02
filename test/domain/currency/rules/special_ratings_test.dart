@@ -132,7 +132,7 @@ FlightRecord _flight({
     flight.copyWith(
       special: special,
       assessmentResult: result,
-      onBlocks: flight.offBlocks.add(Duration(minutes: minutes)),
+      onBlocks: flight.offBlocks!.add(Duration(minutes: minutes)),
     ),
     aircraft: aircraft,
   );

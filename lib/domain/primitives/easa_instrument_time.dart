@@ -1,5 +1,6 @@
 import '../model/flight.dart';
 import '../model/flight_duration.dart';
+import '../model/flight_question.dart';
 import '../projection/derived_quantity.dart';
 
 /// EASA `instrument_rule` primitive: `AMC1 FCL.050` column 9 ("operational
@@ -29,6 +30,11 @@ Map<String, DerivedQuantity> easaInstrumentTime(
             byInstruments,
             'FCL.010: the instrument time recorded is longer than the flight',
           )
+        : byInstruments == FlightDuration.zero &&
+              flight.notAsked.contains(FlightQuestion.instrumentTime)
+        ? DerivedQuantity.zero(
+            "FCL.010 'instrument flight time': you were not asked about it",
+          )
         : DerivedQuantity.creditable(
             byInstruments,
             "FCL.010 'instrument flight time': solely by reference to "
@@ -40,6 +46,10 @@ Map<String, DerivedQuantity> easaInstrumentTime(
         'FCL.010: an IFR flight plan was filed, but not how much of the '
         'flight was under IFR',
       ),
+      null when flight.notAsked.contains(FlightQuestion.ifr) =>
+        DerivedQuantity.zero(
+          'FCL.010: you were not asked how much of the flight was under IFR',
+        ),
       null || FlightDuration.zero => DerivedQuantity.zero(
         'FCL.010: no time under IFR recorded',
       ),

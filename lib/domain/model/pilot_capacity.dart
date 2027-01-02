@@ -149,7 +149,8 @@ abstract class PilotCapacity with _$PilotCapacity {
     bool? ratedForAircraft,
 
     /// Whether a `§61.87` solo endorsement was held for this flight; null when
-    /// the pilot was not a student flying solo, which is the ordinary case.
+    /// the pilot was not a student flying solo, which is the ordinary case, or,
+    /// with [studentPilot] true, when nobody has said.
     ///
     /// `§61.51(e)(4)` lets a student log PIC only while sole occupant, holding
     /// the endorsement, and undergoing training for a certificate or rating.

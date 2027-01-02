@@ -129,8 +129,8 @@ void main() {
     final result = parse();
     final row = result.rows.firstWhere((r) => r.sourceRowNumber == 8);
 
-    expect(row.flight.offBlocks.toIso8601String(), '2026-01-07T23:50:00.000Z');
-    expect(row.flight.onBlocks.toIso8601String(), '2026-01-08T00:20:00.000Z');
+    expect(row.flight.offBlocks!.toIso8601String(), '2026-01-07T23:50:00.000Z');
+    expect(row.flight.onBlocks!.toIso8601String(), '2026-01-08T00:20:00.000Z');
   });
 
   test('a row with no PIC/SIC/dual/solo time waits for the role', () {
@@ -345,7 +345,7 @@ void main() {
       ).rows.single;
 
       expect(
-        row.flight.offBlocks.toIso8601String(),
+        row.flight.offBlocks!.toIso8601String(),
         '2024-03-25T14:00:00.000Z',
       );
       expect(row.flight.capacity.commandAuthority, isTrue);

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/model/flight_duration.dart';
 import '../../domain/model/incomplete_flight.dart';
+import '../../domain/model/flight_logbook_date.dart';
 import '../../domain/model/flight_times.dart';
 import '../../domain/repository/flight_read_repository.dart';
 import '../../domain/repository/simulator_session_repository.dart';
@@ -20,6 +21,7 @@ import '../providers/simulator_session_providers.dart';
 import '../settings/backup_screen.dart';
 import '../sync/sync_screen.dart';
 import '../settings/pilot_record_screen.dart';
+import '../providers/logbook_export_providers.dart';
 import '../simulator/session_display.dart';
 import '../simulator/simulator_session_detail_screen.dart';
 import '../theme/app_colors.dart';
@@ -130,22 +132,17 @@ class _LogbookScreenState extends ConsumerState<LogbookScreen> {
       );
     }
     final projections = projectionsAsync.requireValue;
-    if (projections.isEmpty) {
-      return const Scaffold(
-        body: SafeArea(
-          child: EmptyStateMessage(
-            icon: Icons.menu_book_outlined,
-            headline: 'No licence on file yet',
-            caption: 'The logbook opens once you add a rating you hold.',
-            action: AddLicenceButton(),
-          ),
-        ),
-      );
-    }
     final primaryId = ref
         .watch(primaryJurisdictionIdProvider)
         .maybeWhen(data: (id) => id, orElse: () => null);
-    final projection = projections[primaryId] ?? projections.values.first;
+    // Without a licence any will do: nothing it works out is shown.
+    final projection =
+        projections[primaryId] ??
+        projections.values.firstOrNull ??
+        ref.watch(easaProjectionProvider).value;
+    if (projection == null) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
 
     final draftsAsync = ref.watch(draftFlightRecordsProvider);
     final committedAsync = ref.watch(
@@ -201,16 +198,21 @@ class _LogbookScreenState extends ConsumerState<LogbookScreen> {
     if (count + sessions.length == 0 &&
         _scope == LogbookScope.all &&
         _filter.isEmpty) {
-      return const Scaffold(
+      return Scaffold(
         body: Column(
           children: [
-            TabHeader(title: 'Logbook', wordmark: true),
+            const TabHeader(title: 'Logbook', wordmark: true),
             Expanded(
               child: EmptyStateMessage(
                 icon: Icons.menu_book_outlined,
                 headline: 'No flights logged yet',
                 caption: 'Flights you log will appear here, newest first.',
-                action: DeletedFlightsLink(),
+                action: Column(
+                  children: [
+                    if (projections.isEmpty) const AddLicenceButton(),
+                    const DeletedFlightsLink(),
+                  ],
+                ),
               ),
             ),
           ],

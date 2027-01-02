@@ -16,8 +16,15 @@ class FlightsTable extends Table {
   TextColumn get id => text()();
   TextColumn get aircraftId => text().references(AircraftsTable, #id)();
   BoolColumn get prePlannedNavigation => boolean()();
-  IntColumn get offBlocks => integer()();
-  IntColumn get onBlocks => integer()();
+
+  /// Null on a flight logged with [recordedDate] and [recordedTotalMinutes]
+  /// instead.
+  IntColumn get offBlocks => integer().nullable()();
+  IntColumn get onBlocks => integer().nullable()();
+
+  /// ISO 8601 date. See [Flight.recordedTotal].
+  TextColumn get recordedDate => text().nullable()();
+  IntColumn get recordedTotalMinutes => integer().nullable()();
   IntColumn get takeoff => integer().nullable()();
   IntColumn get landing => integer().nullable()();
   TextColumn get otherPilotName => text().nullable()();
@@ -74,6 +81,10 @@ class FlightsTable extends Table {
   TextColumn get seriesGroupId => text().nullable()();
   TextColumn get airworthinessBasis => text().nullable()();
   TextColumn get remarks => text()();
+
+  /// Comma-joined `FlightQuestion.id`s, empty where everything was asked --
+  /// see [Flight.notAsked].
+  TextColumn get notAsked => text().withDefault(const Constant(''))();
 
   /// #121: comma-joined [AlternativeComplianceEvent] names, e.g.
   /// `'faaFlightReview,faaInstrumentProficiencyCheck'`. Empty string, not
